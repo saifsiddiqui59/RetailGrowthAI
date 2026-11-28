@@ -13,10 +13,9 @@
     "main_merge": "manual-integration only"
   },
   "summary": {
-    "open_prs": 4,
+    "open_prs": 3,
     "by_feature": {
       "unclassified": 2,
-      "issue249": 1,
       "feature2": 1
     }
   },
@@ -54,23 +53,6 @@
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1064"
-    },
-    {
-      "pr": 1164,
-      "title": "test(#249): independent public Y1 five-GET latency baseline",
-      "feature": "issue249",
-      "head_sha": "fe6f6788207294040c806d98199ddc4b767e28b7",
-      "base_branch": "main",
-      "work_owner": "manual-issue249-core-stage-20261128",
-      "priority": "P1",
-      "phase": "test",
-      "checkpoint": {
-        "owner": "manual-issue249-core-stage-20261128",
-        "ci": "46188409842 in_progress; 46188409921 in_progress; 46188409848 in_progress",
-        "next_action": "Verify two public five-GET windows and exact CI; no full hosted acceptance or protected dispatch.",
-        "feature_done": false
-      },
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1164"
     },
     {
       "pr": 1165,
