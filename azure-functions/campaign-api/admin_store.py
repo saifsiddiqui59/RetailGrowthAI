@@ -10,7 +10,21 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+from uuid import NAMESPACE_URL, uuid5
+
 from tenant_store import StorageUnavailable, SubscriptionDenied, canonical_uuid
+
+
+DEV_FIXTURE_ORIGIN = "https://jeearzffnjbvghwjjjrf.supabase.co"
+DEV_FIXTURE_MARK = "retailgrowthai-f4-two-shop-v1"
+DEV_FIXTURE_BRIEF = "Seven days of clothing styling ideas using our owned synthetic test image; no offers or sales claims."
+
+
+def retained_fixture_candidate(row):
+    uid = canonical_uuid(row["created_by"])
+    return row["shop_id"] == str(uuid5(NAMESPACE_URL, DEV_FIXTURE_MARK + ":" + uid))
+
+
 
 
 class _DenyRedirects(HTTPRedirectHandler):
@@ -155,6 +169,62 @@ class AdminStore:
     def claim(self, cid):
         return self.request("rpc/claim_campaign_job", method="POST",
                             data={"p_id": canonical_uuid(cid)})
+
+    def retained_fixture_verified(self, row):
+        """Read-only, exact DEV fixture identity and media verification.
+
+        Only used by the explicitly enabled deterministic test planner.
+        Never authorize a customer or fall through to paid inference on denial.
+        """
+        if self.origin != DEV_FIXTURE_ORIGIN or not retained_fixture_candidate(row):
+            return False
+        sid, uid = canonical_uuid(row["shop_id"]), canonical_uuid(row["created_by"])
+        if (row.get("brief") != DEV_FIXTURE_BRIEF or row.get("duration_days") != 7
+                or row.get("language") != "en-IN" or row.get("timezone") != "Asia/Kolkata"
+                or row.get("platforms") != ["linkedin", "instagram"]
+                or row.get("offer") is not None):
+            return False
+        ids = row.get("media_asset_ids")
+        if not isinstance(ids, list) or len(ids) != 1:
+            return False
+        aid = canonical_uuid(ids[0])
+        # Exact Auth Admin GET, fixed DEV origin, no redirect or secret logging.
+        req = Request(self.origin + "/auth/v1/admin/users/" + uid,
+                      headers={**backend_headers(self.secret), "Accept": "application/json"},
+                      method="GET")
+        try:
+            with self.transport(req, timeout=10) as resp:
+                identity = json.loads(resp.read(65536).decode("utf-8"))
+        except (HTTPError, URLError, OSError, ValueError):
+            return False
+        if not isinstance(identity, dict) or identity.get("id") != uid:
+            return False
+        meta = identity.get("app_metadata")
+        slots = {"rgai-owner-test@retailgrowth.test": ("a", "Synthetic Boutique A"),
+                 "rgai-editor-test@retailgrowth.test": ("b", "Synthetic Boutique B")}
+        slot = slots.get(identity.get("email"))
+        if (not slot or identity.get("role") != "authenticated"
+                or identity.get("is_anonymous") is True or not isinstance(meta, dict)
+                or meta.get("rgai_test_account") is not True
+                or meta.get("rgai_env") != "DEV" or meta.get("rgai_fixture") != DEV_FIXTURE_MARK):
+            return False
+        shops = self.request("shops", query={"select": "id,owner_user_id,slug,name",
+                     "id": "eq." + sid, "limit": "2"})
+        if shops != [{"id": sid, "owner_user_id": uid, "slug": "rgai-f4-fixture-" + slot[0],
+                      "name": slot[1]}]:
+            return False
+        members = self.request("shop_memberships", query={
+            "select": "shop_id,role,active", "user_id": "eq." + uid, "active": "eq.true", "limit": "2"})
+        if members != [{"shop_id": sid, "role": "OWNER", "active": True}]:
+            return False
+        object_id = str(uuid5(NAMESPACE_URL, DEV_FIXTURE_MARK + ":media:v1:" + sid))
+        media = self.request("media_assets", query={
+            "select": "id,shop_id,created_by,storage_bucket,object_path,mime_type,source,license_name",
+            "id": "eq." + aid, "shop_id": "eq." + sid, "limit": "2"})
+        return media == [{"id": aid, "shop_id": sid, "created_by": uid,
+                          "storage_bucket": "retailgrowth-media",
+                          "object_path": sid + "/uploads/" + object_id + ".png",
+                          "mime_type": "image/png", "source": "UPLOAD", "license_name": "owned"}]
 
     def campaign_status(self, cid):
         rows = self.request("campaigns", query={
