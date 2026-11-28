@@ -1,0 +1,32 @@
+name: "RetailGrowthAI #249 public five-GET Y1 baseline (no cloud access)"
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/p0249-public-five-get-baseline.yml'
+      - 'ops/p0249-y1-cutover/public_five_get_baseline.py'
+      - 'tests/infra/test_p0249_public_five_get_baseline.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: rgai-p0249-public-five-get-baseline
+  cancel-in-progress: false
+jobs:
+  observe:
+    if: >-
+      github.repository == 'saifsiddiqui59/RetailGrowthAI' &&
+      ((github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'test/p0249-public-five-get-baseline-20261129') ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Offline bounded GET contract
+        run: python3 -m unittest discover -s tests/infra -p 'test_p0249_public_five_get_baseline.py' -v
+      - name: Measure public Y1 health and missing JWT denials twice
+        run: python3 -u ops/p0249-y1-cutover/public_five_get_baseline.py
