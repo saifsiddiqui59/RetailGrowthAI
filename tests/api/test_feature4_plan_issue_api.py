@@ -162,3 +162,32 @@ def test_default_disabled_cannot_submit_source_only_client_fields():
     assert api.handle("POST",f"/campaigns/{CID}/feature4-plans",
                       "Bearer signed-A",{"day_id":DAY})==(503,{"error":"FEATURE4_PLAN_ISSUE_DISABLED"})
     assert not admin.records
+
+
+def test_registered_upload_independent_storage_uuid_issues_review():
+    api,users,admin=setup()
+    object_uuid="77777777-7777-4777-8777-777777777777"
+    users.stills[0]["object_path"]=SHOP+"/uploads/"+object_uuid+".png"
+    code,result=api.handle("POST",f"/campaigns/{CID}/feature4-plans",
+                           "Bearer signed-A",{"day_id":DAY})
+    assert code==201 and result["status"]=="DRAFT"
+    assert admin.inserts==1
+
+
+def test_registered_upload_path_shape_and_exact_asset_identity_remain_strict():
+    for path in (SHOP+"/uploads/"+("a"*36)+".png",
+                 SHOP+"/uploads/77777777-7777-0777-8777-777777777777.png",
+                 SHOP+"/uploads/77777777-7777-4777-7777-777777777777.png",
+                 SHOP+"/uploads/../77777777-7777-4777-8777-777777777777.png",
+                 SHOP+"/uploads/77777777-7777-4777-8777-777777777777.jpg",
+                 OTHER+"/uploads/77777777-7777-4777-8777-777777777777.png"):
+        api,users,admin=setup()
+        users.stills[0]["object_path"]=path
+        assert api.handle("POST",f"/campaigns/{CID}/feature4-plans",
+                          "Bearer signed-A",{"day_id":DAY})[0]==409
+        assert admin.inserts==0
+    api,users,admin=setup()
+    users.stills[0]["id"]=OTHER
+    assert api.handle("POST",f"/campaigns/{CID}/feature4-plans",
+                      "Bearer signed-A",{"day_id":DAY})[0]==403
+    assert admin.inserts==0
