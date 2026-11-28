@@ -13,10 +13,9 @@
     "main_merge": "manual-integration only"
   },
   "summary": {
-    "open_prs": 4,
+    "open_prs": 3,
     "by_feature": {
       "unclassified": 2,
-      "issue249": 1,
       "feature4": 1
     }
   },
@@ -54,23 +53,6 @@
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1064"
-    },
-    {
-      "pr": 1146,
-      "title": "test(#249): verify actual served DEV frontend API origin and rollback",
-      "feature": "issue249",
-      "head_sha": "411f3e6f4a7b79b8f3cd508ff868de310126bf1f",
-      "base_branch": "main",
-      "work_owner": "manual-issue249-retirement-20261128",
-      "priority": "P1",
-      "phase": "test",
-      "checkpoint": {
-        "owner": "manual-issue249-retirement-20261128",
-        "ci": "Previous exact head #46185509953 passed 4/4. New head 411f3e6f reconciles latest main c511a68f and adds scoped credential-free public GET-only Flex baseline PR job. 46187479930 in_progress; 46187479974 in_progress",
-        "next_action": "Verify public served baseline and exact-head mandatory CI; source review. No protected deploy trigger, no frontend switch.",
-        "feature_done": false
-      },
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1146"
     },
     {
       "pr": 1163,
