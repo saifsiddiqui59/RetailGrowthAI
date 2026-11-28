@@ -13,30 +13,13 @@
     "main_merge": "manual-integration only"
   },
   "summary": {
-    "open_prs": 3,
+    "open_prs": 4,
     "by_feature": {
       "unclassified": 2,
-      "feature4": 1
+      "feature4": 2
     }
   },
   "entries": [
-    {
-      "pr": 1076,
-      "title": "test(#249): isolated DEV synthetic shop approval and real Playwright campaign canary",
-      "feature": "unclassified",
-      "head_sha": "b4b9f3f0396a27186f229dc8fe289f28e1e5708b",
-      "base_branch": "main",
-      "work_owner": "manual-issue249-auth-only-20261128",
-      "priority": "P1",
-      "phase": "blocked",
-      "checkpoint": {
-        "owner": "manual-issue249-auth-only-20261128",
-        "ci": "Exact-head Part1 #45048648868 SUCCESS 4/4, all four jobs individually verified",
-        "next_action": "Auth-only source extracted to #1135; separately review remaining tenant fixture work; no live activation.",
-        "feature_done": false
-      },
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1076"
-    },
     {
       "pr": 1064,
       "title": "Live title not verified",
@@ -55,6 +38,23 @@
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1064"
     },
     {
+      "pr": 1076,
+      "title": "test(#249): isolated DEV synthetic shop approval and real Playwright campaign canary",
+      "feature": "unclassified",
+      "head_sha": "b4b9f3f0396a27186f229dc8fe289f28e1e5708b",
+      "base_branch": "main",
+      "work_owner": "manual-issue249-auth-only-20261128",
+      "priority": "P1",
+      "phase": "blocked",
+      "checkpoint": {
+        "owner": "manual-issue249-auth-only-20261128",
+        "ci": "Exact-head Part1 #45048648868 SUCCESS 4/4, all four jobs individually verified",
+        "next_action": "Auth-only source extracted to #1135; separately review remaining tenant fixture work; no live activation.",
+        "feature_done": false
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1076"
+    },
+    {
       "pr": 1167,
       "title": "test(F2→F4): prepare retained campaign acceptance contract",
       "feature": "feature4",
@@ -70,6 +70,26 @@
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1167"
+    },
+    {
+      "pr": 1168,
+      "title": "test(F2→F4): verify saved two-shop campaign and day isolation",
+      "feature": "feature4",
+      "head_sha": "c52b85038ea26086dcc27fbc5823ab3c183b6674",
+      "base_branch": "main",
+      "work_owner": "manual-integration-chat-f2-f4-saved-pair",
+      "priority": "P0",
+      "phase": "needs-triage",
+      "checkpoint": {
+        "owner": "manual-integration-chat-f2-f4-saved-pair",
+        "head_sha": "c52b85038ea26086dcc27fbc5823ab3c183b6674",
+        "commits": 1,
+        "tests": "Four offline regression cases added; not yet verified",
+        "ci": "Queued #46196874707",
+        "next_action": "Inspect exact-head 4/4; then serialize main source merge and update #1156 with accepted evidence. Hosted planner package/config/queue proof still required.",
+        "feature_done": false
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1168"
     }
   ],
   "last_inventory_checked_at": "2026-11-28T19:00:00Z"
