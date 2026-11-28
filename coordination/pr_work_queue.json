@@ -73,21 +73,21 @@
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1146"
     },
     {
-      "pr": 1161,
-      "title": "ops(F4): owner-delegated DEV retained media dispatch",
+      "pr": 1163,
+      "title": "fix(F2→F4): accept registered private upload object UUIDs",
       "feature": "feature4",
-      "head_sha": "5d3928a227ad55406232129cc4ccbff065ebe474",
+      "head_sha": "55b7499e2fd8b27895125ab321f0b0d3e7a09378",
       "base_branch": "main",
       "work_owner": "manual-f2-f4-retained-media-20261129",
       "priority": "P0",
-      "phase": "test",
+      "phase": "review",
       "checkpoint": {
         "owner": "manual-f2-f4-retained-media-20261129",
-        "ci": "Prior exact head #46183381943 passed; reconciled with 8eecebeb, fresh CI pending",
-        "next_action": "Check fresh exact-head CI; owner-requested dispatch only, no environment approval bypass",
+        "ci": "Exact head #46186615121 4/4 verified; Y1 offline artifact #46186615182 succeeded",
+        "next_action": "Source review and serialized merge; no deployment",
         "feature_done": false
       },
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1161"
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1163"
     }
   ],
   "last_inventory_checked_at": "2026-11-28T19:00:00Z"
