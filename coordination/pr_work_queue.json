@@ -76,15 +76,15 @@
       "pr": 1161,
       "title": "ops(F4): owner-delegated DEV retained media dispatch",
       "feature": "feature4",
-      "head_sha": "d5ce5ba2dcd03b7b584edd4103d43239af18e7c9",
+      "head_sha": "5d3928a227ad55406232129cc4ccbff065ebe474",
       "base_branch": "main",
       "work_owner": "manual-f2-f4-retained-media-20261129",
       "priority": "P0",
       "phase": "test",
       "checkpoint": {
         "owner": "manual-f2-f4-retained-media-20261129",
-        "ci": "Pending exact-head 4/4",
-        "next_action": "Owner-requested one-time dispatch; review normal CI, retain target protected dev gate, no Y1 changes",
+        "ci": "Prior exact head #46183381943 passed; reconciled with 8eecebeb, fresh CI pending",
+        "next_action": "Check fresh exact-head CI; owner-requested dispatch only, no environment approval bypass",
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1161"
