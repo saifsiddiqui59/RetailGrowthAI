@@ -114,6 +114,14 @@ jobs:
             --source "$RUNNER_TEMP/release/y1-38-http-only.zip" \
             --deps "$RUNNER_TEMP/y1-deps" \
             --output "$RUNNER_TEMP/release/y1-38-http-vendored.zip"
+      - name: Validate short-worker SDK index offline without starting listeners
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s tests/infra -p 'test_p0249_short_worker_sdk.py' -v
+          python3 ops/p0249-y1-cutover/verify_short_worker_sdk.py \
+            --http-vendored "$RUNNER_TEMP/release/y1-38-http-vendored.zip" \
+            --short-source "$RUNNER_TEMP/release/y1-46-short-worker-stage.zip"
       - name: Retain vendored candidate and dependency provenance (offline only)
         uses: actions/upload-artifact@v4
         with:
