@@ -13,10 +13,10 @@
     "main_merge": "manual-integration only"
   },
   "summary": {
-    "open_prs": 5,
+    "open_prs": 4,
     "by_feature": {
       "unclassified": 2,
-      "issue249": 2,
+      "issue249": 1,
       "feature4": 1
     }
   },
@@ -59,15 +59,15 @@
       "pr": 1146,
       "title": "test(#249): verify actual served DEV frontend API origin and rollback",
       "feature": "issue249",
-      "head_sha": "99d1682930b2cff79621ac4795bbe5840a392647",
+      "head_sha": "8d24f049eb22721c3c3513cf513acecf62e37532",
       "base_branch": "main",
       "work_owner": "manual-issue249-retirement-20261128",
       "priority": "P1",
       "phase": "test",
       "checkpoint": {
         "owner": "manual-issue249-retirement-20261128",
-        "ci": "Prior #46179472931 4/4; latest reconciled exact-origin/HTML-bound negative regressions pending",
-        "next_action": "Fresh CI and source-only review; verify served origin through normal read-only workflow; no traffic cutover.",
+        "ci": "Previous #46180113492 4/4 verified; reconciled non-force with main a0ac2554 at 8d24f049. Fresh 46185509953 in_progress",
+        "next_action": "Verify exact-head four-job CI, source-only review, then read-only served origin check; no traffic cutover.",
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1146"
@@ -88,23 +88,6 @@
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1161"
-    },
-    {
-      "pr": 1162,
-      "title": "docs(#249): record vendored Y1 release handoff",
-      "feature": "issue249",
-      "head_sha": "334aaaf7ffbd9078de391b130706fbeae1ed477f",
-      "base_branch": "main",
-      "work_owner": "manual-issue249-core-stage-20261128",
-      "priority": "P1",
-      "phase": "test",
-      "checkpoint": {
-        "owner": "manual-issue249-core-stage-20261128",
-        "ci": "Docs-only PR #46184335940 in progress; #1159 postmerge main #46184145316 pending.",
-        "next_action": "Review append-only handoff, verify exact CI and current main, integrate without racing active protected release. Hosted remains 1/7.",
-        "feature_done": false
-      },
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1162"
     }
   ],
   "last_inventory_checked_at": "2026-11-28T19:00:00Z"
