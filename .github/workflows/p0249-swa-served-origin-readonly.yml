@@ -1,5 +1,11 @@
 name: "RetailGrowthAI #249 read-only served DEV frontend origin"
 on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/p0249-swa-served-origin-readonly.yml'
+      - 'scripts/deploy/verify_p0249_swa_origin.py'
+      - 'tests/infra/test_p0249_swa_served_origin.py'
   workflow_dispatch:
     inputs:
       expected:
@@ -14,7 +20,9 @@ concurrency:
   cancel-in-progress: false
 jobs:
   verify:
-    if: github.repository == 'saifsiddiqui59/RetailGrowthAI' && github.ref == 'refs/heads/main'
+    if: >-
+      github.repository == 'saifsiddiqui59/RetailGrowthAI' &&
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
@@ -31,3 +39,21 @@ jobs:
           set -euo pipefail
           case "$EXPECTED" in flex|y1) ;; *) exit 2 ;; esac
           python3 scripts/deploy/verify_p0249_swa_origin.py --expected "$EXPECTED"
+
+  baseline-preview:
+    # Public GET-only evidence before any cutover; never a deployment trigger.
+    if: >-
+      github.repository == 'saifsiddiqui59/RetailGrowthAI' &&
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'test/p0249-swa-served-origin-verification-20261128'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Verify current public DEV Flex frontend baseline (read only)
+        run: python3 scripts/deploy/verify_p0249_swa_origin.py --expected flex
