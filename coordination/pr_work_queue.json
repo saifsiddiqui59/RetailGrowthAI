@@ -13,10 +13,11 @@
     "main_merge": "manual-integration only"
   },
   "summary": {
-    "open_prs": 3,
+    "open_prs": 4,
     "by_feature": {
       "unclassified": 2,
-      "feature2": 1
+      "feature2": 1,
+      "issue249": 1
     }
   },
   "entries": [
@@ -70,6 +71,23 @@
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1165"
+    },
+    {
+      "pr": 1166,
+      "title": "test(#249): verify actual short-worker SDK binding metadata offline",
+      "feature": "issue249",
+      "head_sha": "9e9aa0bc247932580c8a6dbe5e69e51f8f378af6",
+      "base_branch": "main",
+      "work_owner": "manual-issue249-worker-sdk-20261129",
+      "priority": "P1",
+      "phase": "test",
+      "checkpoint": {
+        "owner": "manual-issue249-worker-sdk-20261129",
+        "ci": "46189303778 in_progress; 46189303738 in_progress",
+        "next_action": "Verify exact real SDK index 38 HTTP + 4 queue + 4 timer, no long worker; source CI and review only, no worker activation.",
+        "feature_done": false
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1166"
     }
   ],
   "last_inventory_checked_at": "2026-11-28T19:00:00Z"
