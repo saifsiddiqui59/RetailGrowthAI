@@ -25,7 +25,7 @@ def uuid(value, label):
     except (TypeError, AttributeError, ValueError) as exc:
         raise CreativeContractError("Invalid " + label) from exc
 
-SAFE_SHOP_IMAGE = re.compile(r"^([0-9a-f-]{36})/uploads/([0-9a-f-]{36})\.(png|jpg|webp)$")
+SAFE_SHOP_IMAGE = re.compile(r"^([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})/uploads/([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\.(png|jpg|webp)$")
 MIME = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}
 HEX = re.compile(r"^[0-9a-f]{64}$")
 
@@ -73,7 +73,9 @@ def saved_campaign_creative_proposal(campaign, day_id, media):
         m = SAFE_SHOP_IMAGE.fullmatch(path or "")
         if (aid in assets or bucket != "retailgrowth-media" or src != "UPLOAD"
                 or license_name != "owned" or mime not in MIME
-                or m is None or m[1] != sid or m[2] != aid
+                # Upload registration generates a separate database asset UUID.
+                # Bind the exact RLS-fetched asset row, not its filename UUID.
+                or m is None or m[1] != sid
                 or m[3] != MIME[mime]):
             raise CreativeContractError("Source image lacks exact same-shop private owned rights")
         assets[aid] = copy.deepcopy(row)
