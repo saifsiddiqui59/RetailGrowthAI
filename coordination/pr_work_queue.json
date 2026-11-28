@@ -16,8 +16,8 @@
     "open_prs": 4,
     "by_feature": {
       "unclassified": 2,
-      "feature4": 1,
-      "issue249": 1
+      "issue249": 1,
+      "feature2": 1
     }
   },
   "entries": [
@@ -56,23 +56,6 @@
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1064"
     },
     {
-      "pr": 1163,
-      "title": "fix(F2→F4): accept registered private upload object UUIDs",
-      "feature": "feature4",
-      "head_sha": "55b7499e2fd8b27895125ab321f0b0d3e7a09378",
-      "base_branch": "main",
-      "work_owner": "manual-f2-f4-retained-media-20261129",
-      "priority": "P0",
-      "phase": "review",
-      "checkpoint": {
-        "owner": "manual-f2-f4-retained-media-20261129",
-        "ci": "Exact head #46186615121 4/4 verified; Y1 offline artifact #46186615182 succeeded",
-        "next_action": "Source review and serialized merge; no deployment",
-        "feature_done": false
-      },
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1163"
-    },
-    {
       "pr": 1164,
       "title": "test(#249): independent public Y1 five-GET latency baseline",
       "feature": "issue249",
@@ -88,6 +71,23 @@
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1164"
+    },
+    {
+      "pr": 1165,
+      "title": "test(F2): isolate zero-cost retained DEV campaign planner",
+      "feature": "feature2",
+      "head_sha": "eca06cc9202ad5521666214d21de74f65fd4a491",
+      "base_branch": "main",
+      "work_owner": "manual-f2-f4-retained-media-20261129",
+      "priority": "P0",
+      "phase": "test",
+      "checkpoint": {
+        "owner": "manual-f2-f4-retained-media-20261129",
+        "ci": "New source CI #46188626063 in progress; previous #1163 main CI 4/4",
+        "next_action": "Verify exact head CI, review DEV-only deterministic lane. No activation until protected worker readiness; no paid inference.",
+        "feature_done": false
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1165"
     }
   ],
   "last_inventory_checked_at": "2026-11-28T19:00:00Z"
