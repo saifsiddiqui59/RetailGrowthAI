@@ -109,3 +109,43 @@ def test_planning_revocation_span_comes_after_failed_db_claim():
     assert len(spans)==1
     assert spans[0]["status"] == "DENIED"
     assert spans[0]["operation"] == "planning.denied"
+
+
+def test_retained_dev_fixture_cannot_construct_foundry_even_when_configured(monkeypatch):
+    from uuid import NAMESPACE_URL, uuid5
+    from admin_store import DEV_FIXTURE_ORIGIN, DEV_FIXTURE_MARK
+    import planning_worker
+    db = FakeAdmin()
+    db.origin = DEV_FIXTURE_ORIGIN
+    db.row["shop_id"] = str(uuid5(NAMESPACE_URL, DEV_FIXTURE_MARK + ":" + UID))
+    db.retained_fixture_verified = lambda row: True
+    def forbidden():
+        raise AssertionError("paid provider construction forbidden for fixture")
+    monkeypatch.setattr(planning_worker, "AzureFoundryProvider", forbidden)
+    # isinstance in mode reporting expects a type; use an unconstructable class.
+    class Forbidden:
+        def __init__(self):
+            forbidden()
+    monkeypatch.setattr(planning_worker, "AzureFoundryProvider", Forbidden)
+    assert process_campaign(CID, db, mock_enabled=True, retained_fixture_enabled=True) == "DRAFT"
+    assert len(db.finish_calls) == 1
+
+
+def test_retained_dev_fixture_denial_never_falls_through_to_paid_provider(monkeypatch):
+    from uuid import NAMESPACE_URL, uuid5
+    from admin_store import DEV_FIXTURE_ORIGIN, DEV_FIXTURE_MARK
+    import planning_worker
+    class Forbidden:
+        def __init__(self):
+            raise AssertionError("paid provider fallback forbidden")
+    monkeypatch.setattr(planning_worker, "AzureFoundryProvider", Forbidden)
+    for origin, mock, verified in ((DEV_FIXTURE_ORIGIN, True, False),
+                                   (DEV_FIXTURE_ORIGIN, False, True),
+                                   ("https://not-dev.supabase.co", True, True)):
+        db = FakeAdmin()
+        db.origin = origin
+        db.row["shop_id"] = str(uuid5(NAMESPACE_URL, DEV_FIXTURE_MARK + ":" + UID))
+        db.retained_fixture_verified = lambda row: verified
+        assert process_campaign(CID, db, mock_enabled=mock, retained_fixture_enabled=True) == "DENIED"
+        assert db.fail_calls == [("FIXTURE_PLANNER_SCOPE_DENIED", True)]
+        assert not db.finish_calls
