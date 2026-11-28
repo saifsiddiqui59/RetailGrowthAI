@@ -8,6 +8,7 @@ from ai_agents.providers import AzureFoundryProvider, MockFoundryProvider
 from ai_agents.reviewer import review_campaign
 from ai_agents.schemas import CampaignBrief, validate_campaign
 from tenant_store import StorageUnavailable
+from admin_store import DEV_FIXTURE_ORIGIN, retained_fixture_candidate
 from worker_trace_spans import emit_worker_span
 from ai_agents.observability import emit, ms, trace_id
 import time
@@ -17,7 +18,8 @@ class RetryableJob(Exception):
     pass
 
 
-def process_campaign(campaign_id, admin, *, mock_enabled=False, provider=None, span_sink=None):
+def process_campaign(campaign_id, admin, *, mock_enabled=False, provider=None, span_sink=None,
+                     retained_fixture_enabled=False):
     cid = str(UUID(campaign_id))
     trace = trace_id()
     started = time.monotonic()
@@ -48,6 +50,18 @@ def process_campaign(campaign_id, admin, *, mock_enabled=False, provider=None, s
         admin.fail(row, "ACCESS_REVOKED", permanent=True)
         worker_span("planning.denied", "DENIED")
         return "DENIED"
+    if provider is None and retained_fixture_enabled:
+        # Explicitly enabled DEV-only test lane. Never construct a paid provider
+        # for a candidate fixture, including a failed verification.
+        if getattr(admin, "origin", None) != DEV_FIXTURE_ORIGIN:
+            admin.fail(row, "FIXTURE_PLANNER_SCOPE_DENIED", permanent=True)
+            return "DENIED"
+        if retained_fixture_candidate(row):
+            if not mock_enabled or not admin.retained_fixture_verified(row):
+                admin.fail(row, "FIXTURE_PLANNER_SCOPE_DENIED", permanent=True)
+                worker_span("planning.denied", "DENIED")
+                return "DENIED"
+            provider = MockFoundryProvider()
     if provider is None:
         live = AzureFoundryProvider()
         if live.configured:

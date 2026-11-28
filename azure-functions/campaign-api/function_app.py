@@ -265,6 +265,7 @@ def plan_campaign(message: func.QueueMessage):
     process_campaign(
         cid, admin,
         mock_enabled=os.environ.get("RETAIL_ENABLE_MOCK_CAMPAIGNS") == "true",
+        retained_fixture_enabled=os.environ.get("RETAIL_ENABLE_DEV_RETAINED_FIXTURE_PLANNER") == "true",
         span_sink=_trusted_worker_span_sink(admin),
     )
 
