@@ -78,6 +78,8 @@ jobs:
         run: python3 scripts/deploy/feature4_original_package_inventory.py --integration
       - name: Classify safe original-package rollback inventory without exposing values
         run: python3 scripts/deploy/feature4_original_package_inventory.py
+      - name: Read and hash exact private deployment blob candidate
+        run: python3 scripts/deploy/feature4_original_package_candidate.py
       - name: Attest no deployment performed
         run: |
           echo 'Read-only original DEV package classification only: active immutable ZIP and same-run independent restore NOT proven; CPU_RENDER OFF; no Azure or customer writes.' >> "$GITHUB_STEP_SUMMARY"
