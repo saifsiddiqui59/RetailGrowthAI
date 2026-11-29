@@ -287,23 +287,38 @@
       "work_owner": "manual-feature7-20261129",
       "priority": "P0",
       "phase": "postmerge",
-      "claim": {
-        "owner": "manual-integration-chat-feature7",
-        "head_sha": "4b5f3e0973327e8ab2f015285887201176f85ae0",
-        "claimed_at": "2026-11-29T14:12:53.247Z",
-        "expires_at": "2026-11-29T15:42:53.247Z"
-      },
+      "claim": null,
       "checkpoint": {
-        "recorded_at": "2026-11-29T14:13:50.089Z",
+        "recorded_at": "2026-11-29T14:36:21.939Z",
         "owner": "manual-integration-chat-feature7",
         "head_sha": "4b5f3e0973327e8ab2f015285887201176f85ae0",
-        "ci_reported": "Exact PR 4/4 and actual inset PASS; merged; exact-main #46271649071",
+        "ci_reported": "Exact PR 4/4 and real inset preview PASS; exact main #46271649071 4/4 PASS",
         "self_review_comment_id": 7257130705,
-        "next_action": "Verify exact fresh main 4/4; independent reviewer handoff and actual ASR still pending.",
+        "next_action": "Source integration verified; hosted review/registration and actual ASR remain open.",
         "evidence_status": "worker-reported-unverified",
         "merge_sha": "90d87476bb5323a9ea4c708a9495a9970664fdaf"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1219"
+    },
+    {
+      "pr": 1220,
+      "title": "feat(Feature7): private reviewer host and current revision browser integration",
+      "feature": "F7",
+      "head_sha": "0faee79556d64e3d4f937605df11185c846aa2c8",
+      "base_branch": "main",
+      "work_owner": "manual-feature7-20261129",
+      "priority": "P0",
+      "phase": "test",
+      "claim": null,
+      "checkpoint": {
+        "recorded_at": "2026-11-29T14:36:21.935Z",
+        "owner": "manual-feature7-20261129",
+        "head_sha": "0faee79556d64e3d4f937605df11185c846aa2c8",
+        "ci_reported": "#46273710173 in_progress",
+        "next_action": "Verify new actual Chromium host suite and mandatory CI 4/4; fix failures in same PR. Coordinate authenticated F4 mount and real durable review endpoints separately.",
+        "evidence_status": "worker-reported-unverified"
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1220"
     }
   ],
   "last_inventory_checked_at": "2026-11-29T11:57:34Z"
