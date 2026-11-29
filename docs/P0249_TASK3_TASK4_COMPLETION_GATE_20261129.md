@@ -26,3 +26,30 @@ staging; this workflow does not duplicate it or authorize activation.
 When both complete jobs pass on reviewed main, record the exact run and full
 hosted evidence on issue #249 before marking tasks 3 and 4 DONE. This source PR
 does not close either task and does not dispatch a protected workflow.
+
+## 2026-11-29 follow-up: real hosted failure and guarded repair
+
+Protected #46244544143: both logins and signed fixture scope, private PNG
+storage and all 8 invalid writes passed. Signed render status/download
+passed for A; poster status failed 503 POSTER_RENDER_NOT_CONFIGURED.
+The new config job can explicitly stage ONLY missing CPU poster flags if
+the real Flex service is already enabled, exact shared connection and
+exclusive potential Flex poster ownership are proven and no conflicting
+target settings exist. It does not activate an AI provider, queue consumer,
+GPU, new resource or alter Flex. A failed configuration readback or health
+attempt restores only the same-run-owned missing settings when safe;
+uncertain state blocks and preserves the owner marker. The marker is retained
+after success for provenance and requires reconciliation before another stage.
+The separate read-only consent performs no config writes. The release
+concurrency group now spans the full workflow; config precedes independent
+Task 3 and Task 4 checks. Full acceptance remains intentionally blocked.
+
+Dependency ordering: inert Y1 package (#1197) -> exclusive planner handoff
+and deterministic fixture flags -> signed campaign submission by the F2-F4
+workstream -> positive signed readback; no circular requirement that full
+Task 3 pass before planner activation. Planner activation is not performed
+by this poster flag change. Worker and CPU handoff still need implementation.
+Original Flex host.json = 20 minutes; classic Y1 short-worker host = 9
+minutes (platform cap 10). The existing separate CPU job candidate remains
+1380 seconds with 1500-second DB lease and 2100-second queue invisibility.
+No timeout change or paid resource has been provisioned.
