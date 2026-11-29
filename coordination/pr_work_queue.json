@@ -255,11 +255,16 @@
       "work_owner": "manual-f2-f4-integration-20261129",
       "priority": "P0",
       "phase": "blocked",
-      "claim": null,
+      "claim": {
+        "owner": "manual-f2-f4-integration-20261129",
+        "head_sha": "14b7979542421a6ad973e8aeab539cd5db05de20",
+        "claimed_at": "2026-11-29T09:50:07.507Z",
+        "expires_at": "2026-11-29T11:20:07.511Z"
+      },
       "checkpoint": {
         "owner": "manual-f2-f4-integration-20261129",
         "ci": "Exact head 14b79795, #46245000730 four mandatory jobs passed.",
-        "next_action": "Owner 2026-11-29: Task 5 BLOCKED_BY_Y1 active planner handoff; no temporary planner, no more diagnostic churn. Merge reviewed source under serialized policy; then single consolidated hosted workflow. Task 6 independently prepare existing end-to-end render acceptance.",
+        "next_action": "Reconcile consumer with actual #1198 planner job and existing #1197 stage artifact; no separate receipt producer.",
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1193"
