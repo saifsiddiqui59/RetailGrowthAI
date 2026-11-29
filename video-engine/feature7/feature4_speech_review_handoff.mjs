@@ -53,7 +53,7 @@ export function createFeature4SpeechReviewHandoff({
     Array.isArray(cap.keep_projection)&&
     cap.keep_projection.length===plan.keep_segments.length&&
     Array.isArray(cap.feature4_caption_track)&&
-    cap.feature4_caption_track.length>0&&
+    cap.feature4_caption_track.length>0&&cap.feature4_caption_track.length<=3000&&
     [15,30,60].includes(cap.requested_reel_seconds)&&
     Number.isInteger(cap.actual_timeline_duration_ms)&&
     cap.actual_timeline_duration_ms>0,
@@ -115,7 +115,9 @@ export function createFeature4SpeechReviewHandoff({
   let last=0;
   for(const cue of cap.feature4_caption_track){
     check(cue&&typeof cue.text==='string'&&cue.text.length>0&&
-      cue.text.length<=90&&!/[<>\u0000-\u001f\u007f]/.test(cue.text)&&
+      cue.text.length<=90&&cue.text.trim().length>0&&
+      !/[<>\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069\ufeff\\]/u.test(cue.text)&&
+      !/[\ud800-\udfff]/u.test(cue.text)&&
       Number.isFinite(cue.start)&&Number.isFinite(cue.duration)&&
       cue.start>=last&&cue.duration>=.2&&
       (cue.start+cue.duration)*1000<=current+1,
