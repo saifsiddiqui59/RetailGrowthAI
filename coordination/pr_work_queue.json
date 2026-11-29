@@ -222,19 +222,14 @@
       "work_owner": "manual-integration",
       "priority": "P2",
       "phase": "needs-triage",
-      "claim": {
-        "owner": "manual-integration-chat-f1-credits",
-        "head_sha": "91503f317cad3a84c42014cf9dc8344aaaa08461",
-        "claimed_at": "2026-11-29T21:41:50.411Z",
-        "expires_at": "2026-11-29T23:11:50.411Z"
-      },
+      "claim": null,
       "checkpoint": {
         "owner": "manual-integration-chat-f1-credits",
         "head_sha": "91503f317cad3a84c42014cf9dc8344aaaa08461",
         "feature_done": false,
         "evidence_status": "worker-reported-unverified",
-        "ci_reported": "46520bcf SQL reached planner assertions then existing trial quota RG004; fixture now verifies denial and upgrades to STARTER while retaining original period wallet",
-        "next_action": "Verify final exact-head 4/4 + supplementary acceptance; eligible merge and fresh main CI."
+        "ci_reported": "Exact head mandatory 4/4 and all three supplementary workflows succeeded; merged cedd57dc",
+        "next_action": "Verify fresh main Part 1 CI on merge SHA; no hosted activation."
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1212"
     },
