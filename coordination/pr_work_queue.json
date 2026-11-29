@@ -217,24 +217,24 @@
       "pr": 1212,
       "title": "Feature #1 Phase 2: consolidated AI credits and subscription enhancement",
       "feature": "shared",
-      "head_sha": "b08984f7951b09d1bdbcc72515823e946fe43f35",
+      "head_sha": "28c5fd4c52898c451d044d808b38b424b967aa51",
       "base_branch": "main",
       "work_owner": "manual-integration",
       "priority": "P2",
       "phase": "needs-triage",
       "claim": {
         "owner": "manual-integration-chat-f1-credits",
-        "head_sha": "b08984f7951b09d1bdbcc72515823e946fe43f35",
+        "head_sha": "28c5fd4c52898c451d044d808b38b424b967aa51",
         "claimed_at": "2026-11-29T16:30:05.343Z",
         "expires_at": "2026-11-29T18:00:05.343Z"
       },
       "checkpoint": {
         "owner": "manual-integration-chat-f1-credits",
-        "head_sha": "b08984f7951b09d1bdbcc72515823e946fe43f35",
+        "head_sha": "28c5fd4c52898c451d044d808b38b424b967aa51",
         "feature_done": false,
         "evidence_status": "worker-reported-unverified",
-        "ci_reported": "Prior head 2036093d mandatory and three supplemental workflows passed; new coordinator SQL batch CI pending",
-        "next_action": "Validate exact-head durable coordinator SQL tests and integrate real feature-specific authorization, worker registration, budget and storage evidence; no activation or duplicate PR."
+        "ci_reported": "Previous exact head b08984f7 4/4 + three supplemental pass; consolidated head CI pending",
+        "next_action": "Verify final merged-base CI 4/4 and supplementary acceptance, source review, then eligible merge and fresh main CI. F5/F7 worker integration deferred to respective owners."
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1212"
     },
