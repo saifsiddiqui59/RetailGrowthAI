@@ -1,3 +1,7 @@
 # F7-F/J — canonical Feature4 review bridge
 
 Feature4's strict rg_video_v2 input does not accept campaign_id, asset_type or source_feature on the browser storyboard. Feature7 requires these fields for its separate review view. The new source-only Python bridge validates the actual Feature4 compiler and derives the minimal view from trusted server-owned assets; it preserves the original canonical F4 SHA. It does not authorize media, persist approval or dispatch a render. Tests exercise actual Node F7 proposal and receipt functions followed by actual Python F4 execute_approved_edit and render_inputs, including altered decision, stale draft and foreign/revoked source denial. All approval and transcript inputs remain synthetic. Exact-head CI pending. Hosted JWT/RLS, current grant loading, durable review and actual final render remain open. No shared API/schema, GPU, paid inference, production or WineShopPOS changes.
+
+## Offline staged media acceptance extension
+
+Added a real FFmpeg-generated 20-second H264/AAC source in the existing synthetic fixture, then exercised the F7 proposal/receipt, F4 native edit execution and real composition package. Assert the approved trim and original audio are represented in the composition, exact staged MP4 bytes are unchanged, and too-short source rejects before compilation. This is actual codec/composition acceptance, not a final MP4 render, hosted authorization or real ASR. Previous head #46243771552 passed 4/4 and both native bridge tests; new exact head must pass again. No new PR or cloud changes.
