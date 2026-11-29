@@ -13,9 +13,9 @@
     "main_merge": "manual-integration only"
   },
   "summary": {
-    "open_prs": 18,
+    "open_prs": 19,
     "by_feature": {
-      "issue249": 5,
+      "issue249": 6,
       "F3": 6,
       "shared": 1,
       "F2-F4": 1,
@@ -383,6 +383,24 @@
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1196"
+    },
+    {
+      "pr": 1197,
+      "title": "ops(#249): protected inert 46-function staging with 38 HTTP rollback",
+      "feature": "issue249",
+      "head_sha": "10e6c15b2e8e83434cfc4aefcff833cf7cb7154c",
+      "base_branch": "main",
+      "work_owner": "manual-issue249-inert-worker-stage-20261129",
+      "priority": "P0",
+      "phase": "test",
+      "claim": null,
+      "checkpoint": {
+        "owner": "manual-issue249-inert-worker-stage-20261129",
+        "ci": "Exact candidate #46244210746 and SDK artifact #46244210673 running.",
+        "next_action": "Validate source/rollback and same-run SDK proof; protected release review required; no active worker or Flex mutation.",
+        "feature_done": false
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1197"
     }
   ],
   "last_inventory_checked_at": "2026-11-29T08:30:35.632Z"
