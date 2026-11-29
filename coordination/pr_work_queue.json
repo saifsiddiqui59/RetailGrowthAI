@@ -303,14 +303,19 @@
       "base_branch": "main",
       "work_owner": "manual-feature7-20261129",
       "priority": "P0",
-      "phase": "test",
-      "claim": null,
-      "checkpoint": {
-        "recorded_at": "2026-11-29T16:48:29.040Z",
+      "phase": "coding",
+      "claim": {
         "owner": "manual-feature7-20261129",
         "head_sha": "89082f34ff31b7b16efaca57798de1f7010ec031",
-        "ci_reported": "Prior exact #46274578246 4/4 PASS; 1118 media passed and 11 skipped; merged current nonoverlapping Y1 main and added actual React mount lifecycle browser test. #46286036855 in_progress",
-        "next_action": "Verify final exact CI, especially React default-off/foreign scope/URL teardown; fix any actual failure then serialize merge. No new micro PR or live Y1 changes.",
+        "claimed_at": "2026-11-29T21:21:16.288Z",
+        "expires_at": "2026-11-29T22:51:16.288Z"
+      },
+      "checkpoint": {
+        "recorded_at": "2026-11-29T21:21:16.288Z",
+        "owner": "manual-feature7-20261129",
+        "head_sha": "89082f34ff31b7b16efaca57798de1f7010ec031",
+        "ci_reported": "#46286036855 3/4; frontend React fixture timed out before readiness, other jobs pass",
+        "next_action": "Fix Vite fixture bootstrap using actual application HTML; preserve checks; reconcile nonoverlapping Y1 main in one commit.",
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1220"
