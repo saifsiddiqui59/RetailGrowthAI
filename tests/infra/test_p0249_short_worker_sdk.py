@@ -1,6 +1,8 @@
 """Exact offline short-worker binding checks."""
 import copy
 import sys
+import tempfile
+from zipfile import ZipFile
 import unittest
 from pathlib import Path
 
@@ -50,3 +52,47 @@ class ShortWorkerSDKTests(unittest.TestCase):
             row["bindings"][0].update(change)
             with self.subTest(name=name), self.assertRaises(ValueError):
                 v.validate_metadata(data)
+
+
+class ShortWorkerLocalPackageTests(unittest.TestCase):
+    def make_inputs(self, root, *, drift=False, deps=True):
+        http = root / "http.zip"
+        short = root / "short.zip"
+        with ZipFile(http, "w") as z:
+            z.writestr(v.MEMBER, b"http source")
+            z.writestr("host.json", b"http host")
+            z.writestr("function_app.py", b"wrapper")
+            if deps:
+                z.writestr(v.PREFIX + "dependency.py", b"pinned dependency")
+        with ZipFile(short, "w") as z:
+            z.writestr(v.MEMBER, v.strip_only_long_render_trigger(v.ORIGINAL.read_bytes()))
+            z.writestr("host.json", v.SHORT_HOST.read_bytes())
+            z.writestr("function_app.py", b"changed" if drift else b"wrapper")
+        return http, short
+
+    def test_final_zip_preserves_dependencies_and_wrapper(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            http, short = self.make_inputs(root)
+            out = root / "local.zip"
+            v.build_local_package(http, short, out)
+            with ZipFile(out) as z:
+                self.assertEqual(z.read(v.PREFIX + "dependency.py"), b"pinned dependency")
+                self.assertEqual(z.read("function_app.py"), b"wrapper")
+                self.assertEqual(z.read("host.json"), v.SHORT_HOST.read_bytes())
+                self.assertEqual(z.read(v.MEMBER), v.strip_only_long_render_trigger(v.ORIGINAL.read_bytes()))
+                self.assertIsNone(z.testzip())
+            before = out.read_bytes()
+            with self.assertRaisesRegex(ValueError, "OUTPUT_EXISTS"):
+                v.build_local_package(http, short, out)
+            self.assertEqual(out.read_bytes(), before)
+
+    def test_drift_and_missing_dependencies_never_leave_candidate(self):
+        for drift, deps in ((True, True), (False, False)):
+            with tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                http, short = self.make_inputs(root, drift=drift, deps=deps)
+                out = root / "local.zip"
+                with self.assertRaises(ValueError):
+                    v.build_local_package(http, short, out)
+                self.assertFalse(out.exists())

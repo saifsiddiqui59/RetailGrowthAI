@@ -114,7 +114,7 @@ jobs:
             --source "$RUNNER_TEMP/release/y1-38-http-only.zip" \
             --deps "$RUNNER_TEMP/y1-deps" \
             --output "$RUNNER_TEMP/release/y1-38-http-vendored.zip"
-      - name: Validate short-worker SDK index offline without starting listeners
+      - name: Validate local vendored short-worker ZIP and SDK index without starting listeners
         shell: bash
         run: |
           set -euo pipefail

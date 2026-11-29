@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Offline exact SDK metadata proof for 38 HTTP plus eight short workers.
 
-No host startup, handler execution, credentials, network, or publishable worker ZIP.
+No host startup, handler execution, credentials, network, or uploaded worker ZIP.
 The existing verified vendored HTTP ZIP supplies dependencies. The already
 verified short-stage source supplies only the two deliberately changed members.
 """
 import argparse
+import copy
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -13,7 +15,7 @@ import stat
 import subprocess
 import sys
 import tempfile
-from zipfile import ZipFile
+from zipfile import ZipFile, ZIP_DEFLATED
 
 from prepare_http_only import HTTP, MEMBER, ORIGINAL, SHORT_HOST, strip_only_long_render_trigger
 from vendor_http_package import MAX_FILES, MAX_TOTAL, PREFIX, safe_name
@@ -64,23 +66,61 @@ def check_archive(z):
         raise ValueError("UNSAFE_SHORT_STAGE_ARCHIVE")
 
 
+def build_local_package(http_zip, short_zip, output):
+    """Build one local ZIP; preserve every dependency and non-stage member.
+
+    This is not a release or authorization. The offline workflow never
+    uploads the consumer-bearing ZIP; a future protected release must
+    independently rebuild and verify it before any live handoff.
+    """
+    if output.exists() or output.is_symlink():
+        raise ValueError("SHORT_STAGE_OUTPUT_EXISTS")
+    with ZipFile(http_zip) as http, ZipFile(short_zip) as short:
+        check_archive(http)
+        check_archive(short)
+        original = {n for n in http.namelist() if not n.startswith(PREFIX)}
+        if original != set(short.namelist()):
+            raise ValueError("SHORT_STAGE_INVENTORY_DRIFT")
+        if any(http.read(n) != short.read(n) for n in original - {MEMBER, "host.json"}):
+            raise ValueError("SHORT_STAGE_SOURCE_DRIFT")
+        if (short.read(MEMBER) != strip_only_long_render_trigger(ORIGINAL.read_bytes())
+                or short.read("host.json") != SHORT_HOST.read_bytes()):
+            raise ValueError("SHORT_STAGE_CONTRACT_DRIFT")
+        if not any(n.startswith(PREFIX) for n in http.namelist()):
+            raise ValueError("SHORT_STAGE_DEPENDENCIES_ABSENT")
+        created = False
+        try:
+            with ZipFile(output, "x", ZIP_DEFLATED) as target:
+                created = True
+                for entry in http.infolist():
+                    upstream = short if entry.filename in (MEMBER, "host.json") else http
+                    target.writestr(copy.copy(upstream.getinfo(entry.filename)), upstream.read(entry.filename))
+            with ZipFile(output) as target:
+                check_archive(target)
+                if target.namelist() != http.namelist():
+                    raise ValueError("SHORT_STAGE_FINAL_INVENTORY_DRIFT")
+                for name in target.namelist():
+                    upstream = short if name in (MEMBER, "host.json") else http
+                    if (target.read(name) != upstream.read(name)
+                            or target.getinfo(name).external_attr != upstream.getinfo(name).external_attr):
+                        raise ValueError("SHORT_STAGE_FINAL_MEMBER_DRIFT")
+        except Exception:
+            if created:
+                output.unlink(missing_ok=True)
+            raise
+
+
 def verify(http_zip, short_zip):
     with tempfile.TemporaryDirectory(prefix="p0249-short-index-") as directory:
-        root = Path(directory)
-        with ZipFile(http_zip) as http, ZipFile(short_zip) as short:
-            check_archive(http)
-            check_archive(short)
-            original = {n for n in http.namelist() if not n.startswith(PREFIX)}
-            if original != set(short.namelist()):
-                raise ValueError("SHORT_STAGE_INVENTORY_DRIFT")
-            if any(http.read(n) != short.read(n) for n in original - {MEMBER, "host.json"}):
-                raise ValueError("SHORT_STAGE_SOURCE_DRIFT")
-            if (short.read(MEMBER) != strip_only_long_render_trigger(ORIGINAL.read_bytes())
-                    or short.read("host.json") != SHORT_HOST.read_bytes()):
-                raise ValueError("SHORT_STAGE_CONTRACT_DRIFT")
-            http.extractall(root)
-            for name in (MEMBER, "host.json"):
-                (root / name).write_bytes(short.read(name))
+        root = Path(directory) / "extracted"
+        root.mkdir()
+        package = Path(directory) / "y1-46-short-worker-vendored.zip"
+        build_local_package(http_zip, short_zip, package)
+        with package.open("rb") as stream:
+            digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        with ZipFile(package) as z:
+            check_archive(z)
+            z.extractall(root)
         program = r'''
 import json, socket, sys
 from pathlib import Path
@@ -105,6 +145,7 @@ print(json.dumps(rows))
             raise RuntimeError("SHORT_WORKER_SDK_IMPORT_FAILED")
         validate_metadata(json.loads(result.stdout))
         print("P0249_SHORT_WORKER_REAL_SDK_INDEX=38_HTTP_4_QUEUE_4_TIMER_NO_LONG_RENDER")
+        print("P0249_SHORT_WORKER_LOCAL_ZIP_SHA256=" + digest)
         print("P0249_SHORT_WORKER_HOSTED_ACTIVATION=false")
 
 
