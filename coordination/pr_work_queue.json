@@ -223,10 +223,10 @@
       "priority": "P2",
       "phase": "needs-triage",
       "claim": {
-        "owner": "manual-integration-chat-f1-credits",
+        "owner": "schedule-f1-credit-run8-20261129T184640Z",
         "head_sha": "28c5fd4c52898c451d044d808b38b424b967aa51",
-        "claimed_at": "2026-11-29T16:30:05.343Z",
-        "expires_at": "2026-11-29T18:00:05.343Z"
+        "claimed_at": "2026-11-29T18:46:40.000Z",
+        "expires_at": "2026-11-29T20:16:40.000Z"
       },
       "checkpoint": {
         "owner": "manual-integration-chat-f1-credits",
