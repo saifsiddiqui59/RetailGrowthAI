@@ -2,7 +2,7 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import ModuleType, SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import sys
 import unittest
 
@@ -49,6 +49,8 @@ class FluxT4Tests(unittest.TestCase):
             is_bf16_supported=lambda:bf16,
             get_device_properties=lambda idx:SimpleNamespace(total_memory=vram*1024**3),
             synchronize=lambda idx:None,
+            memory_allocated=lambda idx:0,
+            reset_peak_memory_stats=Mock(),
             max_memory_allocated=lambda idx:1024, # fake CUDA allocation evidence
 
         )
@@ -85,6 +87,21 @@ class FluxT4Tests(unittest.TestCase):
             with self.assertRaisesRegex(ProviderBlocked, "did not allocate device memory"):
                 worker(InferenceJob(SHOP,JOB,"human_model",prompt="adult fashion item"),{})
             self.assertFalse(worker.actual_cuda_verified)
+
+    def test_cached_weights_or_previous_peak_cannot_attest_next_inference(self):
+        fake = self.make_modules()
+        cuda = fake["torch"].cuda
+        with TemporaryDirectory() as tmp, patch.dict(sys.modules, fake):
+            worker = OfflineFluxKlein4B(tmp, height=512, width=512)
+            job = InferenceJob(SHOP, JOB, "human_model", prompt="adult fashion item")
+            worker(job, {})
+            self.assertTrue(worker.actual_cuda_verified)
+            cuda.memory_allocated = lambda idx: 1024
+            cuda.max_memory_allocated = lambda idx: 1024
+            with self.assertRaisesRegex(ProviderBlocked, "during this inference"):
+                worker(job, {})
+            self.assertFalse(worker.actual_cuda_verified)
+            self.assertEqual(cuda.reset_peak_memory_stats.call_count, 2)
 
     def test_bad_cuda_and_under_14gb_rejected_before_loading_model(self):
         for cap,vram in (((6,0),16),((7,5),12)):

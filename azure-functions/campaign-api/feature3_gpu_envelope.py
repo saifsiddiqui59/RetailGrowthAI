@@ -19,21 +19,21 @@ class GPUEnvelopeDenied(ValueError):
     pass
 
 
-def _id(value):
+def _id(value, *, versions=(4,)):
     if type(value) is not str or len(value) != 36:
         raise GPUEnvelopeDenied("Canonical GPU dispatch resource ID required")
     try:
         parsed = UUID(value)
     except (TypeError, AttributeError, ValueError) as exc:
         raise GPUEnvelopeDenied("Untrusted GPU dispatch identifier") from exc
-    if parsed.version != 4 or str(parsed) != value:
-        raise GPUEnvelopeDenied("Only canonical random UUIDv4 resource IDs accepted")
+    if parsed.version not in versions or str(parsed) != value:
+        raise GPUEnvelopeDenied("Unsupported or noncanonical GPU dispatch resource UUID")
     return value
 
 
 def encode_dispatch_envelope(shop_id, job_id):
     """Use for current SQL-claimed outbox rows only; no queue send here."""
-    record = {"schema": _SCHEMA, "shop_id": _id(shop_id), "job_id": _id(job_id)}
+    record = {"schema": _SCHEMA, "shop_id": _id(shop_id, versions=(4, 5)), "job_id": _id(job_id)}
     return json.dumps(record, separators=(",", ":"), sort_keys=True)
 
 
@@ -83,4 +83,4 @@ def decode_dispatch_envelope(payload):
     if (not isinstance(parsed, dict) or set(parsed) != _KEYS or
             parsed.get("schema") != _SCHEMA):
         raise GPUEnvelopeDenied("Queue envelope must contain IDs and schema only")
-    return {"shop_id": _id(parsed["shop_id"]), "job_id": _id(parsed["job_id"])}
+    return {"shop_id": _id(parsed["shop_id"], versions=(4, 5)), "job_id": _id(parsed["job_id"])}
