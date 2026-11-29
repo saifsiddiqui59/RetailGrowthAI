@@ -160,3 +160,15 @@ class ProtectedTask5(unittest.TestCase):
             new["paid_key"]="not-allowed"
             with self.assertRaises(RuntimeError):
                 grant("b",{"id":"shop-b"},{"shop_id":"shop-b"})
+
+
+    def test_runner_temp_only_in_execution_step_context(self):
+        # GitHub rejects runner.* in jobs.<job_id>.env before scheduling
+        # any job, even when regular PR CI passes. Protect actual registration.
+        workflow = (ROOT / ".github/workflows/retail-dev-f2-f4-task5-acceptance.yml").read_text()
+        before_steps, steps = workflow.split("    steps:\n", 1)
+        self.assertNotIn("runner.", before_steps)
+        self.assertEqual(steps.count("RGAI_P0249_STAGE_ARTIFACT_DIR:"), 1)
+        final_step = steps.split("      - name: Verify active planner, submit retained pair once, verify saved drafts and Y1 isolation", 1)[1]
+        self.assertIn("RGAI_P0249_STAGE_ARTIFACT_DIR: ${{ runner.temp }}/stage-proof", final_step)
+        self.assertIn("path: ${{ runner.temp }}/stage-proof", steps)
