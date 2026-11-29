@@ -546,8 +546,8 @@
         "head_sha": "cc99c2f604dfafec9f7b0bae828559e46d0106fb",
         "merge_sha": "a4bd1a7590298c7987a1c7e4334cd0c961a927ce",
         "recorded_at": "2026-11-29T10:31:43Z",
-        "ci_reported": "Exact-head 4/4 and 6/6 verified. Source merged; fresh main [{\"id\":46252822237,\"status\":\"in_progress\",\"conclusion\":null}]",
-        "next_action": "Verify fresh main 4/4; #1208 owns durable pin/loader. GPU and hosted release OFF.",
+        "ci_reported": "Merged a4bd1a75; fresh main #46252822237 4/4 verified",
+        "next_action": "Source integrated; #1208 owns durable pin/loader.",
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1205"
@@ -578,23 +578,18 @@
       "pr": 1208,
       "title": "feat(Feature3): durable private VTON reference pin and loader",
       "feature": "F3",
-      "head_sha": "e99b7e78b1bf7cfd82d45296240d82db03ce1ab0",
+      "head_sha": "fa17b195e507d76ee8af7488c9bec34ffb013930",
       "base_branch": "main",
       "work_owner": "schedule-f3",
       "priority": "P0",
       "phase": "test",
-      "claim": {
-        "owner": "manual-integration-chat-feature3-batch6",
-        "head_sha": "e99b7e78b1bf7cfd82d45296240d82db03ce1ab0",
-        "claimed_at": "2026-11-29T10:46:00Z",
-        "expires_at": "2026-11-29T12:16:00Z"
-      },
+      "claim": null,
       "checkpoint": {
-        "owner": "manual-integration-chat-feature3-batch5",
-        "head_sha": "e99b7e78b1bf7cfd82d45296240d82db03ce1ab0",
-        "recorded_at": "2026-11-29T10:31:43Z",
-        "ci_reported": "[{\"id\":46252759425,\"n\":\"RetailGrowthAI Part 1 CI\",\"c\":null,\"s\":\"in_progress\"},{\"id\":46252759422,\"n\":\"RetailGrowthAI #249 Y1 38-route HTTP source artifact (NO Azure release)\",\"c\":null,\"s\":\"in_progress\"},{\"id\":46252759446,\"n\":\"RetailGrowthAI Feature 3 consolidated workstream acceptance\",\"c\":null,\"s\":\"in_progress\"}]",
-        "next_action": "Run exact head 4/4 and consolidated; disposable SQL/ACL and atomic rollback verification required before candidate release; no hosted SQL or GPU.",
+        "owner": "manual-integration-chat-feature3-batch6",
+        "head_sha": "fa17b195e507d76ee8af7488c9bec34ffb013930",
+        "recorded_at": "2026-11-29T10:46:00Z",
+        "ci_reported": "Prior head 4/4 and consolidated 6/6; new SQL test and media check pushed; fresh CI pending.",
+        "next_action": "Confirm disposable SQL executes; verify latest mandatory and consolidated CI, then source-only merge; no hosted SQL or GPU.",
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1208"
