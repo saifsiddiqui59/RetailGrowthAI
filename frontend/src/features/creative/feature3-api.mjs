@@ -77,6 +77,19 @@ export function createFeature3Api({ baseUrl, tokenProvider, fetchImpl = fetch,
   }
   const path = (cid,did) => '/campaigns/' + id(cid) + '/days/' + id(did) + '/feature3-designs'
   return Object.freeze({
+    getRegisteredSource: async (shopId,assetId) => {
+      const sid=id(shopId), aid=id(assetId)
+      const data=await request('GET','/shops/'+sid+'/feature3-source-assets/'+aid)
+      if (!exactFields(data,new Set(['shop_id','media_asset_id','mime_type','license_name',
+          'registered','private_bytes_verified','model_reviewed','gpu_eligible'])) ||
+          data.shop_id!==sid || data.media_asset_id!==aid || data.registered!==true ||
+          data.private_bytes_verified!==false || data.model_reviewed!==false || data.gpu_eligible!==false ||
+          !['image/png','image/jpeg','image/webp'].includes(data.mime_type) ||
+          !['owned','cc0','commercial','royalty_free'].includes(data.license_name)) {
+        throw Error('Untrusted registered product source')
+      }
+      return Object.freeze(data)
+    },
     listDesigns: async (shopId,campaignId,dayId) => {
       const sid = id(shopId), cid=id(campaignId), did=id(dayId)
       const data = await request('GET',path(cid,did))

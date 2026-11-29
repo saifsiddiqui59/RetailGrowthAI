@@ -71,3 +71,50 @@ export function createFeature3PrivateModelUrlLedger(
     owns(url) {return owned.has(url)},
   })
 }
+
+/** A current model catalog read is metadata only, but a changed or absent
+ * approved row must hide its decoded pixels before they reach the editor.
+ * The backend still independently verifies rights on every actual save/use.
+ */
+const MODEL_UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/
+const MODEL_FIELDS = new Set(['schema','model_id','owner_shop_id','scope','status',
+  'synthetic_adult','image_sha256','media_asset_id','label','license_id','attribution','approved_uses'])
+function modelPreviewIdentity(row, shopId) {
+  if (!row || typeof row !== 'object' || Array.isArray(row) ||
+      Object.keys(row).length !== MODEL_FIELDS.size ||
+      Object.keys(row).some(key => !MODEL_FIELDS.has(key)) ||
+      row.schema !== 'retailgrowth.model-library.v1' || row.scope !== 'shop' ||
+      row.owner_shop_id !== shopId || row.status !== 'APPROVED' || row.synthetic_adult !== true ||
+      typeof row.model_id !== 'string' || !MODEL_UUID.test(row.model_id) ||
+      typeof row.media_asset_id !== 'string' || !MODEL_UUID.test(row.media_asset_id) ||
+      typeof row.image_sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(row.image_sha256) ||
+      typeof row.label !== 'string' || !row.label.trim() || row.label.length > 64 ||
+      typeof row.attribution !== 'string' || row.attribution.length > 200 ||
+      !['CC0-1.0','CC-BY-4.0','REVIEWED-COMMERCIAL'].includes(row.license_id) ||
+      (row.license_id === 'CC-BY-4.0' && !row.attribution.trim()) ||
+      !Array.isArray(row.approved_uses) || row.approved_uses.length !== 1 ||
+      row.approved_uses[0] !== 'poster') return null
+  return JSON.stringify([row.model_id,row.media_asset_id,row.image_sha256,row.label,
+    row.license_id,row.attribution])
+}
+export function currentFeature3ModelCatalog(rows, shopId) {
+  if (typeof shopId !== 'string' || !MODEL_UUID.test(shopId) ||
+      !Array.isArray(rows) || rows.length > 50) return null
+  const models = new Map(), assets = new Set()
+  for (const row of rows) {
+    const identity = modelPreviewIdentity(row,shopId)
+    if (!identity || models.has(row.model_id) || assets.has(row.media_asset_id)) return null
+    models.set(row.model_id,identity)
+    assets.add(row.media_asset_id)
+  }
+  return models
+}
+export function modelPreviewsStillCurrent(previous, accepted, fresh, shopId) {
+  const catalog = currentFeature3ModelCatalog(fresh,shopId)
+  return previous instanceof Map && catalog instanceof Map && Array.isArray(accepted) &&
+    accepted.every(row => {
+      const identity = modelPreviewIdentity(row,shopId)
+      return identity !== null && previous.get(row.model_id) === identity &&
+        catalog.get(row.model_id) === identity
+    })
+}
