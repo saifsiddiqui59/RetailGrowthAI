@@ -30,7 +30,7 @@ import {proposeUploadedFootageEdits} from './video-engine/feature7/autobroll_sem
 process.stdout.write(JSON.stringify(proposeUploadedFootageEdits(JSON.parse(fs.readFileSync(0,'utf8')))));"""
 
 
-def fixture(video_cutaway=False):
+def fixture(video_cutaway=False,cutaway_mode="fullscreen"):
     draft,snapshot=video_pair()
     draft["music_asset_id"]=None
     snapshot["brand"]["logo_asset_id"]=None
@@ -52,7 +52,7 @@ def fixture(video_cutaway=False):
         {"word":"detail.","startMs":12000,"endMs":13000},
         {"word":"Sale","startMs":19300,"endMs":19600},
         {"word":"today.","startMs":19650,"endMs":20000}],
-        broll_candidates=[{"startIdx":2,"endIdx":3,"mode":"fullscreen",
+        broll_candidates=[{"startIdx":2,"endIdx":3,"mode":cutaway_mode,
                            "assetId":"photokurti"}])
     run=subprocess.run(["node","--input-type=module","-e",JS],cwd=ROOT,
         input=json.dumps(p),capture_output=True,text=True,check=True,timeout=20)
