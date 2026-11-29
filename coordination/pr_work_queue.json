@@ -13,13 +13,13 @@
     "main_merge": "manual-integration only"
   },
   "summary": {
-    "open_prs": 13,
+    "open_prs": 12,
     "by_feature": {
       "F2-F4": 2,
       "F3": 1,
       "F5": 1,
       "F7": 2,
-      "issue249": 5,
+      "issue249": 4,
       "shared": 2
     }
   },
@@ -250,28 +250,6 @@
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1214"
-    },
-    {
-      "pr": 1216,
-      "title": "ops(#249): owner-delegated fixture planner dispatch",
-      "feature": "issue249",
-      "head_sha": "550d0b6ef8edc8be39753a34b83ef7aa0d398f45",
-      "base_branch": "main",
-      "work_owner": "manual-issue249",
-      "priority": "P0",
-      "phase": "in-progress",
-      "claim": {
-        "owner": "manual-integration-chat-y1-release",
-        "head_sha": "550d0b6ef8edc8be39753a34b83ef7aa0d398f45",
-        "claimed_at": "2026-11-29T12:10:03.229Z",
-        "expires_at": "2026-11-29T13:40:03.229Z"
-      },
-      "checkpoint": {
-        "owner": "manual-integration-chat-y1-release",
-        "ci": "#46260794694",
-        "next_action": "Owner delegated one-shot protected planner dispatch after exact source CI; no DEV approval bypass."
-      },
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1216"
     }
   ],
   "last_inventory_checked_at": "2026-11-29T11:57:34Z"
