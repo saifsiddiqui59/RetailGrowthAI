@@ -42,5 +42,5 @@ class CompletionWorkflowContext(unittest.TestCase):
     def test_current_owner_requested_dispatch_defaults(self):
         text = WORKFLOW.read_text()
         self.assertIn("default: YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER", text)
-        self.assertIn("default: '46254795341'", text)
+        self.assertIn("default: '46258630570'", text)
         self.assertIn("reviewed_main_sha:\n        description: Exact reviewed current main SHA\n        required: true\n        type: string", text)

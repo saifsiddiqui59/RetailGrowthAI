@@ -12,7 +12,7 @@ on:
         description: Successful inert-46 staging run (default is current verified DEV stage)
         required: false
         type: string
-        default: '46254795341'
+        default: '46258630570'
       reviewed_main_sha:
         description: Exact reviewed current main SHA
         required: true

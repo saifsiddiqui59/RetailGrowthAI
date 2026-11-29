@@ -193,3 +193,13 @@ ownership or partial activation blocks before mutation. The stage confirmation
 is prefilled; only reviewed SHA must be entered. Retain the private release
 artifact for three days for the dependent planner receipt. No live operation
 in this source change.
+
+## Owner-delegated planner dispatch after successful refresh
+Protected inert refresh #46258630570 and fresh main #46258501094 passed.
+Owner explicitly requested assistant dispatch. The one-shot source workflow
+uses GitHub Actions write permission only, no cloud secrets; pins reviewed
+source, waits exact main 4/4, verifies fresh unexpired stage artifact and
+latest prior failed dispatch, and issues only the existing protected workflow
+with the reviewed SHA and exact new stage. No automatic retries. DEV approval,
+active ZIP, drain, single-owner and rollback guards remain in target workflow.
+Default stage is refreshed to #46258630570. Dispatch is not activation proof.
