@@ -1,0 +1,78 @@
+"""Source and mocked staging tests. No Azure, no network."""
+import json
+import sys
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "ops" / "p0249-y1-cutover"))
+import stage_inert_short_workers as m
+
+URL = "https://" + m.guard.STORAGE + ".blob.core.windows.net/private/"
+RUN = "123456789"
+
+class InertStageTests(unittest.TestCase):
+    def base(self):
+        return {m.HTTP_OWNER:"46234022837", m.FIVE_BACKUP:URL+"five.zip",
+                "WEBSITE_RUN_FROM_PACKAGE":URL+"38.zip",
+                "SCM_DO_BUILD_DURING_DEPLOYMENT":"true",
+                "ENABLE_ORYX_BUILD":"true"}
+
+    def test_exact_baseline_and_missing_flags(self):
+        s = self.base()
+        saved = m.baseline(s,m.ALL_HTTP_FUNCTIONS)
+        self.assertEqual(set(json.loads(saved[m.ABSENT])),set(m.FLAGS))
+        self.assertEqual(len(m.FLAGS),9)
+        for bad in ({**s,m.OWNER:RUN}, {**s,m.FLAGS[0]:"false"},
+                    {**s,m.HTTP_OWNER:"other"}, {**s,"WEBSITE_RUN_FROM_PACKAGE":"https://foreign.invalid/abc.zip"}):
+            with self.assertRaises(RuntimeError):
+                m.baseline(bad,m.ALL_HTTP_FUNCTIONS)
+        with self.assertRaises(RuntimeError):
+            m.baseline(s,m.EXPECTED_FULL_Y1_INDEX)
+
+    def test_owned_rejects_missing_flags_foreign_owner_and_unsafe_backup(self):
+        s=self.base()
+        s.update(m.baseline(s,m.ALL_HTTP_FUNCTIONS))
+        s.update({m.OWNER:RUN,**{k:"true" for k in m.FLAGS}})
+        self.assertEqual(set(m.owned(s,RUN)),set(m.FLAGS))
+        for bad in ({**s,m.OWNER:"other"}, {**s,m.FLAGS[0]:"false"},
+                    {**s,m.ABSENT:'["RETAIL_STORAGE"]'}, {**s,m.BACKUP:"https://foreign.invalid/pkg"}):
+            with self.assertRaises(RuntimeError):
+                m.owned(bad,RUN)
+
+    def test_settings_file_no_secret_argv_and_only_y1(self):
+        seen=[]
+        def runner(args, **kw):
+            self.assertIn(m.Y1,args)
+            self.assertNotIn(m.guard.FLEX_SITE,args)
+            self.assertNotIn(URL+"38.zip",str(args))
+            path=Path(args[args.index("--settings")+1][1:])
+            self.assertEqual(path.stat().st_mode & 0o777,0o600)
+            self.assertEqual(json.loads(path.read_text())[0]["value"],URL+"38.zip")
+            seen.append(path)
+            return SimpleNamespace(returncode=0)
+        m.write({m.BACKUP:URL+"38.zip"},runner)
+        self.assertFalse(seen[0].exists())
+        for vals in ({"RETAIL_STORAGE":"fake"}, {m.FLAGS[0]:"false"}):
+            with self.assertRaises(RuntimeError):
+                m.write(vals,lambda *_:self.fail("unexpected write"))
+
+    def test_verify_fails_if_any_flag_missing_no_mutation(self):
+        s=self.base()
+        s.update(m.baseline(s,m.ALL_HTTP_FUNCTIONS))
+        s.update({m.OWNER:RUN,**{k:"true" for k in m.FLAGS}})
+        del s[m.FLAGS[0]]
+        with patch.object(m.guard,"verify"), patch.object(m,"settings",return_value=s), patch.object(m,"write") as write:
+            with self.assertRaises(RuntimeError):
+                m.verify(RUN)
+            write.assert_not_called()
+
+    def test_protected_workflow_no_push_or_auto_activation(self):
+        text=(ROOT/".github/workflows/p0249-y1-stage-inert-46-protected.yml").read_text()
+        for x in ("workflow_dispatch:", "environment: dev", "YES-P0249-DEV-Y1-STAGE-46-ALL-DISABLED",
+                  "stage_inert_short_workers.py prepare", "stage_inert_short_workers.py verify",
+                  "stage_inert_short_workers.py rollback", "source.sha", "sha256sum --check --status"):
+            self.assertIn(x,text)
+        for x in ("\n  push:", "\n  pull_request:", "functionapp stop", "Disabled=false", "WineShopPOS"):
+            self.assertNotIn(x,text)
