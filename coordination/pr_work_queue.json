@@ -13,10 +13,10 @@
     "main_merge": "manual-integration only"
   },
   "summary": {
-    "open_prs": 4,
+    "open_prs": 5,
     "by_feature": {
       "unclassified": 2,
-      "issue249": 1,
+      "issue249": 2,
       "feature4": 1
     }
   },
@@ -90,6 +90,23 @@
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1172"
+    },
+    {
+      "pr": 1173,
+      "title": "test(#249): verify complete vendored short-worker package before handoff",
+      "feature": "issue249",
+      "head_sha": "f1b3552d4c90461259d8f08f87e03325064bc344",
+      "base_branch": "main",
+      "work_owner": "manual-issue249-worker-package-20261129",
+      "priority": "P0",
+      "phase": "test",
+      "checkpoint": {
+        "owner": "manual-issue249-worker-package-20261129",
+        "ci": "Pending offline artifact + exact 4/4",
+        "next_action": "Review temporary 46-function vendored archive and offline real SDK proof; no deployment or overlap with auth.",
+        "feature_done": false
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1173"
     }
   ],
   "last_inventory_checked_at": "2026-11-29T05:56:13Z"
