@@ -234,7 +234,7 @@ class TenantStore:
             item.get("storage_bucket") != "retailgrowth-media" or
             item.get("source") != "UPLOAD" or
             not isinstance(item.get("object_path"), str) or
-            not re.fullmatch(rf"{re.escape(sid)}/uploads/[0-9a-f]{{8}}-[0-9a-f]{{4}}-4[0-9a-f]{{3}}-[89ab][0-9a-f]{{3}}-[0-9a-f]{{12}}{re.escape(ext)}",
+            not re.fullmatch(rf"{re.escape(sid)}/uploads/[0-9a-f]{{8}}-[0-9a-f]{{4}}-[45][0-9a-f]{{3}}-[89ab][0-9a-f]{{3}}-[0-9a-f]{{12}}{re.escape(ext)}",
                              item["object_path"]) or
             item.get("license_name") not in
                 ("owned", "cc0", "royalty_free", "commercial") or
