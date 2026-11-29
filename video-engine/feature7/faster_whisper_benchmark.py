@@ -18,7 +18,7 @@ import unicodedata
 from faster_whisper_cpu import infer_audio, LocalFasterWhisperError
 
 def tokens(text: str) -> list[str]:
-    if not isinstance(text,str) or not text.strip():
+    if not isinstance(text,str) or not text.strip() or len(text)>65536:
         raise LocalFasterWhisperError("Independent human reference required")
     # Hindi/Marathi combining vowel signs are part of words (\\w splits
     # several Devanagari clusters); preserve Unicode letter/mark/number runs.
@@ -34,9 +34,15 @@ def tokens(text: str) -> list[str]:
     return result
 
 def word_error_rate(reference: str, hypothesis: str) -> dict:
-    ref=tokens(reference); hypo=tokens(hypothesis)
+    ref=tokens(reference)
+    if not isinstance(hypothesis,str):
+        raise LocalFasterWhisperError("Invalid ASR hypothesis")
+    # Silence or punctuation-only recognition is a full deletion, not a missing reference.
+    hypo=tokens(hypothesis) if hypothesis.strip() else []
     if not ref:
         raise LocalFasterWhisperError("Empty human reference words")
+    if len(ref)>3000 or len(hypo)>3000:
+        raise LocalFasterWhisperError("Word-error benchmark exceeds bounded token budget")
     # Standard Levenshtein word substitutions/deletions/insertions.
     earlier=list(range(len(hypo)+1))
     for i, expected in enumerate(ref,1):
