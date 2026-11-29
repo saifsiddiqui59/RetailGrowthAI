@@ -262,16 +262,16 @@
       "base_branch": "main",
       "work_owner": "manual-issue249",
       "priority": "P0",
-      "phase": "test",
-      "claim": null,
-      "checkpoint": {
+      "phase": "in-progress",
+      "claim": {
         "owner": "manual-integration-chat-y1",
         "head_sha": "e720206dbc617aa54e25bcbad98aa8158d851972",
-        "commits_reported": 1,
-        "tests_reported": "Added exact subscription proof, repeated drain guard, activation step receipt regression; exact previous head 4/4 + artifact pass",
-        "ci_reported": "Exact #46271729951 and artifact #46271729905 running",
-        "next_action": "After exact green + latest main check, merge #1218 and refresh protected inert package. Fixture handoff only, not credential staging; F2-F4 notified to recheck subscriptions. No ordinary activation.",
-        "evidence_status": "worker-reported-unverified"
+        "claimed_at": "2026-11-29T14:19:00Z",
+        "expires_at": "2026-11-29T15:49:00Z"
+      },
+      "checkpoint": {
+        "head_sha": "e720206dbc617aa54e25bcbad98aa8158d851972",
+        "next_action": "Exact 4/4 and artifact green; source-only review and serial integration"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1218"
     },
