@@ -382,14 +382,19 @@
       "base_branch": "main",
       "work_owner": "manual-feature7-20261129",
       "priority": "P0",
-      "phase": "test",
-      "claim": null,
-      "checkpoint": {
-        "recorded_at": "2026-11-29T09:19:15.251Z",
-        "owner": "manual-feature7-20261129",
+      "phase": "review",
+      "claim": {
+        "owner": "manual-integration-chat-feature7",
         "head_sha": "0a6935b55c019e73c1f32e31c0baf1ab215cc18d",
-        "ci_reported": "Five separate source heads 20/20; combined exact-head #46246764262 pending",
-        "next_action": "Verify exact combined 4/4 and relevant tests; serialized main merge then fresh exact-main CI and blob equivalence.",
+        "claimed_at": "2026-11-29T09:24:19.001Z",
+        "expires_at": "2026-11-29T10:54:19.001Z"
+      },
+      "checkpoint": {
+        "recorded_at": "2026-11-29T09:24:19.001Z",
+        "owner": "manual-integration-chat-feature7",
+        "head_sha": "0a6935b55c019e73c1f32e31c0baf1ab215cc18d",
+        "ci_reported": "Combined #46246764262 mandatory 4/4 PASS; media 1088 collected, 11 skipped. Current main ecdb830e #46246511276 4/4 PASS. Older #1179 postmerge verified #46243068365 4/4, no current merge in progress.",
+        "next_action": "Final exact-head self-review, recheck current main and protected dispatch holds; serialize merge and fresh main CI.",
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1196"
