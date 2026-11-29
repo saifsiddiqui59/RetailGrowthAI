@@ -30,18 +30,21 @@ import {proposeUploadedFootageEdits} from './video-engine/feature7/autobroll_sem
 process.stdout.write(JSON.stringify(proposeUploadedFootageEdits(JSON.parse(fs.readFileSync(0,'utf8')))));"""
 
 
-def fixture():
+def fixture(video_cutaway=False):
     draft,snapshot=video_pair()
     draft["music_asset_id"]=None
     snapshot["brand"]["logo_asset_id"]=None
     snapshot["assets"]["photokurti"]["source_feature"]="retailer"
+    if video_cutaway:
+        snapshot["assets"]["photokurti"].update(kind="video",mime_type="video/mp4",
+            object_path=snapshot["shop_id"]+"/feature4/cutaway-video.mp4")
     view=build_feature7_review_view(draft,snapshot)
     p=sample()
     p.update(shop_id=snapshot["shop_id"],campaign_id=snapshot["campaign_id"],
              draft=view["draft"])
     p["grants"][0].update(shop_id=p["shop_id"],asset_id="motionwalk")
     p["grants"][1].update(shop_id=p["shop_id"],asset_id="photokurti",
-                           media_type="image",has_audio=False)
+                           media_type="video" if video_cutaway else "image",has_audio=video_cutaway)
     p["footage"][0].update(asset_id="motionwalk",words=[
         {"word":"Welcome","startMs":5100,"endMs":5400},
         {"word":"store.","startMs":5500,"endMs":5900},
@@ -104,10 +107,10 @@ def audio_at(path,second):
     return round(rms,2)
 
 
-def native(output):
+def native(output,video_cutaway=False):
     output=Path(output).resolve(strict=True)
     checked(output.is_dir() and not any(output.iterdir()),"Empty private evidence directory required")
-    d,s,p=fixture()
+    d,s,p=fixture(video_cutaway)
     bound,review,current=prepared(d,s,p)
     with tempfile.TemporaryDirectory(prefix="f7-broll-native-") as tmp:
         root=Path(tmp);media=root/"media";media.mkdir(mode=0o700)
@@ -119,9 +122,16 @@ def native(output):
         generate_source(source)
         original=digest(source)
         # FFmpeg creates the test-only owned cutaway. No stock/customer assets.
-        subprocess.run(["ffmpeg","-nostdin","-v","error","-f","lavfi","-i",
-            "color=c=blue:s=320x568","-frames:v","1","-threads","1",str(image)],
-            check=True,capture_output=True,timeout=30)
+        if video_cutaway:
+            subprocess.run(["ffmpeg","-nostdin","-v","error","-f","lavfi","-i",
+                "color=c=blue:s=320x568:r=24:d=4","-f","lavfi","-i",
+                "sine=frequency=220:sample_rate=48000:duration=4",
+                "-c:v","libx264","-preset","ultrafast","-threads","2","-pix_fmt","yuv420p",
+                "-c:a","aac","-t","4",str(image)],check=True,capture_output=True,timeout=30)
+        else:
+            subprocess.run(["ffmpeg","-nostdin","-v","error","-f","lavfi","-i",
+                "color=c=blue:s=320x568","-frames:v","1","-threads","1",str(image)],
+                check=True,capture_output=True,timeout=30)
         subprocess.run(["ffmpeg","-nostdin","-v","error","-ss","5","-i",str(source),
             "-t","15","-map","0:a:0","-ac","1","-ar","48000","-c:a","pcm_s16le",str(wav)],
             check=True,capture_output=True,timeout=30)
@@ -160,7 +170,8 @@ def native(output):
             "derived_audio_sha256":before["originaldialogue"],"decoded_rgb":colors,
             "decoded_audio_rms_before_during_after":audio,"caption_white_pixel_count":white,
             "render_wall_seconds":result["render_wall_seconds"],
-            "native_fullscreen_broll_executed":True,"caption_pixels_verified":True,
+            "native_fullscreen_broll_executed":True,"cutaway_kind":"video" if video_cutaway else "image",
+            "caption_pixels_verified":True,
             "synthetic_original_audio_preserved":True,"test_only":True,
             "actual_speech_or_model_quality_verified":False,"hosted_acceptance":False,
             "customer_approved":False,"gpu_used":False}
@@ -173,4 +184,4 @@ def native(output):
 
 
 if __name__=="__main__":
-    print(json.dumps(native(sys.argv[1]),sort_keys=True))
+    print(json.dumps(native(sys.argv[1],video_cutaway="--video" in sys.argv[2:]),sort_keys=True))
