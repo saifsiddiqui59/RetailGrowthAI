@@ -13,12 +13,12 @@
     "main_merge": "manual-integration only"
   },
   "summary": {
-    "open_prs": 29,
+    "open_prs": 28,
     "by_feature": {
       "F2-F4": 2,
       "F3": 11,
-      "F7": 8,
-      "issue249": 7,
+      "F7": 9,
+      "issue249": 5,
       "shared": 1
     }
   },
@@ -401,29 +401,6 @@
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1196"
     },
     {
-      "pr": 1197,
-      "title": "ops(#249): protected inert 46-function staging with 38 HTTP rollback",
-      "feature": "issue249",
-      "head_sha": "92d2c68e0aa3b0c21022c45e22cabe3257788c3d",
-      "base_branch": "main",
-      "work_owner": "manual-issue249-inert-worker-stage-20261129",
-      "priority": "P0",
-      "phase": "in-progress",
-      "claim": {
-        "owner": "manual-integration-chat-y1-release",
-        "head_sha": "92d2c68e0aa3b0c21022c45e22cabe3257788c3d",
-        "claimed_at": "2026-11-29T10:53:26.500Z",
-        "expires_at": "2026-11-29T12:23:26.500Z"
-      },
-      "checkpoint": {
-        "owner": "manual-issue249-inert-worker-stage-20261129",
-        "ci": "#46244884477 4/4 PASS; #46244884502 source artifact PASS",
-        "next_action": "Owner explicitly delegated these two Y1 source merges; serial review and merge only, no cloud dispatch.",
-        "feature_done": false
-      },
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1197"
-    },
-    {
       "pr": 1199,
       "title": "test(Feature3): consolidated A–D workstream acceptance",
       "feature": "F3",
@@ -620,29 +597,6 @@
         "merge_sha": "5b7b29b37046421aa40114ef884d89e8e1b8f9a4"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1209"
-    },
-    {
-      "pr": 1198,
-      "title": "test(#249): consolidate Task 3 and Task 4 hosted acceptance gate",
-      "feature": "issue249",
-      "head_sha": "7558e06782bab2d552b79da106141b454c7be24f",
-      "base_branch": "main",
-      "work_owner": "manual-issue249",
-      "priority": "P0",
-      "phase": "in-progress",
-      "claim": {
-        "owner": "manual-integration-chat-y1-release",
-        "head_sha": "7558e06782bab2d552b79da106141b454c7be24f",
-        "claimed_at": "2026-11-29T10:53:26.500Z",
-        "expires_at": "2026-11-29T12:23:26.500Z"
-      },
-      "checkpoint": {
-        "owner": "manual-issue249",
-        "ci": "#46253009749 4/4 PASS; #46253009747 source artifact PASS; no workflow registration failure on current head observed",
-        "next_action": "Owner explicitly delegated these two Y1 source merges; serial review and merge only, no cloud dispatch.",
-        "feature_done": false
-      },
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1198"
     },
     {
       "pr": 1210,
