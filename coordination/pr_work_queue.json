@@ -352,18 +352,13 @@
       "base_branch": "main",
       "work_owner": "manual-issue249",
       "priority": "P0",
-      "phase": "in-progress",
-      "claim": {
-        "owner": "manual-integration-chat-y1",
-        "head_sha": "7b2a9cf20059428e79560d12f78688aa4ed74fdd",
-        "claimed_at": "2026-11-29T16:28:00Z",
-        "expires_at": "2026-11-29T17:58:00Z"
-      },
+      "phase": "needs-triage",
+      "claim": null,
       "checkpoint": {
         "owner": "manual-integration-chat-y1",
         "head_sha": "7b2a9cf20059428e79560d12f78688aa4ed74fdd",
-        "ci_reported": "Exact #46283631429 4/4 passed",
-        "next_action": "review and merge exact pinned owner-authorized dispatch",
+        "ci_reported": "PR exact 4/4 passed; merged 5d56c0fbc8030713e04c573cb036922a56583943",
+        "next_action": "Verify fresh main 4/4 and existing owner dispatch bridge; then verify protected actual handoff receipt.",
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1222"
