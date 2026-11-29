@@ -627,17 +627,14 @@
       "base_branch": "main",
       "work_owner": "manual-integration",
       "priority": "P2",
-      "phase": "in-progress",
-      "claim": {
+      "phase": "needs-triage",
+      "claim": null,
+      "checkpoint": {
         "owner": "manual-integration-chat-f1-credits",
         "head_sha": "4be20e9c72897e6d15d7583d65511868c972b477",
-        "claimed_at": "2026-11-29T11:24:49.227Z",
-        "expires_at": "2026-11-29T12:54:49.227Z"
-      },
-      "checkpoint": {
-        "head_sha": "4be20e9c72897e6d15d7583d65511868c972b477",
-        "next_action": "SQL delimiter failures in runs 46256290092 and 46256290096 corrected; inspect exact-head CI, continue remaining credit coverage.",
-        "ci": "Fresh exact-head CI pending",
+        "evidence_status": "worker-reported-unverified",
+        "ci_reported": "Latest #46257085625; exact-head completion not verified",
+        "next_action": "Finish missing feature5/7 durable job adapter wiring and full credit regression/quote validation in PR #1212; preserve latest concurrent changes and protected migration inventory; no activation.",
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1212"
