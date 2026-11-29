@@ -103,7 +103,7 @@ insert into public.shop_ai_budget_controls(shop_id,enabled,period_cap_usd,approv
  values('fc000000-0000-4000-8000-000000000011',true,0.05,now()+interval '1 day');
 set local role service_role;
 select set_config('request.jwt.claim.role','service_role',true);
-do $
+do $$
 declare s constant uuid:='fc000000-0000-4000-8000-000000000011';
  a constant uuid:='fc000000-0000-4000-8000-000000000001';
  j constant uuid:='fc000000-0000-4000-8000-000000000023';
@@ -120,9 +120,9 @@ begin
  receipt:=public.retail_credit_planner_reserve_ai_budget(s,a,0.001,j);
  if public.feature2_settle_ai_budget(receipt,0.0008) is distinct from true then
   raise exception 'Planner USD settlement failed'; end if;
-end $;
+end $$;
 reset role;
-do $ begin
+do $$ begin
  if (select balance from retail_private.credit_wallets
      where shop_id='fc000000-0000-4000-8000-000000000011') is distinct from 90::bigint
    or exists(select 1 from retail_private.credit_reservations
@@ -132,7 +132,7 @@ do $ begin
  then raise exception 'Planner charged twice or lost USD accounting'; end if;
  if has_function_privilege('authenticated','public.retail_credit_planner_reserve_ai_budget(uuid,uuid,numeric,uuid)','EXECUTE')
  then raise exception 'Browser can select planner-only budget path'; end if;
-end $;
+end $$;
 update public.campaigns set status='DRAFT' where id='fc000000-0000-4000-8000-000000000023';
 do $$ begin
  if not exists(select 1 from retail_private.credit_reservations where
