@@ -603,23 +603,18 @@
       "pr": 1210,
       "title": "feat(Feature7): bind B-roll original audio to private source and review rights",
       "feature": "F7",
-      "head_sha": "e1a372050ad6fa12c8ded89401fa33dcaa808460",
+      "head_sha": "16d21309599b2dafa7c6ef9860663d63e87efd33",
       "base_branch": "main",
       "work_owner": "manual-feature7-20261129",
       "priority": "P0",
-      "phase": "coding",
-      "claim": {
-        "owner": "manual-feature7-20261129",
-        "head_sha": "e1a372050ad6fa12c8ded89401fa33dcaa808460",
-        "claimed_at": "2026-11-29T11:13:11.693Z",
-        "expires_at": "2026-11-29T12:43:11.693Z"
-      },
+      "phase": "test",
+      "claim": null,
       "checkpoint": {
-        "recorded_at": "2026-11-29T11:06:40.858Z",
+        "recorded_at": "2026-11-29T11:13:43.487Z",
         "owner": "manual-feature7-20261129",
-        "head_sha": "e1a372050ad6fa12c8ded89401fa33dcaa808460",
-        "ci_reported": "Previous exact #46254542754 4/4 PASS, 1105 passed 11 skipped; identical three blobs on reconciled head. #46255578602 in_progress",
-        "next_action": "Preserve three exact F7 blobs and reconcile nonoverlapping F3 main merge; rerun exact CI.",
+        "head_sha": "16d21309599b2dafa7c6ef9860663d63e87efd33",
+        "ci_reported": "Two previous exact heads 4/4 PASS (#46254542754, #46255578602); all three blobs unchanged; #46256175384 queued",
+        "next_action": "Verify exact new-head CI; serialize merge with Y1 protected handoff. No further source changes unless a real test or implementation gap.",
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1210"
