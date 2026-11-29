@@ -79,7 +79,8 @@ export function mountPrivateReviewHost({target,review,read_current_review,
       'Review request scope mismatch');
     checking=true;
     try{
-      await current();
+      try{await current();}
+      catch(e){destroy();throw e;}
       alive();
       forwarded=true;
       const send=caption?submit_caption_request:submit_review_request;
