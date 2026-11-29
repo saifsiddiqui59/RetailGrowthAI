@@ -4,6 +4,7 @@ The handoff receipt must come from the reviewed, successful protected Y1
 worker release, not an inventory or caller-supplied boolean. The release
 workflow and receipt producer are owned by Issue #249, not by this module.
 """
+import ast
 import hashlib
 import json
 import os
@@ -56,7 +57,7 @@ def validate_handoff(run, receipt, run_id, now=None):
     require(0 <= age <= 86400, "HANDOFF_RECEIPT_STALE")
     require(set(receipt) == {"schema_version", "run_id", "source_sha",
                             "package_sha256", "target", *RECEIPT_FLAGS} and
-            receipt["schema_version"] == 1 and receipt["run_id"] == run_id and
+            type(receipt["schema_version"]) is int and receipt["schema_version"] == 1 and receipt["run_id"] == run_id and
             receipt["source_sha"] == sha and
             receipt["target"] == "rgai-dev-y1-p0249-d4e5ddbd" and
             isinstance(receipt["package_sha256"], str) and
@@ -100,6 +101,39 @@ def check_inventory(proof, *, initial):
                 "PLANNER_QUEUE_NOT_EMPTY_BEFORE_SUBMISSION")
 
 
+PLANNER_SOURCE_MEMBERS = {
+    **{"azure-functions/campaign-api/" + name: "azure-functions/campaign-api/" + name
+       for name in ("planning_worker.py", "admin_store.py", "tenant_store.py")},
+    **{"ai_agents/" + name: "ai-agents/src/ai_agents/" + name
+       for name in ("providers.py", "planner.py", "schemas.py", "reviewer.py")},
+}
+TRIGGER_MEMBER = "azure-functions/campaign-api/function_app.py"
+
+
+def verify_planner_source(package, root=ROOT):
+    """Check actual fixture-provider path and selected trigger registrations."""
+    def read(member):
+        require(package.namelist().count(member) == 1 and
+                package.getinfo(member).file_size <= 2 * 1024 * 1024,
+                "ACTIVE_FIXTURE_PLANNER_SOURCE_MISMATCH")
+        return package.read(member)
+    for member, source in PLANNER_SOURCE_MEMBERS.items():
+        require(read(member) == (root / source).read_bytes(),
+                "ACTIVE_FIXTURE_PLANNER_SOURCE_MISMATCH")
+    def triggers(source):
+        tree = ast.parse(source)
+        found = [node for node in tree.body
+                 if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and
+                 node.name in PLANNER_WORKERS]
+        require(len(found) == len(PLANNER_WORKERS) and
+                {node.name for node in found} == set(PLANNER_WORKERS),
+                "ACTIVE_PLANNER_TRIGGER_MISMATCH")
+        return {node.name: ast.dump(node, include_attributes=False) for node in found}
+    require(triggers(read(TRIGGER_MEMBER)) ==
+            triggers((root / TRIGGER_MEMBER).read_bytes()),
+            "ACTIVE_PLANNER_TRIGGER_MISMATCH")
+
+
 def verify_active_zip(uri, expected_digest):
     # The private package URI is read from the exact DEV app. Never log or
     # persist the URI, SAS, package bytes, or an HTTP exception containing it.
@@ -131,12 +165,7 @@ def verify_active_zip(uri, expected_digest):
                     "ACTIVE_PACKAGE_DIGEST_MISMATCH")
             package.seek(0)
             with zipfile.ZipFile(package) as z:
-                for name in ("planning_worker.py", "admin_store.py"):
-                    member = "azure-functions/campaign-api/" + name
-                    require(z.namelist().count(member) == 1 and
-                            z.getinfo(member).file_size <= 1024 * 1024 and
-                            z.read(member) == (ROOT / member).read_bytes(),
-                            "ACTIVE_FIXTURE_PLANNER_SOURCE_MISMATCH")
+                verify_planner_source(z)
     except Exception:
         raise RuntimeError("ACTIVE_PLANNER_PACKAGE_UNVERIFIED") from None
 
@@ -166,6 +195,11 @@ def readiness(digest, *, env):
         check_inventory(ownership.inventory(env), initial=not used)
         require(settings().get("WEBSITE_RUN_FROM_PACKAGE") == uri,
                 "ACTIVE_PACKAGE_POINTER_CHANGED")
+        # A stable URI alone cannot exclude an overwritten blob.
+        verify_active_zip(uri, digest)
+        require(settings().get("WEBSITE_RUN_FROM_PACKAGE") == uri,
+                "ACTIVE_PACKAGE_POINTER_CHANGED")
+        check_inventory(ownership.inventory(env), initial=not used)
         used.add(slot)
     return grant
 
