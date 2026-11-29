@@ -12,10 +12,12 @@ import {
   moveFeature3Layer, undoFeature3, redoFeature3,
   addFeature3Layer, removeFeature3Layer, replaceFeature3Image, validateFeature3Design,
 } from './feature3-design.mjs'
+import { feature3ContextKey } from './feature3-context.mjs'
+import { advanceEditorScope, isEditorScopeCurrent } from './feature3-editor-scope.mjs'
 import { encodeFeature3LocalBackup, decodeFeature3LocalBackup } from './feature3-local-backup.mjs'
 
 export default function Feature3KonvaEditor({
-  initialDesign, imageMap = {}, onSaveDraft = null, context = null,
+  initialDesign, imageMap = {}, onSaveDraft = null, context = null, disabled = false,
 }) {
   const [history, setHistory] = useState(() => newFeature3History(initialDesign))
   // A ref ensures synchronous rapid drags/key presses cannot overwrite a
@@ -35,6 +37,18 @@ export default function Feature3KonvaEditor({
   const refs = useRef({})
   const transformerRef = useRef(null)
   const design = history.present
+  const scope = useRef(null)
+  scope.current = advanceEditorScope(scope.current, {
+    contextKey: feature3ContextKey(context), design, imageMap, disabled,
+  })
+  const mounted = useRef(false)
+  const savingRef = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
+  const stillCurrent = snapshot => mounted.current &&
+    isEditorScopeCurrent(snapshot, scope.current, historyRef.current.present)
   const [width, height] = FEATURE3_FORMATS[design.format]
   const scale = Math.min(viewport / width, 1)
   const active = design.layers.find(layer => layer.id === selected)
@@ -54,13 +68,14 @@ export default function Feature3KonvaEditor({
   }, [])
 
   useEffect(() => {
-    const target = refs.current[selected]
+    const target = disabled ? null : refs.current[selected]
     if (!transformerRef.current) return
     transformerRef.current.nodes(target ? [target] : [])
     transformerRef.current.getLayer()?.batchDraw()
-  }, [selected, design])
+  }, [selected, design, disabled])
 
   const apply = mutation => {
+    if (scope.current.disabled) return
     try {
       const updated = mutation(historyRef.current)
       historyRef.current = updated
@@ -75,6 +90,7 @@ export default function Feature3KonvaEditor({
     updateFeature3Layer(current, id, patch))
 
   function downloadLocalVersion() {
+    if (!stillCurrent(scope.current)) return
     // Day-bound, explicitly unapproved local JSON backup only.
     // Never treat a local file as an authenticated cloud version.
     let payload
@@ -85,36 +101,47 @@ export default function Feature3KonvaEditor({
       return
     }
     const blob = new Blob([payload], {type:'application/json'})
-    const url = URL.createObjectURL(blob)
-    const anchor = document.createElement('a')
-    anchor.href = url
-    anchor.download = 'retailgrowth-poster-day-bound-unreviewed-v2.json'
-    document.body.appendChild(anchor)
-    anchor.click()
-    anchor.remove()
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    let url
+    try {
+      url = URL.createObjectURL(blob)
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = 'retailgrowth-poster-day-bound-unreviewed-v2.json'
+      document.body.appendChild(anchor)
+      try { anchor.click() } finally { anchor.remove() }
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } catch {
+      if (url) { try { URL.revokeObjectURL(url) } catch { /* best effort */ } }
+      setError('Local backup download unavailable.')
+    }
   }
 
   async function restoreLocalVersion(event) {
-    const file = event.target.files?.[0]
-    if (!file) return
+    const input = event.target
+    const file = input.files?.[0]
+    const snapshot = scope.current
+    if (!file || !stillCurrent(snapshot)) { input.value = ''; return }
     if (file.size < 1 || file.size > 25_000 || file.type &&
         !['application/json', 'text/plain'].includes(file.type)) {
       setError('Choose a day-bound local poster JSON under 25 KB')
+      input.value = ''
       return
     }
     try {
-      const parsed = decodeFeature3LocalBackup(
-        await file.text(), context, authorizedIds)
+      const raw = await file.text()
+      if (!stillCurrent(snapshot)) return
+      const parsed = decodeFeature3LocalBackup(raw, context, authorizedIds)
       const restored = newFeature3History(parsed)
       historyRef.current = restored
       setHistory(restored)
       setSelected(null)
       setError('')
     } catch {
-      setError('Local draft rejected: shop/day, version or private media access changed.')
+      if (stillCurrent(snapshot)) {
+        setError('Local draft rejected: shop/day, version or private media access changed.')
+      }
     } finally {
-      event.target.value = ''
+      input.value = ''
     }
   }
 
@@ -135,7 +162,9 @@ export default function Feature3KonvaEditor({
     setLayer(layer.id, { x, y, w, h })
   }
   const save = async () => {
-    if (typeof onSaveDraft !== 'function' || saving) return
+    const snapshot = scope.current
+    if (typeof onSaveDraft !== 'function' || savingRef.current || !stillCurrent(snapshot)) return
+    savingRef.current = true
     setSaving(true)
     setError('')
     try {
@@ -143,9 +172,10 @@ export default function Feature3KonvaEditor({
       // existing v1 schema by silently dropping editable layer information.
       await onSaveDraft(design)
     } catch (e) {
-      setError('Could not save this versioned design.')
+      if (stillCurrent(snapshot)) setError('Could not save this versioned design.')
     } finally {
-      setSaving(false)
+      savingRef.current = false
+      if (mounted.current) setSaving(false)
     }
   }
 
@@ -154,7 +184,7 @@ export default function Feature3KonvaEditor({
       <p role="note">Preview only: server-rendered artwork must be checked before approval or publishing.</p>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,280px),1fr))', gap: 16 }}>
         <div ref={hostRef} style={{ width: '100%', maxWidth: 520, overflow: 'hidden' }}>
-          <Stage width={width * scale} height={height * scale}
+          <Stage width={width * scale} height={height * scale} listening={!disabled}
             onMouseDown={e => { if (e.target === e.target.getStage()) setSelected(null) }}
             onTouchStart={e => { if (e.target === e.target.getStage()) setSelected(null) }}>
             <Layer>
@@ -166,7 +196,7 @@ export default function Feature3KonvaEditor({
                   width: layer.w * width * scale, height: layer.h * height * scale,
                 }
                 const props = {
-                  key: layer.id, ...pos, draggable: true,
+                  key: layer.id, ...pos, draggable: !disabled,
                   ref: node => { refs.current[layer.id] = node },
                   onClick: () => setSelected(layer.id),
                   onTap: () => setSelected(layer.id),
@@ -206,14 +236,14 @@ export default function Feature3KonvaEditor({
                   cropY={(image.naturalHeight - cropHeight) / 2}
                   cropWidth={cropWidth} cropHeight={cropHeight}/>
               })}
-              <Transformer ref={transformerRef} rotateEnabled={false}
+              <Transformer ref={transformerRef} visible={!disabled} listening={!disabled} rotateEnabled={false}
                 flipEnabled={false} keepRatio={false}
                 boundBoxFunc={(oldBox, newBox) =>
                   newBox.width < 12 || newBox.height < 12 ? oldBox : newBox}/>
             </Layer>
           </Stage>
         </div>
-        <div style={{ display: 'grid', alignContent: 'start', gap: 12 }}>
+        <fieldset disabled={disabled} style={{ display: 'grid', alignContent: 'start', gap: 12, minWidth: 0, border: 0, padding: 0, margin: 0 }}>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <button type="button" onClick={() => apply(undoFeature3)}
               disabled={!history.past.length}>Undo</button>
@@ -291,7 +321,7 @@ export default function Feature3KonvaEditor({
           {!onSaveDraft && <p>Local draft only. Authenticated versioned cloud save requires
             the coordinator-owned v2 API; existing v1 cloud drafts are unchanged.</p>}
           {error && <p role="alert">{error}</p>}
-        </div>
+        </fieldset>
       </div>
     </section>
   )

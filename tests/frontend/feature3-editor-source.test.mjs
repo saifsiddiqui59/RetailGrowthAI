@@ -50,3 +50,38 @@ test('zero-extra-dependency React CPU editor transforms without Konva import', a
   assert.ok(!code.includes('fetch('))
   assert.ok(code.includes('registered') || code.includes('authorized'))
 })
+
+
+test('advanced editor scope rejects stale imports after shop/day, rights, draft or disabled transitions', async () => {
+  const { advanceEditorScope, isEditorScopeCurrent } = await import(
+    '../../frontend/src/features/creative/feature3-editor-scope.mjs')
+  const design = {}, imageMap = {}
+  const initial = { contextKey: 'shop/campaign/day', design, imageMap, disabled: false }
+  const snapshot = advanceEditorScope(null, initial)
+  assert.equal(advanceEditorScope(snapshot, { ...initial }), snapshot)
+  assert.equal(isEditorScopeCurrent(snapshot, snapshot, design), true)
+  for (const patch of [{ contextKey: 'other/day' }, { imageMap: {} },
+    { design: {} }, { disabled: true }]) {
+    const changed = advanceEditorScope(snapshot, { ...initial, ...patch })
+    assert.equal(isEditorScopeCurrent(snapshot, changed, design), false)
+    const returned = advanceEditorScope(changed, initial)
+    assert.equal(isEditorScopeCurrent(snapshot, returned, design), false)
+  }
+  assert.equal(isEditorScopeCurrent(snapshot, snapshot, {}), false)
+  const disabled = advanceEditorScope(null, { ...initial, disabled: true })
+  assert.equal(isEditorScopeCurrent(disabled, disabled, design), false)
+  const unknown = advanceEditorScope(null, { ...initial, contextKey: '' })
+  assert.equal(isEditorScopeCurrent(unknown, unknown, design), false)
+})
+
+test('advanced editor forwards disabled state and fences delayed file reads', async () => {
+  const source = await readFile(path, 'utf8')
+  const panel = await readFile(new URL(
+    '../../frontend/src/features/creative/Feature3StudioPanel.jsx', import.meta.url), 'utf8')
+  assert.match(panel, /<Feature3KonvaEditor[^>]*disabled=\{disabled\}/s)
+  assert.match(source, /<fieldset disabled=\{disabled\}/)
+  assert.match(source, /draggable: !disabled/)
+  assert.match(source, /if \(scope\.current\.disabled\) return/)
+  assert.match(source, /await file\.text\(\)\s*\n\s*if \(!stillCurrent\(snapshot\)\) return/)
+  assert.match(source, /savingRef\.current \|\| !stillCurrent\(snapshot\)/)
+})

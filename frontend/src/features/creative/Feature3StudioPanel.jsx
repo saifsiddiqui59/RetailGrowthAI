@@ -220,7 +220,7 @@ export default function Feature3StudioPanel({
       {advanced
         ? <Suspense fallback={<p role="status">Loading local advanced editor…</p>}>
             <Feature3KonvaEditor key={version} initialDesign={design}
-              imageMap={imageMap} context={context} />
+              imageMap={imageMap} context={context} disabled={disabled} />
           </Suspense>
         : <Feature3CpuEditor key={version} initialDesign={design}
             imageMap={imageMap} context={context} onSaveDraft={onSaveDesign} disabled={disabled}/>}
