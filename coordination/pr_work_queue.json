@@ -215,20 +215,19 @@
       "pr": 1212,
       "title": "Feature #1 Phase 2: consolidated AI credits and subscription enhancement",
       "feature": "shared",
-      "head_sha": "f2209ddb9debac2e77e867c2d667bf30a3af3e67",
+      "head_sha": "2036093d6f504fe59a1dfd6daced6793a6410ddd",
       "base_branch": "main",
       "work_owner": "manual-integration",
       "priority": "P2",
-      "phase": "in-progress",
-      "claim": {
-        "owner": "manual-integration-chat-f1-credits",
-        "head_sha": "f2209ddb9debac2e77e867c2d667bf30a3af3e67",
-        "claimed_at": "2026-11-29T13:04:53.355Z",
-        "expires_at": "2026-11-29T14:34:53.355Z"
-      },
+      "phase": "needs-triage",
+      "claim": null,
       "checkpoint": {
-        "head_sha": "f2209ddb9debac2e77e867c2d667bf30a3af3e67",
-        "next_action": "Fix PostgreSQL conditional syntax reported by both disposable security jobs; preserve actual negative assertions."
+        "owner": "manual-integration-chat-f1-credits",
+        "head_sha": "2036093d6f504fe59a1dfd6daced6793a6410ddd",
+        "feature_done": false,
+        "evidence_status": "worker-reported-unverified",
+        "ci_reported": "f2209ddb9 mandatory 3/4, F3 SQL failed same syntax; F2/F4 and Y1 passed; exact-head repair CI pending",
+        "next_action": "Verify exact-head consolidated SQL acceptance. Repair real failure only; then complete authoritative F5/F7 coordinator integration. No activation."
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1212"
     },
