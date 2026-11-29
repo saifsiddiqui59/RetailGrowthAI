@@ -151,19 +151,14 @@
       "work_owner": "schedule-f3",
       "priority": "P0",
       "phase": "postmerge",
-      "claim": {
-        "owner": "manual-integration-chat-feature3-batch2",
-        "head_sha": "51b1f4b7f94ef6e79a2e2db8b00cf8a5c54b9e9f",
-        "claimed_at": "2026-11-29T08:49:09.948Z",
-        "expires_at": "2026-11-29T10:19:09.948Z"
-      },
+      "claim": null,
       "checkpoint": {
         "recorded_at": "2026-11-29T08:51:36.412Z",
         "owner": "manual-integration-chat-feature3-batch2",
         "head_sha": "51b1f4b7f94ef6e79a2e2db8b00cf8a5c54b9e9f",
         "merge_sha": "6b52561d33517ac25b53df4198d52dbbfa2ed591",
-        "ci_reported": "Exact-head #46241785583 4/4; source merged, fresh main CI pending",
-        "next_action": "Verify merge SHA CI before next integration; hosted rights reader and signed E2E pending.",
+        "ci_reported": "Exact merge SHA #46244588543 four mandatory jobs PASS",
+        "next_action": "Source integration verified; hosted signed rights remain pending.",
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1180"
@@ -197,15 +192,18 @@
       "base_branch": "main",
       "work_owner": "schedule-f3",
       "priority": "P0",
-      "phase": "test",
-      "claim": null,
+      "phase": "review",
+      "claim": {
+        "owner": "manual-integration-chat-feature3-batch2",
+        "head_sha": "67bf7d0eae4969af555b0a444668f25404c3dd0e",
+        "claimed_at": "2026-11-29T08:59:32.408Z",
+        "expires_at": "2026-11-29T10:29:32.408Z"
+      },
       "checkpoint": {
         "owner": "manual-integration-chat-feature3-batch2",
         "head_sha": "67bf7d0eae4969af555b0a444668f25404c3dd0e",
-        "recorded_at": "2026-11-29T08:50:47.416Z",
-        "ci_reported": "New exact-head CI pending; previous successful run superseded",
-        "next_action": "Verify complete preview batch freshness regression, then serialize source integration.",
-        "evidence_status": "worker-reported-unverified"
+        "ci_reported": "Exact-head #46244510650 four mandatory jobs pass",
+        "next_action": "Merge reviewed source; consolidated acceptance will use retained pair offline helper."
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1182"
     },
