@@ -79,17 +79,21 @@
       "base_branch": "main",
       "work_owner": "manual-integration-chat-f2-f4-saved-pair",
       "priority": "P0",
-      "phase": "needs-triage",
+      "phase": "in-progress",
       "checkpoint": {
         "owner": "manual-integration-chat-f2-f4-saved-pair",
         "head_sha": "c52b85038ea26086dcc27fbc5823ab3c183b6674",
-        "commits": 1,
-        "tests": "Four offline regression cases added; not yet verified",
-        "ci": "Queued #46196874707",
-        "next_action": "Inspect exact-head 4/4; then serialize main source merge and update #1156 with accepted evidence. Hosted planner package/config/queue proof still required.",
+        "ci": "Exact-head #46196874707 all four jobs passed",
+        "next_action": "Source-only review and serialized merge; no hosted writes",
         "feature_done": false
       },
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1168"
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1168",
+      "claim": {
+        "owner": "manual-integration-chat-f2-f4-saved-pair",
+        "head_sha": "c52b85038ea26086dcc27fbc5823ab3c183b6674",
+        "claimed_at": "2026-11-29T05:00:09.827Z",
+        "expires_at": "2026-11-29T06:30:09.827Z"
+      }
     }
   ],
   "last_inventory_checked_at": "2026-11-29T01:57:47Z"
