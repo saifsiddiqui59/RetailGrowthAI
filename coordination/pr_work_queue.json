@@ -80,15 +80,21 @@
       "base_branch": "main",
       "work_owner": "manual-integration-chat-f2-f4-saved-pair",
       "priority": "P0",
-      "phase": "test",
+      "phase": "review",
       "checkpoint": {
         "owner": "manual-integration-chat-f2-f4-saved-pair",
         "head_sha": "a7eb2dc86d8df41d05661aec4012497099059908",
-        "ci": "Local Python 25/25, Node 22/22; exact three new transferred blob hashes match. Previous PR head #46238003496 4/4; new exact-head #46238863265 in_progress; #46238858038 in_progress",
+        "ci": "Exact-head #46238863265 4/4 passed; current main #46238242344 4/4 passed; disjoint #1174.",
         "next_action": "Verify new exact-head 4/4 then serialize source merge. Actual retained planner, plan issue flags, signed owner approval, durable shared storage, private CPU and preview routing remain live prerequisites. No protected dispatch.",
         "feature_done": false
       },
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1175"
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1175",
+      "claim": {
+        "owner": "manual-integration-chat-f2-f4-saved-pair",
+        "head_sha": "a7eb2dc86d8df41d05661aec4012497099059908",
+        "claimed_at": "2026-11-29T07:42:31.114Z",
+        "expires_at": "2026-11-29T09:12:31.114Z"
+      }
     },
     {
       "pr": 1176,
