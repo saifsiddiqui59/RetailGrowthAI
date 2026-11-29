@@ -54,3 +54,11 @@ class PlannerHandoff(unittest.TestCase):
                            ("event", "push"), ("run_attempt", 2), ("path", "other.yml")):
             with self.assertRaises(RuntimeError):
                 m.verify_stage_meta({**good, key: value}, "123", sha)
+
+    def test_blob_endpoint_cannot_override_exact_storage(self):
+        prefix = ("DefaultEndpointsProtocol=https;AccountName=" + m.guard.STORAGE
+                  + ";AccountKey=synthetic-test-key;EndpointSuffix=core.windows.net")
+        self.assertTrue(m.verified_blob_connection(prefix))
+        self.assertFalse(m.verified_blob_connection(prefix + ";BlobEndpoint=https://foreign.example"))
+        self.assertFalse(m.verified_blob_connection(prefix + ";BlobEndpoint=http://"
+                                                      + m.guard.STORAGE + ".blob.core.windows.net"))

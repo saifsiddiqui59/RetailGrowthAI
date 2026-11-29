@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: "Retained DEV signed checks; optional missing-only existing CPU poster flag parity"
+        description: "Retained DEV signed checks; explicit CPU poster parity or planner handoff"
         required: true
         type: choice
         options: [NO, YES-P0249-DEV-TASK3-TASK4, YES-P0249-DEV-TASK3-TASK4-STAGE-PARITY, YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER]

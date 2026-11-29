@@ -39,7 +39,8 @@ target settings exist. It does not activate an AI provider, queue consumer,
 GPU, new resource or alter Flex. A failed configuration readback or health
 attempt restores only the same-run-owned missing settings when safe;
 uncertain state blocks and preserves the owner marker. The marker is retained
-after success for provenance and requires reconciliation before another stage.
+after success for provenance; a complete prior stage is read-only idempotent,
+while a partial or ambiguous stage requires reconciliation.
 The separate read-only consent performs no config writes. The release
 concurrency group now spans the full workflow; config precedes independent
 Task 3 and Task 4 checks. Full acceptance remains intentionally blocked.
@@ -60,6 +61,7 @@ The same workflow offers a distinct explicit HANDOFF-PLANNER consent and a
 successful inert-46 stage run ID. The planner job does not require successful
 poster parity or completed Task 3. It downloads the exact protected stage
 receipt and compares actual active private ZIP bytes to its digest, verifies
+the current reviewed planner/API source members and exact 9-minute host,
 the two retained shops and idle durable queues/jobs, disables only the two
 old planning listeners, waits the original 1200-second execution ceiling,
 then enables only the corresponding Y1 pair and deterministic DEV flags.

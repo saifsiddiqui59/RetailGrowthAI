@@ -18,6 +18,7 @@ import time
 from pathlib import Path
 from urllib.parse import unquote, urlencode, urlsplit
 from urllib.request import Request, build_opener, HTTPRedirectHandler
+from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests" / "e2e"))
@@ -28,6 +29,7 @@ from inspect_azure_connections_readonly import inspect, read_azure, safe_setting
 from inspect_worker_ownership import inventory, exact_storage_connection
 from retirement_gate import RG, FLEX, Y1, QUEUE_FUNCTIONS, TIMER_FUNCTIONS
 from five_to_38_release import _pinned_package
+from prepare_http_only import MEMBER, ORIGINAL, SHORT_HOST, strip_only_long_render_trigger
 from stage_poster_runtime_parity import trusted as _parity_trusted
 
 CONFIRM = "YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER"
@@ -86,6 +88,34 @@ def verify_stage_meta(meta, stage, sha):
             and meta.get("head_sha") == sha, "STAGE_PROVENANCE_UNVERIFIED")
 
 
+def verified_blob_connection(connection):
+    if not exact_storage_connection(connection):
+        return False
+    fields = {part.partition("=")[0].lower(): part.partition("=")[2]
+              for part in connection.rstrip(";").split(";")}
+    endpoint = "https://" + guard.STORAGE + ".blob.core.windows.net"
+    return fields.get("blobendpoint", endpoint) in (endpoint, endpoint + "/")
+
+
+def verify_active_sources(package):
+    """Bind the deployed bytes to the current reviewed planning contract.
+
+    Never extract or import code from the downloaded package. Compare only
+    known bounded members; exact whole-archive SHA was checked separately.
+    """
+    expected = {MEMBER: strip_only_long_render_trigger(ORIGINAL.read_bytes()),
+                "host.json": SHORT_HOST.read_bytes()}
+    for filename in ("planning_worker.py", "admin_store.py", "http_api.py",
+                     "security.py", "tenant_store.py", "queue_adapter.py"):
+        key = "azure-functions/campaign-api/" + filename
+        expected[key] = (ROOT / key).read_bytes()
+    with ZipFile(package) as z:
+        for name, data in expected.items():
+            require(z.namelist().count(name) == 1
+                    and z.getinfo(name).file_size == len(data)
+                    and z.read(name) == data, "ACTIVE_PLANNER_SOURCE_DRIFT")
+
+
 def verify_stage_receipt(env, stage, target):
     require(target.get(STAGE_OWNER) == stage
             and _pinned_package(target.get(STAGE_BACKUP))
@@ -109,7 +139,7 @@ def verify_stage_receipt(env, stage, target):
     # Active package must match the successful stage artifact, not just index
     # metadata or an appsetting marker. Never put its SAS/connection on argv.
     connection = target.get("RETAIL_STORAGE", "")
-    require(exact_storage_connection(connection), "EXACT_STORAGE_REQUIRED")
+    require(verified_blob_connection(connection), "EXACT_STORAGE_REQUIRED")
     u = urlsplit(target["WEBSITE_RUN_FROM_PACKAGE"])
     path = unquote(u.path).lstrip("/")
     require("/" in path and bool(re.fullmatch(r"[A-Za-z0-9_./-]+", path))
@@ -117,7 +147,8 @@ def verify_stage_receipt(env, stage, target):
     container, blob = path.split("/", 1)
     with tempfile.TemporaryDirectory(prefix="rgai-y1-stage-digest-") as directory:
         dst = Path(directory) / "active.zip"
-        cli_env = {**os.environ, "AZURE_STORAGE_CONNECTION_STRING": connection}
+        cli_env = {k: v for k, v in os.environ.items() if k in ("PATH", "HOME", "AZURE_CONFIG_DIR", "LANG", "LC_ALL", "SSL_CERT_FILE", "SSL_CERT_DIR")}
+        cli_env["AZURE_STORAGE_CONNECTION_STRING"] = connection
         p = subprocess.run(["az", "storage", "blob", "download", "--container-name", container,
                             "--name", blob, "--file", str(dst), "--no-progress",
                             "--only-show-errors", "-o", "none"], env=cli_env,
@@ -127,6 +158,7 @@ def verify_stage_receipt(env, stage, target):
         with dst.open("rb") as stream:
             actual = hashlib.file_digest(stream, "sha256").hexdigest()
         require(actual == expected, "ACTIVE_PACKAGE_DIGEST_MISMATCH")
+        verify_active_sources(dst)
     print("P0249_PLANNER_STAGE=EXACT_ACTIVE_ZIP_AND_SUCCESSFUL_STAGE_RUN", flush=True)
 
 
