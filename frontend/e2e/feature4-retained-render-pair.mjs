@@ -87,8 +87,8 @@ export async function executeApprovedRenderPair(subjects,{apiOrigin,consent,veri
 // Repository adapter: real owner login, signed RLS job recovery and backend
 // transport, exact private URLs, actual downloaded bytes and FFprobe. No
 // live calls are made by importing this module or constructing the adapter.
-export async function createRetainedRenderServices({apiOrigin,publishableKey,verifyMp4=verifyPrivateMp4}) {
-  require(ORIGINS.has(apiOrigin)&&publishableKey==='sb_publishable_tEqNinZfiLzrAyF4E1pAeQ_vZRvJYjq'&&typeof verifyMp4==='function','EXACT_DEV_RENDER_CONFIGURATION_REQUIRED')
+export async function createRetainedRenderServices({apiOrigin,publishableKey,verifyMp4=verifyPrivateMp4,signedSessionForSubject=null}) {
+  require(ORIGINS.has(apiOrigin)&&publishableKey==='sb_publishable_tEqNinZfiLzrAyF4E1pAeQ_vZRvJYjq'&&typeof verifyMp4==='function'&&(signedSessionForSubject===null||typeof signedSessionForSubject==='function'),'EXACT_DEV_RENDER_CONFIGURATION_REQUIRED')
   const { createVideoTransport }=await import('../src/features/video/video-transport.mjs')
   const { findFeature4CpuRenderJob }=await import('../src/features/video/feature4-cpu-job-recovery.mjs')
   const tokens=new Map()
@@ -104,8 +104,17 @@ export async function createRetainedRenderServices({apiOrigin,publishableKey,ver
   function transport(s){return createVideoTransport({enabled:true,baseUrl:apiOrigin,supabaseOrigin:SUPABASE,tokenProvider:()=>token(s),routes:{create:c=>'/campaigns/'+c+'/feature4-renders',status:j=>'/feature4-render-jobs/'+j,download:j=>'/feature4-render-jobs/'+j+'/download'}})}
   return {
     async verifyOwner(s){
-      require(new URL(s.page.url()).origin===FRONTEND,'UNTRUSTED_FRONTEND')
-      const t=await s.page.evaluate(()=>{try{return JSON.parse(sessionStorage.getItem('retailgrowthai-auth-v1')).access_token}catch{return null}})
+      // Protected operator runner may supply an actual ordinary signed DEV
+      // session before the frontend has switched hosts. Auth /user and exact
+      // OWNER membership are still verified against the real service. Default
+      // behavior continues to require the genuine signed browser session.
+      let t
+      if(signedSessionForSubject!==null){
+        t=await signedSessionForSubject(s)
+      }else{
+        require(new URL(s.page.url()).origin===FRONTEND,'UNTRUSTED_FRONTEND')
+        t=await s.page.evaluate(()=>{try{return JSON.parse(sessionStorage.getItem('retailgrowthai-auth-v1')).access_token}catch{return null}})
+      }
       require(typeof t==='string'&&t.length<8192&&t.split('.').length===3,'SIGNED_OWNER_REQUIRED')
       const u=await read(SUPABASE+'/auth/v1/user',t,true),a=u.body?.app_metadata
       require(u.status===200&&u.body.id===s.ownerId&&u.body.email===ACCOUNTS[s.slot]&&u.body.role==='authenticated'&&a?.rgai_test_account===true&&a.rgai_env==='DEV'&&a.rgai_fixture==='retailgrowthai-f4-two-shop-v1','UNMARKED_OWNER_REFUSED')
