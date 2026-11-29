@@ -304,23 +304,18 @@
       "pr": 1220,
       "title": "feat(Feature7): private reviewer host and current revision browser integration",
       "feature": "F7",
-      "head_sha": "8bce94f1dfe2733dd246b12ec50a363d75e76a6d",
+      "head_sha": "89082f34ff31b7b16efaca57798de1f7010ec031",
       "base_branch": "main",
       "work_owner": "manual-feature7-20261129",
       "priority": "P0",
-      "phase": "coding",
-      "claim": {
-        "owner": "manual-feature7-20261129",
-        "head_sha": "8bce94f1dfe2733dd246b12ec50a363d75e76a6d",
-        "claimed_at": "2026-11-29T16:46:43.252Z",
-        "expires_at": "2026-11-29T18:16:43.252Z"
-      },
+      "phase": "test",
+      "claim": null,
       "checkpoint": {
-        "recorded_at": "2026-11-29T16:46:43.252Z",
+        "recorded_at": "2026-11-29T16:48:29.040Z",
         "owner": "manual-feature7-20261129",
-        "head_sha": "8bce94f1dfe2733dd246b12ec50a363d75e76a6d",
-        "ci_reported": "#46274578246 4/4 PASS; 1118 media passed 11 skipped, trusted trim reconstruction and local journal tested.",
-        "next_action": "Reconcile nonoverlapping current Y1 main and finish actual React mount lifecycle coverage in same batch.",
+        "head_sha": "89082f34ff31b7b16efaca57798de1f7010ec031",
+        "ci_reported": "Prior exact #46274578246 4/4 PASS; 1118 media passed and 11 skipped; merged current nonoverlapping Y1 main and added actual React mount lifecycle browser test. #46286036855 in_progress",
+        "next_action": "Verify final exact CI, especially React default-off/foreign scope/URL teardown; fix any actual failure then serialize merge. No new micro PR or live Y1 changes.",
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1220"
