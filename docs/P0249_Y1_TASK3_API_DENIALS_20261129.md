@@ -1,0 +1,5 @@
+# Task 3 — target-specific API denial checks (2026-11-29)
+
+Protected run #46239513560 on 3ada3ce0: both retained users logged in; Y1 6/6 exact marked responses (2 signed 404, 4 missing/modified JWT 401). Flex 2/6; four transport failures. Overall parity failed, not full Task 3. Do not repeat password rotations merely to retest the already demonstrated Y1 authentication subcheck. Preserve Flex rollback verification as a separate unresolved gate.
+
+This candidate provides bounded exact Y1-only private status/download absence GETs and invalid-credential empty-body POST/PATCH denials. No valid write credentials, actual job creation, paid calls, or new accounts. Offline tests only; separate protected review and execution required because the existing authentication workflow is GET-only. These negative checks cannot establish successful private download, own saved campaign POST/PATCH, revoked membership, billing or queue parity. Full completion requires the separately owned worker activation and positive retained two-shop flow. No deployment or approval changes.
