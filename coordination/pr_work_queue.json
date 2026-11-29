@@ -222,7 +222,12 @@
       "work_owner": "manual-integration",
       "priority": "P2",
       "phase": "needs-triage",
-      "claim": null,
+      "claim": {
+        "owner": "manual-integration-chat-f1-credits",
+        "head_sha": "b08984f7951b09d1bdbcc72515823e946fe43f35",
+        "claimed_at": "2026-11-29T14:36:10.647Z",
+        "expires_at": "2026-11-29T16:06:10.647Z"
+      },
       "checkpoint": {
         "owner": "manual-integration-chat-f1-credits",
         "head_sha": "b08984f7951b09d1bdbcc72515823e946fe43f35",
