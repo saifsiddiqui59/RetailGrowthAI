@@ -217,24 +217,19 @@
       "pr": 1212,
       "title": "Feature #1 Phase 2: consolidated AI credits and subscription enhancement",
       "feature": "shared",
-      "head_sha": "46520bcff8310c49ee09d9b3aa61e3e127fe8039",
+      "head_sha": "91503f317cad3a84c42014cf9dc8344aaaa08461",
       "base_branch": "main",
       "work_owner": "manual-integration",
       "priority": "P2",
       "phase": "needs-triage",
-      "claim": {
-        "owner": "manual-integration-chat-f1-credits",
-        "head_sha": "46520bcff8310c49ee09d9b3aa61e3e127fe8039",
-        "claimed_at": "2026-11-29T21:26:13.040Z",
-        "expires_at": "2026-11-29T22:56:13.040Z"
-      },
+      "claim": null,
       "checkpoint": {
         "owner": "manual-integration-chat-f1-credits",
-        "head_sha": "46520bcff8310c49ee09d9b3aa61e3e127fe8039",
+        "head_sha": "91503f317cad3a84c42014cf9dc8344aaaa08461",
         "feature_done": false,
         "evidence_status": "worker-reported-unverified",
-        "ci_reported": "d4f4c2c9 3/4 mandatory, all three supplementary passed; repaired four SQL test delimiters",
-        "next_action": "Verify exact-head 46311800739 and supplemental CI; merge when eligible, verify fresh main CI. F5/F7 worker integration separate."
+        "ci_reported": "46520bcf SQL reached planner assertions then existing trial quota RG004; fixture now verifies denial and upgrades to STARTER while retaining original period wallet",
+        "next_action": "Verify final exact-head 4/4 + supplementary acceptance; eligible merge and fresh main CI."
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1212"
     },
