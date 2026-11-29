@@ -2,7 +2,7 @@
   "schema_version": 1,
   "repository": "saifsiddiqui59/RetailGrowthAI",
   "ledger_branch": "coordination/pr-execution-ledger",
-  "snapshot_date": "2026-11-27",
+  "snapshot_date": "2026-11-29",
   "data_kind": "Live GitHub open PR inventory; acceptance separate from closure",
   "main_merge_owner": "manual-integration",
   "lease_policy": {
@@ -55,21 +55,21 @@
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1076"
     },
     {
-      "pr": 1167,
-      "title": "test(F2→F4): prepare retained campaign acceptance contract",
+      "pr": 1156,
+      "title": "docs(F2→F4): record retained DEV two-shop acceptance",
       "feature": "feature4",
-      "head_sha": "cab8e03e1c5ee117d65ccb1b213b523401f8bfe1",
+      "head_sha": "3f4f696806a124b08ce6107014dbce6f25defecd",
       "base_branch": "main",
-      "work_owner": "manual-f2-f4-retained-media-20261129",
+      "work_owner": "manual-integration",
       "priority": "P0",
       "phase": "review",
       "checkpoint": {
-        "owner": "manual-f2-f4-retained-media-20261129",
-        "ci": "Reconciled exact head #46190862859 4/4 verified, previous main #46190800504 4/4",
-        "next_action": "Read-only test contract source merge, no hosted execution",
+        "owner": "manual-integration",
+        "ci": "Exact-head #46191206331 4/4 PASS",
+        "next_action": "Serialized evidence-only integration; hosted acceptance remains pending",
         "feature_done": false
       },
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1167"
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1156"
     },
     {
       "pr": 1168,
@@ -92,5 +92,5 @@
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1168"
     }
   ],
-  "last_inventory_checked_at": "2026-11-28T19:00:00Z"
+  "last_inventory_checked_at": "2026-11-29T01:57:47Z"
 }
