@@ -41,7 +41,7 @@ class CompletionWorkflowContext(unittest.TestCase):
 
     def test_current_owner_requested_dispatch_defaults(self):
         text = WORKFLOW.read_text()
-        self.assertIn("default: YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER", text)
+        self.assertIn("default: YES-P0249-DEV-TASK3-TASK4-CONSOLIDATED-READBACK", text)
         self.assertIn("default: '46275139568'", text)
         self.assertIn("reviewed_main_sha:\n        description: Exact reviewed current main SHA\n        required: true\n        type: string", text)
 
@@ -71,3 +71,18 @@ class CompletionWorkflowContext(unittest.TestCase):
         planner = text.split("  planner:\n", 1)[1].split("  task3:\n", 1)[0]
         self.assertIn("name: Activate only the two planning listeners after protected drain\n        if: inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER'", planner)
         self.assertIn("name: Read profile or stage inert provider without activation\n        if: inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER'", planner)
+
+    def test_consolidated_mode_serializes_config_then_both_readbacks_without_planner_replay(self):
+        text = WORKFLOW.read_text()
+        mode = "YES-P0249-DEV-TASK3-TASK4-CONSOLIDATED-READBACK"
+        self.assertIn("default: " + mode, text)
+        planner = text.split("  planner:\n", 1)[1].split("  task3:\n", 1)[0]
+        self.assertNotIn(mode, planner)
+        task3 = text.split("  task3:\n", 1)[1].split("  task4:\n", 1)[0]
+        self.assertIn("needs: [preflight, config, planner]", task3)
+        for setting in ("RGAI_P0249_REVOKED_VIEWER_CONFIRM", "RGAI_P0249_SAVED_WRITE_CONFIRM"):
+            line = next(line for line in task3.splitlines() if setting in line)
+            self.assertIn("needs.config.result == 'success'", line)
+            self.assertIn(mode, line)
+        self.assertIn("Require full Task 3 hosted acceptance (not yet implemented)", text)
+        self.assertIn("Require full Task 4 hosted acceptance (not yet implemented)", text)

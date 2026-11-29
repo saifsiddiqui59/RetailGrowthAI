@@ -20,7 +20,7 @@ import p0249_retained_revoked_viewer as revoked_viewer
 CONFIRM = "YES-P0249-DEV-TASK3-TASK4"
 
 
-def verify_checks(subjects, report, key=None, allow_patch=False):
+def verify_checks(subjects, report, key=None, allow_patch=False, allow_revoke=False):
     denials.validate_subjects(subjects)
     checks = (
         ("SIGNED_AUTH", lambda: parity.verify_auth_before_campaigns(subjects, report),
@@ -32,22 +32,38 @@ def verify_checks(subjects, report, key=None, allow_patch=False):
         ("SAVED_CAMPAIGNS", lambda: parity.verify_pair(subjects),
          {"own": 4, "foreign_denied": 4, "invalid_denied": 8}),
     )
-    if key is not None:
-        checks += (("SAVED_WRITE_LEDGER", lambda: saved_writes.verify(subjects, key, allow_patch=allow_patch),
-                    {"reservation_outbox": 2, "own_patch": 2 if allow_patch else 0,
-                     "foreign_patch_denied": 2 if allow_patch else 0}),)
-    checks += (("RENDERED_DOWNLOADS", lambda: rendered_downloads.verify(subjects),
-                {"own_status": 4, "own_download": 4, "foreign_or_invalid_denials": 24}),)
     failed = []
-    for label, check, expected in checks:
+    def record(label, check, expected):
         try:
             fixtures.require(check() == expected, "INCOMPLETE_PROOF")
         except Exception:
-            # No raw response, user, token, signed URL or exception data.
             failed.append(label)
             report("P0249_TASK3_" + label + "=FAILED_OR_BLOCKED")
         else:
             report("P0249_TASK3_" + label + "=PASS")
+
+    for label, check, expected in checks:
+        record(label, check, expected)
+    if key is not None:
+        if allow_patch and failed:
+            report("P0249_TASK3_SAVED_WRITE_LEDGER=BLOCKED_SECURITY_PREFLIGHT")
+        else:
+            record("SAVED_WRITE_LEDGER",
+                   lambda: saved_writes.verify(subjects, key, allow_patch=allow_patch),
+                   {"reservation_outbox": 2, "own_patch": 2 if allow_patch else 0,
+                    "foreign_patch_denied": 2 if allow_patch else 0})
+    if allow_revoke:
+        if failed or key is None:
+            failed.append("REVOKED_VIEWER")
+            report("P0249_TASK3_REVOKED_VIEWER=BLOCKED_SECURITY_PREFLIGHT")
+        else:
+            record("REVOKED_VIEWER",
+                   lambda: revoked_viewer.verify(subjects, consent=revoked_viewer.CONFIRM, report=report),
+                   {"active_viewer": 1, "same_jwt_revoked_denial": 1, "cleaned": 1})
+    # Missing render outputs must not prevent an otherwise safe earlier
+    # membership check, and no mutation follows an uncertain revoke.
+    record("RENDERED_DOWNLOADS", lambda: rendered_downloads.verify(subjects),
+           {"own_status": 4, "own_download": 4, "foreign_or_invalid_denials": 24})
     fixtures.require(not failed, "TASK3_READBACK_INCOMPLETE")
 
 
@@ -56,6 +72,10 @@ def run(env, report=lambda _: None):
     fixtures.require(env.get("RGAI_P0249_TASK3_TASK4_CONFIRM") == CONFIRM and
                      bool(re.fullmatch(r"[0-9a-f]{40}", sha)) and
                      sha == env.get("RGAI_REVIEWED_MAIN_SHA"), "EXACT_CONFIRM_AND_SHA_REQUIRED")
+    allow_patch = env.get("RGAI_P0249_SAVED_WRITE_CONFIRM") == "YES-P0249-DEV-VERIFY-SAVED-WRITES"
+    allow_revoke = env.get("RGAI_P0249_REVOKED_VIEWER_CONFIRM") == revoked_viewer.CONFIRM
+    if allow_patch or allow_revoke:
+        fixtures.require(env.get("GITHUB_RUN_ATTEMPT") == "1", "MUTATING_READBACK_NO_REPLAY")
     key = fixtures.preflight({**env, "RGAI_REUSABLE_FIXTURES_CONFIRM": fixtures.CONFIRM})
     existing = fixtures.inventory(key)
     fixtures.require(set(existing) == {email for _, email, _ in fixtures.ACCOUNTS}
@@ -77,14 +97,7 @@ def run(env, report=lambda _: None):
             # Existing request inspection reuses the persisted start date.
             subjects.append((bearer, fixtures.expected_shop(slot, name, uid),
                              slot, date.today().isoformat()))
-        verify_checks(subjects, report, key=key, allow_patch=(
-            env.get("RGAI_P0249_SAVED_WRITE_CONFIRM") == "YES-P0249-DEV-VERIFY-SAVED-WRITES"))
-        if env.get("RGAI_P0249_REVOKED_VIEWER_CONFIRM") == revoked_viewer.CONFIRM:
-            fixtures.require(env.get("GITHUB_RUN_ATTEMPT") == "1", "REVOKED_VIEWER_NO_REPLAY")
-            result = revoked_viewer.verify(subjects, consent=revoked_viewer.CONFIRM, report=report)
-            fixtures.require(result == {"active_viewer": 1, "same_jwt_revoked_denial": 1,
-                                       "cleaned": 1}, "REVOKED_VIEWER_PROOF_INCOMPLETE")
-            report("P0249_TASK3_REVOKED_VIEWER=PASS")
+        verify_checks(subjects, report, key=key, allow_patch=allow_patch, allow_revoke=allow_revoke)
     finally:
         primary_failed = sys.exc_info()[0] is not None
         cleanup_failed = False

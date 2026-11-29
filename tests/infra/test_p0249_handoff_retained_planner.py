@@ -279,3 +279,40 @@ class PlannerHandoff(unittest.TestCase):
         for missing in m.FOUNDRY:
             with self.assertRaises(RuntimeError):
                 m.baseline({k:v for k,v in old.items() if k != missing}, new, evidence)
+
+    def test_read_retry_only_transient_and_never_drift(self):
+        from unittest.mock import Mock
+        sleep = Mock()
+        reader = Mock(side_effect=[RuntimeError("AZURE_READ_ONLY_INVENTORY_FAILED"),
+                                   RuntimeError("PLANNING_QUEUE_METADATA_UNAVAILABLE"), "ok"])
+        self.assertEqual(m.read_checkpoint(reader, sleep), "ok")
+        self.assertEqual(reader.call_count, 3)
+        self.assertEqual(sleep.call_count, 2)
+        for reason in ("HANDOFF_SETTING_DRIFT", "PLANNING_QUEUE_NOT_IDLE",
+                       "NONFIXTURE_OR_UNVERIFIED_CURRENT_SUBSCRIPTION", "HANDOFF_SETTING_WRITE_FAILED"):
+            reader = Mock(side_effect=RuntimeError(reason))
+            with self.assertRaisesRegex(RuntimeError, reason):
+                m.read_checkpoint(reader, sleep)
+            reader.assert_called_once()
+
+    def test_failed_owner_recovery_refuses_foreign_or_active_target(self):
+        from unittest.mock import patch
+        old, new, _ = baseline()
+        paused = {**old, **dict.fromkeys(m.DISABLE, "true"), m.OWNER: m.FAILED_HANDOFF,
+                  m.BACKUP: m.save_baseline(old, m.DISABLE)}
+        for a, b in (({**paused, m.OWNER: "123"}, new),
+                     (paused, {**new, m.OWNER: m.FAILED_HANDOFF}),
+                     (paused, {**new, m.DISABLE[0]: "false"}),
+                     ({**paused, m.BACKUP: "{}"}, new)):
+            with patch.object(m, "change") as write:
+                with self.assertRaises(RuntimeError):
+                    m.recover_failed_flex_pause({}, "456", a, b)
+                write.assert_not_called()
+
+    def test_failure_log_does_not_leak_external_payload(self):
+        from unittest.mock import patch
+        with patch("builtins.print") as out:
+            m.log_failure(RuntimeError("secret raw response"))
+            m.log_failure(RuntimeError("HANDOFF_SETTING_DRIFT"))
+        self.assertNotIn("secret raw response", repr(out.call_args_list))
+        self.assertIn("HANDOFF_SETTING_DRIFT", repr(out.call_args_list))
