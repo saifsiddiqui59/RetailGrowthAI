@@ -68,7 +68,7 @@ def process_campaign(campaign_id, admin, *, mock_enabled=False, provider=None, s
         if live.configured:
             # Existing credentials alone must never enable unmetered model
             # calls on a newly migrated host. Fixture path above stays free.
-            from metered_campaign_planner import MeteredCampaignTransport
+            from feature2_ai_budget_store import MeteredCampaignTransport
             try:
                 live._transport = MeteredCampaignTransport(live, admin, row, os.environ)
             except (ValueError, TypeError, AttributeError):

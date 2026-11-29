@@ -169,7 +169,7 @@ def test_retained_flag_does_not_mock_an_unrelated_shop(monkeypatch):
 
 def test_configured_paid_provider_without_metered_flag_is_not_called(monkeypatch):
     import planning_worker
-    from metered_campaign_planner import FLAG
+    from feature2_ai_budget_store import FLAG
     monkeypatch.delenv(FLAG, raising=False)
     class Configured:
         configured = True

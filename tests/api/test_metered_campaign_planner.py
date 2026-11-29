@@ -9,7 +9,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "azure-functions/campaign-api"))
 from ai_agents.providers import FoundryUnavailable
-from metered_campaign_planner import MeteredCampaignTransport, FLAG, RATE_KEYS
+from feature2_ai_budget_store import MeteredCampaignTransport, FLAG, RATE_KEYS
 
 
 URL = "https://test.openai.azure.com/openai/v1/chat/completions"

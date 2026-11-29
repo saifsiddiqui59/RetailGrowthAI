@@ -248,3 +248,5 @@ consolidate existing-resource credential staging (protected, missing-only,
 exact source scope), reviewed cost configuration and live budget capability,
 updated inert package, exclusive drain/handoff and all remaining Task3/4 tests.
 Do not change Flex until its replacement is safe; Task3/4 remain OPEN.
+
+Offline source artifact #46266551012 correctly rejected an extra bundled module (121 vs maximum 120). Consolidate the transport into the existing Feature2 budget module; no packaging guard relaxation. Tests stay separate, no runtime member added.
