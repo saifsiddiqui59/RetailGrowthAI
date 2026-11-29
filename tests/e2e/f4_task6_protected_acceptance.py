@@ -63,7 +63,7 @@ def validate_worker_release(run, receipt, run_id):
             (run.get("head_repository") or {}).get("full_name") == REPO,
             "CPU_RELEASE_PROVENANCE_REQUIRED")
     require(set(receipt) == {"schema_version","run_id","source_sha","worker_app",
-                            "package_sha256","deployment_storage_sha256",
+                            "package_sha256","deployment_storage_sha256","blob_etag","blob_size",
                             "active_package_verified","cpu_only_verified"} and
             type(receipt["schema_version"]) is int and receipt["schema_version"] == 1 and
             receipt["run_id"] == run_id and receipt["source_sha"] == run.get("head_sha") and
@@ -71,6 +71,8 @@ def validate_worker_release(run, receipt, run_id):
             receipt["worker_app"] == WORKER and
             isinstance(receipt["package_sha256"],str) and SHA.fullmatch(receipt["package_sha256"]) and
             isinstance(receipt["deployment_storage_sha256"],str) and SHA.fullmatch(receipt["deployment_storage_sha256"]) and
+            isinstance(receipt["blob_etag"],str) and re.fullmatch(r'"?0x[0-9A-Fa-f]+"?',receipt["blob_etag"]) and
+            type(receipt["blob_size"]) is int and 0 < receipt["blob_size"] <= 512*1024*1024 and
             receipt["active_package_verified"] is True and receipt["cpu_only_verified"] is True,
             "CPU_ACTIVE_RELEASE_RECEIPT_REQUIRED")
     return receipt
@@ -198,6 +200,18 @@ def readiness(env):
     storage = deployment.get("storage") if isinstance(deployment,dict) else None
     require(isinstance(storage,dict) and hashlib.sha256(json.dumps(storage,sort_keys=True,separators=(",",":"),ensure_ascii=True).encode()).hexdigest() ==
             receipt["deployment_storage_sha256"], "CPU_RELEASE_STORAGE_CHANGED")
+    # The prior protected attestation is necessary; independently check its
+    # unchanged exact deployment object via Entra read (no keys/SAS fallback).
+    require(storage.get("type","").lower() == "blobcontainer" and
+            storage.get("value") == "https://rgaid4e5ddbdf0d21d96.blob.core.windows.net/retailgrowth-f4cpu-packages",
+            "CPU_RELEASE_STORAGE_CHANGED")
+    blob = az("storage","blob","show","--account-name","rgaid4e5ddbdf0d21d96",
+              "--container-name","retailgrowth-f4cpu-packages","--name","released-package.zip",
+              "--auth-mode","login")
+    properties = blob.get("properties") or {}
+    require(blob.get("name") == "released-package.zip" and
+            properties.get("etag") == receipt["blob_etag"] and
+            properties.get("contentLength") == receipt["blob_size"], "CPU_RELEASE_BLOB_CHANGED")
     # Require the established exact private queue account, and real ARM
     # existence for BOTH F4 queues. No queue message read or mutation.
     from inspect_worker_ownership import exact_storage_connection, STORAGE
