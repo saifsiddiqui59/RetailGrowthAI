@@ -29,11 +29,15 @@ export default function Feature3SecureDraftWorkspace({
   const reopened=scopedFeature3WorkspaceValue(reopenedState,scopeKey,null,feature3Api)
   const inspected=scopedFeature3WorkspaceValue(reviewState,scopeKey,null,feature3Api)
   const message=scopedFeature3WorkspaceValue(messageState,scopeKey,'',feature3Api)
-  const busy=scopedFeature3WorkspaceValue(busyState,scopeKey,false,feature3Api)
+  const stateBusy=scopedFeature3WorkspaceValue(busyState,scopeKey,false,feature3Api)
   const setMessage=value=>setMessageState({scope:scopeKey,provider:feature3Api,value})
   const setBusy=value=>setBusyState({scope:scopeKey,provider:feature3Api,value})
   const activeScope=useRef({shopId,scopeKey,feature3Api})
-  activeScope.current={shopId,scopeKey,feature3Api}
+  if (activeScope.current.scopeKey!==scopeKey || activeScope.current.feature3Api!==feature3Api) {
+    activeScope.current={shopId,scopeKey,feature3Api}
+  }
+  const mounted=useRef(false)
+  useEffect(()=>{mounted.current=true;return ()=>{mounted.current=false}},[])
   const pendingHistory=useRef(0)
   const readGate=useRef(null)
   if (!readGate.current) readGate.current=createFeature3WorkspaceReadGate()
@@ -41,16 +45,18 @@ export default function Feature3SecureDraftWorkspace({
   const pending=useRef({scope:scopeKey,provider:feature3Api,active:false})
   const writeGuard=useRef(null)
   if (!writeGuard.current) writeGuard.current=createFeature3DraftWriteGuard()
-  const uncertain=scopedFeature3WorkspaceValue(uncertainState,scopeKey,false,feature3Api)
-  const historyChecked=scopedFeature3WorkspaceValue(checkedHistoryState,scopeKey,false,feature3Api)
-  const currentScope=(scope,provider)=>
-    activeScope.current.scopeKey===scope && activeScope.current.feature3Api===provider
+  const writeStatus=writeGuard.current.status(scopeKey,feature3Api)
+  const busy=stateBusy || writeStatus.busy
+  const uncertain=writeStatus.uncertain || scopedFeature3WorkspaceValue(uncertainState,scopeKey,false,feature3Api)
+  const historyChecked=writeStatus.historyChecked && scopedFeature3WorkspaceValue(checkedHistoryState,scopeKey,false,feature3Api)
+  const currentScope=visit=>mounted.current && activeScope.current===visit
   useEffect(()=>{
     pendingHistory.current+=1
     // Invalidate prior session/day reads before any later async continuation.
     readGate.current.cancel()
     writeGuard.current.select(scopeKey,feature3Api)
-    setUncertainState({scope:scopeKey,provider:feature3Api,value:false})
+    const previousWrite=writeGuard.current.status(scopeKey,feature3Api)
+    setUncertainState({scope:scopeKey,provider:feature3Api,value:previousWrite.uncertain})
     setCheckedHistoryState({scope:scopeKey,provider:feature3Api,value:false})
     ticket.current={scope:scopeKey,provider:feature3Api,designId:null,revision:0}
     pending.current={scope:scopeKey,provider:feature3Api,active:false}
@@ -61,11 +67,12 @@ export default function Feature3SecureDraftWorkspace({
     setBusyState({scope:scopeKey,provider:feature3Api,value:false})
   },[scopeKey,feature3Api])
   const loadHistory = async () => {
-    if (disabled || busy || (pending.current.scope===scopeKey && pending.current.provider===feature3Api && pending.current.active)) return
+    if (disabled || busy || writeGuard.current.status(scopeKey,feature3Api).busy || (pending.current.scope===scopeKey && pending.current.provider===feature3Api && pending.current.active)) return
     const guard=readGate.current.begin(scopeKey,feature3Api,'drafts')
     if (!guard) return
     const scope=scopeKey,provider=feature3Api,attempt=++pendingHistory.current
-    const current=()=>readGate.current.isCurrent(guard,scope,provider) &&
+    const visit=activeScope.current
+    const current=()=>currentScope(visit) && readGate.current.isCurrent(guard,scope,provider) &&
       currentFeature3WorkspaceRequest(
         activeScope.current,scope,provider,attempt,pendingHistory.current)
     // Existing inspection cannot survive a refreshed or failed rights/history GET.
@@ -157,6 +164,8 @@ export default function Feature3SecureDraftWorkspace({
 
   const saveDesign = async design => {
     const scope=scopeKey,provider=feature3Api
+    const visit=activeScope.current
+    if (!currentScope(visit)) throw Error('Private workspace context unavailable')
     if (disabled || readGate.current.busy() ||
         (pending.current.scope===scope && pending.current.provider===provider && pending.current.active))
       throw Error('Private workspace operation already in progress')
@@ -172,7 +181,7 @@ export default function Feature3SecureDraftWorkspace({
       throw Error(wasUncertain ? 'Uncertain private save must be reconciled' :
         'Another private save is already in progress')
     }
-    pending.current={scope,provider,active:true}
+    pending.current={scope,provider,active:true,writeTicket}
     let attemptedPost=false
     setBusy(true);setMessage('')
     try {
@@ -187,28 +196,35 @@ export default function Feature3SecureDraftWorkspace({
           designId:ticket.current.designId,
           expectedRevision:ticket.current.revision,
         })
-      if(!currentScope(scope,provider)){
+      if(!currentScope(visit)){
         throw Error('Private design context changed during an uncertain save')
       }
-      writeGuard.current.complete(writeTicket)
+      if (!writeGuard.current.complete(writeTicket)) throw Error('Private save receipt no longer current')
       ticket.current={scope,provider,designId:response.design_id,revision:response.revision}
       setMessage('Private v2 design metadata saved at revision '+response.revision+
         '. Not a rendered, reviewed or publishable poster.')
       return response
     } catch (error) {
       if (attemptedPost) {
-        if (writeGuard.current.unknownAfterPost(writeTicket) && currentScope(scope,provider)) {
+        if (writeGuard.current.unknownAfterPost(writeTicket) && currentScope(visit)) {
           setUncertainState({scope,provider,value:true})
           setCheckedHistoryState({scope,provider,value:false})
         }
       } else writeGuard.current.abortBeforePost(writeTicket)
-      if(currentScope(scope,provider))setMessage(error?.status === 409
+      if(currentScope(visit))setMessage(error?.status === 409
         ? 'This revision is stale or no longer authorized. Refresh history; do not resend automatically.'
         : 'Save not confirmed. Do not retry blindly: it may already have committed. Read private history first.')
       throw error
     } finally {
-      if(pending.current.scope===scope && pending.current.provider===provider)pending.current.active=false
-      if(currentScope(scope,provider))setBusy(false)
+      if(pending.current.writeTicket===writeTicket)pending.current.active=false
+      // An older visit may finish after a switch away and back. Refresh
+      // only generic guard state, never its design ID, revision or message.
+      if(mounted.current && activeScope.current.scopeKey===scope && activeScope.current.feature3Api===provider) {
+        const outcome=writeGuard.current.status(scope,provider)
+        setUncertainState({scope,provider,value:outcome.uncertain})
+        setCheckedHistoryState({scope,provider,value:outcome.historyChecked})
+        if (!outcome.busy && !readGate.current.busy()) setBusy(false)
+      }
     }
   }
   if (!feature3Api || typeof feature3Api.listDesigns !== 'function' ||

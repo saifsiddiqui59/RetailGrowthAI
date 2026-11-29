@@ -248,3 +248,58 @@ test('F3-09 reconciled save guard is mounted on the signed private workspace, no
   assert.ok(source.indexOf('writeGuard.current.begin(scope,provider)')<
     source.indexOf('const response=await feature3Api.saveDesign('))
 })
+
+
+test('F3-09 unresolved POST stays locked when returning to the same signed day',()=>{
+  const guard=createFeature3DraftWriteGuard(),api={}
+  const a=guard.begin(scope,api)
+  assert.ok(a)
+  guard.select(changedDay,api)
+  const b=guard.begin(changedDay,api)
+  assert.ok(b)
+  guard.select(scope,api)
+  assert.equal(guard.status(scope,api).busy,true)
+  assert.equal(guard.begin(scope,api),null)
+  assert.equal(guard.verifiedHistory(scope,api),false)
+  assert.equal(guard.unknownAfterPost(a),true)
+  assert.equal(guard.status(changedDay,api).busy,true)
+  assert.equal(guard.begin(scope,api),null)
+  assert.equal(guard.verifiedHistory(scope,api),true)
+  guard.select(changedDay,api)
+  guard.select(scope,api)
+  assert.equal(guard.resolveDeliberately(scope,api),false)
+  assert.equal(guard.verifiedHistory(scope,api),true)
+  assert.equal(guard.resolveDeliberately(scope,api),true)
+  const fresh=guard.begin(scope,api)
+  assert.ok(fresh)
+  assert.equal(guard.complete(a),false)
+  assert.equal(guard.complete(b),true)
+  assert.equal(guard.status(scope,api).busy,true)
+  assert.equal(guard.complete(fresh),true)
+})
+
+test('F3-09 a late failure in a nonselected day remains uncertain only for its original scope',()=>{
+  const guard=createFeature3DraftWriteGuard(),api={},otherApi={}
+  const original=guard.begin(scope,api)
+  guard.select(foreign,otherApi)
+  const other=guard.begin(foreign,otherApi)
+  assert.ok(other)
+  assert.equal(guard.unknownAfterPost(original),true)
+  assert.equal(guard.status(foreign,otherApi).busy,true)
+  assert.equal(guard.status(foreign,otherApi).uncertain,false)
+  assert.equal(guard.status(scope,otherApi).uncertain,false)
+  guard.select(scope,api)
+  assert.equal(guard.status(scope,api).uncertain,true)
+  assert.equal(guard.begin(scope,api),null)
+  assert.equal(guard.complete(other),true)
+})
+
+test('F3-09 workspace uses visit identity for receipts and only refreshes generic stale outcome',async()=>{
+  const source=await readFile(new URL(
+    '../../frontend/src/features/creative/Feature3SecureDraftWorkspace.jsx',import.meta.url),'utf8')
+  assert.ok(source.includes('activeScope.current===visit'))
+  assert.ok(source.includes('if(!currentScope(visit))'))
+  assert.ok(source.includes('const busy=stateBusy || writeStatus.busy'))
+  assert.ok(source.includes('pending.current.writeTicket===writeTicket'))
+  assert.ok(source.includes('if (!outcome.busy && !readGate.current.busy()) setBusy(false)'))
+})
