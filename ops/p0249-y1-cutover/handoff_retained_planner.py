@@ -33,6 +33,7 @@ from prepare_http_only import MEMBER, ORIGINAL, SHORT_HOST, strip_only_long_rend
 from stage_poster_runtime_parity import trusted as _parity_trusted
 
 CONFIRM = "YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER"
+PROFILE_CONFIRM = "YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE"
 PAIR = ("plan_campaign", "planning_poison")
 ALL = QUEUE_FUNCTIONS | TIMER_FUNCTIONS | {"render_campaign_reel"}
 DISABLE = tuple("AzureWebJobs." + n + ".Disabled" for n in PAIR)
@@ -58,7 +59,7 @@ def require(ok, reason):
 
 
 def trusted(env):
-    require(env.get("RGAI_P0249_HANDOFF_CONFIRM") == CONFIRM, "EXPLICIT_HANDOFF_REQUIRED")
+    require(env.get("RGAI_P0249_HANDOFF_CONFIRM") in (CONFIRM, PROFILE_CONFIRM), "EXPLICIT_HANDOFF_REQUIRED")
     # Reuse the existing exact repository/ref/event/SHA/attempt guard.
     owner, _ = _parity_trusted({**env, "RGAI_P0249_PARITY_CONFIRM": "YES-P0249-DEV-TASK3-TASK4"})
     stage = env.get("RGAI_P0249_STAGE_RUN_ID", "")
@@ -173,6 +174,22 @@ def timeout_override(settings, maximum):
         require(0 < h * 3600 + m * 60 + s <= maximum, "HOST_TIMEOUT_OUTSIDE_DRAIN_BOUND")
 
 
+def planner_configuration_summary(old, new):
+    """Fixed booleans/categories only: never expose credentials or values."""
+    def profile(settings):
+        def flag(name):
+            value = settings.get(name)
+            return ("ABSENT" if value is None else
+                    "ON" if value == "true" else
+                    "OFF" if value == "false" else "INVALID")
+        count = sum(bool(settings.get(k)) for k in FOUNDRY)
+        return {"global_mock": flag(MODE[0]), "retained_fixture": flag(MODE[1]),
+                "feature2_real_ai": flag("RETAIL_FEATURE2_REAL_AI_ENABLED"),
+                "foundry": "ABSENT" if count == 0 else "COMPLETE" if count == 3 else "PARTIAL"}
+    return {"flex": profile(old), "y1": profile(new),
+            "existing_foundry_values_match": all(old.get(k) == new.get(k) for k in FOUNDRY)}
+
+
 def baseline(old, new, evidence):
     timeout_override(old, DRAIN_SECONDS)
     timeout_override(new, TARGET_DRAIN_SECONDS)
@@ -181,6 +198,7 @@ def baseline(old, new, evidence):
     require(all(old.get(k, "false") in ("false", "0") for k in DISABLE)
             and all(new.get("AzureWebJobs." + n + ".Disabled") == "true" for n in ALL),
             "INERT_TARGET_OR_FLEX_PAIR_UNVERIFIED")
+    print("P0249_PLANNER_PROVIDER_PROFILE=" + json.dumps(planner_configuration_summary(old, new), sort_keys=True), flush=True)
     require(all(s.get(k, "false") == "false" for s in (old, new) for k in MODE)
             and not any(s.get(k) for s in (old, new) for k in FOUNDRY)
             and all(s.get("RETAIL_FEATURE2_REAL_AI_ENABLED", "false") == "false" for s in (old, new)),
@@ -286,6 +304,11 @@ def run(env):
             "y1_same_core_connection_values", "y1_exact_full_short_worker_index",
             "y1_frontend_cors_allowed")), "CORE_SCOPE_OR_INDEX_UNVERIFIED")
     old, new = settings(FLEX), settings(Y1)
+    if env.get("RGAI_P0249_HANDOFF_CONFIRM") == PROFILE_CONFIRM:
+        # Read only. Do not use this receipt as handoff authorization.
+        print("P0249_PLANNER_PROVIDER_PROFILE=" + json.dumps(planner_configuration_summary(old, new), sort_keys=True), flush=True)
+        print("P0249_PLANNER_PROFILE=READ_ONLY_NO_HANDOFF", flush=True)
+        return
     baseline(old, new, inventory())
     verify_stage_receipt(env, stage, new)
     idle_database(env)

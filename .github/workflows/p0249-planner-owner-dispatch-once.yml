@@ -1,4 +1,4 @@
-name: "RetailGrowthAI #249 owner-delegated fixture planner dispatch once"
+name: "RetailGrowthAI #249 owner-delegated read-only planner profile once"
 # Exact owner-requested GitHub dispatch only. No Azure credentials or deployment bypass.
 on:
   push:
@@ -18,7 +18,7 @@ jobs:
       github.event_name == 'push' &&
       github.ref == 'refs/heads/main' &&
       github.run_attempt == 1 &&
-      github.event.head_commit.message == 'ops(#249): owner-delegated fixture planner dispatch'
+      github.event.head_commit.message == 'ops(#249): owner-delegated read-only planner profile'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -31,9 +31,9 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           pin() { test "$(git rev-parse "HEAD:$1")" = "$2"; }
-          pin .github/workflows/p0249-task3-task4-completion.yml 98d64ad24139cb3c19d2095b76a699f272fe44ec
-          pin tests/infra/test_p0249_completion_workflow_context.py 63a159a619ec086107f208c2b0b9b0f313d81ace
-          pin ops/p0249-y1-cutover b126e49507ead2a09d6a262b029d65ec4bfe3f70
+          pin .github/workflows/p0249-task3-task4-completion.yml 24469320d3c28d69973f89f1a2412972db803c9c
+          pin tests/infra/test_p0249_completion_workflow_context.py ba38727edc017514a7e98c6df600c8ec0168370c
+          pin ops/p0249-y1-cutover 1185c1c5e424f6c60adacbbafe1fcd4acb532992
           pin ops/p0249_y1_canary_guard.py c01d2f6f2d4ff72f0e4fec6d4ea0ddceb35f882d
           pin tests/e2e 28c5bcfb2d4978f2d74c14a52715e09d84ed7583
           pin azure-functions/campaign-api 74060e72bee31d5bae7f58b4e0a4b72c7acf2f1c
@@ -79,9 +79,9 @@ jobs:
             [.artifacts[] | select(.name=="p0249-y1-46-inert-protected-vendored-46258630570" and .expired==false)] | length==1
           ' >/dev/null
           gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$target/runs?event=workflow_dispatch&per_page=100" | jq -e '
-            .workflow_runs[0] | .id==46256178713 and .status=="completed" and .conclusion=="failure"
+            .workflow_runs[0] | .id==46261883104 and .status=="completed" and .conclusion=="failure"
           ' >/dev/null
           test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
-          jq -nc --arg sha "$GITHUB_SHA" --arg stage "$stage" '{ref:"main",inputs:{confirm:"YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER",stage_run_id:$stage,reviewed_main_sha:$sha}}' |
+          jq -nc --arg sha "$GITHUB_SHA" --arg stage "$stage" '{ref:"main",inputs:{confirm:"YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE",stage_run_id:$stage,reviewed_main_sha:$sha}}' |
             gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/$target/dispatches" --input -
-          echo "P0249_FIXTURE_PLANNER_DISPATCH=REQUESTED_NOT_ACCEPTED"
+          echo "P0249_READ_ONLY_PROFILE_DISPATCH=REQUESTED_NOT_HANDOFF"

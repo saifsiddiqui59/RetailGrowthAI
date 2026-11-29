@@ -203,3 +203,31 @@ latest prior failed dispatch, and issues only the existing protected workflow
 with the reviewed SHA and exact new stage. No automatic retries. DEV approval,
 active ZIP, drain, single-owner and rollback guards remain in target workflow.
 Default stage is refreshed to #46258630570. Dispatch is not activation proof.
+
+## Second planner activation failure: existing provider configuration
+Delegated #46261520745 and fresh main #46261520722 passed; actual protected
+planner #46261883104 failed before stage digest or any settings mutation with
+PAID_OR_INVALID_PLANNER_CONFIGURATION. Historical project-state #72 records
+existing Flex-only Foundry configuration and mock=false; current exact setting
+presence has not been proven by the sanitized receipt. Do not remove/copy
+provider credentials, disable a serving ordinary provider, or activate global
+mock just to pass this gate. Add allowlisted per-host configuration categories
+(ABSENT/PARTIAL/COMPLETE and flag ON/OFF/INVALID), equality boolean only; no
+secret values. The guard remains fail-closed. If existing ordinary provider
+is configured, full shared-queue cutover must preserve normal tenant behavior
+with an explicitly reviewed cost-controlled provider migration, or use a
+separate fixture-only queue with Flex unchanged. Two additional DEV shops are
+not test fixtures. No automatic retry, paid calls, GPU or cloud mutations.
+
+### Non-mutating provider inspection
+The protected completion gate now also accepts YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE.
+It retains the exact repository/main/SHA, DEV environment and ARM identity/core
+connection checks, returns only a fixed configuration category matrix, skips
+package download and all listener/config/database/tenant writes, and explicitly
+reports that both tasks remain open. This permits diagnosis without a third
+activation attempt. It does not copy or enable a provider. The ordinary provider
+must be preserved by the eventual migration; any added paid inference capability
+needs separate explicit review and a proven cost guard. No paid test calls.
+
+### Owner-delegated diagnostic dispatch
+The default completion-gate mode is now READ-PLANNER-PROFILE, not worker activation. Reuse the existing one-shot bridge with exact new source pins, exact main 4/4, successful stage #46258630570 and latest prior failure #46261883104. Its only dispatch is the protected read-only profile. No activation retry, config change, paid inference, tenant write, or new infrastructure. Existing DEV approval remains intact; tasks 3/4 stay open. Source CI and actual profile receipt are separate evidence.
