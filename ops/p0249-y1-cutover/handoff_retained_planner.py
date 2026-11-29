@@ -15,6 +15,8 @@ import subprocess
 import sys
 import tempfile
 import time
+from datetime import datetime, timezone
+from decimal import Decimal
 from pathlib import Path
 from urllib.parse import unquote, urlencode, urlsplit
 from urllib.request import Request, build_opener, HTTPRedirectHandler
@@ -33,6 +35,16 @@ from prepare_http_only import MEMBER, ORIGINAL, SHORT_HOST, strip_only_long_rend
 from stage_poster_runtime_parity import trusted as _parity_trusted
 
 CONFIRM = "YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER"
+PROFILE_CONFIRM = "YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE"
+PROVIDER_STAGE_CONFIRM = "YES-P0249-DEV-TASK3-TASK4-STAGE-PROVIDER"
+PROVIDER_STAGE_OWNER = "RGAI_P0249_PROVIDER_STAGE_RUN_ID"
+PROVIDER_ACCOUNT = "rgai-dev-openai-d4e5ddbd"
+PROVIDER_DEPLOYMENT = "rgai-gpt-41-mini"
+PROVIDER_ORIGIN = "https://" + PROVIDER_ACCOUNT + ".openai.azure.com"
+METERED_FLAG = "RETAIL_ENABLE_METERED_CAMPAIGN_PLANNER"
+REAL_AI_FLAG = "RETAIL_FEATURE2_REAL_AI_ENABLED"
+RATE_KEYS = ("RETAIL_FEATURE2_INPUT_USD_PER_MILLION",
+             "RETAIL_FEATURE2_OUTPUT_USD_PER_MILLION", "RETAIL_FEATURE2_MAX_CALL_USD")
 PAIR = ("plan_campaign", "planning_poison")
 ALL = QUEUE_FUNCTIONS | TIMER_FUNCTIONS | {"render_campaign_reel"}
 DISABLE = tuple("AzureWebJobs." + n + ".Disabled" for n in PAIR)
@@ -58,7 +70,7 @@ def require(ok, reason):
 
 
 def trusted(env):
-    require(env.get("RGAI_P0249_HANDOFF_CONFIRM") == CONFIRM, "EXPLICIT_HANDOFF_REQUIRED")
+    require(env.get("RGAI_P0249_HANDOFF_CONFIRM") in (CONFIRM, PROFILE_CONFIRM, PROVIDER_STAGE_CONFIRM), "EXPLICIT_HANDOFF_REQUIRED")
     # Reuse the existing exact repository/ref/event/SHA/attempt guard.
     owner, _ = _parity_trusted({**env, "RGAI_P0249_PARITY_CONFIRM": "YES-P0249-DEV-TASK3-TASK4"})
     stage = env.get("RGAI_P0249_STAGE_RUN_ID", "")
@@ -70,7 +82,8 @@ def settings(app):
     require(app in (Y1, FLEX), "FOREIGN_SITE")
     data = safe_setting_map(read_azure("functionapp", "config", "appsettings", "list", "-g", RG, "-n", app))
     require(len({k.casefold() for k in data}) == len(data), "AMBIGUOUS_SETTINGS")
-    keys = {*DISABLE, *MODE, *FOUNDRY, OWNER, BACKUP, STAGE_OWNER, STAGE_BACKUP,
+    keys = {*DISABLE, *MODE, *FOUNDRY, *RATE_KEYS, METERED_FLAG, REAL_AI_FLAG,
+            PROVIDER_STAGE_OWNER, OWNER, BACKUP, STAGE_OWNER, STAGE_BACKUP,
             *("AzureWebJobs." + n + ".Disabled" for n in ALL)}
     require(not any(k.casefold() in {x.casefold() for x in keys} and k not in keys for k in data),
             "SETTING_CASE_DRIFT")
@@ -106,9 +119,13 @@ def verify_active_sources(package):
     expected = {MEMBER: strip_only_long_render_trigger(ORIGINAL.read_bytes()),
                 "host.json": SHORT_HOST.read_bytes()}
     for filename in ("planning_worker.py", "admin_store.py", "http_api.py",
-                     "security.py", "tenant_store.py", "queue_adapter.py"):
+                     "security.py", "tenant_store.py", "queue_adapter.py",
+                     "feature2_ai_budget_store.py", "feature2_ai_activation.py"):
         key = "azure-functions/campaign-api/" + filename
         expected[key] = (ROOT / key).read_bytes()
+    # Bind cost guard and provider implementation, not only the worker entry.
+    for filename in ("providers.py", "feature2_llm.py"):
+        expected["ai_agents/" + filename] = (ROOT / "ai-agents" / "src" / "ai_agents" / filename).read_bytes()
     with ZipFile(package) as z:
         for name, data in expected.items():
             require(z.namelist().count(name) == 1
@@ -173,7 +190,25 @@ def timeout_override(settings, maximum):
         require(0 < h * 3600 + m * 60 + s <= maximum, "HOST_TIMEOUT_OUTSIDE_DRAIN_BOUND")
 
 
-def baseline(old, new, evidence):
+def planner_configuration_summary(old, new):
+    """Fixed booleans/categories only: never expose credentials or values."""
+    def profile(settings):
+        def flag(name):
+            value = settings.get(name)
+            return ("ABSENT" if value is None else
+                    "ON" if value == "true" else
+                    "OFF" if value == "false" else "INVALID")
+        count = sum(bool(settings.get(k)) for k in FOUNDRY)
+        return {"global_mock": flag(MODE[0]), "retained_fixture": flag(MODE[1]),
+                "feature2_real_ai": flag(REAL_AI_FLAG),
+                "metered_planner": flag(METERED_FLAG),
+                "rate_settings_present": sum(bool(settings.get(k)) for k in RATE_KEYS),
+                "foundry": "ABSENT" if count == 0 else "COMPLETE" if count == 3 else "PARTIAL"}
+    return {"flex": profile(old), "y1": profile(new),
+            "existing_foundry_values_match": all(old.get(k) == new.get(k) for k in FOUNDRY)}
+
+
+def inert_baseline(old, new, evidence):
     timeout_override(old, DRAIN_SECONDS)
     timeout_override(new, TARGET_DRAIN_SECONDS)
     require(not any(k in s for s in (old, new) for k in (OWNER, BACKUP)),
@@ -181,9 +216,9 @@ def baseline(old, new, evidence):
     require(all(old.get(k, "false") in ("false", "0") for k in DISABLE)
             and all(new.get("AzureWebJobs." + n + ".Disabled") == "true" for n in ALL),
             "INERT_TARGET_OR_FLEX_PAIR_UNVERIFIED")
-    require(all(new.get(k, "false") in ("true", "false") for k in MODE)
-            and not any(new.get(k) for k in FOUNDRY)
-            and new.get("RETAIL_FEATURE2_REAL_AI_ENABLED", "false") == "false",
+    print("P0249_PLANNER_PROVIDER_PROFILE=" + json.dumps(planner_configuration_summary(old, new), sort_keys=True), flush=True)
+    require(all(s.get(k, "false") == "false" for s in (old, new)
+                for k in (*MODE, REAL_AI_FLAG, METERED_FLAG)),
             "PAID_OR_INVALID_PLANNER_CONFIGURATION")
     require(evidence.get("y1_exact_short_worker_index") is True
             and evidence.get("y1_long_render_indexed") is False
@@ -196,7 +231,122 @@ def baseline(old, new, evidence):
     require(evidence.get("planning_queues_zero_snapshot") is True, "PLANNING_QUEUE_NOT_IDLE")
 
 
-def idle_database(env):
+def baseline(old, new, evidence):
+    inert_baseline(old, new, evidence)
+    # DEV fixture handoff does not need or migrate Flex's existing provider.
+    # Reject any target provider (including partially staged settings). The
+    # protected execution separately proves only retained subscriptions can
+    # submit and repeats that proof throughout the old-listener drain.
+    require(not any(k in new for k in (*FOUNDRY, PROVIDER_STAGE_OWNER)),
+            "PAID_OR_INVALID_PLANNER_CONFIGURATION")
+    if any(k in old for k in FOUNDRY):
+        require(old.get(FOUNDRY[0]) in (PROVIDER_ORIGIN, PROVIDER_ORIGIN + "/")
+                and old.get(FOUNDRY[1]) == PROVIDER_DEPLOYMENT
+                and isinstance(old.get(FOUNDRY[2]), str)
+                and 8 <= len(old[FOUNDRY[2]]) <= 4096,
+                "EXISTING_DEV_PROVIDER_UNVERIFIED")
+
+
+def provider_stage_plan(old, new, owner):
+    """Return only absent, exact existing DEV provider settings; never activate."""
+    require(bool(re.fullmatch(r"[1-9][0-9]{1,19}", owner))
+            and PROVIDER_STAGE_OWNER not in old, "PROVIDER_STAGE_OWNER_INVALID")
+    require(old.get(FOUNDRY[0]) in (PROVIDER_ORIGIN, PROVIDER_ORIGIN + "/")
+            and old.get(FOUNDRY[1]) == PROVIDER_DEPLOYMENT
+            and isinstance(old.get(FOUNDRY[2]), str)
+            and 8 <= len(old[FOUNDRY[2]]) <= 4096
+            and all(32 < ord(c) < 127 for c in old[FOUNDRY[2]]),
+            "EXISTING_DEV_PROVIDER_UNVERIFIED")
+    require(all(new[k] == old[k] for k in FOUNDRY if k in new),
+            "TARGET_PROVIDER_VALUE_DRIFT")
+    missing = {k: old[k] for k in FOUNDRY if k not in new}
+    if PROVIDER_STAGE_OWNER in new:
+        require(not missing and bool(re.fullmatch(r"[1-9][0-9]{1,19}", new[PROVIDER_STAGE_OWNER])),
+                "PRIOR_PROVIDER_STAGE_REQUIRES_RECONCILIATION")
+    return {**missing, PROVIDER_STAGE_OWNER: owner} if missing else {}
+
+
+def verify_provider_resource(env, old, runner=subprocess.run):
+    """ARM metadata only; no account key list, inference, or resource change."""
+    sub = env["AZURE_SUBSCRIPTION_ID"]
+    require(bool(re.fullmatch(r"[0-9a-fA-F-]{36}", sub)), "PROVIDER_SUBSCRIPTION_INVALID")
+    prefix = ("/subscriptions/" + sub + "/resourceGroups/" + RG
+              + "/providers/Microsoft.CognitiveServices/accounts/" + PROVIDER_ACCOUNT)
+    def read(args):
+        p = runner(["az", "cognitiveservices", "account", *args, "-g", RG,
+                    "-n", PROVIDER_ACCOUNT, "-o", "json", "--only-show-errors"],
+                   capture_output=True, text=True, timeout=60, check=False)
+        require(p.returncode == 0 and len(p.stdout) <= 500000, "PROVIDER_ARM_READ_FAILED")
+        try:
+            value = json.loads(p.stdout)
+        except ValueError:
+            raise RuntimeError("PROVIDER_ARM_READ_FAILED") from None
+        require(isinstance(value, dict), "PROVIDER_ARM_READ_FAILED")
+        return value
+    account = read(["show"])
+    ap = account.get("properties") or {}
+    require(str(account.get("id", "")).lower() == prefix.lower()
+            and account.get("name") == PROVIDER_ACCOUNT
+            and str(account.get("location", "")).replace(" ", "").lower() == "southindia"
+            and account.get("kind") == "OpenAI"
+            and (account.get("sku") or {}).get("name") == "S0"
+            and ap.get("provisioningState") == "Succeeded"
+            and str(ap.get("endpoint", "")).rstrip("/") == old[FOUNDRY[0]].rstrip("/"),
+            "EXISTING_DEV_PROVIDER_ARM_DRIFT")
+    dep = read(["deployment", "show", "--deployment-name", PROVIDER_DEPLOYMENT])
+    dp = dep.get("properties") or {}
+    model = dp.get("model") or {}
+    sku = dep.get("sku") or {}
+    require(str(dep.get("id", "")).lower() == (prefix + "/deployments/" + PROVIDER_DEPLOYMENT).lower()
+            and dep.get("name") == PROVIDER_DEPLOYMENT
+            and dp.get("provisioningState") == "Succeeded"
+            and model.get("name") == "gpt-4.1-mini" and model.get("version") == "2025-04-14"
+            and sku.get("name") == "Standard" and type(sku.get("capacity")) is int
+            and sku["capacity"] == 1, "EXISTING_DEV_MODEL_ARM_DRIFT")
+    print("P0249_EXISTING_PROVIDER=EXACT_DEV_SOUTH_INDIA_STANDARD", flush=True)
+
+
+def verify_public_prices(fetch=None):
+    # Reuse the existing reviewed Microsoft public-meter parser. A public
+    # rate is not a contracted price, budget approval or permission to spend.
+    sys.path.insert(0, str(ROOT / "scripts" / "ci"))
+    from feature2_price_probe import choose_meters, fetch_prices
+    try:
+        meters = choose_meters(fetch_prices() if fetch is None else fetch_prices(fetch))
+        inp, out = (Decimal(meters[k]["usd_per_million"]) for k in ("input", "output"))
+        require(Decimal(0) < inp <= Decimal("0.44")
+                and Decimal(0) < out <= Decimal("1.76"), "PROVIDER_PRICE_REVIEW_REQUIRED")
+    except Exception:
+        raise RuntimeError("PROVIDER_PRICE_REVIEW_REQUIRED") from None
+    print("P0249_PROVIDER_PUBLIC_RATES_USD_PER_MILLION="
+          + format(inp, "f") + "," + format(out, "f")
+          + ";NO_SPEND_APPROVAL", flush=True)
+
+
+def assert_fixture_subscription_scope(get, fixture_ids, now=None):
+    """No ordinary current subscription may be affected by this DEV test handoff.
+
+    Read at most three rows: the exact pair is the only accepted result,
+    not a sampled inventory or a caller-supplied Boolean. Do not write or
+    modify billing, subscriptions, membership, or ordinary shop data.
+    """
+    require(len(fixture_ids) == 2, "RETAINED_PAIR_REQUIRED")
+    stamp = (now or datetime.now(timezone.utc)).isoformat()
+    rows = get("shop_subscriptions", {
+        "select": "shop_id", "status": "in.(TRIAL,ACTIVE)",
+        "valid_from": "lte." + stamp, "valid_until": "gt." + stamp,
+        "period_start": "lte." + stamp, "period_end": "gt." + stamp,
+        "limit": 3,
+    })
+    require(isinstance(rows, list) and len(rows) == 2
+            and all(isinstance(r, dict) and set(r) == {"shop_id"}
+                    and isinstance(r["shop_id"], str) for r in rows)
+            and {r["shop_id"] for r in rows} == set(fixture_ids),
+            "NONFIXTURE_OR_UNVERIFIED_CURRENT_SUBSCRIPTION")
+    print("P0249_PLANNER_SUBSCRIPTION_SCOPE=EXACT_TWO_RETAINED_ONLY", flush=True)
+
+
+def idle_database(env, *, fixture_scope=False):
     key = fixtures.preflight({**env, "RGAI_REUSABLE_FIXTURES_CONFIRM": fixtures.CONFIRM})
     ids = fixtures.inventory(key)
     require(set(ids) == {email for _, email, _ in fixtures.ACCOUNTS}
@@ -205,10 +355,20 @@ def idle_database(env):
     def get(table, query):
         return fixtures.helper.request(fixtures.helper.SUPABASE + "/rest/v1/" + table + "?" +
               urlencode(query), headers=headers, timeout=25)[1]
-    rows = get("shops", {"select": "id", "limit": 3})
-    require(isinstance(rows, list) and len(rows) == 2
-            and {x.get("id") for x in rows} == {fixtures.shop_id(uid) for uid in ids.values()},
-            "DEV_NOT_EXCLUSIVE_RETAINED_PAIR")
+    # Only the two exact retained fixtures may exercise the mock lane.
+    # Flex may retain its existing provider configuration, but Y1 has none.
+    # Other shops are not removed or modified; prove exact fixture identities.
+    fixture_ids = set()
+    for slot, email, name in fixtures.ACCOUNTS:
+        uid = ids[email]
+        expected = fixtures.expected_shop(slot, name, uid)
+        rows = get("shops", {"select": "id,name,slug,owner_user_id",
+                             "id": "eq." + expected["id"], "limit": 2})
+        require(rows == [expected], "EXACT_RETAINED_SHOP_UNVERIFIED")
+        fixture_ids.add(expected["id"])
+    print("P0249_PLANNER_RETAINED_SHOPS=EXACT_PAIR_VERIFIED", flush=True)
+    if fixture_scope:
+        assert_fixture_subscription_scope(get, fixture_ids)
     for table, query in (
         ("campaigns", {"status": "eq.PLANNING"}),
         ("render_jobs", {"status": "in.(QUEUED,RUNNING)"}),
@@ -216,6 +376,7 @@ def idle_database(env):
         ("job_outbox", {"state": "in.(PENDING,CLAIMED)"}),
     ):
         require(get(table, {**query, "select": "id", "limit": 1}) == [], "DEV_ACTIVE_DURABLE_WORK")
+        print("P0249_PLANNER_IDLE_" + table.upper() + "=PASS", flush=True)
     require(inventory().get("planning_queues_zero_snapshot") is True, "PLANNING_QUEUE_NOT_IDLE")
 
 
@@ -229,12 +390,16 @@ def change(app, values, remove=(), runner=subprocess.run):
     require(set(values) | set(remove) <= allowed and not (set(values) & set(remove)),
             "UNAPPROVED_HANDOFF_SETTING")
     require(all(isinstance(v, str) for v in values.values()), "INVALID_HANDOFF_SETTING")
+    _write_settings(app, values, remove, runner)
+
+
+def _write_settings(app, values, remove, runner):
     def cli(args):
         p = runner(["az", "functionapp", "config", "appsettings", *args, "-g", RG, "-n", app,
                     "-o", "none", "--only-show-errors"], capture_output=True, timeout=120, check=False)
         require(p.returncode == 0, "HANDOFF_SETTING_WRITE_FAILED")
     if values:
-        # Only boolean flags and the nonsecret owned baseline are written.
+        # Never put secret values in argv, GitHub output, or rollback markers.
         with tempfile.TemporaryDirectory(prefix="rgai-planner-handoff-") as root:
             path = Path(root) / "settings.json"
             fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
@@ -245,21 +410,63 @@ def change(app, values, remove=(), runner=subprocess.run):
         cli(["delete", "--setting-names", *remove])
 
 
+def provider_stage_change(values, remove=(), runner=subprocess.run):
+    allowed = {*FOUNDRY, PROVIDER_STAGE_OWNER}
+    require(set(values) | set(remove) <= allowed and not (set(values) & set(remove))
+            and all(isinstance(v, str) for v in values.values()),
+            "UNAPPROVED_PROVIDER_STAGE_SETTING")
+    require(not values or PROVIDER_STAGE_OWNER in values, "PROVIDER_STAGE_OWNER_INVALID")
+    _write_settings(Y1, values, remove, runner)
+
+
+def stage_provider(env, owner, stage, old, new):
+    """Stage credentials only into the verified inert package; never activate."""
+    inert_baseline(old, new, inventory())
+    updates = provider_stage_plan(old, new, owner)
+    verify_stage_receipt(env, stage, new)
+    idle_database(env)
+    verify_provider_resource(env, old)
+    verify_public_prices()
+    prove_exact(FLEX, old)
+    prove_exact(Y1, new)
+    if not updates:
+        print("P0249_PROVIDER_STAGE=ALREADY_EQUAL_PAID_FLAGS_OFF", flush=True)
+        return
+    expected = {**new, **updates}
+    try:
+        provider_stage_change(updates)
+        prove_exact(FLEX, old)
+        prove_exact(Y1, expected)
+        guard.probe()
+        prove_exact(FLEX, old)
+        prove_exact(Y1, expected)
+    except Exception:
+        current = settings(Y1)
+        if current == expected:
+            provider_stage_change({}, tuple(updates))
+            prove_exact(Y1, new)
+            print("P0249_PROVIDER_STAGE=RESTORED_INERT_BASELINE", flush=True)
+        elif current != new:
+            raise RuntimeError("PROVIDER_STAGE_UNCERTAIN_KEEP_MARKER") from None
+        raise
+    print("P0249_PROVIDER_STAGE=MISSING_ONLY_PAID_FLAGS_OFF_NO_HANDOFF", flush=True)
+
+
 def prove_exact(app, expected):
     require(settings(app) == expected, "HANDOFF_SETTING_DRIFT")
 
 
-def drain(env, seconds, old_expected, new_expected, sleep=time.sleep):
+def drain(env, seconds, old_expected, new_expected, sleep=time.sleep, *, fixture_scope=False):
     # Full previous host execution ceiling, not a flag-only inference.
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
         prove_exact(FLEX, old_expected)
         prove_exact(Y1, new_expected)
-        idle_database(env)
+        idle_database(env, fixture_scope=fixture_scope)
         sleep(max(0, min(60, deadline - time.monotonic())))
     prove_exact(FLEX, old_expected)
     prove_exact(Y1, new_expected)
-    idle_database(env)
+    idle_database(env, fixture_scope=fixture_scope)
 
 
 def restore(app, original, owned, keys):
@@ -278,19 +485,28 @@ def run(env):
             "y1_same_core_connection_values", "y1_exact_full_short_worker_index",
             "y1_frontend_cors_allowed")), "CORE_SCOPE_OR_INDEX_UNVERIFIED")
     old, new = settings(FLEX), settings(Y1)
+    if env.get("RGAI_P0249_HANDOFF_CONFIRM") == PROFILE_CONFIRM:
+        # Read only. Do not use this receipt as handoff authorization.
+        print("P0249_PLANNER_PROVIDER_PROFILE=" + json.dumps(planner_configuration_summary(old, new), sort_keys=True), flush=True)
+        print("P0249_PLANNER_PROFILE=READ_ONLY_NO_HANDOFF", flush=True)
+        return
+    if env.get("RGAI_P0249_HANDOFF_CONFIRM") == PROVIDER_STAGE_CONFIRM:
+        stage_provider(env, owner, stage, old, new)
+        return
     baseline(old, new, inventory())
     verify_stage_receipt(env, stage, new)
-    idle_database(env)
+    idle_database(env, fixture_scope=True)
+    print("P0249_PLANNER_PREMUTATION=ALL_GUARDS_PASSED", flush=True)
     old_disabled = {**old, **dict.fromkeys(DISABLE, "true"), OWNER: owner,
                     BACKUP: save_baseline(old, DISABLE)}
-    new_active = {**new, **dict.fromkeys(DISABLE, "false"), **dict.fromkeys(MODE, "true"),
+    new_active = {**new, **dict.fromkeys(DISABLE, "false"), MODE[0]: "false", MODE[1]: "true",
                   OWNER: owner, BACKUP: save_baseline(new, (*DISABLE, *MODE))}
     prove_exact(FLEX, old)
     prove_exact(Y1, new)
     try:
         change(FLEX, {k: old_disabled[k] for k in (*DISABLE, OWNER, BACKUP)})
         prove_exact(FLEX, old_disabled)
-        drain(env, DRAIN_SECONDS, old_disabled, new)
+        drain(env, DRAIN_SECONDS, old_disabled, new, fixture_scope=True)
         change(Y1, {k: new_active[k] for k in (*DISABLE, *MODE, OWNER, BACKUP)})
         prove_exact(Y1, new_active)
         prove_exact(FLEX, old_disabled)
@@ -298,12 +514,13 @@ def run(env):
         final = inventory()
         require(final.get("duplicate_potential_consumers") == []
                 and final.get("y1_exact_short_worker_index") is True
-                and final.get("y1_retained_planner_flags_set") is True
+                and final.get("y1_fixture_only_planner_flags_set") is True
                 and all(final.get("flex_worker_flags", {}).get(n) == "INDEXED_DISABLED_SETTING"
                         and final.get("y1_worker_flags", {}).get(n) == "INDEXED_POTENTIAL_CONSUMER" for n in PAIR),
                 "PLANNER_HANDOFF_READBACK_FAILED")
         prove_exact(FLEX, old_disabled)
         prove_exact(Y1, new_active)
+        idle_database(env, fixture_scope=True)
     except Exception:
         # An uncertain write is never overwritten. Once target activation
         # occurred, pause it first and wait its full execution ceiling before
@@ -323,12 +540,25 @@ def run(env):
             raise RuntimeError("HANDOFF_UNCERTAIN_KEEP_MARKERS") from None
         raise
     print("P0249_PLANNER_HANDOFF=EXCLUSIVE_PAIR_AND_ZERO_PAID_CONFIGURATION", flush=True)
+    print("P0249_PLANNER_HANDOFF_SCOPE=DEV_RETAINED_ONLY_NO_ORDINARY_TRAFFIC", flush=True)
     print("P0249_FULL_TASK4_ACCEPTANCE=false", flush=True)
 
 
 if __name__ == "__main__":
     try:
         run(os.environ)
-    except Exception:
+    except Exception as exc:
+        # Only fixed allowlisted internal codes; never external response text.
+        reason = str(exc)
+        if reason in {"EXACT_RETAINED_SHOP_UNVERIFIED", "DEV_ACTIVE_DURABLE_WORK",
+                      "PLANNING_QUEUE_NOT_IDLE", "PAID_OR_INVALID_PLANNER_CONFIGURATION",
+                      "RETAINED_PAIR_REQUIRED", "PROTECTED_DEV_GUARD", "MISSING_DEV_ADMIN_KEY",
+                      "ACTIVE_PLANNER_SOURCE_DRIFT", "HANDOFF_UNCERTAIN_KEEP_MARKERS",
+                      "EXISTING_DEV_PROVIDER_UNVERIFIED", "TARGET_PROVIDER_VALUE_DRIFT",
+                      "PRIOR_PROVIDER_STAGE_REQUIRES_RECONCILIATION", "PROVIDER_PRICE_REVIEW_REQUIRED",
+                      "EXISTING_DEV_PROVIDER_ARM_DRIFT", "EXISTING_DEV_MODEL_ARM_DRIFT",
+                      "PROVIDER_STAGE_UNCERTAIN_KEEP_MARKER",
+                      "NONFIXTURE_OR_UNVERIFIED_CURRENT_SUBSCRIPTION"}:
+            print("P0249_PLANNER_BLOCK_REASON=" + reason, file=sys.stderr)
         print("P0249_PLANNER_HANDOFF=FAILED_OR_BLOCKED_RECONCILE_OWNER_MARKERS", file=sys.stderr)
         raise SystemExit(2) from None

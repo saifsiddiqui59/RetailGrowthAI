@@ -7,6 +7,7 @@ on:
     branches:
       - feat/f7-cpu-model-bundle-acceptance-20261129
       - feat/f7-native-broll-acceptance-20261129
+      - feat/f7-broll-private-audio-handoff-20261129
 
 permissions:
   contents: read
@@ -19,7 +20,7 @@ jobs:
   native-trim:
     name: F7 reviewed trim to F4 actual portrait MP4
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
         with:
@@ -95,6 +96,20 @@ jobs:
           python3 tests/media/feature7_native_broll_acceptance.py "$RUNNER_TEMP/f7-broll-evidence"
           test -s "$RUNNER_TEMP/f7-broll-evidence/receipt.json"
           test -s "$RUNNER_TEMP/f7-broll-evidence/synthetic-feature7-broll.mp4"
+      - name: Native moving video cutaway and original audio proof
+        if: github.ref_name == 'feat/f7-broll-private-audio-handoff-20261129'
+        timeout-minutes: 10
+        env:
+          CUDA_VISIBLE_DEVICES: ""
+          FEATURE7_GPU_ENABLED: "0"
+          FEATURE7_ALLOW_PAID_INFERENCE: "0"
+          FEATURE7_NETWORK_MODELS: "0"
+        run: |
+          set -euo pipefail
+          install -d -m 700 "$RUNNER_TEMP/f7-video-cutaway-evidence"
+          python3 tests/media/feature7_native_broll_acceptance.py "$RUNNER_TEMP/f7-video-cutaway-evidence" --video
+          test -s "$RUNNER_TEMP/f7-video-cutaway-evidence/receipt.json"
+          test -s "$RUNNER_TEMP/f7-video-cutaway-evidence/synthetic-feature7-broll.mp4"
       - name: Retain synthetic output and exact-run receipt only
         uses: actions/upload-artifact@v4
         with:
@@ -104,5 +119,6 @@ jobs:
             ${{ runner.temp }}/f7-native-evidence/synthetic-feature7-native.mp4
             ${{ runner.temp }}/f7-hyperframes-lock.json
             ${{ runner.temp }}/f7-broll-evidence/
+            ${{ runner.temp }}/f7-video-cutaway-evidence/
           retention-days: 1
           if-no-files-found: error

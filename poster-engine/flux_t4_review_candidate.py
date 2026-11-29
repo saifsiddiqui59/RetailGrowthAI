@@ -13,14 +13,10 @@ from pathlib import Path
 
 from ai_providers_v2 import ProviderBlocked
 from flux_t4_snapshot import (MODEL, OFFICIAL_REVISION, REQUIRED_CONFIG_FILES,
-                              SCHEMA, MAX_MANIFEST, _load_strict_json)
+                              SCHEMA, MAX_MANIFEST, _load_strict_json,
+                              REQUIRED_SHARDS, verify_exact_snapshot_layout)
 
-MIN_SHARDS = {
-    "text_encoder/model-00001-of-00002.safetensors",
-    "text_encoder/model-00002-of-00002.safetensors",
-    "transformer/diffusion_pytorch_model.safetensors",
-    "vae/diffusion_pytorch_model.safetensors",
-}
+MIN_SHARDS = REQUIRED_SHARDS
 
 
 def _hash_file(root: Path, name: str) -> str:
@@ -50,9 +46,8 @@ def build_review_candidate(weights_directory: Path) -> dict:
         raise ProviderBlocked("Unparseable FLUX checkpoint index") from exc
     if not isinstance(obj, dict) or obj.get("_class_name") != "Flux2KleinPipeline":
         raise ProviderBlocked("Unapproved FLUX pipeline class")
-    shards = {p.relative_to(root).as_posix() for p in root.rglob("*.safetensors")}
-    if not MIN_SHARDS.issubset(shards) or not 4 <= len(shards) <= 20:
-        raise ProviderBlocked("Missing expected FLUX.2 4B checkpoint shards")
+    verify_exact_snapshot_layout(root)
+    shards = REQUIRED_SHARDS
     # Reject noncanonical path separators and nested linked directories.
     for item in shards:
         if any(seg in ("", ".", "..") for seg in item.split("/")):

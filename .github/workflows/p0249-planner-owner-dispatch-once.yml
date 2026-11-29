@@ -1,0 +1,87 @@
+name: "RetailGrowthAI #249 owner-delegated retained planner handoff once"
+# Exact owner-requested GitHub dispatch only. No Azure credentials or deployment bypass.
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/p0249-planner-owner-dispatch-once.yml'
+permissions:
+  contents: read
+  actions: write
+concurrency:
+  group: rgai-p0249-planner-owner-dispatch-once
+  cancel-in-progress: false
+jobs:
+  dispatch:
+    if: >-
+      github.repository == 'saifsiddiqui59/RetailGrowthAI' &&
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      github.run_attempt == 1 &&
+      github.event.head_commit.message == 'ops(#249): owner-delegated retained planner handoff'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Pin reviewed stage and target source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          pin() { test "$(git rev-parse "HEAD:$1")" = "$2"; }
+          pin .github/workflows/p0249-task3-task4-completion.yml c5f60639e33bf7806c06a8961ef7c5cb84b9a777
+          pin tests/infra/test_p0249_completion_workflow_context.py a989dd7f0a92c9e5935e19499f6e4ebcd8fac7da
+          pin ops/p0249-y1-cutover 6d0918cf2622f541fef7b4f9a536414489541559
+          pin ops/p0249_y1_canary_guard.py c01d2f6f2d4ff72f0e4fec6d4ea0ddceb35f882d
+          pin tests/e2e 28c5bcfb2d4978f2d74c14a52715e09d84ed7583
+          pin azure-functions/campaign-api 165c3c9470a198b2ceef015e49c772972069c48c
+          pin ai-agents 9bbc997220ffb037eb4f18b9bf0112b2e6189b09
+          pin scripts/deploy 066633864fc9bbdf8ff33d929ab1ad76cf8e7e15
+      - name: Wait for exact main CI 4 of 4
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          accepted=false
+          for attempt in $(seq 1 60); do
+            test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+            runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&event=push&per_page=100")"
+            id="$(jq -r --arg sha "$GITHUB_SHA" '[.workflow_runs[] | select(.head_sha==$sha and .name=="RetailGrowthAI Part 1 CI" and .status=="completed" and .conclusion=="success")] | first | .id // empty' <<< "$runs")"
+            if [ -n "$id" ]; then
+              gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" | jq -e '
+                [.jobs[] | select(.name == "Python / uv + campaign contract tests" or .name == "Supabase isolation + authentication client tests" or .name == "Frontend build + contract tests" or .name == "FFmpeg codecs + renderer tests")] |
+                length == 4 and (map(.name)|unique|length)==4 and all(.[]; .status=="completed" and .conclusion=="success")
+              ' >/dev/null
+              accepted=true
+              break
+            fi
+            sleep 15
+          done
+          test "$accepted" = true
+      - name: Verify successful refreshed stage and absence of duplicate dispatch
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          stage=46275139568
+          target=p0249-task3-task4-completion.yml
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$stage" | jq -e '
+            .head_sha=="4d04b1497c77d44089181a24f539cca4a5e68684" and .head_branch=="main" and .run_attempt==1 and .event=="workflow_dispatch" and .status=="completed" and .conclusion=="success" and .path==".github/workflows/p0249-y1-stage-inert-46-protected.yml"
+          ' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$stage/jobs?per_page=100" | jq -e '
+            [.jobs[]|select(.name=="build-package" or .name=="release")] | length==2 and all(.[]; .conclusion=="success")
+          ' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$stage/artifacts?per_page=100" | jq -e '
+            [.artifacts[] | select(.name=="p0249-y1-46-inert-protected-vendored-46275139568" and .expired==false)] | length==1
+          ' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$target/runs?event=workflow_dispatch&per_page=100" | jq -e '
+            .workflow_runs[0] | .id==46282704867 and .status=="completed" and .conclusion=="failure"
+          ' >/dev/null
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+          jq -nc --arg sha "$GITHUB_SHA" --arg stage "$stage" '{ref:"main",inputs:{confirm:"YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER",stage_run_id:$stage,reviewed_main_sha:$sha}}' |
+            gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/$target/dispatches" --input -
+          echo "P0249_RETAINED_PLANNER_DISPATCH=REQUESTED_NOT_ACTIVATED"

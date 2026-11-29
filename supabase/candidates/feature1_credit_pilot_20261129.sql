@@ -356,6 +356,20 @@ begin
  if new.operation in ('prompt','campaign_copy') then
    perform 1 from public.shop_subscriptions where shop_id=new.shop_id for update;
    if exists(select 1 from retail_private.credit_controls where shop_id=new.shop_id and enabled) then
+     -- The durable campaign has its own admission/terminal credit hook.
+     -- Only the trusted planner RPC may select the USD-only suboperation.
+     if new.operation='campaign_copy' and exists(
+       select 1 from public.campaigns c where c.id=new.request_id
+         and c.shop_id=new.shop_id and c.created_by=new.actor_id
+     ) then
+       if current_setting('retail.credit_planner_campaign',true) is distinct from new.request_id::text
+         or not exists(select 1 from retail_private.credit_reservations r
+           where r.shop_id=new.shop_id and r.operation='campaign'
+             and r.job_id=new.request_id and r.actor_id=new.actor_id and r.state='RESERVED') then
+         raise exception 'Typed planner credit admission required' using errcode='42501';
+       end if;
+       return new;
+     end if;
      perform retail_private.credit_reserve(new.shop_id,new.actor_id,new.operation,new.id,1);
    end if;
  end if;
@@ -364,6 +378,32 @@ end $$;
 revoke all on function retail_private.credit_feature2_reserve() from public,anon,authenticated,service_role;
 create trigger feature1_credit_feature2_admission after insert on public.shop_ai_spend_reservations
  for each row execute function retail_private.credit_feature2_reserve();
+
+-- Backend-only metered legacy planner: reuse the existing USD guard, but
+-- the durable campaign reservation is the sole customer credit charge.
+create function public.retail_credit_planner_reserve_ai_budget(
+ p_shop_id uuid,p_actor_id uuid,p_upper_cost_usd numeric,p_request_id uuid)
+returns uuid language plpgsql security definer set search_path=''
+as $
+declare receipt uuid; previous_marker text;
+begin
+ if auth.role() is distinct from 'service_role' then
+   raise exception 'Backend planner required' using errcode='42501';
+ end if;
+ perform 1 from public.shop_subscriptions where shop_id=p_shop_id for update;
+ if not exists(select 1 from public.campaigns c
+   where c.id=p_request_id and c.shop_id=p_shop_id and c.created_by=p_actor_id
+     and c.status='PLANNING') then
+   raise exception 'Current shop campaign required' using errcode='42501';
+ end if;
+ previous_marker:=current_setting('retail.credit_planner_campaign',true);
+ perform set_config('retail.credit_planner_campaign',p_request_id::text,true);
+ receipt:=public.feature2_reserve_ai_budget(p_shop_id,p_actor_id,'campaign_copy',p_upper_cost_usd,p_request_id);
+ perform set_config('retail.credit_planner_campaign',coalesce(previous_marker,''),true);
+ return receipt;
+end $;
+revoke all on function public.retail_credit_planner_reserve_ai_budget(uuid,uuid,numeric,uuid) from public,anon,authenticated;
+grant execute on function public.retail_credit_planner_reserve_ai_budget(uuid,uuid,numeric,uuid) to service_role;
 
 -- Explicit outcome is separate from provider USD usage. Rejected model copy
 -- can consume real provider budget yet refund the customer. Unknown outcome

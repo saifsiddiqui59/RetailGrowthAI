@@ -12,6 +12,7 @@ from uuid import UUID
 
 from PIL import Image, UnidentifiedImageError
 from ai_providers_v2 import ProviderBlocked
+from flux_t4_snapshot import verify_reviewed_flux_snapshot
 
 
 def _image_bytes(raw):
@@ -34,16 +35,33 @@ class OfflineFluxKlein4B:
     No package installation/model downloads happen on module import. Output
     contains imagery only: exact business words/offers MUST be placed by Pillow.
     """
-    def __init__(self, weights_directory, *, height=768, width=768, steps=4):
+    def __init__(self, weights_directory, *, approval_manifest=None, height=768, width=768, steps=4):
         self.weights = Path(weights_directory)
         self.height, self.width, self.steps = height, width, steps
         if (not self.weights.is_dir() or self.weights.is_symlink()
             or height not in (512, 768, 1024) or width not in (512, 768, 1024)
             or steps != 4):
             raise ProviderBlocked("Only approved preinstalled FLUX.2 Klein 4B weights allowed")
+        # Apply the SAME complete snapshot gate to every worker instance,
+        # including the durable paid adapter, not just the T4 sample entrypoint.
+        # The operator must mount these reviewed bytes read-only for the entire
+        # worker lifetime; the checksum pass is not a filesystem lock.
+        if approval_manifest is None:
+            raise ProviderBlocked("Full reviewed FLUX snapshot manifest required")
+        receipt = verify_reviewed_flux_snapshot(self.weights, approval_manifest)
+        if (receipt.get("weight_shards_sha256_verified") is not True
+                or receipt.get("configs_sha256_verified") is not True
+                or receipt.get("dependencies_operator_approved") is not True):
+            raise ProviderBlocked("Complete reviewed FLUX model snapshot required")
+        self._snapshot_receipt = dict(receipt)
         self.pipeline = None
         # Runtime proof is never inferred merely from a configured CUDA Docker image.
         self.actual_cuda_verified = False
+
+    @property
+    def snapshot_receipt(self):
+        # Callers cannot mutate the worker's recorded verification receipt.
+        return dict(self._snapshot_receipt)
 
     def __call__(self, job, inputs):
         self.actual_cuda_verified = False
