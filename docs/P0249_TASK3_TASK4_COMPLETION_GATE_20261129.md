@@ -338,3 +338,7 @@ Add fixed allowlisted failure codes, never log credentials or package URLs.
 No additional workflow, deployment, worker activation, paid call or Flex
 mutation. Re-run the existing protected staging only after exact source CI
 and main acceptance; planner handoff still separate.
+
+
+## 2026-11-29 — Owner-requested simplified handoff
+Protected stage #46275139568 passed, exact main 4d04b149 passed 4/4. Handoff #46282704867 used the obsolete default 46258630570 and stopped before mutation; no activation receipt. Owner explicitly requested correct defaults and automatic dispatch. Update the existing manual workflow's default mode and stage ID, and reuse the existing pinned one-shot dispatch bridge with the exact stage and previous failed run. Bridge waits for exact main four-job CI, checks stage artifact/provenance and absence of duplicate dispatch, then submits the protected workflow with current reviewed SHA. Existing DEV environment, tenant scope, idle queues, active ZIP and drain guards remain mandatory. No new workflow or hosted acceptance claim.
