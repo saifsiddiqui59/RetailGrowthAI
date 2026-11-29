@@ -417,15 +417,17 @@
       "base_branch": "main",
       "work_owner": "schedule-f3",
       "priority": "P0",
-      "phase": "test",
-      "claim": null,
+      "phase": "in-progress",
+      "claim": {
+        "owner": "manual-integration-chat-feature3-batch2",
+        "head_sha": "a299580185801d3aeff18fb09f9ee614c032e12f",
+        "claimed_at": "2026-11-29T09:13:09.606Z",
+        "expires_at": "2026-11-29T10:43:09.606Z"
+      },
       "checkpoint": {
         "owner": "manual-integration-chat-feature3-batch2",
         "head_sha": "a299580185801d3aeff18fb09f9ee614c032e12f",
-        "recorded_at": "2026-11-29T09:02:59.794Z",
-        "ci_reported": "New workflow and mandatory CI pending",
-        "next_action": "Verify each named source job and mandatory CI, integrate #1186, run consolidated on main; hosted gate separate",
-        "evidence_status": "worker-reported-unverified"
+        "next_action": "A failed due missing DejaVu fonts inside Playwright image. Move exact Python tests to verified Ubuntu host; preserve real Chromium browser on matching image, both mandatory for A. No tests removed."
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1199"
     }
