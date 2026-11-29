@@ -13,10 +13,10 @@
     "main_merge": "manual-integration only"
   },
   "summary": {
-    "open_prs": 4,
+    "open_prs": 5,
     "by_feature": {
       "unclassified": 2,
-      "issue249": 1,
+      "issue249": 2,
       "feature4": 1
     }
   },
@@ -89,6 +89,23 @@
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1175"
+    },
+    {
+      "pr": 1176,
+      "title": "test(#249): build and verify both frontend cutover and rollback candidates",
+      "feature": "issue249",
+      "head_sha": "16b0e64eb9198fa0f9f0b9079e385dc655bcc80c",
+      "base_branch": "main",
+      "work_owner": "manual-issue249-frontend-cutover-20261129",
+      "priority": "P0",
+      "phase": "test",
+      "checkpoint": {
+        "owner": "manual-issue249-frontend-cutover-20261129",
+        "ci": "Pending dual build and 4/4",
+        "next_action": "Verify both real local bundles; no traffic switch until tasks 3/4 accepted.",
+        "feature_done": false
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1176"
     }
   ],
   "last_inventory_checked_at": "2026-11-29T05:56:13Z"
