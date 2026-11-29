@@ -258,7 +258,7 @@
       "claim": null,
       "checkpoint": {
         "owner": "manual-f2-f4-integration-20261129",
-        "ci": "#46249636326 pending",
+        "ci": "#46249636326 exact head 4/4 PASS",
         "next_action": "Task 5 consumer reconciled with #1198 successful planner job, #1197 existing stage artifact, exclusive planner pair and Flex recovery timer. No new artifact producer required. Wait actual protected Y1 handoff then reviewed source integration and single hosted acceptance.",
         "feature_done": false
       },
@@ -495,11 +495,16 @@
       "work_owner": "manual-f2-f4-task6-20261129",
       "priority": "P0",
       "phase": "test",
-      "claim": null,
+      "claim": {
+        "owner": "manual-f2-f4-task6-20261129",
+        "head_sha": "f45dd0f9f94540b2b10a01217bb87c4bc3d90d7e",
+        "claimed_at": "2026-11-29T10:00:21.903Z",
+        "expires_at": "2026-11-29T11:30:21.903Z"
+      },
       "checkpoint": {
         "owner": "manual-f2-f4-task6-20261129",
         "ci": "#46248865924 exact head completed; success/success/success/success",
-        "next_action": "Review consolidated source and exact CI; wait Task 5 live success and actual F4 native worker release receipt and Y1 preview. No temporary infrastructure.",
+        "next_action": "Eliminate frontend-cutover prerequisite from API render stage; preserve actual signed browser preview at final stage.",
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1202"
