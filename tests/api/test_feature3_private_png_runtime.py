@@ -613,10 +613,13 @@ class RuntimeCompositionTests(unittest.TestCase):
             calls.append("storage")
             return Response(request.full_url)
 
+        mode = "valid"
         def rights(sid, jid, aid):
             calls.append("rights")
+            observed_digest = "a" * 64 if mode == "wrong_digest" else digest
+            observed_revision = 2 if mode == "changed_revision" and calls.count("rights") == 2 else 1
             return dict(shop_id=sid, job_id=jid, asset_id=aid,
-                        output_sha256=digest, rights_revision=1,
+                        output_sha256=observed_digest, rights_revision=observed_revision,
                         output_registered=True, source_rights_current=True,
                         customer_approval_current=True, rights_revoked=False,
                         job_succeeded=True, private_storage=True)
@@ -632,6 +635,27 @@ class RuntimeCompositionTests(unittest.TestCase):
         self.assertEqual(result.headers["X-Feature3-Image-Sha256"], digest)
         self.assertEqual(result.headers["X-Feature3-Media-Asset-Id"], asset)
         self.assertEqual(calls, ["rights", "storage", "rights"])
+
+        # No explicit output pin is required from the runtime caller: the
+        # current authoritative row must match the actual immutable object.
+        for mode, expected_calls in (
+                ("valid", ["rights", "storage", "rights"]),
+                ("wrong_digest", ["rights"]),
+                ("changed_revision", ["rights", "storage", "rights"])):
+            with self.subTest(mode=mode):
+                calls.clear()
+                with patch("feature3_private_png_reader.build_opener",
+                           return_value=SimpleNamespace(open=transport)):
+                    factory = self.build(tenant_store=Store(), jwt_verifier=lambda t: actor,
+                                         authoritative_rights_read=rights)
+                    result = private_png_http(authorization="Bearer " + token,
+                                              shop_id=shop, job_id=job, reader_factory=factory)
+                self.assertEqual(result.status, 200 if mode == "valid" else 404)
+                if mode == "valid":
+                    self.assertEqual(result.body, raw)
+                else:
+                    self.assertNotEqual(result.body, raw)
+                self.assertEqual(calls, expected_calls)
 
     def test_runtime_rejects_raw_or_forged_receipts(self):
         from unittest.mock import patch

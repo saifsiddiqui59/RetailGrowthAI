@@ -9,6 +9,8 @@ not get a new download from this request. Does not revoke PREVIOUSLY ISSUED
 """
 from __future__ import annotations
 
+from feature3_current_output_rights import Feature3CurrentOutputRights
+
 from hashlib import sha256
 from io import BytesIO
 import re
@@ -133,7 +135,20 @@ class Feature3RevocablePNGReader:
         # Must be a real backend check of original source rights/approval
         # and immutable output evidence, NOT a caller-created True from UI.
         try:
-            current_rights = self.rights(shop, job, asset_id)
+            # Runtime composition supplies the concrete authoritative adapter.
+            # Bind its verified digest to the registered immutable object and
+            # retain its revision for the second current-rights check.
+            if type(self.rights) is Feature3CurrentOutputRights:
+                snapshot = self.rights.snapshot(shop, job, asset_id)
+                if snapshot is False or snapshot[0] != key[len(prefix):-4]:
+                    raise PrivateGeneratedDownloadDenied("Private generated output unavailable")
+                rights_revision = snapshot[1]
+                current_rights = True
+            else:
+                # Legacy explicitly trusted boolean adapters remain supported.
+                # They must enforce their own immutable evidence contract.
+                current_rights = self.rights(shop, job, asset_id)
+                rights_revision = None
         except (StorageUnavailable, OSError):
             # A genuine backend transport failure must remain an opaque 503,
             # never be confused with a deliberate rights denial (404).
@@ -145,7 +160,7 @@ class Feature3RevocablePNGReader:
                 "Private generated output unavailable") from None
         if current_rights is not True:
             raise PrivateGeneratedDownloadDenied("Private generated output unavailable")
-        return asset_id, key, key[len(prefix):-4]
+        return asset_id, key, key[len(prefix):-4], rights_revision
 
     def _read(self, key, token):
         url = (self.origin +
@@ -425,15 +440,15 @@ class Feature3RevocablePNGReader:
         try:
             shop,job=canonical_uuid(shop_id),canonical_uuid(job_id)
             actor=self._verified_actor(user_token)
-            asset_id,key,digest=self._current(user_token,actor,shop,job)
+            asset_id,key,digest,revision=self._current(user_token,actor,shop,job)
             image=self._read(key,user_token)
             if sha256(image).hexdigest()!=digest:
                 raise PrivateGeneratedDownloadDenied("Private output checksum mismatch")
             # Re-authorize AFTER fetching bytes, immediately before returning.
             # Reject changed job identity, rights revision, current membership,
             # object path, or revoked output source (via trusted callback).
-            after_id,after_key,after_digest=self._current(user_token,actor,shop,job)
-            if (after_id,after_key,after_digest)!=(asset_id,key,digest):
+            after_id,after_key,after_digest,after_revision=self._current(user_token,actor,shop,job)
+            if (after_id,after_key,after_digest,after_revision)!=(asset_id,key,digest,revision):
                 raise PrivateGeneratedDownloadDenied("Private output changed during read")
             # Even a matching RLS/media snapshot cannot authorize an expired
             # JWT or a replaced actor by the time the final bytes are served.
