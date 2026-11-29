@@ -1,0 +1,95 @@
+"""Offline tests for Task 6 prerequisite, scope and one-use marker guards."""
+import copy
+import sys
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+from types import SimpleNamespace
+
+ROOT=Path(__file__).resolve().parents[2]
+sys.path.insert(0,str(ROOT/"ai-agents"/"src"))
+sys.path.insert(0,str(ROOT/"tests"/"e2e"))
+import f4_task6_protected_acceptance as t
+
+
+class Task6(unittest.TestCase):
+    def setUp(self):
+        self.sub="11111111-1111-4111-8111-111111111111"
+        self.uid="22222222-2222-4222-8222-222222222222"
+        self.run_info={"id":123,"path":t.TASK5_PATH,"event":"workflow_dispatch",
+                       "head_branch":"main","status":"completed","conclusion":"success",
+                       "run_attempt":1,"repository":{"full_name":t.REPO},
+                       "head_repository":{"full_name":t.REPO}}
+        def site(name):
+            return {"name":name,"id":"/subscriptions/"+self.sub+"/resourceGroups/"+t.RG+
+                    "/providers/Microsoft.Web/sites/"+name,"state":"Running",
+                    "tags":{"app":"retailgrowthai","environment":"dev"}}
+        config={"retail_supabase_url":t.SUPABASE,
+                "retail_supabase_service_role_key":"fixture-secret",
+                "retail_storage":"fixture-storage",
+                "retail_supabase_publishable_key":t.fixtures.helper.PUBLIC}
+        worker=site(t.WORKER)
+        worker["tags"]["purpose"]="feature4-cpu-private-worker"
+        worker["properties"]={"functionAppConfig":{"scaleAndConcurrency":
+            {"maximumInstanceCount":1,"instanceMemoryMB":2048},
+            "runtime":{"name":"python","version":"3.11"}}}
+        self.apps={t.API:(site(t.API),{**config,**{k.lower():"true" for k in t.FLAGS}},set(t.F4_ROUTES)),
+                   t.FLEX:(site(t.FLEX),{},set()),
+                   t.WORKER:(worker,{**config,"retail_feature4_cpu_worker_enabled":"true",
+                                     "retail_feature4_cpu_render_enabled":"false"},set(t.TRIGGERS))}
+        self.subject=SimpleNamespace(bearer={"apikey":t.fixtures.helper.PUBLIC,"Authorization":"Bearer test"},
+            shop=t.fixtures.expected_shop("a","Synthetic Boutique A",self.uid),slot="a")
+
+    def test_task5_success_must_be_actual_protected_run(self):
+        t.validate_task5(self.run_info,"123")
+        for bad in ({"path":".github/workflows/ci.yml"},{"conclusion":"failure"},
+                    {"head_branch":"other"},{"event":"pull_request"},{"run_attempt":2}):
+            with self.assertRaisesRegex(RuntimeError,"TASK5_PROTECTED_SUCCESS_REQUIRED"):
+                t.validate_task5({**self.run_info,**bad},"123")
+
+    def test_runtime_rejects_missing_route_duplicate_trigger_or_inactive_flags(self):
+        self.assertTrue(t.check_runtime(self.apps,subscription=self.sub))
+        for app,action in (
+            (t.API,lambda row:row[2].remove("create_feature4_render")),
+            (t.FLEX,lambda row:row[2].add("feature4_cpu_render_message")),
+            (t.API,lambda row:row[1].update(retail_feature4_cpu_render_enabled="false")),
+            (t.WORKER,lambda row:row[1].update(retail_supabase_url="https://foreign.invalid")),
+            (t.WORKER,lambda row:row[1].update({"azurewebjobs.feature4_cpu_render_message.disabled":"true"})),
+            (t.FLEX,lambda row:row[1].update(retail_feature4_cpu_render_enabled="true"))):
+            sample=copy.deepcopy(self.apps)
+            action(sample[app])
+            with self.assertRaises(RuntimeError):
+                t.check_runtime(sample,subscription=self.sub)
+
+    def test_runtime_rejects_foreign_or_wrong_worker(self):
+        for key,value in (("id","foreign"),("name","legacy"),("state","Stopped")):
+            sample=copy.deepcopy(self.apps)
+            sample[t.WORKER][0][key]=value
+            with self.assertRaises(RuntimeError):
+                t.check_runtime(sample,subscription=self.sub)
+
+    def test_case_duplicate_settings_rejected(self):
+        with self.assertRaises(RuntimeError):
+            t.settings([{"name":"RETAIL_STORAGE","value":"a"},{"name":"retail_storage","value":"b"}])
+
+    def test_permits_distinct_per_shop_and_stage(self):
+        sid=self.subject.shop["id"]
+        other=t.fixtures.shop_id(self.sub)
+        paths={t.permit_path(s,k) for s in (sid,other) for k in ("issue","review","render")}
+        self.assertEqual(len(paths),6)
+        self.assertTrue(all(x.endswith(".png") and "/uploads/" in x for x in paths))
+        with self.assertRaises(RuntimeError):
+            t.permit_path(sid,"delete")
+
+    def test_readonly_recovery_cannot_consume_permit(self):
+        with patch.object(t.fixtures.helper.NO_REDIRECT_OPENER,"open") as send:
+            self.assertFalse(t.claim(self.subject,"render","VERIFY_EXISTING"))
+            send.assert_not_called()
+
+    def test_single_manual_workflow_reuses_same_fixture_lock(self):
+        source=(ROOT/".github/workflows/retail-dev-f2-f4-task6-acceptance.yml").read_text()
+        for term in ("workflow_dispatch:","environment: dev","rgai-dev-live-canary",
+                     "cancel-in-progress: false","task5_run_id","f4_task6_protected_acceptance.py"):
+            self.assertIn(term,source)
+        self.assertNotIn("workflow_run:",source)
+        self.assertNotIn("contents: write",source)
