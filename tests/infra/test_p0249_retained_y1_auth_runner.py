@@ -1,5 +1,7 @@
 """Offline guards for the retained auth runner."""
 import sys
+from io import StringIO
+from contextlib import redirect_stdout
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -47,7 +49,9 @@ class RunnerTests(unittest.TestCase):
                     with self.assertRaises(RuntimeError):
                         m.run(ENV)
                 else:
-                    m.run(ENV)
+                    with redirect_stdout(StringIO()) as out:
+                        self.assertEqual(m.run(ENV), {"signed_not_found": 4, "invalid_denied": 8})
+                    self.assertEqual(out.getvalue(), "")
                 writes = [c for c in admin.call_args_list if "method" in c.kwargs]
                 self.assertEqual(len(writes), 2)
                 self.assertEqual({c.args[1] for c in writes}, {"/" + uid for uid in EXISTING.values()})
@@ -55,3 +59,13 @@ class RunnerTests(unittest.TestCase):
                 self.assertEqual(logout.call_count, 2)
                 self.assertTrue(all(c.args[1] == "/auth/v1/logout?scope=local"
                                     for c in logout.call_args_list))
+
+    def test_stage_redacts_arbitrary_exception_and_preserves_failure(self):
+        reports = []
+        with patch.object(m.fixtures, "preflight", side_effect=RuntimeError("secret example")):
+            with self.assertRaises(RuntimeError):
+                m.run(ENV, report=reports.append)
+        self.assertEqual(reports, ["P0249_AUTH_STAGE=PREFLIGHT:FAIL:UNCLASSIFIED_FAILURE"])
+        self.assertNotIn("secret", str(reports))
+        self.assertEqual(m.safe_reason(RuntimeError("DEV_TEST_UNEXPECTED_HTTP_403_ON_GET")),
+                         "DEV_TEST_UNEXPECTED_HTTP_403_ON_GET")
