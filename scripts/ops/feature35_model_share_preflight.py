@@ -72,6 +72,12 @@ def check_share(share):
         "bytes":TOTAL,
         "private_manifest_revisions":revisions,
         "model_bodies_rehashed":False,
+        # These are the original ComfyUI-repackaged files, NOT the official
+        # Diffusers directory required by the current FLUX worker. A separate
+        # full-snapshot staging/verification receipt is necessary.
+        "feature3_inventory_layout":"COMFYUI_REPACKAGED_ONLY",
+        "feature3_diffusers_snapshot_verified":False,
+        "feature3_flux_worker_ready":False,
         "gpu_started":False,
     }
 

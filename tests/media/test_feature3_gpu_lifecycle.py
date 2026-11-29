@@ -3,6 +3,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from uuid import uuid4
 import json
+from copy import deepcopy
 import sys
 import unittest
 
@@ -22,7 +23,9 @@ GOOD_JOB = {
             "manualTriggerConfig": {"parallelism": 1, "replicaCompletionCount": 1},
         },
         "template": {
-            "containers": [{"image": "registry.invalid/feature3-flux@sha256:" + "a" * 64}],
+            "containers": [{"image": "registry.invalid/feature3-flux@sha256:" + "a" * 64,
+                            "volumeMounts":[{"volumeName":"models","mountPath":"/mnt/private/models"}]}],
+            "volumes":[{"name":"models","storageType":"AzureFile","storageName":"rgai-models-readonly"}],
         },
     },
 }
@@ -31,10 +34,13 @@ GOOD_JOB = {
 class GPUControls(unittest.TestCase):
     def setUp(self):
         self.calls = []
-        self.data = GOOD_JOB
+        self.data = deepcopy(GOOD_JOB)
+        self.binding = {"properties":{"azureFile":{"accountName":"rgaimodelseastus26",
+            "shareName":"retailgrowth-models","accessMode":"ReadOnly"}}}
         self.executions = []
         self.env = {"RETAIL_FEATURE3_GPU_ENABLED": "1",
-                    "RETAIL_FEATURE3_FLUX_START_APPROVED": "YES"}
+                    "RETAIL_FEATURE3_FLUX_START_APPROVED": "YES",
+                    "RETAIL_FEATURE3_FLUX_REVIEWED_IMAGE": GOOD_JOB["properties"]["template"]["containers"][0]["image"]}
 
     def runner(self, argv, **kwargs):
         self.calls.append(argv)
@@ -42,6 +48,8 @@ class GPUControls(unittest.TestCase):
             val = {"id": SUB}
         elif argv[1:4] == ["containerapp", "job", "show"]:
             val = self.data
+        elif argv[1:5] == ["containerapp","env","storage","show"]:
+            val = self.binding
         elif argv[1:5] == ["containerapp", "job", "execution", "list"]:
             val = self.executions
         elif argv[1:4] == ["containerapp", "job", "start"]:
@@ -94,6 +102,33 @@ class GPUControls(unittest.TestCase):
         self.assertEqual(receipt["result"], "COMMAND_SUBMITTED_NOT_VERIFIED")
         self.assertTrue(any(x[1:4] == ["containerapp", "job", "start"] for x in self.calls))
         self.assertFalse(any("create" in x for argv in self.calls for x in argv))
+
+    def test_gpu_off_inspect_only_reads_and_never_approves_inference(self):
+        self.env.pop("RETAIL_FEATURE3_GPU_ENABLED")
+        self.env.pop("RETAIL_FEATURE3_FLUX_START_APPROVED")
+        report=self.invoke("inspect",execute=True)
+        self.assertEqual(report["result"],"CONFIG_VERIFIED_ONLY")
+        self.assertTrue(report["model_binding_readonly"])
+        self.assertFalse(report["model_snapshot_bytes_verified"])
+        self.assertFalse(report["provider_call_permitted"])
+        self.assertEqual(len(self.calls),3)
+        self.assertFalse(any("start" in x or "stop" in x for x in self.calls))
+
+    def test_wrong_digest_rw_binding_and_overrides_block_start(self):
+        for mode in ("wrong_digest","rw","override","overlap","wrong_volume","subpath"):
+            self.setUp()
+            c=self.data["properties"]["template"]["containers"][0]
+            if mode=="wrong_digest":
+                self.env["RETAIL_FEATURE3_FLUX_REVIEWED_IMAGE"]="registry.invalid/feature3-flux@sha256:"+"b"*64
+            elif mode=="rw":
+                self.binding["properties"]["azureFile"]["accessMode"]="ReadWrite"
+            elif mode=="override": c["command"]=["python","other.py"]
+            elif mode=="overlap": c["volumeMounts"].append({"volumeName":"other","mountPath":"/mnt/private"})
+            elif mode=="wrong_volume": self.data["properties"]["template"]["volumes"][0]["storageName"]="other"
+            else: c["volumeMounts"][0]["subPath"]="other"
+            with self.subTest(mode=mode),self.assertRaises(GPUControlDenied):
+                self.invoke(execute=True)
+            self.assertFalse(any(x[1:4]==["containerapp","job","start"] for x in self.calls))
 
     def test_no_duplicate_or_unknown_job_execution(self):
         for state in ("Running", "Pending", "Unknown"):

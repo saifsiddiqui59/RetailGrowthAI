@@ -1,0 +1,9 @@
+# Feature3 E — GPU-OFF runtime readiness, 2026-11-29
+
+#1213 merged ad1a166e after exact-head 4/4 and 6/6, #1208 cumulative main 90843950 passed 4/4. 
+
+The established shared Azure Files manifest covers **ComfyUI-repackaged** FLUX files (single diffusion model, Qwen encoder and VAE), not the official Diffusers layout required by `flux_t4_snapshot.py` and `OfflineFluxKlein4B`. Existing metadata audit must never imply a complete Diffusers snapshot or worker readiness. The audit now reports that distinction explicitly; no extra storage or model downloads.
+
+New existing-job `inspect` operation reads only Azure account, job and environment binding, verifies exact reviewed digest, original entrypoint, single model mount at /mnt/private/models, no overlapping mount/subpath, and exact read-only DEV Azure Files binding. It works with GPU flags OFF. Start checks the same conditions, but still needs both explicit paid activation gates, bounded cost, no active executions and the in-container full-snapshot gate. Stop remains independent of the added start readiness check. Use `RETAIL_FEATURE3_FLUX_REVIEWED_IMAGE` from protected operator review, not from an arbitrary observed image, and `python scripts/ops/feature3_flux_gpu.py inspect --subscription <DEV UUID> --job <existing F3 job> --execute`. Output says CONFIG_VERIFIED_ONLY; no model bytes, provider permission or GPU execution implied.
+
+CPU-only mock Azure CLI tests prove no start on inspect, deny mutable digest, writable binding, overlapping/wrong mount, subpath and entrypoint override. No hosted inspection run here, no GPU started, no Azure resources modified. Still need actual approved full snapshot staging and compatible container digest, license-reviewed VTON parser, protected candidate SQL/rights reader release and hosted two-shop acceptance. No WineShopPOS.

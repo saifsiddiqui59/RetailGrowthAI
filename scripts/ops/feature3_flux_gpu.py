@@ -2,7 +2,7 @@
 """Feature3 FLUX.2 Klein GPU start/stop safety wrapper (dry-run by default).
 
 Targets an EXISTING manually provisioned Azure Container Apps manual GPU job
-only. Does not create GPU resources, install checkpoints, modify ACA settings,
+only. Inspect reads configuration without GPU flags or a start. Does not create GPU resources, install checkpoints, modify ACA settings,
 schedule automation, or approve inference. Never touches Feature5's job.
 """
 from __future__ import annotations
@@ -18,6 +18,9 @@ from uuid import UUID
 
 GROUP = "rg-retailgrowth-dev"
 ENVIRONMENT = "rgai-f5-gpu-canary-eastus"
+MODEL_BINDING = "rgai-models-readonly"
+MODEL_ACCOUNT = "rgaimodelseastus26"
+MODEL_SHARE = "retailgrowth-models"
 MAX_SECONDS = 900
 MAX_CAP_USD = Decimal("2.5")
 TERMINAL = {"succeeded", "failed", "stopped", "cancelled", "canceled", "completed"}
@@ -90,6 +93,49 @@ def _job(job, sub, runner):
     return data
 
 
+def _start_readiness(data, sub, runner, reviewed_image):
+    """Read-only Azure configuration check, NOT proof of staged model bytes."""
+    template = data["properties"]["template"]
+    container = template["containers"][0]
+    if (not isinstance(reviewed_image, str) or not _SHA_IMAGE.fullmatch(reviewed_image)
+            or container.get("image") != reviewed_image):
+        raise GPUControlDenied("Exact independently reviewed FLUX image digest required")
+    if container.get("command") or container.get("args") or template.get("initContainers"):
+        raise GPUControlDenied("Reviewed image entrypoint must not be overridden")
+    mounts, volumes = container.get("volumeMounts"), template.get("volumes")
+    if not isinstance(mounts, list) or not isinstance(volumes, list):
+        raise GPUControlDenied("Private read-only model mount missing")
+    candidates = [m for m in mounts if isinstance(m, dict)
+                  and m.get("mountPath") == "/mnt/private/models"]
+    if len(candidates)!=1 or not isinstance(candidates[0].get("volumeName"), str):
+        raise GPUControlDenied("Exact private model mount required")
+    chosen = candidates[0]
+    if chosen.get("subPath"):
+        raise GPUControlDenied("Unexpected model mount subpath")
+    if any(not isinstance(m,dict) or not isinstance(m.get("mountPath"),str)
+           or (m is not chosen and (m["mountPath"] == "/mnt/private/models"
+               or m["mountPath"].startswith("/mnt/private/models/")
+               or "/mnt/private/models".startswith(m["mountPath"].rstrip("/")+"/")))
+           for m in mounts):
+        raise GPUControlDenied("Overlapping model mount not allowed")
+    matches = [v for v in volumes if isinstance(v,dict) and v.get("name")==chosen["volumeName"]]
+    if (len(matches)!=1 or matches[0].get("storageType")!="AzureFile"
+            or matches[0].get("storageName")!=MODEL_BINDING):
+        raise GPUControlDenied("Expected dedicated read-only Azure Files binding required")
+    binding = _az(["containerapp","env","storage","show","--name",ENVIRONMENT,
+                   "--resource-group",GROUP,"--storage-name",MODEL_BINDING,
+                   "--subscription",sub], runner)
+    props = binding.get("properties") if isinstance(binding,dict) else None
+    file = props.get("azureFile") if isinstance(props,dict) else None
+    if (not isinstance(file,dict) or
+            (file.get("accountName"),file.get("shareName"),file.get("accessMode")) !=
+            (MODEL_ACCOUNT,MODEL_SHARE,"ReadOnly")):
+        raise GPUControlDenied("Model share is not the verified DEV read-only binding")
+    return {"reviewed_image_matches":True,"model_binding_readonly":True,
+            "model_mount_matches":True,"model_snapshot_bytes_verified":False,
+            "gpu_started":False,"provider_call_permitted":False}
+
+
 def _executions(job, sub, runner):
     rows = _az(["containerapp", "job", "execution", "list", "--name", job,
                 "--resource-group", GROUP, "--subscription", sub], runner)
@@ -124,7 +170,14 @@ def execute(args, *, runner=subprocess.run, environ=None):
     account = _az(["account", "show", "--subscription", sub], runner)
     if not isinstance(account, dict) or account.get("id", "").lower() != sub:
         raise GPUControlDenied("Azure subscription context does not match explicit DEV subscription")
-    _job(args.job, sub, runner)
+    data = _job(args.job, sub, runner)
+    # Inspect is read-only, can run while both paid start flags are OFF.
+    # Start requires the identical configuration check. Stop must never
+    # depend on model readiness; it remains available for cost containment.
+    if args.action in ("inspect","start"):
+        readiness = _start_readiness(data, sub, runner, env.get("RETAIL_FEATURE3_FLUX_REVIEWED_IMAGE"))
+        if args.action == "inspect":
+            return {**plan, **readiness, "mode":"READ_ONLY", "result":"CONFIG_VERIFIED_ONLY"}
     running = _executions(args.job, sub, runner)
     if args.action == "start":
         if any(str(x.get("status", "")).lower() not in TERMINAL for x in running):
@@ -151,7 +204,7 @@ def execute(args, *, runner=subprocess.run, environ=None):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("start", "stop"))
+    parser.add_argument("action", choices=("start", "stop", "inspect"))
     parser.add_argument("--subscription", required=True)
     parser.add_argument("--job", required=True, help="Existing Feature3 manual Container Apps Job")
     parser.add_argument("--execution", help="Required exact job execution name for stop")
