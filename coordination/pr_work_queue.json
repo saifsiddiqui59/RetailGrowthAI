@@ -13,10 +13,10 @@
     "main_merge": "manual-integration only"
   },
   "summary": {
-    "open_prs": 4,
+    "open_prs": 3,
     "by_feature": {
       "unclassified": 2,
-      "feature4": 2
+      "feature4": 1
     }
   },
   "entries": [
@@ -72,26 +72,7 @@
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1156",
       "claim": null
-    },
-    {
-      "pr": 1168,
-      "title": "test(F2→F4): verify saved two-shop campaign and day isolation",
-      "feature": "feature4",
-      "head_sha": "c52b85038ea26086dcc27fbc5823ab3c183b6674",
-      "base_branch": "main",
-      "work_owner": "manual-integration-chat-f2-f4-saved-pair",
-      "priority": "P0",
-      "phase": "review",
-      "checkpoint": {
-        "owner": "manual-integration-chat-f2-f4-saved-pair",
-        "head_sha": "c52b85038ea26086dcc27fbc5823ab3c183b6674",
-        "ci": "Merged d4cc6580; postmerge #46227227463 running",
-        "next_action": "Verify fresh main 4/4 then retire closed entry",
-        "feature_done": false
-      },
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1168",
-      "claim": null
     }
   ],
-  "last_inventory_checked_at": "2026-11-29T01:57:47Z"
+  "last_inventory_checked_at": "2026-11-29T05:56:13Z"
 }
