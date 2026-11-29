@@ -3,14 +3,16 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: "Retained DEV signed checks; explicit CPU poster parity or planner handoff"
+        description: "Default: owner-requested planner-only handoff; other modes require selection"
         required: true
         type: choice
+        default: YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER
         options: [NO, YES-P0249-DEV-TASK3-TASK4, YES-P0249-DEV-TASK3-TASK4-STAGE-PARITY, YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER, YES-P0249-DEV-TASK3-TASK4-VERIFY-SAVED-WRITES, YES-P0249-DEV-TASK3-TASK4-VERIFY-REVOKED-VIEWER]
       stage_run_id:
-        description: Successful inert-46 protected staging run ID (planner handoff only)
+        description: Successful inert-46 staging run (default is current verified DEV stage)
         required: false
         type: string
+        default: '46254795341'
       reviewed_main_sha:
         description: Exact reviewed current main SHA
         required: true

@@ -154,3 +154,14 @@ that completed run. All full-gate modes still require both actual Task 3/4
 jobs to pass, and their remaining explicit blockers are preserved. No hosted
 execution or approval change. Earlier source tests were green; the new head
 needs exact CI and successful workflow registration.
+
+## Owner-requested dispatch form defaults
+Protected inert stage #46254795341 succeeded at 11443ec9, with both package and
+release jobs passing; fresh main #46254641439 passed 4/4. Default the manual
+completion workflow to the planner-only handoff and this specific stage ID so
+the owner needs to enter only the reviewed current main SHA. The manual action,
+protected DEV environment, exact run/digest/source checks, disable/drain and
+rollback gates are unchanged. No automatic execution or permission change.
+The stage artifact expires; a stale/missing receipt must still fail closed.
+This source-only form change requires fresh main CI and does not change the
+hosted worker package. Tracker remains 2/7.
