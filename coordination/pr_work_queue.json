@@ -83,15 +83,15 @@
       "pr": 1171,
       "title": "test(#249): compare retained signed campaign reads on Y1 and Flex",
       "feature": "issue249",
-      "head_sha": "4c09c127b63cba45a6d4a481e7b321a32e95bbf8",
+      "head_sha": "f9eac7e76d5725dbf7812f0ef71ce42185250925",
       "base_branch": "main",
       "work_owner": "manual-issue249-retained-parity-20261129",
       "priority": "P0",
       "phase": "test",
       "checkpoint": {
         "owner": "manual-issue249-retained-parity-20261129",
-        "ci": "Prior head #46234799495 4/4 including 8 parity tests; latest [{\"id\":46235477945,\"status\":\"pending\",\"conclusion\":null}]",
-        "next_action": "Review exact head protected manual auth runner and 4 docs updates; fresh CI before merge; then separate owner dispatch. Task 2 hosted verified #46234022837; issue now 2/7.",
+        "ci": "Prior #46235477945 4/4; reconciled exact-head #46235935093 pending",
+        "next_action": "Latest main changes disjoint; require fresh 4/4 on main and PR before source-only merge; protected auth dispatch separate.",
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1171"
