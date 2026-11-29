@@ -53,3 +53,22 @@ Original Flex host.json = 20 minutes; classic Y1 short-worker host = 9
 minutes (platform cap 10). The existing separate CPU job candidate remains
 1380 seconds with 1500-second DB lease and 2100-second queue invisibility.
 No timeout change or paid resource has been provisioned.
+
+## Planner handoff lane — protected deployment candidate
+
+The same workflow offers a distinct explicit HANDOFF-PLANNER consent and a
+successful inert-46 stage run ID. The planner job does not require successful
+poster parity or completed Task 3. It downloads the exact protected stage
+receipt and compares actual active private ZIP bytes to its digest, verifies
+the two retained shops and idle durable queues/jobs, disables only the two
+old planning listeners, waits the original 1200-second execution ceiling,
+then enables only the corresponding Y1 pair and deterministic DEV flags.
+Paid Foundry configuration blocks activation. Flex retains the other seven
+workers. This is a partial handoff, not full Task 4; no valid campaign POST
+is sent by this lane. The F2-F4 owner can use the live receipt to proceed
+with its separate single-submission acceptance, provided readiness remains
+current. Conditional rollback first pauses the target and waits its 540s
+ceiling; any new work, uncertainty, cancellation or setting drift requires
+reviewed reconciliation of owned markers. No automated repeat handoff.
+The stage artifact expires after one day; missing artifact or blob access
+blocks before any write. The workflow still fails full Task 3/4 acceptance.

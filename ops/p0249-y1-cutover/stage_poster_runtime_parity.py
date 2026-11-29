@@ -67,7 +67,8 @@ def missing_flags(old, new, worker):
                 or worker.get("y1_worker_flags", {}).get(name) not in
                 ("NOT_INDEXED", "INDEXED_DISABLED_SETTING")):
             raise RuntimeError("POSTER_OWNER_NOT_EXCLUSIVE_FLEX")
-    if OWNER in new:
+    if OWNER in new and (not re.fullmatch(r"[1-9][0-9]{1,19}", new[OWNER])
+                         or any(new.get(f) != "true" for f in FLAGS)):
         raise RuntimeError("PRIOR_PARITY_STAGE_OWNER_REQUIRES_RECONCILIATION")
     return tuple(f for f in FLAGS if f not in new)
 
