@@ -648,19 +648,15 @@
       "base_branch": "main",
       "work_owner": "schedule-f3",
       "priority": "P0",
-      "phase": "review",
-      "claim": {
+      "phase": "postmerge",
+      "claim": null,
+      "checkpoint": {
         "owner": "manual-integration-chat-feature3-batch8",
         "head_sha": "1f4f8ab6d93f998fd5ccfe7adf65032fa6f4e811",
-        "claimed_at": "2026-11-29T11:13:20Z",
-        "expires_at": "2026-11-29T12:43:20.000Z"
-      },
-      "checkpoint": {
-        "owner": "manual-integration-chat-feature3-batch7",
-        "head_sha": "1f4f8ab6d93f998fd5ccfe7adf65032fa6f4e811",
-        "recorded_at": "2026-11-29T11:13:20Z",
-        "ci_reported": "Part1 #46256169366 and consolidated #46256169409 running",
-        "next_action": "Verify exact CI then review source-only merge. Read-only model mount/container provenance still needed; FASHN parser permission unresolved. No GPU.",
+        "merge_sha": "ad1a166e5c5af8534ce949bfcc82cd5ec68f2819",
+        "recorded_at": "2026-11-29T11:14:00Z",
+        "ci_reported": "Exact head 4/4 and 6/6 verified; merged; main [{\"id\":46256903535,\"status\":\"in_progress\"}]",
+        "next_action": "Verify main; continue GPU-OFF mount and container readiness.",
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1213"
