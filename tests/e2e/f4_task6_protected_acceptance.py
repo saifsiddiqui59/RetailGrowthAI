@@ -1,0 +1,335 @@
+"""One protected Task 6 run, using existing signed plan/render contracts."""
+import json
+import os
+import re
+import secrets
+import subprocess
+import sys
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.request import Request
+from zoneinfo import ZoneInfo
+
+import f4_reusable_dev_fixtures as fixtures
+import f4_reusable_dev_campaign as campaign
+import f4_reusable_dev_media as media
+from f4_retained_campaign_execution import Subject
+from f4_retained_plan_handoff import prepare_draft_pair, CONFIRM as ISSUE_CONFIRM
+from f4_retained_campaign_adapters import signed_plan_api
+
+ROOT = Path(__file__).resolve().parents[2]
+Y1 = "https://rgai-dev-y1-p0249-d4e5ddbd.azurewebsites.net"
+RG = "rg-retailgrowth-dev"
+API = "rgai-dev-y1-p0249-d4e5ddbd"
+FLEX = "rgai-dev-functions-d4e5ddbd"
+WORKER = "rgai-dev-f4cpu-d4e5ddbd"
+SUPABASE = fixtures.helper.SUPABASE
+REPO = "saifsiddiqui59/RetailGrowthAI"
+CONFIRM = "YES-RETAILGROWTHAI-DEV-F2-F4-TASK6"
+TASK5_PATH = ".github/workflows/retail-dev-f2-f4-task5-acceptance.yml"
+F4_ROUTES = {"issue_feature4_creative_plan", "read_feature4_creative_plan",
+             "review_feature4_creative_plan", "revoke_feature4_creative_plan",
+             "create_feature4_render", "get_feature4_render", "download_feature4_render"}
+TRIGGERS = {"feature4_cpu_render_message", "feature4_cpu_poison_message",
+            "feature4_cpu_dispatch_timer"}
+FLAGS = ("RETAIL_FEATURE4_PLAN_ISSUE_ENABLED", "RETAIL_FEATURE4_PLAN_REVIEW_ENABLED",
+         "RETAIL_FEATURE4_CPU_WORKER_ENABLED", "RETAIL_FEATURE4_CPU_RENDER_ENABLED")
+SHA = re.compile(r"[0-9a-f]{64}")
+require = fixtures.require
+
+
+def validate_task5(run, run_id):
+    require(isinstance(run, dict) and str(run.get("id")) == run_id and
+            run.get("path") == TASK5_PATH and run.get("head_branch") == "main" and
+            run.get("event") == "workflow_dispatch" and run.get("status") == "completed" and
+            run.get("conclusion") == "success" and run.get("run_attempt") == 1 and
+            (run.get("repository") or {}).get("full_name") == REPO and
+            (run.get("head_repository") or {}).get("full_name") == REPO,
+            "TASK5_PROTECTED_SUCCESS_REQUIRED")
+
+
+def guard(env):
+    require(env.get("RGAI_TASK6_CONFIRM") == CONFIRM and
+            env.get("RGAI_TASK6_MODE") in ("SUBMIT_ABSENT_ONCE", "VERIFY_EXISTING") and
+            env.get("GITHUB_ACTIONS") == "true" and env.get("GITHUB_REPOSITORY") == REPO and
+            env.get("GITHUB_REF") == "refs/heads/main" and
+            env.get("GITHUB_EVENT_NAME") == "workflow_dispatch" and
+            env.get("GITHUB_RUN_ATTEMPT") == "1" and
+            re.fullmatch(r"[0-9a-f]{40}", env.get("GITHUB_SHA", "")) and
+            env["GITHUB_SHA"] == env.get("RGAI_REVIEWED_MAIN_SHA"),
+            "PROTECTED_TASK6_SCOPE_REQUIRED")
+
+
+def az(*args):
+    try:
+        p = subprocess.run(("az", *args, "--output", "json"), capture_output=True,
+                           text=True, timeout=35, check=False)
+        require(p.returncode == 0 and len(p.stdout) <= 2_000_000, "AZURE_READ_FAILED")
+        return json.loads(p.stdout)
+    except Exception:
+        raise RuntimeError("F4_LIVE_INVENTORY_UNAVAILABLE") from None
+
+
+def settings(items):
+    require(isinstance(items, list) and len(items) <= 500, "F4_SETTINGS_INVALID")
+    out = {}
+    for item in items:
+        name, value = item.get("name"), item.get("value")
+        require(isinstance(name, str) and name.lower() not in out and
+                isinstance(value, str), "F4_SETTINGS_INVALID")
+        out[name.lower()] = value
+    return out
+
+
+def check_runtime(apps, *, subscription):
+    """Current scoped runtime readiness, not a deployment or an MP4 pass."""
+    require(set(apps) == {API, FLEX, WORKER}, "F4_RUNTIME_SCOPE")
+    for name, (site, config, names) in apps.items():
+        want = ("/subscriptions/" + subscription + "/resourceGroups/" + RG +
+                "/providers/Microsoft.Web/sites/" + name).lower()
+        require(site.get("name") == name and str(site.get("id", "")).lower() == want,
+                "F4_RUNTIME_SCOPE")
+        tags = {str(k).lower(): str(v).lower() for k,v in (site.get("tags") or {}).items()}
+        require(tags.get("app") == "retailgrowthai" and tags.get("environment") == "dev",
+                "F4_RUNTIME_SCOPE")
+        states = [v for v in (site.get("state"), (site.get("properties") or {}).get("state")) if v is not None]
+        require(states and len(set(states)) == 1 and states[0] in ("Running", "Stopped"),
+                "F4_RUNTIME_STATE")
+        if name != FLEX:
+            require(states[0] == "Running", "F4_RUNTIME_STATE")
+        require(isinstance(names, set), "F4_RUNTIME_INDEX")
+    api, old, private = apps[API][1], apps[FLEX][1], apps[WORKER][1]
+    require(F4_ROUTES <= apps[API][2] and apps[WORKER][2] == TRIGGERS and
+            not (TRIGGERS & (apps[API][2] | apps[FLEX][2])), "F4_PRIVATE_TRIGGER_INDEX")
+    require(all(api.get(k.lower()) == "true" for k in FLAGS) and
+            private.get("retail_feature4_cpu_worker_enabled") == "true" and
+            private.get("retail_feature4_cpu_render_enabled") in (None, "false"),
+            "F4_RUNTIME_FLAGS_OFF")
+    for trigger in TRIGGERS:
+        require(private.get(("AzureWebJobs." + trigger + ".Disabled").lower(), "false").lower()
+                in ("false", "0"), "F4_PRIVATE_TRIGGER_DISABLED")
+    # The original host must not accept F4 render writes after Y1 is selected.
+    require(old.get("retail_feature4_cpu_render_enabled", "false").lower() == "false",
+            "F4_OLD_RENDER_API_ACTIVE")
+    for k in ("retail_supabase_url", "retail_supabase_service_role_key", "retail_storage"):
+        require(bool(api.get(k)) and api[k] == private.get(k), "F4_BACKEND_MISMATCH")
+    require(api["retail_supabase_url"] == SUPABASE and
+            api.get("retail_supabase_publishable_key") == fixtures.helper.PUBLIC,
+            "F4_BACKEND_MISMATCH")
+    worker = apps[WORKER][0]
+    tags = {str(k).lower(): str(v).lower() for k,v in worker["tags"].items()}
+    cfg = (worker.get("properties") or {}).get("functionAppConfig") or {}
+    scale, runtime = cfg.get("scaleAndConcurrency") or {}, cfg.get("runtime") or {}
+    require(tags.get("purpose") == "feature4-cpu-private-worker" and
+            scale.get("maximumInstanceCount") == 1 and scale.get("instanceMemoryMB") == 2048 and
+            runtime.get("name") == "python" and runtime.get("version") == "3.11",
+            "F4_CPU_WORKER_SCOPE")
+    return True
+
+
+def readiness(env):
+    guard(env)
+    sub = env.get("AZURE_SUBSCRIPTION_ID", "")
+    require(re.fullmatch(r"[0-9a-fA-F-]{36}", sub) and
+            str(az("account", "show").get("id", "")).lower() == sub.lower(),
+            "F4_AZURE_SCOPE")
+    group = az("group", "show", "-g", RG)
+    tags = {str(k).lower():str(v).lower() for k,v in (group.get("tags") or {}).items()}
+    require(group.get("name") == RG and tags.get("app") == "retailgrowthai" and
+            tags.get("environment") == "dev" and
+            str(group.get("location", "")).lower().replace(" ", "") == "centralindia",
+            "F4_AZURE_SCOPE")
+    apps = {}
+    for name in (API, FLEX, WORKER):
+        site = az("resource", "show", "-g", RG, "-n", name,
+                  "--resource-type", "Microsoft.Web/sites", "--api-version", "2024-11-01")
+        config = settings(az("functionapp", "config", "appsettings", "list", "-g", RG, "-n", name))
+        listed = az("functionapp", "function", "list", "-g", RG, "-n", name)
+        require(isinstance(listed, list) and all(isinstance(x.get("name"), str)
+                and x["name"].startswith(name + "/") for x in listed), "F4_RUNTIME_INDEX")
+        names = {x["name"].split("/", 1)[1] for x in listed}
+        require(len(names) == len(listed), "F4_RUNTIME_INDEX")
+        apps[name] = (site, config, names)
+    check_runtime(apps, subscription=sub)
+    # Require the established exact private queue account, and real ARM
+    # existence for BOTH F4 queues. No queue message read or mutation.
+    from inspect_worker_ownership import exact_storage_connection, STORAGE
+    require(exact_storage_connection(apps[API][1]["retail_storage"]), "F4_QUEUE_SCOPE")
+    for queue in ("retail-feature4-cpu-render", "retail-feature4-cpu-render-poison"):
+        rid = ("/subscriptions/" + sub + "/resourceGroups/" + RG +
+               "/providers/Microsoft.Storage/storageAccounts/" + STORAGE +
+               "/queueServices/default/queues/" + queue)
+        row = az("rest", "--method", "get", "--url",
+                 "https://management.azure.com" + rid + "?api-version=2025-08-01")
+        require(str(row.get("id", "")).lower() == rid.lower() and row.get("name") == queue,
+                "F4_QUEUE_SCOPE")
+        count = (row.get("properties") or {}).get("approximateMessageCount")
+        require(type(count) is int and count >= 0 and
+                (not queue.endswith("-poison") or count == 0), "F4_QUEUE_NOT_READY")
+    return True
+
+
+def permit_path(shop_id, stage):
+    require(stage in ("issue", "review", "render"), "INVALID_PERMIT_STAGE")
+    sid = fixtures.canonical(shop_id)
+    # Exact deterministic create-only object in existing private DEV uploads.
+    # Never register it as a media asset or use it as render input.
+    return sid + "/uploads/" + str(uuid.uuid5(uuid.NAMESPACE_URL,
+        fixtures.MARK + ":task6:one-use:" + stage + ":" + sid)) + ".png"
+
+
+def claim(subject, stage, mode):
+    if mode != "SUBMIT_ABSENT_ONCE":
+        return False
+    require(fixtures.validate_memberships(subject.bearer, subject.shop["id"]) and
+            fixtures.read_shop(subject.bearer, subject.shop["id"]) == [subject.shop],
+            "RETAINED_OWNER_REQUIRED")
+    path = permit_path(subject.shop["id"], stage)
+    base = SUPABASE + "/storage/v1/object/"
+    raw = media.png(subject.slot)
+    headers = {**subject.bearer, "Content-Type": "image/png", "x-upsert": "false"}
+    request = Request(base + media.BUCKET + "/" + path, headers=headers, data=raw, method="POST")
+    try:
+        with fixtures.helper.NO_REDIRECT_OPENER.open(request, timeout=25) as response:
+            require(response.status in (200, 201) and response.geturl() == request.full_url,
+                    "PERMIT_WRITE_UNCONFIRMED")
+            require(len(response.read(4097)) <= 4096, "PERMIT_WRITE_UNCONFIRMED")
+    except HTTPError as exc:
+        exc.close()
+        # Includes conflict or an ambiguous ACK; never retry.
+        return False
+    except Exception:
+        raise RuntimeError("PERMIT_WRITE_UNCONFIRMED") from None
+    get = Request(base + "authenticated/" + media.BUCKET + "/" + path,
+                  headers=subject.bearer, method="GET")
+    try:
+        with fixtures.helper.NO_REDIRECT_OPENER.open(get, timeout=25) as response:
+            require(response.status == 200 and response.geturl() == get.full_url and
+                    response.read(len(raw)+1) == raw, "PERMIT_READBACK_UNCONFIRMED")
+    except Exception:
+        raise RuntimeError("PERMIT_READBACK_UNCONFIRMED") from None
+    return True
+
+
+def review(subject, item, *, mode, verify):
+    pid = item["plan_id"]
+    path = "/api/feature4-creative-plans/" + pid
+    code, prior = signed_plan_api(subject.bearer, Y1, "GET", path, None)
+    require(code == 200 and prior["plan_id"] == pid and
+            prior["shop_id"] == subject.shop["id"] and prior["campaign_id"] == item["campaign_id"] and
+            SHA.fullmatch(prior.get("proposal_sha256", "")), "PLAN_REVIEW_SCOPE")
+    if prior["status"] == "DRAFT":
+        require(verify() is True and claim(subject, "review", mode), "REVIEW_PERMIT_REQUIRED")
+        current = signed_plan_api(subject.bearer, Y1, "GET", path, None)
+        require(current == (200, prior), "PLAN_CHANGED_BEFORE_REVIEW")
+        body = json.dumps({"expected_source_sha256": prior["proposal_sha256"]}).encode()
+        req = Request(Y1 + path + "/review", data=body, method="POST",
+                      headers={"Authorization": subject.bearer["Authorization"],
+                               "Content-Type": "application/json", "Accept": "application/json"})
+        try:
+            with fixtures.helper.NO_REDIRECT_OPENER.open(req, timeout=25) as res:
+                require(res.status == 200 and res.geturl() == req.full_url, "REVIEW_UNCONFIRMED")
+                raw = res.read(65537)
+                require(len(raw) <= 65536, "REVIEW_UNCONFIRMED")
+                result = json.loads(raw)
+                require(result.get("plan_id") == pid and result.get("shop_id") == subject.shop["id"] and
+                        result.get("campaign_id") == item["campaign_id"] and
+                        result.get("status") == "APPROVED" and SHA.fullmatch(result.get("review_hash", "")),
+                        "REVIEW_UNCONFIRMED")
+        except Exception:
+            raise RuntimeError("REVIEW_UNCERTAIN_RECONCILE_ONLY") from None
+    code, approved = signed_plan_api(subject.bearer, Y1, "GET", path, None)
+    require(code == 200 and approved["plan_id"] == pid and approved["shop_id"] == subject.shop["id"] and
+            approved["campaign_id"] == item["campaign_id"] and
+            approved["proposal"] == prior["proposal"] and
+            approved["proposal_sha256"] == prior["proposal_sha256"] and
+            approved["status"] == "APPROVED" and SHA.fullmatch(approved.get("review_hash", "")),
+            "SIGNED_APPROVAL_REQUIRED")
+    return approved
+
+
+def run(env):
+    guard(env)
+    path = Path(env["RGAI_TASK5_RUN_JSON"])
+    require(path.is_file() and not path.is_symlink() and path.stat().st_size <= 65536,
+            "TASK5_RUN_RECEIPT_REQUIRED")
+    validate_task5(json.loads(path.read_text()), env["RGAI_TASK5_RUN_ID"])
+    require(readiness(env) is True, "LIVE_F4_READINESS_REQUIRED")
+    print("F2F4_TASK6_STAGE=Y1_F4_RUNTIME_READY", flush=True)
+    key = fixtures.preflight({**env, "RGAI_REUSABLE_FIXTURES_CONFIRM": fixtures.CONFIRM})
+    inventory = fixtures.inventory(key)
+    require(set(inventory) == {email for _, email, _ in fixtures.ACCOUNTS} and
+            len(set(inventory.values())) == 2, "RETAINED_PAIR_REQUIRED")
+    for _, email, _ in fixtures.ACCOUNTS:
+        fixtures.verify_account(fixtures.admin(key, "/" + inventory[email]), email, inventory[email])
+    subjects, credentials = [], []
+    mode = env["RGAI_TASK6_MODE"]
+    try:
+        for slot, email, name in fixtures.ACCOUNTS:
+            uid = inventory[email]
+            password = secrets.token_urlsafe(36)
+            fixtures.verify_account(fixtures.admin(key, "/" + uid, method="PUT",
+                                    data={"password":password}), email, uid)
+            bearer = fixtures.sign_in(email, password, uid)
+            shop = fixtures.expected_shop(slot, name, uid)
+            subjects.append(Subject(bearer, shop, slot, datetime.now(ZoneInfo("Asia/Kolkata")).date().isoformat()))
+            credentials.append({"slot":slot,"email":email,"password":password})
+            state = fixtures.user_call(bearer, "/rest/v1/rpc/retail_onboarding_status", method="POST", data={})
+            require(isinstance(state,dict) and state.get("status") == "APPROVED", "NORMAL_ONBOARDING_REQUIRED")
+        pair = campaign.read_saved_pair([(s.bearer,s.shop,s.slot,s.start_date) for s in subjects])
+        require(len(pair) == 2, "TASK5_SAVED_PAIR_REQUIRED")
+        print("F2F4_TASK6_STAGE=TASK5_SAVED_PAIR_REVERIFIED", flush=True)
+        by_shop = {s.shop["id"]:s for s in subjects}
+        plans = prepare_draft_pair(subjects, api_origin=Y1, consent=ISSUE_CONFIRM,
+            contract=campaign, verify_live_readiness=lambda origin: origin == Y1 and readiness(env),
+            claim_issue=lambda sid: claim(by_shop[sid], "issue", mode))
+        for s, cred in zip(subjects, credentials):
+            item = plans[s.slot]
+            review(s, item, mode=mode, verify=lambda: readiness(env))
+            cred.update(shopId=s.shop["id"], ownerId=s.shop["owner_user_id"],
+                        campaignId=item["campaign_id"], dayId=item["day_id"], planId=item["plan_id"],
+                        permitPath=permit_path(s.shop["id"], "render"),
+                        permitPng=media.png(s.slot).hex())
+        print("F2F4_TASK6_STAGE=TWO_SIGNED_APPROVED_PLANS", flush=True)
+        # No service-role key, password/JWT argv, artifacts, or verbose browser
+        # diagnostics. Pass the dedicated credentials via a private stdin pipe.
+        child_env = {k:v for k,v in env.items() if k in (
+            "PATH","HOME","GITHUB_ACTIONS","GITHUB_REPOSITORY","GITHUB_REF","GITHUB_EVENT_NAME",
+            "GITHUB_RUN_ATTEMPT","GITHUB_SHA","RGAI_TASK6_CONFIRM","RGAI_TASK6_MODE",
+            "RGAI_REVIEWED_MAIN_SHA","AZURE_SUBSCRIPTION_ID","AZURE_CONFIG_DIR",
+            "PYTHONPATH","PLAYWRIGHT_BROWSERS_PATH","XDG_CACHE_HOME","LANG","LC_ALL")}
+        proc = subprocess.run(("node", str(ROOT/"frontend/e2e/feature4-task6-protected.mjs")),
+            input=json.dumps(credentials), text=True, env=child_env, cwd=ROOT,
+            capture_output=True, timeout=2400, check=False)
+        for line in proc.stdout.splitlines():
+            if line in ("F2F4_TASK6_STAGE=TWO_PRIVATE_MP4_AND_FOREIGN_DENIAL",
+                        "F2F4_TASK6_STAGE=TWO_Y1_BROWSER_PREVIEWS"):
+                print(line, flush=True)
+        require(proc.returncode == 0 and "F2F4_TASK6_STAGE=TWO_Y1_BROWSER_PREVIEWS" in proc.stdout,
+                "TASK6_RENDER_OR_PREVIEW_FAILED")
+    finally:
+        primary = sys.exc_info()[0] is not None
+        cleanup = False
+        for s in subjects:
+            try:
+                fixtures.user_call(s.bearer, "/auth/v1/logout?scope=local", method="POST", expected=(200,204))
+            except Exception:
+                cleanup = True
+        if cleanup and not primary:
+            raise RuntimeError("TASK6_LOGOUT_FAILED")
+
+
+if __name__ == "__main__":
+    try:
+        if sys.argv[1:] == ["--readiness-only"]:
+            require(readiness(os.environ) is True, "LIVE_F4_READINESS_REQUIRED")
+        elif not sys.argv[1:]:
+            run(os.environ)
+            print("F2F4_TASK6_HOSTED_ACCEPTANCE=PASS_TWO_PRIVATE_CPU_RENDERS", flush=True)
+        else:
+            raise RuntimeError("INVALID_TASK6_MODE")
+    except Exception:
+        print("F2F4_TASK6_HOSTED_ACCEPTANCE=FAILED_OR_BLOCKED", file=sys.stderr)
+        raise SystemExit(2) from None
