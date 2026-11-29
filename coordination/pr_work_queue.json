@@ -308,14 +308,19 @@
       "base_branch": "main",
       "work_owner": "manual-feature7-20261129",
       "priority": "P0",
-      "phase": "test",
-      "claim": null,
+      "phase": "coding",
+      "claim": {
+        "owner": "manual-feature7-20261129",
+        "head_sha": "0faee79556d64e3d4f937605df11185c846aa2c8",
+        "claimed_at": "2026-11-29T14:40:02.136Z",
+        "expires_at": "2026-11-29T16:10:02.136Z"
+      },
       "checkpoint": {
         "recorded_at": "2026-11-29T14:36:21.935Z",
         "owner": "manual-feature7-20261129",
         "head_sha": "0faee79556d64e3d4f937605df11185c846aa2c8",
         "ci_reported": "#46273710173 in_progress",
-        "next_action": "Verify new actual Chromium host suite and mandatory CI 4/4; fix failures in same PR. Coordinate authenticated F4 mount and real durable review endpoints separately.",
+        "next_action": "Consolidate default-off authenticated editor mount, server-side deterministic request reconstruction and browser/worker tests in same PR. No live route or schema assumptions.",
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1220"
