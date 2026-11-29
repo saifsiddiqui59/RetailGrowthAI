@@ -6,6 +6,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/"video-engine"/"feature7"))
@@ -64,6 +65,30 @@ class Feature7HumanReferenceWERTests(unittest.TestCase):
                   reference_path=str(ref),
                   reference_sha256=hashlib.sha256(ref.read_bytes()).hexdigest(),
                   audio_duration=1.0)
+
+    def test_inference_cannot_swap_reference_or_original_audio(self):
+        # Test the benchmark trust boundary only: mock output is never real ASR evidence.
+        for mutation in ("reference","audio","decoder_digest"):
+            with self.subTest(mutation=mutation), tempfile.TemporaryDirectory() as base:
+                p=Path(base)
+                wav=p/"private.wav"; wav.write_bytes(b"RIFF"*30)
+                ref=p/"independent.txt"; ref.write_text("Independent original words")
+                audio_sha=hashlib.sha256(wav.read_bytes()).hexdigest()
+                reference_sha=hashlib.sha256(ref.read_bytes()).hexdigest()
+                def fake_inference(**kwargs):
+                    if mutation=="reference":
+                        ref.write_text("Changed reference words")
+                    if mutation=="audio":
+                        wav.write_bytes(b"RIFF"*31)
+                    return {"verified_input_sha256": "0"*64 if mutation=="decoder_digest" else audio_sha,
+                            "model_revision":"TEST_ONLY", "model_bin_sha256":"a"*64,
+                            "segments":[{"words":[{"word":"Independent"}]}]}
+                with patch("faster_whisper_benchmark.infer_audio",side_effect=fake_inference):
+                    with self.assertRaisesRegex(LocalFasterWhisperError,"changed during inference"):
+                        benchmark(wav_path=str(wav),expected_sha256=audio_sha,
+                          model_dir=str(p),manifest_path=str(p/"manifest.json"),
+                          reference_path=str(ref),reference_sha256=reference_sha,
+                          audio_duration=2.0)
 
     def test_reference_hash_tampering_denied_before_inference(self):
         with tempfile.TemporaryDirectory(prefix="f7-asr-reference-") as base:
