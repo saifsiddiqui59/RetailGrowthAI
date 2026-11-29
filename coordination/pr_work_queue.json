@@ -452,14 +452,17 @@
       "base_branch": "main",
       "work_owner": "schedule-f3",
       "priority": "P0",
-      "phase": "test",
-      "claim": null,
+      "phase": "in-progress",
+      "claim": {
+        "owner": "manual-integration-chat-feature3-batch2",
+        "head_sha": "6b477e5c481d04ad1c3a082d05e5e5461784a2ab",
+        "claimed_at": "2026-11-29T09:34:50.485Z",
+        "expires_at": "2026-11-29T11:04:50.485Z"
+      },
       "checkpoint": {
         "owner": "manual-integration-chat-feature3-batch2",
         "head_sha": "6b477e5c481d04ad1c3a082d05e5e5461784a2ab",
-        "recorded_at": "2026-11-29T09:32:47.504Z",
-        "ci_reported": "New exact-head CI pending",
-        "next_action": "Review B/C/E source fixes and regression coverage; GPU remains OFF."
+        "next_action": "Add protected retained A/B/C read-only runner, using shared serialized fixture login pattern; no auto dispatch or deployment; no new accounts."
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1200"
     }
