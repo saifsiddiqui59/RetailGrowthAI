@@ -62,14 +62,21 @@
       "base_branch": "main",
       "work_owner": "manual-integration",
       "priority": "P0",
-      "phase": "review",
+      "phase": "in-progress",
       "checkpoint": {
-        "owner": "manual-integration",
-        "ci": "Exact-head #46191206331 4/4 PASS",
-        "next_action": "Serialized evidence-only integration; hosted acceptance remains pending",
+        "owner": "manual-integration-chat-f2-f4-saved-pair",
+        "head_sha": "3f4f696806a124b08ce6107014dbce6f25defecd",
+        "ci": "Prior exact head #46191206331 4/4",
+        "next_action": "Update existing evidence docs with #1167 and #1168; reconcile main and rerun CI",
         "feature_done": false
       },
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1156"
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1156",
+      "claim": {
+        "owner": "manual-integration-chat-f2-f4-saved-pair",
+        "head_sha": "3f4f696806a124b08ce6107014dbce6f25defecd",
+        "claimed_at": "2026-11-29T05:01:09.449Z",
+        "expires_at": "2026-11-29T06:31:09.449Z"
+      }
     },
     {
       "pr": 1168,
@@ -83,8 +90,8 @@
       "checkpoint": {
         "owner": "manual-integration-chat-f2-f4-saved-pair",
         "head_sha": "c52b85038ea26086dcc27fbc5823ab3c183b6674",
-        "ci": "Exact-head #46196874707 all four jobs passed",
-        "next_action": "Source-only review and serialized merge; no hosted writes",
+        "ci": "Merged d4cc6580; postmerge #46227227463 running",
+        "next_action": "Verify fresh main 4/4 then retire closed entry",
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1168",
