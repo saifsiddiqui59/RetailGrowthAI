@@ -47,7 +47,7 @@ def approved_fixture():
         words=[{"word":"Welcome","startMs":5100,"endMs":5400},
                {"word":"store.","startMs":5500,"endMs":5900},
                {"word":"Sale","startMs":19300,"endMs":19600},
-               {"word":"today.","startMs":19650,"endMs":19900}])
+               {"word":"today.","startMs":19650,"endMs":20000}])
     response=subprocess.run(["node","--input-type=module","-e",JS],cwd=ROOT,
         input=json.dumps({"input":payload,"canonical":view["canonical_draft_sha256"]}),
         capture_output=True,text=True,check=True,timeout=20)
