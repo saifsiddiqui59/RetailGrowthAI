@@ -62,16 +62,21 @@
       "base_branch": "main",
       "work_owner": "manual-integration",
       "priority": "P0",
-      "phase": "review",
+      "phase": "in-progress",
       "checkpoint": {
         "owner": "manual-integration-chat-f2-f4-saved-pair",
         "head_sha": "666bd9e0d210857b810339ff05c0a1668c56a415",
-        "ci": "Reconciled exact-head #46227331509 running; #1168 postmerge #46227227463 running",
-        "next_action": "Verify both runs 4/4 then merge documentation after serialized main checks",
+        "ci": "Exact head #46227331509 4/4; #1168 main #46227227463 4/4",
+        "next_action": "Merge reviewed docs only; no cloud action",
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1156",
-      "claim": null
+      "claim": {
+        "owner": "manual-integration-chat-f2-f4-saved-pair",
+        "head_sha": "666bd9e0d210857b810339ff05c0a1668c56a415",
+        "claimed_at": "2026-11-29T06:16:49.053Z",
+        "expires_at": "2026-11-29T07:46:49.053Z"
+      }
     }
   ],
   "last_inventory_checked_at": "2026-11-29T05:56:13Z"
