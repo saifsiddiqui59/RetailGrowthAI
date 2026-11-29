@@ -14,7 +14,7 @@ import f4_task5_protected_acceptance as t
 class ProtectedTask5(unittest.TestCase):
     def setUp(self):
         self.now = datetime(2026, 11, 29, 9, tzinfo=timezone.utc)
-        self.run = {"id": 123, "path": t.HANDOFF_PATH, "event": "workflow_dispatch",
+        self.handoff_run = {"id": 123, "path": t.HANDOFF_PATH, "event": "workflow_dispatch",
                     "head_branch": "main", "status": "completed", "conclusion": "success",
                     "head_sha": "a"*40, "updated_at": "2026-11-29T08:00:00Z",
                     "head_repository": {"full_name": t.REPO},
@@ -33,20 +33,20 @@ class ProtectedTask5(unittest.TestCase):
                                                               "retail-campaign-planning-poison": 0}}
 
     def test_exact_successful_protected_receipt(self):
-        self.assertEqual(t.validate_handoff(self.run, self.receipt, "123", self.now), "b"*64)
+        self.assertEqual(t.validate_handoff(self.handoff_run, self.receipt, "123", self.now), "b"*64)
 
     def test_wrong_workflow_or_failed_run_rejected(self):
         for patch in ({"path": ".github/workflows/diagnostic.yml"}, {"conclusion": "failure"},
                       {"event": "pull_request"}, {"head_branch": "feature"},
                       {"updated_at": "2026-11-27T08:00:00Z"}):
             with self.assertRaises(RuntimeError):
-                t.validate_handoff({**self.run, **patch}, self.receipt, "123", self.now)
+                t.validate_handoff({**self.handoff_run, **patch}, self.receipt, "123", self.now)
 
     def test_receipt_must_bind_run_source_and_all_proofs(self):
         for patch in ({"run_id": "124"}, {"source_sha": "c"*40}, {"old_planner_drained": False},
                       {"active_package_verified": 1}, {"package_sha256": "wrong"}):
             with self.assertRaises(RuntimeError):
-                t.validate_handoff(self.run, {**self.receipt, **patch}, "123", self.now)
+                t.validate_handoff(self.handoff_run, {**self.receipt, **patch}, "123", self.now)
 
     def test_inventory_rejects_duplicate_consumer_or_missing_fixture_flags(self):
         t.check_inventory(self.inventory, initial=True)
