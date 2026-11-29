@@ -250,21 +250,16 @@
       "pr": 1193,
       "title": "test(F2-F4): reconcile retained campaign submission once per shop",
       "feature": "F2-F4",
-      "head_sha": "575d18fe53b8416a9e156819ddebd25ef597b816",
+      "head_sha": "3076ecb4a2ec3312b6a30a5ee577df04300b2c2e",
       "base_branch": "main",
       "work_owner": "manual-f2-f4-integration-20261129",
       "priority": "P0",
-      "phase": "blocked",
-      "claim": {
-        "owner": "manual-f2-f4-integration-20261129",
-        "head_sha": "575d18fe53b8416a9e156819ddebd25ef597b816",
-        "claimed_at": "2026-11-29T11:05:39.656Z",
-        "expires_at": "2026-11-29T12:35:39.659Z"
-      },
+      "phase": "test",
+      "claim": null,
       "checkpoint": {
         "owner": "manual-f2-f4-integration-20261129",
-        "ci": "Exact head #46249636326 4/4 PASS",
-        "next_action": "Fix concrete invalid runner.temp job-env context identified by #1198; stage #46254795341 passed; prepare real protected workflow registration.",
+        "ci": "#46255599102 queued",
+        "next_action": "Fixed runner.temp job context registration defect, added regression. #1197/#1198 merged; protected inert stage #46254795341 successful with unexpired exact artifact. Await actual planner activation and exact-head source CI/serialized merge, then single Task5 hosted run.",
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1193"
@@ -481,11 +476,11 @@
       "base_branch": "main",
       "work_owner": "manual-f2-f4-task6-20261129",
       "priority": "P0",
-      "phase": "test",
+      "phase": "blocked",
       "claim": null,
       "checkpoint": {
         "owner": "manual-f2-f4-task6-20261129",
-        "ci": "#46254375446 in_progress",
+        "ci": "#46254375446 exact head 4/4 PASS",
         "next_action": "Task6 verifies real sealed private native CPU ZIP SHA256, current reviewed source and ETag readback before writes. Await exact CI, serialized merge, successful Task5 hosted acceptance, active CPU release proof and F4 Y1 API/UI. No temporary deployment.",
         "feature_done": false
       },
