@@ -2,7 +2,7 @@
 from pathlib import Path
 import sys
 import unittest
-from uuid import uuid4
+from uuid import uuid4, uuid5, NAMESPACE_URL
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"azure-functions/campaign-api"))
 from feature3_v2_api import Feature3V2API
@@ -72,6 +72,45 @@ class SourceTests(unittest.TestCase):
                                                 "license_url":"https://licenses.example.org/img"}]
         self.assertIsNotNone(t.feature3_source_asset("jwt",S,A))
 
+
+    def test_registered_asset_id_is_independent_of_canonical_storage_filename(self):
+        t=object.__new__(TenantStore)
+        storage_id=str(uuid4())
+        self.assertNotEqual(storage_id,A)
+        for mime,ext in (("image/png",".png"),("image/jpeg",".jpg"),("image/webp",".webp")):
+            row={**ROW,"object_path":f"{S}/uploads/{storage_id}{ext}","mime_type":mime}
+            def request(table,token,*,query):
+                self.assertEqual(table,"media_assets")
+                self.assertEqual(query["id"],"eq."+A)
+                self.assertEqual(query["shop_id"],"eq."+S)
+                return [row]
+            t._request=request
+            self.assertEqual(t.feature3_source_asset("jwt",S,A)["mime_type"],mime)
+            for invalid in (f"{str(uuid4())}/uploads/{storage_id}{ext}",
+                            f"{S}/uploads/{storage_id}.exe",
+                            f"{S}/uploads/{storage_id.upper()}{ext}",
+                            f"{S}/uploads/{storage_id}{ext}/extra"):
+                row["object_path"]=invalid
+                self.assertIsNone(t.feature3_source_asset("jwt",S,A))
+            row["object_path"]=f"{S}/uploads/{storage_id}{ext}"
+            row["id"]=storage_id
+            self.assertIsNone(t.feature3_source_asset("jwt",S,A))
+
+    def test_retained_dev_fixture_uuid5_storage_key_is_not_an_asset_id(self):
+        # The current protected retained-media workflow uses a deterministic
+        # UUID5 object name; registration allocates a separate UUID4 row ID.
+        shop=str(uuid5(NAMESPACE_URL, "retailgrowthai-f4-two-shop-v1:test-owner"))
+        name=str(uuid5(NAMESPACE_URL, "retailgrowthai-f4-two-shop-v1:media:v1:"+shop))
+        t=object.__new__(TenantStore)
+        row={**ROW,"shop_id":shop,"object_path":f"{shop}/uploads/{name}.png"}
+        t._request=lambda *args,**kwargs:[dict(row)]
+        self.assertNotEqual(A,name)
+        self.assertEqual(t.feature3_source_asset("jwt",shop,A),
+                         {"mime_type":"image/png","license_name":"owned"})
+        for invalid in (name[:14]+"3"+name[15:],name[:19]+"0"+name[20:],
+                        name.upper(), "../"+name):
+            row["object_path"]=f"{shop}/uploads/{invalid}.png"
+            self.assertIsNone(t.feature3_source_asset("jwt",shop,A))
 
     def test_malformed_rls_rows_and_license_authorities_fail_closed(self):
         # An unexpected PostgREST payload must never become a source proof or

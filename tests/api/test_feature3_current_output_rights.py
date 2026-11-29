@@ -31,6 +31,15 @@ class CurrentRightsTests(unittest.TestCase):
         self.assertTrue(self.check())
         self.assertEqual(len(self.calls), 2)
 
+    def test_snapshot_is_immutable_and_revalidated(self):
+        snapshot = self.rights.snapshot(self.shop, self.job, self.asset)
+        self.assertEqual(snapshot, ("a" * 64, 1))
+        self.row["rights_revision"] = 2
+        self.assertEqual(self.rights.snapshot(self.shop, self.job, self.asset), ("a" * 64, 2))
+        self.assertEqual(snapshot, ("a" * 64, 1))
+        self.row["rights_revoked"] = True
+        self.assertIs(self.rights.snapshot(self.shop, self.job, self.asset), False)
+
     def test_foreign_shop_and_job_denied(self):
         self.assertFalse(self.rights(str(uuid4()), self.job, self.asset))
         self.assertFalse(self.rights(self.shop, str(uuid4()), self.asset))

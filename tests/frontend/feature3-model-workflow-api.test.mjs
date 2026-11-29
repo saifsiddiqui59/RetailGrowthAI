@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
 import {readFileSync} from 'node:fs'
-import {feature3ModelWorkflowSessionKey} from '../../frontend/src/features/creative/feature3-model-workflow-scope.mjs'
+import {feature3ModelWorkflowSessionKey,feature3ModelOperationGate} from '../../frontend/src/features/creative/feature3-model-workflow-scope.mjs'
 import {createFeature3ModelWorkflowApi,verifyPrivateModelOriginalUploadReceipt} from '../../frontend/src/features/creative/feature3-model-workflow-api.mjs'
 const shop=randomUUID(),model=randomUUID(),media=randomUUID(),event=randomUUID()
 const checks={adult_synthetic:true,likeness_and_consent:true,image_license:true,
@@ -237,7 +237,7 @@ test('F3-11 reviewer remounts all private state after shop or signed API rotatio
  assert.match(ui,/current\.current\.api===api/)
  assert.match(ui,/current\.current\.revision===revision/)
  assert.match(ui,/revision:prior\.revision\+1/)
- assert.ok((ui.match(/finally\{if\(isCurrent\(\)\)setBusy\(false\)\}/g)||[]).length===2)
+ assert.ok((ui.match(/finally\{gate\.release\(ticket\);if\(isCurrent\(\)\)setBusy\(false\)\}/g)||[]).length===2)
  assert.match(ui,/if\(!isCurrent\(\)\)return \/\/ Never start a second POST/)
  assert.match(ui,/if\(!isCurrent\(\)\)return\s+if\(registration\.model_id/)
  assert.ok((ui.match(/if\(!isCurrent\(\)\)return/g)||[]).length>=4)
@@ -255,4 +255,31 @@ test('F3-13 signed model POST never sends malformed JWT or ambient credentials',
  assert.equal(calls[0].options.credentials,'omit')
  assert.equal(calls[0].options.referrerPolicy,'no-referrer')
  assert.equal(calls[0].options.redirect,'error')
+})
+
+test('same signed model shop is single-flight across gallery remount; other shops remain independent',()=>{
+ const provider={},other={}
+ const a=feature3ModelOperationGate(shop,provider)
+ const first=a.begin()
+ assert.ok(first)
+ assert.equal(a.busy(),true)
+ assert.equal(feature3ModelOperationGate(shop,provider),a)
+ assert.equal(a.begin(),null)
+ const foreign=feature3ModelOperationGate(randomUUID(),provider)
+ const rotated=feature3ModelOperationGate(shop,other)
+ const f=foreign.begin(),r=rotated.begin()
+ assert.ok(f);assert.ok(r)
+ assert.equal(a.release(f),false)
+ assert.equal(a.release(first),true)
+ const next=a.begin()
+ assert.ok(next)
+ assert.equal(a.release(first),false)
+ assert.equal(a.release(next),true)
+ assert.equal(foreign.release(f),true)
+ assert.equal(rotated.release(r),true)
+ assert.equal(feature3ModelOperationGate('bad',provider),null)
+ const ui=readFileSync(new URL('../../frontend/src/features/creative/Feature3SignedModelWorkflow.jsx',import.meta.url),'utf8')
+ assert.equal((ui.match(/gate\?\.begin\(\)/g)||[]).length,2)
+ assert.ok(ui.includes('mounted.current=false'))
+ assert.ok(ui.includes('current.current.disabled!==true && mounted.current'))
 })

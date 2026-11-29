@@ -71,7 +71,7 @@ class ConsumerPacketTests(TestCase):
         args.update(kwargs)
         with patch.object(bridge, "prepare_fashion_references", side_effect=fresh) as validator:
             result = bridge.assemble_consumer_packets(**args)
-            self.assertEqual(validator.call_count, 3)
+            self.assertEqual(validator.call_count, 6)
             self.assertTrue(all(call.kwargs["shop_id"] == self.shop for call in validator.call_args_list))
             return result
 
@@ -93,6 +93,39 @@ class ConsumerPacketTests(TestCase):
     def test_without_optional_footage(self):
         packets = self.assemble(footage_asset_id=None, read_footage=None)
         self.assertIsNone(packets["feature7"]["optional_approved_upload"])
+
+    def test_reject_wrong_approved_brief_id_same_shop_and_fingerprint(self):
+        self.brief["brief_id"] = str(uuid4())
+        with self.assertRaises(bridge.FashionReferenceDenied): self.assemble()
+
+    def test_revocation_while_reading_brief_or_footage_denies_handoff(self):
+        def read_brief(*args):
+            self.source_current["editing"]["model"]["rights_revision"] += 1
+            return deepcopy(self.brief)
+        with self.assertRaises(bridge.FashionReferenceDenied):
+            self.assemble(read_approved_brief=read_brief)
+        self.source_current = deepcopy(self.bundles)
+        calls=[]
+        def changing_footage(*args):
+            calls.append(1)
+            value=deepcopy(self.footage)
+            if len(calls)==2:
+                value["rights_revision"] += 1
+            return value
+        with self.assertRaises(bridge.FashionReferenceDenied):
+            self.assemble(read_footage=changing_footage)
+        self.assertEqual(len(calls),2)
+
+    def test_reject_changed_brief_revision_during_assembly(self):
+        calls=[]
+        def read(*args):
+            calls.append(1)
+            value=deepcopy(self.brief)
+            if len(calls)==2: value["approval_revision"] += 1
+            return value
+        with self.assertRaises(bridge.FashionReferenceDenied):
+            self.assemble(read_approved_brief=read)
+        self.assertEqual(len(calls),2)
 
     def test_reject_foreign_brief_even_when_reader_returns_it(self):
         self.brief["shop_id"] = self.foreign

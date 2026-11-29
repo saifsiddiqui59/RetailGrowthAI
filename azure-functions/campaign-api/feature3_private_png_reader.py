@@ -40,9 +40,11 @@ class _NoRedirect(HTTPRedirectHandler):
 
 class Feature3RevocablePNGReader:
     def __init__(self, *, tenant_store, verify_user_jwt, current_output_rights,
-                 transport=None):
+                 transport=None, current_output_rights_snapshot=None):
         if (not callable(verify_user_jwt) or
                 not callable(current_output_rights) or
+                (current_output_rights_snapshot is not None and
+                 not callable(current_output_rights_snapshot)) or
                 not all(callable(getattr(tenant_store, name, None)) for name in (
                     "member", "feature3_gpu_job", "feature3_generated_asset"))):
             raise ValueError("Signed JWT, tenant store and live output rights required")
@@ -59,11 +61,12 @@ class Feature3RevocablePNGReader:
         self.tenant = tenant_store
         self.verify = verify_user_jwt
         self.rights = current_output_rights
+        self.rights_snapshot = current_output_rights_snapshot
         self.origin = origin.rstrip("/")
         self.key = public_key
         self.transport = transport or build_opener(_NoRedirect()).open
 
-    def _current(self, token, actor, shop, job):
+    def _current(self, token, actor, shop, job, *, include_rights_revision=False):
         # All reads go through the *actual* user's JWT and existing RLS, not
         # a service role key. This is deliberately performed twice.
         # Treat a broken current JWT/RLS adapter as denial, not a private
@@ -133,7 +136,22 @@ class Feature3RevocablePNGReader:
         # Must be a real backend check of original source rights/approval
         # and immutable output evidence, NOT a caller-created True from UI.
         try:
-            current_rights = self.rights(shop, job, asset_id)
+            # Runtime composition supplies the concrete authoritative adapter.
+            # Bind its verified digest to the registered immutable object and
+            # retain its revision for the second current-rights check.
+            if self.rights_snapshot is not None:
+                snapshot = self.rights_snapshot(shop, job, asset_id)
+                if (type(snapshot) is not tuple or len(snapshot) != 2 or
+                        type(snapshot[0]) is not str or snapshot[0] != key[len(prefix):-4] or
+                        type(snapshot[1]) is not int or snapshot[1] <= 0):
+                    raise PrivateGeneratedDownloadDenied("Private generated output unavailable")
+                rights_revision = snapshot[1]
+                current_rights = True
+            else:
+                # Legacy explicitly trusted boolean adapters remain supported.
+                # They must enforce their own immutable evidence contract.
+                current_rights = self.rights(shop, job, asset_id)
+                rights_revision = None
         except (StorageUnavailable, OSError):
             # A genuine backend transport failure must remain an opaque 503,
             # never be confused with a deliberate rights denial (404).
@@ -145,7 +163,8 @@ class Feature3RevocablePNGReader:
                 "Private generated output unavailable") from None
         if current_rights is not True:
             raise PrivateGeneratedDownloadDenied("Private generated output unavailable")
-        return asset_id, key, key[len(prefix):-4]
+        result = (asset_id, key, key[len(prefix):-4])
+        return (*result, rights_revision) if include_rights_revision else result
 
     def _read(self, key, token):
         url = (self.origin +
@@ -425,15 +444,17 @@ class Feature3RevocablePNGReader:
         try:
             shop,job=canonical_uuid(shop_id),canonical_uuid(job_id)
             actor=self._verified_actor(user_token)
-            asset_id,key,digest=self._current(user_token,actor,shop,job)
+            asset_id,key,digest,revision=self._current(
+                user_token,actor,shop,job,include_rights_revision=True)
             image=self._read(key,user_token)
             if sha256(image).hexdigest()!=digest:
                 raise PrivateGeneratedDownloadDenied("Private output checksum mismatch")
             # Re-authorize AFTER fetching bytes, immediately before returning.
             # Reject changed job identity, rights revision, current membership,
             # object path, or revoked output source (via trusted callback).
-            after_id,after_key,after_digest=self._current(user_token,actor,shop,job)
-            if (after_id,after_key,after_digest)!=(asset_id,key,digest):
+            after_id,after_key,after_digest,after_revision=self._current(
+                user_token,actor,shop,job,include_rights_revision=True)
+            if (after_id,after_key,after_digest,after_revision)!=(asset_id,key,digest,revision):
                 raise PrivateGeneratedDownloadDenied("Private output changed during read")
             # Even a matching RLS/media snapshot cannot authorize an expired
             # JWT or a replaced actor by the time the final bytes are served.

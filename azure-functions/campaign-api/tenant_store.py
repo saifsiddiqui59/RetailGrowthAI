@@ -233,7 +233,9 @@ class TenantStore:
         if not ext or item.get("id") != aid or item.get("shop_id") != sid or (
             item.get("storage_bucket") != "retailgrowth-media" or
             item.get("source") != "UPLOAD" or
-            item.get("object_path") != f"{sid}/uploads/{aid}{ext}" or
+            not isinstance(item.get("object_path"), str) or
+            not re.fullmatch(rf"{re.escape(sid)}/uploads/[0-9a-f]{{8}}-[0-9a-f]{{4}}-[45][0-9a-f]{{3}}-[89ab][0-9a-f]{{3}}-[0-9a-f]{{12}}{re.escape(ext)}",
+                             item["object_path"]) or
             item.get("license_name") not in
                 ("owned", "cc0", "royalty_free", "commercial") or
             not isinstance(item.get("attribution"), str) or

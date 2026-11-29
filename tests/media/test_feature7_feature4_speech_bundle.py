@@ -133,6 +133,25 @@ class Feature7F4ReviewBundleTests(unittest.TestCase):
                 result=self.call(p)
                 self.assertNotEqual(result.returncode,0,result.stdout)
 
+    def test_caption_display_boundaries_preserve_indic_text(self):
+        for caption,allowed in [
+            ("नमस्ते भारत",True),("नवीन साडी",True),("New 👕",True),
+            ("   ",False),("bad\u202e",False),("bad\u0085",False),
+            ("bad\ufeff",False),("bad\\u202e",False),("bad\ud800",False),
+        ]:
+            with self.subTest(caption=repr(caption)):
+                p=fixture()
+                p["caption_projection"]["feature4_caption_track"][0]["text"]=caption
+                result=self.call(p)
+                self.assertEqual(result.returncode==0,allowed,result.stderr)
+
+    def test_caption_budget_is_bounded(self):
+        p=fixture()
+        p["caption_projection"]["feature4_caption_track"]=[
+            {"start":i*.2,"duration":.2,"text":"word"} for i in range(3001)]
+        result=self.call(p)
+        self.assertNotEqual(result.returncode,0,result.stdout)
+
     def test_cross_shop_stale_hash_fake_approval_and_cut_tampering_denied(self):
         alterations=[
           lambda p:p.update(shop_id="foreign"),

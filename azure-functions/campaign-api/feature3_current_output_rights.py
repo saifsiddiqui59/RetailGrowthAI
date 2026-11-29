@@ -52,7 +52,8 @@ class Feature3CurrentOutputRights:
         # Only a trusted backend may pin the immutable digest.
         self._expected_digest = expected_output_sha256
 
-    def __call__(self, shop_id, job_id, asset_id):
+    def snapshot(self, shop_id, job_id, asset_id):
+        """Return a validated immutable digest/revision pair or False."""
         if not all(_uuid4(v) for v in (shop_id, job_id, asset_id)):
             return False
         try:
@@ -90,7 +91,13 @@ class Feature3CurrentOutputRights:
                 (self._expected_digest is not None and
                  digest != self._expected_digest)):
             return False
-        return all(row.get(k) is True for k in (
+        if not (all(row.get(k) is True for k in (
             "output_registered", "source_rights_current",
             "customer_approval_current", "job_succeeded", "private_storage"
-        )) and row.get("rights_revoked") is False
+        )) and row.get("rights_revoked") is False):
+            return False
+        return (digest, revision)
+
+    def __call__(self, shop_id, job_id, asset_id):
+        # Preserve the existing boolean contract for other server callers.
+        return self.snapshot(shop_id, job_id, asset_id) is not False
