@@ -469,23 +469,19 @@
       "pr": 1201,
       "title": "fix(Feature3): GPU-off VTON role-bound private input handoff",
       "feature": "F3",
-      "head_sha": "06331c1fb8c46f25f2e7c44d7db627155e25deb8",
+      "head_sha": "2a9102c9b318153480a1df463c969c30250f5797",
       "base_branch": "main",
       "work_owner": "schedule-f3",
       "priority": "P0",
-      "phase": "fix",
-      "claim": {
-        "owner": "manual-integration-chat-feature3-batch3",
-        "head_sha": "06331c1fb8c46f25f2e7c44d7db627155e25deb8",
-        "claimed_at": "2026-11-29T09:42:00Z",
-        "expires_at": "2026-11-29T11:12:00Z"
-      },
+      "phase": "test",
+      "claim": null,
       "checkpoint": {
-        "owner": "manual-integration-chat-feature3-batch2",
-        "head_sha": "06331c1fb8c46f25f2e7c44d7db627155e25deb8",
-        "recorded_at": "2026-11-29T09:39:54.496Z",
-        "ci_reported": "New CI pending",
-        "next_action": "Verify role binding, category, paid lease and input tests; no paid execution."
+        "owner": "manual-integration-chat-feature3-batch3",
+        "head_sha": "2a9102c9b318153480a1df463c969c30250f5797",
+        "recorded_at": "2026-11-29T09:42:00Z",
+        "ci_reported": "Fix committed; exact-head 46249007498 and consolidated 46249007461 in progress; #1200 fresh main 46248625704 four jobs passed",
+        "next_action": "Verify exact-head CI; self-review source and merge only if green and policy allows; verify fresh main. No GPU or hosted acceptance.",
+        "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1201"
     },
