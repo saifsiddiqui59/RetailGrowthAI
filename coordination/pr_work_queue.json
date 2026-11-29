@@ -217,24 +217,19 @@
       "pr": 1212,
       "title": "Feature #1 Phase 2: consolidated AI credits and subscription enhancement",
       "feature": "shared",
-      "head_sha": "28c5fd4c52898c451d044d808b38b424b967aa51",
+      "head_sha": "d4f4c2c91f3abdba01cc181872399010687a2c78",
       "base_branch": "main",
       "work_owner": "manual-integration",
       "priority": "P2",
       "phase": "needs-triage",
-      "claim": {
-        "owner": "schedule-f1-credit-run8-20261129T184640Z",
-        "head_sha": "28c5fd4c52898c451d044d808b38b424b967aa51",
-        "claimed_at": "2026-11-29T18:46:40.000Z",
-        "expires_at": "2026-11-29T20:16:40.000Z"
-      },
+      "claim": null,
       "checkpoint": {
-        "owner": "manual-integration-chat-f1-credits",
-        "head_sha": "28c5fd4c52898c451d044d808b38b424b967aa51",
+        "owner": "schedule-f1-credit-run8-20261129T184640Z",
+        "head_sha": "d4f4c2c91f3abdba01cc181872399010687a2c78",
         "feature_done": false,
         "evidence_status": "worker-reported-unverified",
-        "ci_reported": "Previous exact head b08984f7 4/4 + three supplemental pass; consolidated head CI pending",
-        "next_action": "Verify final merged-base CI 4/4 and supplementary acceptance, source review, then eligible merge and fresh main CI. F5/F7 worker integration deferred to respective owners."
+        "ci_reported": "Prior 28c5fd4c mandatory and F3 failed identical SQL parser error line 388; corrected both malformed dollar delimiters in d4f4c2c9. Fresh CI pending.",
+        "next_action": "Verify exact-head mandatory 4/4 and supplemental acceptance; review actual feature-owner durable boundaries and release gates."
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1212"
     },
