@@ -174,5 +174,34 @@ class Feature7CpuPrivateIntakeTests(unittest.TestCase):
         self.assertNotEqual(self.js(p).returncode,0)
         self.assertEqual(list(foreign.iterdir()),[])
 
+    def test_preflight_denies_intermediate_links_even_inside_root(self):
+        p=self.payload('preflight-link-target')
+        result=self.js(p)
+        self.assertEqual(result.returncode,0,result.stderr)
+        alias=self.root/'alias-shop'
+        alias.symlink_to(self.root/'shop-a',target_is_directory=True)
+        js=r"""
+import fs from 'node:fs';
+import {verifyPrivateVideo} from './video-engine/feature7/media_preflight.mjs';
+const p=JSON.parse(fs.readFileSync(0,'utf8'));
+const grant={shop_id:'shop-a',asset_id:'preflight-link-target',
+ issued_by:'trusted_server',source:'retailer_upload',active:true,
+ rights_status:'APPROVED',media_type:'video',mime_type:'video/mp4',
+ relative_path:p.relative_path,sha256:p.expected_sha256};
+process.stdout.write(JSON.stringify(verifyPrivateVideo({...p,grant,
+ shop_id:grant.shop_id,asset_id:grant.asset_id})));
+"""
+        for rel,allowed in [('shop-a/preflight-link-target.mp4',True),
+                            ('alias-shop/preflight-link-target.mp4',False)]:
+            with self.subTest(rel=rel):
+                run=subprocess.run(['node','--input-type=module','-e',js],
+                    input=json.dumps({'root':str(self.root),'relative_path':rel,
+                                      'expected_sha256':self.sha}),
+                    text=True,capture_output=True,cwd=ROOT,timeout=15)
+                self.assertEqual(run.returncode==0,allowed,run.stderr)
+        self.assertEqual(hashlib.sha256(
+            (self.root/'shop-a/preflight-link-target.mp4').read_bytes()).hexdigest(),self.sha)
+
+
 if __name__=='__main__':
     unittest.main()
