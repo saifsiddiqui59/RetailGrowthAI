@@ -6,8 +6,10 @@ import re
 import secrets
 import subprocess
 import sys
+import tempfile
 import uuid
 from datetime import datetime, timezone
+from zipfile import ZipFile
 from pathlib import Path
 from urllib.parse import urlencode
 from urllib.error import HTTPError
@@ -32,6 +34,9 @@ REPO = "saifsiddiqui59/RetailGrowthAI"
 CONFIRM = "YES-RETAILGROWTHAI-DEV-F2-F4-TASK6"
 TASK5_PATH = ".github/workflows/retail-dev-f2-f4-task5-acceptance.yml"
 CPU_RELEASE_PATH = ".github/workflows/retail-dev-feature4-cpu-zip-once.yml"
+CPU_CONTAINER = "retailgrowth-f4cpu-packages"
+CPU_STORAGE = "rgaid4e5ddbdf0d21d96"
+CPU_BLOB = "released-package.zip"
 F4_ROUTES = {"issue_feature4_creative_plan", "read_feature4_creative_plan",
              "review_feature4_creative_plan", "revoke_feature4_creative_plan",
              "create_feature4_render", "get_feature4_render", "download_feature4_render"}
@@ -170,7 +175,60 @@ def check_runtime(apps, *, subscription):
     return True
 
 
-def readiness(env):
+def blob_identity(row, receipt):
+    props = row.get("properties") or {}
+    require(row.get("name") == CPU_BLOB and props.get("etag") == receipt["blob_etag"] and
+            type(props.get("contentLength")) is int and
+            props["contentLength"] == receipt["blob_size"], "CPU_RELEASE_BLOB_CHANGED")
+
+
+def verify_worker_blob(receipt, *, cli=az, runner=subprocess.run, verify=None):
+    """Read actual immutable bytes; do not equate a candidate blob with active runtime.
+
+    The protected release receipt is still required. Use its exact ETag with
+    Entra read-only authorization, then independently validate all sealed
+    package digests and current reviewed worker source. Never execute the ZIP.
+    """
+    if verify is None:
+        sys.path.insert(0, str(ROOT / "scripts" / "deploy"))
+        from verify_feature4_cpu_release import verify_release
+        from package_feature4_cpu import sources
+        def verify(path):
+            result = verify_release(path)
+            # Same checked-in worker/renderer source bytes, including host
+            # concurrency, codec adapter and private review/claim implementation.
+            with ZipFile(path) as z:
+                for member, source in sources().items():
+                    info = z.getinfo(member)
+                    require(info.file_size == source.stat().st_size and
+                            info.file_size <= 16 * 1024 * 1024 and
+                            z.read(info) == source.read_bytes(),
+                            "CPU_RELEASE_SOURCE_DRIFT")
+            return result
+    args = ("--account-name", CPU_STORAGE, "--container-name", CPU_CONTAINER,
+            "--name", CPU_BLOB, "--auth-mode", "login")
+    try:
+        before = cli("storage", "blob", "show", *args)
+        blob_identity(before, receipt)
+        with tempfile.TemporaryDirectory(prefix="rgai-task6-cpu-readback-") as tmp:
+            dest = Path(tmp) / "worker.zip"
+            out = runner(("az","storage","blob","download",*args,
+                          "--if-match",receipt["blob_etag"],"--file",str(dest),
+                          "--no-progress","--only-show-errors","-o","none"),
+                         capture_output=True, timeout=180, check=False)
+            require(out.returncode == 0 and dest.is_file() and not dest.is_symlink() and
+                    dest.stat().st_size == receipt["blob_size"], "CPU_RELEASE_DOWNLOAD_UNVERIFIED")
+            proof = verify(dest)
+            require(proof.get("bytes") == receipt["blob_size"] and
+                    proof.get("verified_sha256") == receipt["package_sha256"],
+                    "CPU_RELEASE_BYTES_MISMATCH")
+            blob_identity(cli("storage","blob","show",*args),receipt)
+    except Exception:
+        raise RuntimeError("CPU_RELEASE_BYTES_UNVERIFIED") from None
+    return True
+
+
+def readiness(env, *, full_package=False):
     guard(env)
     sub = env.get("AZURE_SUBSCRIPTION_ID", "")
     require(re.fullmatch(r"[0-9a-fA-F-]{36}", sub) and
@@ -209,10 +267,9 @@ def readiness(env):
     blob = az("storage","blob","show","--account-name","rgaid4e5ddbdf0d21d96",
               "--container-name","retailgrowth-f4cpu-packages","--name","released-package.zip",
               "--auth-mode","login")
-    properties = blob.get("properties") or {}
-    require(blob.get("name") == "released-package.zip" and
-            properties.get("etag") == receipt["blob_etag"] and
-            properties.get("contentLength") == receipt["blob_size"], "CPU_RELEASE_BLOB_CHANGED")
+    blob_identity(blob, receipt)
+    if full_package:
+        require(verify_worker_blob(receipt) is True, "CPU_RELEASE_BYTES_UNVERIFIED")
     # Require the established exact private queue account, and real ARM
     # existence for BOTH F4 queues. No queue message read or mutation.
     from inspect_worker_ownership import exact_storage_connection, STORAGE
@@ -385,7 +442,8 @@ def run(env):
     require(path.is_file() and not path.is_symlink() and path.stat().st_size <= 65536,
             "TASK5_RUN_RECEIPT_REQUIRED")
     validate_task5(json.loads(path.read_text()), env["RGAI_TASK5_RUN_ID"])
-    require(readiness(env) is True, "LIVE_F4_READINESS_REQUIRED")
+    require(readiness(env, full_package=True) is True, "LIVE_F4_READINESS_REQUIRED")
+    print("F2F4_TASK6_STAGE=SEALED_CPU_PACKAGE_READBACK:PASS", flush=True)
     print("F2F4_TASK6_STAGE=Y1_F4_RUNTIME_READY", flush=True)
     key = fixtures.preflight({**env, "RGAI_REUSABLE_FIXTURES_CONFIRM": fixtures.CONFIRM})
     inventory = fixtures.inventory(key)
