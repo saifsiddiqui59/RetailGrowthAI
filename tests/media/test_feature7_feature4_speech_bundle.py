@@ -104,6 +104,19 @@ class Feature7F4ReviewBundleTests(unittest.TestCase):
         self.assertFalse(o["full_feature4_multi_cut_contract_implemented"])
         self.assertEqual(len(o["review_payload_sha256"]),64)
         self.assertEqual(p["autoclip_plan"]["keep_segments"][0]["start"],0)
+    def test_caption_cannot_bridge_removed_speech_or_carry_hidden_fields(self):
+        for change in (
+            lambda p:p["caption_projection"]["feature4_caption_track"][0].update(start=2.8,duration=.4),
+            lambda p:p["caption_projection"]["feature4_caption_track"][0].update(hidden={"approved":True}),
+            lambda p:p["caption_projection"]["keep_projection"][0].update(hidden={"asset_id":"foreign"}),
+            lambda p:p["autoclip_plan"]["keep_segments"][0].update(hidden={"renderable":True}),
+            lambda p:p["music_handoff"]["music_duck_intervals"][0].update(hidden={"gain":99}),
+        ):
+            with self.subTest(change=change):
+                p=fixture();change(p)
+                result=self.call(p)
+                self.assertNotEqual(result.returncode,0,result.stdout)
+
     def test_real_qa_warning_is_preserved_not_silently_overridden(self):
         p=fixture();p["decoded_quality"]["faults"]=["POSSIBLE_CLIPPING_OR_EXCESSIVE_PEAK"]
         p["decoded_quality"]["objective_checks_passed"]=False
