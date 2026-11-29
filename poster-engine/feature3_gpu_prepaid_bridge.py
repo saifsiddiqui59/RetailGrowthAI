@@ -86,6 +86,7 @@ class PrepaidGPUJobCallbacks:
         reservation_id = None
         reserved_amount = None
         output_asset_id = None
+        reservation_uncertain = False
 
         def claim(shop, job_id, attempt):
             record = self._claim_rpc(job_id, claim_token)
@@ -128,19 +129,26 @@ class PrepaidGPUJobCallbacks:
         def require_current_reservation(shop, job_id):
             # Reuse the same reservation identity and amount at every paid
             # VTON role check and before staging output. Never reserve again.
-            late = self._read_reservation(shop, job_id, job.attempt, claim_token)
-            if (type(late) is not dict or set(late) != {
-                    "reservation_id", "shop_id", "job_id", "attempt",
-                    "claim_token", "reserved_usd",
-                } or late.get("shop_id") != shop or late.get("job_id") != job_id
-                or type(late.get("attempt")) is not int
-                or late["attempt"] != job.attempt
-                or late.get("claim_token") != claim_token
-                or _uuid4(late["reservation_id"]) != reservation_id
-                or _amount(late["reserved_usd"],
-                           maximum=self.provider.config.max_cost_usd_per_job)
-                   != reserved_amount):
-                raise ProviderBlocked("Pre-output GPU reservation changed; reconcile")
+            nonlocal reservation_uncertain
+            try:
+                late = self._read_reservation(shop, job_id, job.attempt, claim_token)
+                if (type(late) is not dict or set(late) != {
+                        "reservation_id", "shop_id", "job_id", "attempt",
+                        "claim_token", "reserved_usd",
+                    } or late.get("shop_id") != shop or late.get("job_id") != job_id
+                    or type(late.get("attempt")) is not int
+                    or late["attempt"] != job.attempt
+                    or late.get("claim_token") != claim_token
+                    or _uuid4(late["reservation_id"]) != reservation_id
+                    or _amount(late["reserved_usd"],
+                               maximum=self.provider.config.max_cost_usd_per_job)
+                       != reserved_amount):
+                    raise ProviderBlocked("Pre-output GPU reservation changed; reconcile")
+            except Exception:
+                # A changed or unreadable durable reservation is not a
+                # confirmed failure or permission to settle a different row.
+                reservation_uncertain = True
+                raise
 
         def prepare_try_on(durable_job, inputs, token):
             from feature3_worker_input_handoff import bind_reviewed_try_on_inputs
@@ -180,6 +188,8 @@ class PrepaidGPUJobCallbacks:
             return receipt
 
         def settle(res_id, wall, completed, token):
+            if reservation_uncertain:
+                raise ProviderBlocked("GPU reservation uncertain; operator reconciliation required")
             if reservation_id is None or res_id != reservation_id or reserved_amount is None:
                 raise ProviderBlocked("No trusted pre-paid GPU reservation for settlement")
             # The operator meter is mandatory. Wall seconds alone cannot prove

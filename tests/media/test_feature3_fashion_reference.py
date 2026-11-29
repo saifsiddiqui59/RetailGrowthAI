@@ -191,7 +191,7 @@ class FashionKurtiReferenceTests(unittest.TestCase):
             cost_approved=True,gpu_deployed=True,gpu_rate_usd_per_hour=1,
             estimated_gpu_seconds=60,max_cost_usd_per_job=0.05)
         reservation,output_id=str(uuid4()),str(uuid4())
-        for mode in ("valid","missing_reference","changed_reservation","revoked_use"):
+        for mode in ("valid","missing_reference","changed_reservation","unknown_reservation","revoked_use"):
             with self.subTest(mode=mode):
                 events=[]
                 token=None
@@ -206,6 +206,8 @@ class FashionKurtiReferenceTests(unittest.TestCase):
                 def reserved(shop,jid,attempt,claim_token):
                     nonlocal reads
                     reads+=1
+                    if mode=="unknown_reservation" and reads>1:
+                        raise TimeoutError("unconfirmed reservation read")
                     return dict(reservation_id=reservation if mode!="changed_reservation" or reads==1 else str(uuid4()),
                         shop_id=shop,job_id=jid,attempt=attempt,claim_token=claim_token,reserved_usd="0.05")
                 def reference(shop,jid,claim_token):
@@ -232,11 +234,12 @@ class FashionKurtiReferenceTests(unittest.TestCase):
                     claim_rpc=claim,read_authorization=authorize,
                     resolve_private_inputs=lambda *_:{aid:self.blobs[aid] for aid in ids},
                     read_prepaid_reservation=reserved,register_private_output=write,
-                    trusted_meter_usd=lambda *_:"0",finish_rpc=lambda *args:True,
+                    trusted_meter_usd=lambda *_:events.append("meter") or "0",
+                    finish_rpc=lambda *args:events.append("settle") or True,
                     read_try_on_reference=None if mode=="missing_reference" else reference)
                 if mode=="valid":
                     self.assertEqual(worker.execute(job)["media_asset_id"],output_id)
-                    self.assertEqual(events,["claim","reference","pipeline","write"])
+                    self.assertEqual(events,["claim","reference","pipeline","write","meter","settle"])
                     self.assertGreater(reads,2)
                     self.assertEqual(job.source_asset_ids,ids)
                 else:
@@ -246,6 +249,9 @@ class FashionKurtiReferenceTests(unittest.TestCase):
                     self.assertNotIn("write",events)
                     if mode=="missing_reference":
                         self.assertEqual(events,[])
+                    if mode in ("changed_reservation","unknown_reservation"):
+                        self.assertNotIn("meter",events)
+                        self.assertNotIn("settle",events)
 
     def test_dress_vton_category_is_one_piece(self):
         self.info["garment_type"]="dress"
