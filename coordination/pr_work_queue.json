@@ -377,15 +377,20 @@
       "base_branch": "main",
       "work_owner": "manual-feature7-20261129",
       "priority": "P0",
-      "phase": "review",
-      "claim": null,
+      "phase": "coding",
+      "claim": {
+        "owner": "manual-feature7-20261129",
+        "head_sha": "b344887fe5dff51bf2f667b510cce3af079899da",
+        "claimed_at": "2026-11-29T08:52:19.945Z",
+        "expires_at": "2026-11-29T10:22:19.945Z"
+      },
       "checkpoint": {
         "recorded_at": "2026-11-29T08:47:22.726Z",
         "owner": "manual-feature7-20261129",
         "head_sha": "b344887fe5dff51bf2f667b510cce3af079899da",
         "ci_reported": "4/4 exact-head mandatory CI passed",
         "self_review_comment_id": 7253329149,
-        "next_action": "Ready for single manual main writer after other active main integrations; fresh main CI required; no hosted acceptance.",
+        "next_action": "Add actual local MP4 composition proof to existing native bridge PR while other main integration finishes; no new PR or hosted mutation.",
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1196"
