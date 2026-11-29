@@ -21,49 +21,14 @@ concurrency:
   group: feature3-workstreams-${{ github.ref }}
   cancel-in-progress: false
 jobs:
-  a:
-    name: 'A — editor, save/reopen, private PNG, schema (source)'
+  a-python:
+    name: 'A prerequisite — API, private PNG and real CPU poster tests'
     runs-on: ubuntu-24.04
-    container: mcr.microsoft.com/playwright:v1.56.1-noble
-    env:
-      PLAYWRIGHT_BROWSERS_PATH: /ms-playwright
-    timeout-minutes: 25
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '22'
-          package-manager-cache: false
-      - name: Install existing frontend dependencies
-        working-directory: frontend
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [ -f package-lock.json ]; then npm ci --no-audit --no-fund
-          else npm install --no-audit --no-fund; fi
-      - name: Required JavaScript contracts
-        shell: bash
-        run: |
-          set -euo pipefail
-          node --test \
-            tests/frontend/feature3-compose.test.mjs \
-            tests/frontend/feature3-context.test.mjs \
-            tests/frontend/feature3-design.test.mjs \
-            tests/frontend/feature3-editor-source.test.mjs \
-            tests/frontend/feature3-konva-mount.test.mjs \
-            tests/frontend/feature3-local-backup.test.mjs \
-            tests/frontend/feature3-local-png.test.mjs \
-            tests/frontend/feature3-secure-api.test.mjs \
-            tests/frontend/feature3-workspace-scope.test.mjs \
-            tests/frontend/feature3-private-png-client.test.mjs \
-            tests/frontend/feature3-generated-history.test.mjs \
-            tests/frontend/feature3-generated-blob-scope.test.mjs \
-            tests/frontend/feature3-private-generated-download.test.mjs \
-            tests/frontend/feature3-review-inspector.test.mjs \
-            tests/security/feature3-dev-schema-readiness.test.mjs \
-            tests/security/feature3-migration-release-gate.test.mjs
       - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884
         with:
           version: '0.13.1'
@@ -74,7 +39,10 @@ jobs:
           set -euo pipefail
           uv python install 3.13
           uv sync --project ai-agents
-          uv run --project ai-agents --with pytest --with "PyJWT[crypto]==2.10.1" --with "Pillow==13.0.0" --with "azure-functions==1.24.0" -- python -m pytest -q \
+          # The renderer deliberately requires these exact font families.
+          # The regular Ubuntu runner has them; the Playwright image did not.
+          uv run --project ai-agents --with "Pillow==13.0.0" -- python -c 'from PIL import ImageFont; [ImageFont.truetype(name, 25) for name in ("DejaVuSans.ttf", "DejaVuSans-Bold.ttf")]'
+          uv run --project ai-agents --with pytest --with "PyJWT[crypto]==2.10.1" --with "Pillow==13.0.0" --with "azure-functions==1.24.0" -- python -m pytest -q -rs \
             tests/api/test_feature3_v2_api.py \
             tests/api/test_feature3_generated_image_history.py \
             tests/api/test_feature3_current_output_rights.py \
@@ -121,6 +89,50 @@ jobs:
             tests/api/test_feature3_private_png_tenant.py \
             tests/api/test_feature3_private_png_transparency_contract.py \
             tests/api/test_feature3_private_png_verifier_anchor_rotation.py
+  a:
+    name: 'A — editor and Chromium browser acceptance (source)'
+    needs: [a-python]
+    runs-on: ubuntu-24.04
+    container: mcr.microsoft.com/playwright:v1.56.1-noble
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: /ms-playwright
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Install existing frontend dependencies
+        working-directory: frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f package-lock.json ]; then npm ci --no-audit --no-fund
+          else npm install --no-audit --no-fund; fi
+      - name: Required JavaScript contracts
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --test \
+            tests/frontend/feature3-compose.test.mjs \
+            tests/frontend/feature3-context.test.mjs \
+            tests/frontend/feature3-design.test.mjs \
+            tests/frontend/feature3-editor-source.test.mjs \
+            tests/frontend/feature3-konva-mount.test.mjs \
+            tests/frontend/feature3-local-backup.test.mjs \
+            tests/frontend/feature3-local-png.test.mjs \
+            tests/frontend/feature3-secure-api.test.mjs \
+            tests/frontend/feature3-workspace-scope.test.mjs \
+            tests/frontend/feature3-private-png-client.test.mjs \
+            tests/frontend/feature3-generated-history.test.mjs \
+            tests/frontend/feature3-generated-blob-scope.test.mjs \
+            tests/frontend/feature3-private-generated-download.test.mjs \
+            tests/frontend/feature3-review-inspector.test.mjs \
+            tests/security/feature3-dev-schema-readiness.test.mjs \
+            tests/security/feature3-migration-release-gate.test.mjs
       - name: Real Chromium, isolated mocked retailer poster journey
         shell: bash
         run: |
@@ -363,10 +375,11 @@ jobs:
   summary:
     name: Workstream acceptance summary (hosted not run)
     if: always()
-    needs: [a, b, c, d]
+    needs: [a-python, a, b, c, d]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     env:
+      A_PYTHON: ${{ needs.a-python.result }}
       A: ${{ needs.a.result }}
       B: ${{ needs.b.result }}
       C: ${{ needs.c.result }}
@@ -381,11 +394,11 @@ jobs:
             echo "Source SHA: $GITHUB_SHA"
             echo '| Workstream | Source/local result | Hosted acceptance |'
             echo '| --- | --- | --- |'
-            echo "| A editor and persistence | $A | NOT RUN |"
+            echo "| A editor and persistence | Python: $A_PYTHON; Chromium/JS: $A | NOT RUN |"
             echo "| B product and model library | $B | NOT RUN |"
             echo "| C queue and security | $C | NOT RUN |"
             echo "| D cross-feature and usage | $D | NOT RUN |"
             echo '| E GPU generation and virtual try-on | NOT RUN | GPU OFF |'
             echo 'A green source workflow is not hosted acceptance or feature DONE. Required live tests remain in the workstream acceptance plan.'
           } >> "$GITHUB_STEP_SUMMARY"
-          test "$A" = success && test "$B" = success && test "$C" = success && test "$D" = success
+          test "$A_PYTHON" = success && test "$A" = success && test "$B" = success && test "$C" = success && test "$D" = success
