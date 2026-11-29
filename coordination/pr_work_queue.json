@@ -627,16 +627,16 @@
       "base_branch": "main",
       "work_owner": "manual-integration",
       "priority": "P2",
-      "phase": "needs-triage",
-      "claim": null,
-      "checkpoint": {
+      "phase": "in-progress",
+      "claim": {
         "owner": "manual-integration-chat-f1-credits",
         "head_sha": "fcf825b6a49d417578681b797639129700a24638",
-        "evidence_status": "worker-reported-unverified",
-        "tests_reported": "Expanded F1 SQL test PASS in #46258386964; F4 fixture staging corrected. Latest head checks as reported in #46258664050.",
-        "ci_reported": "Exact-head run #46258664050: 0/4 passed at checkpoint",
-        "next_action": "Validate latest exact-head CI, repair owned failures and add browser/locked-quote coverage; coordinate F5/F7 hosted admission and terminal contracts. No opt-in until complete.",
-        "feature_done": false
+        "claimed_at": "2026-11-29T11:48:54.057Z",
+        "expires_at": "2026-11-29T13:18:54.057Z"
+      },
+      "checkpoint": {
+        "head_sha": "fcf825b6a49d417578681b797639129700a24638",
+        "next_action": "Add credit UI E2E and audit existing source candidate; preserve release gates."
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1212"
     },
