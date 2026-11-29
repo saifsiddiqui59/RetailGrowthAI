@@ -13,10 +13,11 @@
     "main_merge": "manual-integration only"
   },
   "summary": {
-    "open_prs": 4,
+    "open_prs": 5,
     "by_feature": {
       "unclassified": 2,
-      "issue249": 2
+      "issue249": 2,
+      "feature4": 1
     }
   },
   "entries": [
@@ -87,6 +88,24 @@
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1174"
+    },
+    {
+      "pr": 1175,
+      "title": "feat(F2→F4): bind actual private MP4 verification and one-use render permits",
+      "feature": "feature4",
+      "head_sha": "7f6732affdf60a88267a865acad4028474ee5a36",
+      "base_branch": "main",
+      "work_owner": "manual-integration-chat-f2-f4-saved-pair",
+      "priority": "P0",
+      "phase": "test",
+      "checkpoint": {
+        "owner": "manual-integration-chat-f2-f4-saved-pair",
+        "head_sha": "7f6732affdf60a88267a865acad4028474ee5a36",
+        "ci": "Local 22/22 Node; 9 new tests; real FFmpeg/FFprobe offline pass; five exact transferred Git blobs; Part 1 CI pending",
+        "next_action": "Inspect exact-head four jobs and fresh main; source merge only. Y1 worker #1173 and protected auth owned by parallel chat. Actual protected readiness, durable directory and plan approvals needed before hosted execution.",
+        "feature_done": false
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1175"
     }
   ],
   "last_inventory_checked_at": "2026-11-29T05:56:13Z"
