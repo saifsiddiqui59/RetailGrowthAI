@@ -1,0 +1,52 @@
+name: "RetailGrowthAI #249 protected retained DEV signed auth parity"
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Rotate only the two existing marked synthetic DEV credentials; signed GET probes only"
+        required: true
+        type: choice
+        options: [NO, YES-P0249-DEV-RETAINED-AUTH-ONLY]
+      reviewed_main_sha:
+        description: "Exact reviewed current main SHA"
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: rgai-dev-live-canary
+  cancel-in-progress: false
+jobs:
+  auth:
+    if: >-
+      github.repository == 'saifsiddiqui59/RetailGrowthAI' &&
+      github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_dispatch' &&
+      inputs.confirm == 'YES-P0249-DEV-RETAINED-AUTH-ONLY'
+    environment: dev
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Verify exact SHA and run offline tests before credentials
+        env:
+          REVIEWED_MAIN_SHA: ${{ inputs.reviewed_main_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$REVIEWED_MAIN_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$REVIEWED_MAIN_SHA" = "$GITHUB_SHA"
+          python3 -m unittest discover -s tests/infra -p 'test_p0249_retained_y1*.py' -v
+      - name: Signed retained fixture authentication only
+        env:
+          RGAI_P0249_AUTH_CONFIRM: ${{ inputs.confirm }}
+          RGAI_REVIEWED_MAIN_SHA: ${{ inputs.reviewed_main_sha }}
+          RGAI_DEV_SERVICE_KEY: ${{ secrets.RETAIL_SUPABASE_SERVICE_ROLE_KEY }}
+          RGAI_DEV_PUBLISHABLE_KEY: sb_publishable_tEqNinZfiLzrAyF4E1pAeQ_vZRvJYjq
+          PYTHONPATH: ai-agents/src
+        run: python3 -u tests/e2e/p0249_retained_y1_auth_runner.py
