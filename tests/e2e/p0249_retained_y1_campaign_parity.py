@@ -7,7 +7,7 @@ and separate saved-pair proof. Never print bearer tokens or campaign bodies.
 import json
 import time
 import uuid
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.request import Request
 
 import f4_reusable_dev_fixtures as fixtures
@@ -41,8 +41,9 @@ def read_campaign(origin, cid, token):
         marked = bool(response.headers.get("X-Request-ID"))
         raw = response.read(MAX_BODY + 1)
     elapsed = time.monotonic() - start
-    fixtures.require(marked and elapsed < TIMEOUT and len(raw) <= MAX_BODY,
-                     "HOSTED_RESPONSE_UNVERIFIED")
+    fixtures.require(marked, "HOSTED_REQUEST_MARKER_MISSING")
+    fixtures.require(elapsed < TIMEOUT, "HOSTED_RESPONSE_TIMEOUT")
+    fixtures.require(len(raw) <= MAX_BODY, "HOSTED_RESPONSE_TOO_LARGE")
     try:
         body = json.loads(raw)
     except (UnicodeError, ValueError):
@@ -104,7 +105,31 @@ def verify_pair(subjects):
                          "SAVED_DRAFT_CHANGED")
     return {"own": 4, "foreign_denied": 4, "invalid_denied": 8}
 
-def verify_auth_before_campaigns(subjects):
+def auth_probe(origin, cid, token, expected, kind, report):
+    host = "Y1" if origin == ORIGINS[1] else "FLEX"
+    label = "P0249_AUTH_PROBE=" + host + ":" + kind + ":"
+    try:
+        status, body = read_campaign(origin, cid, token)
+    except (URLError, TimeoutError, OSError):
+        report(label + "TRANSPORT_FAILURE")
+        return False
+    except RuntimeError as exc:
+        reason = str(exc)
+        if reason not in {"HOSTED_REDIRECT_REFUSED", "HOSTED_REQUEST_MARKER_MISSING",
+                          "HOSTED_RESPONSE_TIMEOUT", "HOSTED_RESPONSE_TOO_LARGE",
+                          "HOSTED_JSON_INVALID"}:
+            reason = "UNCLASSIFIED_FAILURE"
+        report(label + reason)
+        return False
+    if type(status) is not int or not 100 <= status <= 599:
+        report(label + "INVALID_STATUS")
+        return False
+    passed = (status, body) == expected
+    report(label + ("PASS" if passed else "FAIL") + ":HTTP_" + str(status))
+    return passed
+
+
+def verify_auth_before_campaigns(subjects, report=lambda _: None):
     """Run signed authentication checks even before saved campaigns exist.
 
     Only exact retained shop owners; deterministic nonexistent campaign IDs
@@ -118,6 +143,8 @@ def verify_auth_before_campaigns(subjects):
                      "DISTINCT_RETAINED_SUBJECTS_REQUIRED")
     tokens = [bearer_token(bearer, shop) for bearer, shop, _, _ in subjects]
     fixtures.require(tokens[0] != tokens[1], "DISTINCT_SIGNED_SESSIONS_REQUIRED")
+    # Validate both shops before any host probe. No tenant identifiers in receipts.
+    probes = []
     for i, (bearer, shop, slot, _) in enumerate(subjects):
         names = {s: name for s, _, name in fixtures.ACCOUNTS}
         fixtures.require(shop == fixtures.expected_shop(slot, names[slot], shop["owner_user_id"])
@@ -127,10 +154,17 @@ def verify_auth_before_campaigns(subjects):
         fixtures.require(fixtures.read_shop(bearer, subjects[1-i][1]["id"]) == [],
                          "FOREIGN_SHOP_VISIBLE")
         cid = str(uuid.uuid5(uuid.NAMESPACE_URL, fixtures.MARK + ":absent-probe:" + shop["id"]))
-        for origin in ORIGINS:
-            fixtures.require(read_campaign(origin, cid, tokens[i]) ==
-                             (404, {"error": "NOT_FOUND"}), "SIGNED_AUTH_NOT_VERIFIED")
-            for bad in (None, changed_signature(tokens[i])):
-                fixtures.require(read_campaign(origin, cid, bad) ==
-                                 (401, {"error": "UNAUTHORIZED"}), "JWT_DENIAL_FAILED")
+        probes.append((cid, tokens[i]))
+    # Check Y1 first even if the original Flex gateway is unhealthy. No retry,
+    # replay or acceptance relaxation: all 12 probes still must pass.
+    outcomes = []
+    for origin in reversed(ORIGINS):
+        for cid, token in probes:
+            for kind, credential, expected in (
+                ("SIGNED", token, (404, {"error": "NOT_FOUND"})),
+                ("MISSING", None, (401, {"error": "UNAUTHORIZED"})),
+                ("MODIFIED", changed_signature(token), (401, {"error": "UNAUTHORIZED"})),
+            ):
+                outcomes.append(auth_probe(origin, cid, credential, expected, kind, report))
+    fixtures.require(len(outcomes) == 12 and all(outcomes), "SIGNED_AUTH_PARITY_FAILED")
     return {"signed_not_found": 4, "invalid_denied": 8}

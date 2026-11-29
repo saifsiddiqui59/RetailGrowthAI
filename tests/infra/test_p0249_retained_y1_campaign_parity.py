@@ -53,6 +53,17 @@ class ParityTests(unittest.TestCase):
             self.assertEqual(req.get_method(), "GET")
             self.assertEqual(req.get_header("Authorization"), "Bearer synthetic.jwt.token")
 
+    def test_safe_per_host_probe_does_not_echo_body_or_transport_exception(self):
+        reports = []
+        with patch.object(m, "read_campaign", return_value=(503, {"error": "private"})):
+            self.assertFalse(m.auth_probe(m.ORIGINS[1], "id", "token", (404, {}),
+                                          "SIGNED", reports.append))
+        with patch.object(m, "read_campaign", side_effect=RuntimeError("private token")):
+            self.assertFalse(m.auth_probe(m.ORIGINS[0], "id", "token", (404, {}),
+                                          "SIGNED", reports.append))
+        self.assertEqual(reports, ["P0249_AUTH_PROBE=Y1:SIGNED:FAIL:HTTP_503",
+                                   "P0249_AUTH_PROBE=FLEX:SIGNED:UNCLASSIFIED_FAILURE"])
+
     def test_changed_signature(self):
         self.assertEqual(m.changed_signature("abc.def.ABC"), "abc.def.BBC")
         self.assertEqual(m.changed_signature("abc.def.BBC"), "abc.def.ABC")
@@ -93,6 +104,7 @@ class ParityTests(unittest.TestCase):
                              {"signed_not_found": 4, "invalid_denied": 8})
             self.assertEqual(call.call_count, 12)
             saved.assert_not_called()
+            self.assertEqual(call.call_args_list[0].args[0], m.ORIGINS[1])
 
     def test_reciprocal_parity_and_denial(self):
         subjects = [({"session": "a"}, {"owner_user_id": "a"}, "a", "2026-11-29"),
