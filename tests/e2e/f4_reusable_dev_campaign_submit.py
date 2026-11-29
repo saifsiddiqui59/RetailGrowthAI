@@ -1,11 +1,17 @@
 """Source-only Task 5 orchestration for the existing retained DEV pair.
 
-No executable entrypoint, credentials, HTTP transport, release dispatch or
+No executable entrypoint, credentials, release dispatch or
 worker activation. A future protected runner must hold the shared fixture
 lease, prove exclusive active planner ownership and exact zero-cost flags,
 and supply a pinned signed transport. This module is not that proof.
 """
+import json
+import time
+from urllib.error import HTTPError
+from urllib.request import Request
+
 import f4_reusable_dev_campaign as campaign
+import p0249_retained_y1_campaign_parity as parity
 
 require = campaign.require
 
@@ -58,3 +64,105 @@ def submit_pair_once(subjects, *, authorize_new, post_campaign):
     require(result[0]["campaign_id"] != result[1]["campaign_id"],
             "DISTINCT_CAMPAIGNS_REQUIRED")
     return result
+
+
+def post_y1_once(token, payload):
+    """One real signed POST to the already-accepted fixed DEV Y1 origin.
+
+    Only the guarded orchestration below should call this transport. No
+    retry, redirect, fallback to Flex, or response-body logging.
+    """
+    require(isinstance(token, str) and 0 < len(token) <= 16384 and
+            not any(ch in token for ch in "\r\n"), "INVALID_BEARER")
+    campaign.CampaignBrief.from_dict(payload)
+    request = Request(parity.ORIGINS[1] + "/api/campaigns",
+                      data=json.dumps(payload, separators=(",", ":")).encode("utf-8"),
+                      headers={"Authorization": "Bearer " + token,
+                               "Content-Type": "application/json",
+                               "Accept": "application/json",
+                               "Cache-Control": "no-store"}, method="POST")
+    start = time.monotonic()
+    try:
+        response = campaign.fixtures.helper.NO_REDIRECT_OPENER.open(
+            request, timeout=parity.TIMEOUT)
+    except HTTPError as exc:
+        response = exc
+    with response:
+        require(response.geturl() == request.full_url, "HOSTED_REDIRECT_REFUSED")
+        require(bool(response.headers.get("X-Request-ID")), "HOSTED_REQUEST_MARKER_MISSING")
+        status = response.code
+        raw = response.read(parity.MAX_BODY + 1)
+    require(time.monotonic() - start < parity.TIMEOUT and
+            len(raw) <= parity.MAX_BODY, "HOSTED_RESPONSE_BOUND_EXCEEDED")
+    try:
+        body = json.loads(raw)
+    except (ValueError, UnicodeError):
+        raise RuntimeError("HOSTED_JSON_INVALID") from None
+    return status, body
+
+
+def accept_y1_pair(subjects, submitted, *, timeout_seconds=180,
+                   now=time.monotonic, sleep=time.sleep):
+    """Read-only bounded polling, persisted draft and signed Y1 acceptance."""
+    require(type(timeout_seconds) is int and 1 <= timeout_seconds <= 180,
+            "INVALID_POLL_BUDGET")
+    require(len(subjects) == len(submitted) == 2 and
+            len({r["campaign_id"] for r in submitted}) == 2,
+            "DISTINCT_SUBMITTED_CAMPAIGNS_REQUIRED")
+    deadline = now() + timeout_seconds
+    while True:
+        statuses = []
+        for (bearer, shop, _, _), prior in zip(subjects, submitted):
+            require(now() < deadline, "SAVED_CAMPAIGN_POLL_TIMEOUT")
+            current = campaign.inspect_campaign(bearer, shop, prior["request"])
+            require(current is not None and
+                    current["campaign_id"] == prior["campaign_id"] and
+                    current["request"] == prior["request"],
+                    "SUBMITTED_CAMPAIGN_CHANGED")
+            statuses.append(current["status"])
+        if statuses == ["DRAFT", "DRAFT"]:
+            break
+        require(all(state in ("PLANNING", "DRAFT") for state in statuses),
+                "CAMPAIGN_NOT_RECOVERABLE")
+        remaining = deadline - now()
+        require(remaining > 0, "SAVED_CAMPAIGN_POLL_TIMEOUT")
+        sleep(min(3, remaining))
+    require(now() < deadline, "SAVED_CAMPAIGN_POLL_TIMEOUT")
+    pair = campaign.read_saved_pair(subjects)
+    require([r["campaign_id"] for r in pair] ==
+            [r["campaign_id"] for r in submitted], "SAVED_PAIR_CHANGED")
+    for i, (bearer, shop, _, _) in enumerate(subjects):
+        token = parity.bearer_token(bearer, shop)
+        cid = pair[i]["campaign_id"]
+        expected = campaign.generate_campaign(
+            campaign.CampaignBrief.from_dict(submitted[i]["request"]), campaign_id=cid)
+        for credential, target, wanted in (
+            (token, cid, (200, expected)),
+            (token, pair[1-i]["campaign_id"], (404, {"error": "NOT_FOUND"})),
+            (None, cid, (401, {"error": "UNAUTHORIZED"})),
+            (parity.changed_signature(token), cid, (401, {"error": "UNAUTHORIZED"})),
+        ):
+            require(parity.read_campaign(parity.ORIGINS[1], target, credential) == wanted,
+                    "SIGNED_Y1_CAMPAIGN_ACCEPTANCE_FAILED")
+    return pair
+
+
+def run_signed_pair(subjects, *, authorize_new):
+    """Protected caller supplies the actual readiness and one-shot grant.
+
+    Validate both retailer JWT shapes before any possible write. Real server
+    JWT verification and RLS remain authoritative. No standalone execution.
+    """
+    require(len(subjects) == 2, "TWO_RETAINED_SUBJECTS_REQUIRED")
+    by_shop = {shop["id"]: (bearer, shop) for bearer, shop, _, _ in subjects}
+    require(len(by_shop) == 2, "DISTINCT_RETAINED_SUBJECTS_REQUIRED")
+    tokens = [parity.bearer_token(bearer, shop) for bearer, shop in by_shop.values()]
+    require(tokens[0] != tokens[1], "DISTINCT_SIGNED_SESSIONS_REQUIRED")
+
+    def post(bearer, payload):
+        expected, shop = by_shop[payload["shop_id"]]
+        require(bearer == expected, "SIGNED_SUBMISSION_SCOPE_MISMATCH")
+        return post_y1_once(parity.bearer_token(bearer, shop), payload)
+
+    submitted = submit_pair_once(subjects, authorize_new=authorize_new, post_campaign=post)
+    return accept_y1_pair(subjects, submitted)
