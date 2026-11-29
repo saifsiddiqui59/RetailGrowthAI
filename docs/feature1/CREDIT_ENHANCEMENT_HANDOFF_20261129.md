@@ -23,3 +23,6 @@ Verified actor fields in the existing poster, GPU image and F4 CPU job definitio
 
 ## CI migration guard fix
 Exact-head run 46256117078 refused an unreviewed canonical migration. Moved the unchanged accounting candidate outside canonical migrations and load it only in the existing disposable poster SQL regression sequence, preserving the deployment allowlist, no shared CI changes and no hosted DDL. Fresh CI required.
+
+## F2 adapter and CI correction
+Run 46256290092 reached disposable SQL and failed on the conditional F4 hook's dollar-quoted block. Corrected its delimiters. Added F2 prompt/copy credit admission to its existing USD reservation transaction, and explicit accepted/rejected settlement through the opt-in backend adapter; unknown outcomes remain held. Legacy behavior remains the default. Added Python adapter regression tests; SQL execution and exact-head CI pending. F5/F7 durable hosted integration and concurrency coverage remain open.

@@ -48,11 +48,18 @@ class Feature2BudgetStore:
             # acknowledgement is malformed or lost.
             raise StorageUnavailable("Cannot reconcile Feature2 AI budget reservation") from exc
 
-    def settle(self, *, reservation_id: str, actual_cost_usd: float) -> None:
+    def settle(self, *, reservation_id: str, actual_cost_usd: float,
+               credit_outcome: bool | None = None) -> None:
         receipt = canonical_uuid(reservation_id)
         amt = self._usd(actual_cost_usd, allow_zero=True)
-        ok = self.admin.request("rpc/feature2_settle_ai_budget", method="POST",
-            data={"p_reservation_id": receipt, "p_actual_usd": amt})
+        data = {"p_reservation_id": receipt, "p_actual_usd": amt}
+        path = "rpc/feature2_settle_ai_budget"
+        if credit_outcome is not None:
+            if type(credit_outcome) is not bool:
+                raise ValueError("Explicit credit outcome required")
+            path = "rpc/retail_credit_feature2_settle"
+            data["p_accepted"] = credit_outcome
+        ok = self.admin.request(path, method="POST", data=data)
         if ok is not True:
             # Unsettled reservations conservatively count at their full cap.
             raise StorageUnavailable("AI charge settlement unconfirmed, hold full reservation")

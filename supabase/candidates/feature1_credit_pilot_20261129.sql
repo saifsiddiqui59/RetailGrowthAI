@@ -239,11 +239,50 @@ create trigger feature1_credit_gpu_image after insert or update of status on pub
  for each row execute function retail_private.credit_job_lifecycle();
 -- F4 CPU is an independently staged candidate, not in canonical migrations.
 -- Attach in this transaction if present; otherwise use the companion candidate.
-do $ begin
+do $$ begin
   if to_regclass('public.feature4_cpu_render_jobs') is not null then
     execute 'create trigger feature1_credit_cpu_render after insert or update of status on public.feature4_cpu_render_jobs for each row execute function retail_private.credit_job_lifecycle()';
   end if;
-end $;
+end $$;
+
+-- F2 synchronous paid prompt/copy reserve is in the existing USD admission
+-- transaction. F3 is metered on its durable image job only, never twice.
+create function retail_private.credit_feature2_reserve()
+returns trigger language plpgsql security definer set search_path=''
+as $$
+begin
+ if new.operation in ('prompt','campaign_copy') and exists(
+    select 1 from retail_private.credit_controls where shop_id=new.shop_id and enabled) then
+   perform retail_private.credit_reserve(new.shop_id,new.actor_id,new.operation,new.id,1);
+ end if;
+ return new;
+end $$;
+revoke all on function retail_private.credit_feature2_reserve() from public,anon,authenticated,service_role;
+create trigger feature1_credit_feature2_admission after insert on public.shop_ai_spend_reservations
+ for each row execute function retail_private.credit_feature2_reserve();
+
+-- Explicit outcome is separate from provider USD usage. Rejected model copy
+-- can consume real provider budget yet refund the customer. Unknown outcome
+-- leaves both reservations held, never an automatic zero-cost release.
+create function public.retail_credit_feature2_settle(p_reservation_id uuid,p_actual_usd numeric,p_accepted boolean)
+returns boolean language plpgsql security definer set search_path=''
+as $$
+declare s uuid; kind text; ok boolean;
+begin
+ if auth.role() is distinct from 'service_role' or p_accepted is null then
+    raise exception 'Backend outcome required' using errcode='42501';
+ end if;
+ select shop_id,operation into s,kind from public.shop_ai_spend_reservations where id=p_reservation_id;
+ if not found or kind not in ('prompt','campaign_copy') then
+    raise exception 'Invalid Feature2 settlement' using errcode='22023'; end if;
+ perform 1 from public.shop_subscriptions where shop_id=s for update;
+ ok:=public.feature2_settle_ai_budget(p_reservation_id,p_actual_usd);
+ if ok is not true then return false; end if;
+ perform retail_private.credit_finish(s,kind,p_reservation_id,p_accepted);
+ return true;
+end $$;
+revoke all on function public.retail_credit_feature2_settle(uuid,numeric,boolean) from public,anon,authenticated;
+grant execute on function public.retail_credit_feature2_settle(uuid,numeric,boolean) to service_role;
 
 create function retail_private.credit_summary(p_shop uuid)
 returns jsonb language plpgsql stable security definer set search_path=''
