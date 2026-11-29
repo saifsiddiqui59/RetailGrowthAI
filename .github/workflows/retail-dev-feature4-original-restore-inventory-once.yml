@@ -60,6 +60,22 @@ jobs:
               raise SystemExit('BLOCKED: foreign original DEV resource group')
           print('PASS: exact tagged original DEV resource-group identity')
           PY
+      - name: Read-only private CPU and both planning/render queue inventories
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          worker=rgai-dev-f4cpu-d4e5ddbd
+          storage=rgaid4e5ddbdf0d21d96
+          az resource show -g "$RG" --resource-type Microsoft.Web/sites --name "$worker" --api-version 2024-11-01 -o json > "$F4_INVENTORY_DIR/worker.json"
+          az functionapp config appsettings list -g "$RG" -n "$worker" -o json > "$F4_INVENTORY_DIR/worker-settings.json"
+          az functionapp function list -g "$RG" -n "$worker" -o json > "$F4_INVENTORY_DIR/worker-functions.json"
+          az storage queue exists --account-name "$storage" --auth-mode login --name retail-campaign-planning -o json > "$F4_INVENTORY_DIR/queue-planning.json"
+          az storage queue exists --account-name "$storage" --auth-mode login --name retail-campaign-planning-poison -o json > "$F4_INVENTORY_DIR/queue-planning_poison.json"
+          az storage queue exists --account-name "$storage" --auth-mode login --name retail-feature4-cpu-render -o json > "$F4_INVENTORY_DIR/queue-cpu.json"
+          az storage queue exists --account-name "$storage" --auth-mode login --name retail-feature4-cpu-render-poison -o json > "$F4_INVENTORY_DIR/queue-cpu_poison.json"
+      - name: Classify both pending integration lanes without granting release
+        run: python3 scripts/deploy/feature4_original_package_inventory.py --integration
       - name: Classify safe original-package rollback inventory without exposing values
         run: python3 scripts/deploy/feature4_original_package_inventory.py
       - name: Attest no deployment performed

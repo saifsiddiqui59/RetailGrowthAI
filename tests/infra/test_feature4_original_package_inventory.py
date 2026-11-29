@@ -88,5 +88,47 @@ class OriginalPackageInventory(unittest.TestCase):
         self.assertNotIn('az role assignment create',text)
         self.assertNotIn('WEBSITE_RUN_FROM_PACKAGE=',text)
 
+    def test_two_lane_inventory_never_grants_release_or_acceptance(self):
+        original, settings, functions = fixture()
+        worker = deepcopy(original)
+        worker["name"] = m.PRIVATE_WORKER
+        worker["id"] = original["id"].replace(m.DEV_SITE, m.PRIVATE_WORKER)
+        worker["tags"]["purpose"] = "feature4-cpu-private-worker"
+        for name in ("RETAIL_SUPABASE_SERVICE_ROLE_KEY",
+                     "RETAIL_ENABLE_MOCK_CAMPAIGNS",
+                     "RETAIL_ENABLE_DEV_RETAINED_FIXTURE_PLANNER"):
+            settings.append({"name": name, "value": "true" if "ENABLE" in name else "private-secret"})
+        private = deepcopy(settings)
+        private += [{"name": "RETAIL_FEATURE4_CPU_WORKER_ENABLED", "value": "true"},
+                    {"name": "RETAIL_FEATURE4_CPU_RENDER_ENABLED", "value": "false"}]
+        functions += [{"name": m.DEV_SITE + "/" + name} for name in
+                      ("plan_campaign", "recover_stale_jobs", "planning_poison")]
+        private_index = [{"name": m.PRIVATE_WORKER + "/" + name} for name in m.PRIVATE_TRIGGERS]
+        queues = {name: {"exists": True} for name in
+                  ("planning", "planning_poison", "cpu", "cpu_poison")}
+        args = (original, settings, functions, worker, private, private_index, queues, SUB)
+        got = m.integration_inventory(*args)
+        self.assertTrue(got["planner_index_present"])
+        self.assertTrue(got["retained_zero_cost_flags_set"])
+        self.assertTrue(got["private_worker_exact_index"])
+        self.assertTrue(got["backend_connection_parity"])
+        self.assertEqual(got["f4_http_index_count"], 0)
+        for key in ("active_planner_package_proved", "exclusive_planning_queue_ownership_proved",
+                    "hosted_campaign_accepted", "hosted_render_accepted", "mutation_permitted"):
+            self.assertFalse(got[key])
+        self.assertNotIn("private-secret", str(got))
+        settings.append({"name": "AzureWebJobs.plan_campaign.Disabled", "value": "true"})
+        queues["cpu"]["exists"] = False
+        got = m.integration_inventory(*args)
+        self.assertFalse(got["planner_trigger_not_disabled_setting"])
+        self.assertFalse(got["private_cpu_queues_exist"])
+        private_index.append(deepcopy(private_index[0]))
+        with self.assertRaises(m.Denied):
+            m.integration_inventory(*args)
+        private_index.pop()
+        worker["tags"]["environment"] = "prod"
+        with self.assertRaises(m.Denied):
+            m.integration_inventory(*args)
+
 if __name__=='__main__':
     unittest.main()
