@@ -240,7 +240,12 @@
       "work_owner": "schedule-f3",
       "priority": "P0",
       "phase": "test",
-      "claim": null,
+      "claim": {
+        "owner": "manual-integration-chat-feature3-consolidated",
+        "head_sha": "57c5f0e474a1f9801f04b67835909599ec2b1a21",
+        "claimed_at": "2026-11-29T12:37:00Z",
+        "expires_at": "2026-11-29T14:07:00Z"
+      },
       "checkpoint": {
         "owner": "manual-integration-chat-feature3-batch8",
         "head_sha": "57c5f0e474a1f9801f04b67835909599ec2b1a21",
