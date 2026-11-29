@@ -89,3 +89,52 @@ def verify_saved(saved, campaign_id, payload):
                                  campaign_id=cid)
     require(saved == expected, "DETERMINISTIC_SAVED_CAMPAIGN_MISMATCH")
     return saved["days"][0]["id"]
+
+DAY_FIELDS = ("id,campaign_id,shop_id,day_index,scheduled_date,topic,"
+              "linkedin,instagram,review_status")
+
+
+def read_saved_pair(subjects):
+    """Read both exact retained campaigns and deny reciprocal foreign reads.
+
+    subjects contains (bearer, shop, slot, start_date) for A and B. No
+    credential creation, campaign POST, retries, approval or render. Only
+    call after separately authorized signed campaign submission. Return IDs
+    for the later protected F4 test; this is not hosted worker/source proof.
+    """
+    require(len(subjects) == 2 and {s[2] for s in subjects} == {"a", "b"},
+            "TWO_RETAINED_SUBJECTS_REQUIRED")
+    require(len({s[1]["id"] for s in subjects}) == 2 and
+            len({s[1]["owner_user_id"] for s in subjects}) == 2,
+            "DISTINCT_RETAINED_SUBJECTS_REQUIRED")
+    require(subjects[0][0] != subjects[1][0], "DISTINCT_SIGNED_SESSIONS_REQUIRED")
+    verified = []
+    for bearer, shop, slot, start_date in subjects:
+        payload = prepare(bearer, shop, slot, start_date)
+        current = inspect_campaign(bearer, shop, payload)
+        require(current is not None and current["status"] == "DRAFT",
+                "SAVED_DRAFT_REQUIRED")
+        cid = current["campaign_id"]
+        # Query by exact campaign ID (not shop ID): RLS must enforce the scope.
+        days = fixtures.user_call(bearer, "/rest/v1/campaign_days?" + urlencode({
+            "campaign_id": "eq." + cid, "select": DAY_FIELDS,
+            "order": "day_index.asc", "limit": 8}))
+        saved = {"id": cid, "shop_id": shop["id"], "status": "DRAFT", "days": days}
+        did = verify_saved(saved, cid, current["request"])
+        require(inspect_campaign(bearer, shop, payload) == current,
+                "CAMPAIGN_CHANGED_DURING_READ")
+        verified.append({"campaign_id": cid, "day_id": did})
+    require(verified[0]["campaign_id"] != verified[1]["campaign_id"] and
+            verified[0]["day_id"] != verified[1]["day_id"], "DISTINCT_SAVED_IDS_REQUIRED")
+    for i, (bearer, _, _, _) in enumerate(subjects):
+        foreign = verified[1-i]
+        for table, column, value in (
+            ("campaigns", "id", foreign["campaign_id"]),
+            ("campaign_days", "campaign_id", foreign["campaign_id"]),
+            ("campaign_days", "id", foreign["day_id"]),
+        ):
+            rows = fixtures.user_call(bearer, "/rest/v1/" + table + "?" + urlencode({
+                column: "eq." + value, "select": "id", "limit": 1}))
+            require(rows == [], "FOREIGN_CAMPAIGN_OR_DAY_VISIBLE")
+    return verified
+

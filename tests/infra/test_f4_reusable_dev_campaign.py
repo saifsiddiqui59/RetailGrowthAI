@@ -63,3 +63,68 @@ class CampaignContract(unittest.TestCase):
             if kind == "days": broken["days"].pop()
             with self.assertRaisesRegex(RuntimeError, "DETERMINISTIC_SAVED_CAMPAIGN_MISMATCH"):
                 c.verify_saved(broken, CID, PAYLOAD)
+
+class SavedPairContract(unittest.TestCase):
+    def setUp(self):
+        self.shop_b = c.fixtures.expected_shop("b", "Synthetic Boutique B",
+                                                "44444444-4444-4444-8444-444444444444")
+        self.cid_b = "55555555-5555-4555-8555-555555555555"
+        self.payload_b = {**PAYLOAD, "shop_id": self.shop_b["id"]}
+        self.subjects = [({"session": "a"}, SHOP, "a", PAYLOAD["start_date"]),
+                         ({"session": "b"}, self.shop_b, "b", PAYLOAD["start_date"])]
+        self.requests = [PAYLOAD, self.payload_b]
+        self.ids = [CID, self.cid_b]
+        self.saved = [c.generate_campaign(c.CampaignBrief.from_dict(p), campaign_id=cid)
+                      for p, cid in zip(self.requests, self.ids)]
+
+    def run_pair(self, *, foreign=None, broken=False, changed=False, pending=False):
+        calls = []
+        def inspect(bearer, shop, payload):
+            i = int(bearer["session"] == "b")
+            calls.append(i)
+            state = "PLANNING" if pending or (changed and calls.count(i) > 1) else "DRAFT"
+            return {"campaign_id": self.ids[i], "status": state, "request": self.requests[i]}
+        def get(bearer, path, **kwargs):
+            self.assertNotIn("method", kwargs)
+            i = int(bearer["session"] == "b")
+            if "order=day_index.asc" in path:
+                result = copy.deepcopy(self.saved[i]["days"])
+                if broken:
+                    result.pop()
+                return result
+            self.assertIn(self.ids[1-i] if "campaign_days?id=" not in path
+                          else self.saved[1-i]["days"][0]["id"], path)
+            return [{"id": ASSET}] if foreign == i else []
+        with patch.object(c, "prepare", side_effect=self.requests), \
+             patch.object(c, "inspect_campaign", side_effect=inspect), \
+             patch.object(c.fixtures, "user_call", side_effect=get) as read:
+            result = c.read_saved_pair(self.subjects)
+            self.assertEqual(read.call_count, 8)
+            return result
+
+    def test_exact_pair_and_reciprocal_rls(self):
+        self.assertEqual(self.run_pair(), [
+            {"campaign_id": campaign["id"], "day_id": campaign["days"][0]["id"]}
+            for campaign in self.saved])
+
+    def test_foreign_rows_in_either_direction_fail(self):
+        for slot in (0, 1):
+            with self.assertRaisesRegex(RuntimeError, "FOREIGN_CAMPAIGN_OR_DAY_VISIBLE"):
+                self.run_pair(foreign=slot)
+
+    def test_incomplete_or_changed_draft_fails(self):
+        for flags, reason in (
+            ({"broken": True}, "DETERMINISTIC_SAVED_CAMPAIGN_MISMATCH"),
+            ({"changed": True}, "CAMPAIGN_CHANGED_DURING_READ"),
+            ({"pending": True}, "SAVED_DRAFT_REQUIRED"),
+        ):
+            with self.assertRaisesRegex(RuntimeError, reason):
+                self.run_pair(**flags)
+
+    def test_duplicate_session_fails_before_any_read(self):
+        self.subjects[1] = (self.subjects[0][0], *self.subjects[1][1:])
+        with patch.object(c, "prepare") as prep:
+            with self.assertRaisesRegex(RuntimeError, "DISTINCT_SIGNED_SESSIONS_REQUIRED"):
+                c.read_saved_pair(self.subjects)
+            prep.assert_not_called()
+
