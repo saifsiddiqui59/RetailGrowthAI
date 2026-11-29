@@ -18,7 +18,7 @@ import json
 import math
 import re
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from .contracts import canonical_uuid
 from .wan22_motion_adapter import WanShotPackage, WanCompatibilityError
@@ -177,6 +177,25 @@ class WanPrivateComfyDispatcher:
             if self._attempt_consumed:
                 raise WanCompatibilityError("Comfy dispatcher already consumed one paid attempt")
             self._attempt_consumed=True
+        # Frozen dataclasses do not freeze nested graph/lineage dictionaries.
+        # Take a private JSON snapshot before crossing any service callbacks.
+        original_package = package
+        try:
+            graph_bytes = json.dumps(package.graph, sort_keys=True, separators=(",", ":"), allow_nan=False)
+            lineage_bytes = json.dumps(package.lineage, sort_keys=True, separators=(",", ":"), allow_nan=False)
+            if hashlib.sha256(lineage_bytes.encode()).hexdigest() != package.lineage_sha256:
+                raise ValueError("Lineage digest mismatch")
+            package = replace(package, graph=json.loads(graph_bytes), lineage=json.loads(lineage_bytes))
+        except (TypeError, ValueError, OverflowError, RecursionError) as exc:
+            raise WanCompatibilityError("Invalid immutable graph or lineage digest") from exc
+
+        def original_unchanged():
+            try:
+                return (json.dumps(original_package.graph, sort_keys=True, separators=(",", ":"), allow_nan=False) == graph_bytes
+                        and json.dumps(original_package.lineage, sort_keys=True, separators=(",", ":"), allow_nan=False) == lineage_bytes)
+            except (TypeError, ValueError, OverflowError, RecursionError):
+                return False
+
         job=canonical_uuid(job_id)
         token=canonical_uuid(attempt_token)
         shop=canonical_uuid(package.lineage["shop_id"])
@@ -244,6 +263,8 @@ class WanPrivateComfyDispatcher:
             shop,source,package.lineage["source_sha256"])
         if type(refreshed) is not dict or refreshed != proof:
             raise WanCompatibilityError("Feature3 current rights changed before durable intent")
+        if not original_unchanged():
+            raise WanCompatibilityError("Approved graph or lineage changed before intent")
         body={"prompt":package.graph["prompt"],"prompt_id":token}
         # The caller's EXISTING Part3 transaction must atomically change this
         # exact claim from READY to SUBMISSION_INTENT_RECORDED, once only, with
@@ -287,6 +308,8 @@ class WanPrivateComfyDispatcher:
         if type(final_proof) is not dict or final_proof!=proof:
             raise UnknownComfyPaidAttempt(
                 "Source rights changed after durable intent; reconcile, never retry")
+        if not original_unchanged():
+            raise UnknownComfyPaidAttempt("Approved graph or lineage changed after durable intent; never retry")
         # Even an uncertain POST stays consumed: coordinator reconciles the
         # existing durable intent. Never automatically replay this operation.
         try:

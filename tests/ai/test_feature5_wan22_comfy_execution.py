@@ -237,6 +237,48 @@ class WanComfyPrivateProtocolTests(unittest.TestCase):
         self.assertFalse(report["private_import_approved"])
         self.assertEqual(len([x for x in fake.calls if x[0]=="POST"]),1)
 
+    def test_graph_mutation_after_schema_check_cannot_consume_intent(self):
+        pkg=synthetic_package()
+        fake=FakeLocalComfy(pkg)
+        calls=[]
+        intents=[]
+        def grant(shop, asset, digest):
+            calls.append(1)
+            if len(calls)==2:
+                pkg.graph["prompt"]["9"]["inputs"]["steps"]=90
+            return private_f3_proof(shop, asset, digest)
+        with self.assertRaisesRegex(WanCompatibilityError,"graph or lineage changed before intent"):
+            WanPrivateComfyDispatcher(fake,enabled=True).submit_once(**inputs(
+                pkg,verify_current_private_first_frame=grant,
+                record_unique_submission_intent=lambda *a: intents.append(a) or True))
+        self.assertEqual(intents,[])
+        self.assertFalse(any(c[0]=="POST" for c in fake.calls))
+
+    def test_graph_mutation_during_durable_intent_never_submits_or_retries(self):
+        pkg=synthetic_package()
+        fake=FakeLocalComfy(pkg)
+        intents=[]
+        def durable(*args):
+            intents.append(args)
+            pkg.graph["prompt"]["9"]["inputs"]["steps"]=90
+            return True
+        dispatcher=WanPrivateComfyDispatcher(fake,enabled=True)
+        params=inputs(pkg,record_unique_submission_intent=durable)
+        with self.assertRaisesRegex(UnknownComfyPaidAttempt,"graph or lineage changed after durable"):
+            dispatcher.submit_once(**params)
+        self.assertEqual(len(intents),1)
+        self.assertFalse(any(c[0]=="POST" for c in fake.calls))
+        with self.assertRaisesRegex(WanCompatibilityError,"already consumed"):
+            dispatcher.submit_once(**params)
+
+    def test_changed_lineage_digest_never_queries_provider(self):
+        pkg=synthetic_package()
+        pkg.lineage["source_sha256"]="e"*64
+        fake=FakeLocalComfy(pkg)
+        with self.assertRaisesRegex(WanCompatibilityError,"lineage digest"):
+            WanPrivateComfyDispatcher(fake,enabled=True).submit_once(**inputs(pkg))
+        self.assertEqual(fake.calls,[])
+
     def test_changed_canonical_graph_never_reaches_paid_prompt(self):
         pkg=synthetic_package()
         altered=copy.deepcopy(pkg)
