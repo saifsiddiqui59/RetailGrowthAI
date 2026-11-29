@@ -76,25 +76,19 @@
       "pr": 1175,
       "title": "feat(F2→F4): bind actual private MP4 verification and one-use render permits",
       "feature": "feature4",
-      "head_sha": "7f6732affdf60a88267a865acad4028474ee5a36",
+      "head_sha": "a7eb2dc86d8df41d05661aec4012497099059908",
       "base_branch": "main",
       "work_owner": "manual-integration-chat-f2-f4-saved-pair",
       "priority": "P0",
       "phase": "test",
       "checkpoint": {
         "owner": "manual-integration-chat-f2-f4-saved-pair",
-        "head_sha": "7f6732affdf60a88267a865acad4028474ee5a36",
-        "ci": "Local 22/22 Node; 9 new tests; real FFmpeg/FFprobe offline pass; five exact transferred Git blobs; Part 1 CI pending",
-        "next_action": "Batch tested draft issuance and recovery into same source-only PR #1175; no protected deployment dispatch.",
+        "head_sha": "a7eb2dc86d8df41d05661aec4012497099059908",
+        "ci": "Local Python 25/25, Node 22/22; exact three new transferred blob hashes match. Previous PR head #46238003496 4/4; new exact-head #46238863265 in_progress; #46238858038 in_progress",
+        "next_action": "Verify new exact-head 4/4 then serialize source merge. Actual retained planner, plan issue flags, signed owner approval, durable shared storage, private CPU and preview routing remain live prerequisites. No protected dispatch.",
         "feature_done": false
       },
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1175",
-      "claim": {
-        "owner": "manual-integration-chat-f2-f4-saved-pair",
-        "head_sha": "7f6732affdf60a88267a865acad4028474ee5a36",
-        "claimed_at": "2026-11-29T07:34:55.466Z",
-        "expires_at": "2026-11-29T09:04:55.466Z"
-      }
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1175"
     },
     {
       "pr": 1176,
