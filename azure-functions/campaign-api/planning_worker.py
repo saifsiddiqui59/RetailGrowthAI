@@ -52,12 +52,13 @@ def process_campaign(campaign_id, admin, *, mock_enabled=False, provider=None, s
         return "DENIED"
     if provider is None and retained_fixture_enabled:
         # Explicitly enabled DEV-only test lane. Never construct a paid provider
-        # for a candidate fixture, including a failed verification.
+        # for a candidate fixture, including a failed verification. The retained
+        # flag alone authorizes this exact test lane; global mock can stay OFF.
         if getattr(admin, "origin", None) != DEV_FIXTURE_ORIGIN:
             admin.fail(row, "FIXTURE_PLANNER_SCOPE_DENIED", permanent=True)
             return "DENIED"
         if retained_fixture_candidate(row):
-            if not mock_enabled or not admin.retained_fixture_verified(row):
+            if not admin.retained_fixture_verified(row):
                 admin.fail(row, "FIXTURE_PLANNER_SCOPE_DENIED", permanent=True)
                 worker_span("planning.denied", "DENIED")
                 return "DENIED"

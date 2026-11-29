@@ -165,3 +165,31 @@ rollback gates are unchanged. No automatic execution or permission change.
 The stage artifact expires; a stale/missing receipt must still fail closed.
 This source-only form change requires fresh main CI and does not change the
 hosted worker package. Tracker remains 2/7.
+
+## Live planner failure and fixture-only repair
+#46256178713 preflight, artifact retrieval, Azure identity and exact active ZIP
+verification passed. The planner failed before any settings mutation at the
+idle-database gate. Read-only DEV SQL confirmed four shops, only two marked
+retained fixture owners; one additional shop has active OWNER membership. All
+four durable active-job/outbox counts were zero. No shop deletion, membership
+change or global mock enable is acceptable. Repair the retained fixture flag to
+authorize the deterministic provider only after the exact existing worker-side
+fixture checks, independently of the global mock flag. Require both Flex and
+Y1 ordinary mock/Foundry/real-AI configuration OFF before handoff, preserve
+normal nonfixture provider behavior, and keep all DEV job/queue idle checks.
+The two verified fixture shop rows are selected individually; no customer data
+is modified. Existing active ZIP cannot pass revised source verification until
+an authorized inert package refresh and fresh successful stage receipt. F2-F4
+consumer must require global mock OFF and retained fixture flag ON. No live
+activation or rerun in this source patch; do not trigger old default stage ID.
+
+## Protected inert refresh
+Prior successful inert stage #46254795341 is still deployed. The refresh
+first verifies that exact owner, all nine disable flags, 46 index, no handoff
+markers, exclusive Flex listeners and empty planning queues. It then uses the
+existing rollback to restore the original 38 HTTP package, followed by the
+normal same-run protected 46 build/release and rollback path. Unexpected
+ownership or partial activation blocks before mutation. The stage confirmation
+is prefilled; only reviewed SHA must be entered. Retain the private release
+artifact for three days for the dependent planner receipt. No live operation
+in this source change.

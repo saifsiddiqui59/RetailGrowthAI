@@ -101,6 +101,9 @@ def planner_queue_inventory(subscription, flex_settings, y1_settings, reader=rea
             "RETAIL_ENABLE_MOCK_CAMPAIGNS", "RETAIL_ENABLE_DEV_RETAINED_FIXTURE_PLANNER")),
         "y1_retained_planner_flags_set": all(planner_flag(y1_settings, k) for k in (
             "RETAIL_ENABLE_MOCK_CAMPAIGNS", "RETAIL_ENABLE_DEV_RETAINED_FIXTURE_PLANNER")),
+        "y1_fixture_only_planner_flags_set": (
+            y1_settings.get("RETAIL_ENABLE_MOCK_CAMPAIGNS", "false") == "false"
+            and planner_flag(y1_settings, "RETAIL_ENABLE_DEV_RETAINED_FIXTURE_PLANNER")),
         # A zero queue snapshot does NOT prove producer pause, old listener
         # drain, current package identity, or exclusive ownership.
         "planner_activation_authorized": False,

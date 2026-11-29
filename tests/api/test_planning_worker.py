@@ -127,7 +127,7 @@ def test_retained_dev_fixture_cannot_construct_foundry_even_when_configured(monk
         def __init__(self):
             forbidden()
     monkeypatch.setattr(planning_worker, "AzureFoundryProvider", Forbidden)
-    assert process_campaign(CID, db, mock_enabled=True, retained_fixture_enabled=True) == "DRAFT"
+    assert process_campaign(CID, db, mock_enabled=False, retained_fixture_enabled=True) == "DRAFT"
     assert len(db.finish_calls) == 1
 
 
@@ -140,7 +140,7 @@ def test_retained_dev_fixture_denial_never_falls_through_to_paid_provider(monkey
             raise AssertionError("paid provider fallback forbidden")
     monkeypatch.setattr(planning_worker, "AzureFoundryProvider", Forbidden)
     for origin, mock, verified in ((DEV_FIXTURE_ORIGIN, True, False),
-                                   (DEV_FIXTURE_ORIGIN, False, True),
+                                   (DEV_FIXTURE_ORIGIN, False, False),
                                    ("https://not-dev.supabase.co", True, True)):
         db = FakeAdmin()
         db.origin = origin
@@ -149,3 +149,20 @@ def test_retained_dev_fixture_denial_never_falls_through_to_paid_provider(monkey
         assert process_campaign(CID, db, mock_enabled=mock, retained_fixture_enabled=True) == "DENIED"
         assert db.fail_calls == [("FIXTURE_PLANNER_SCOPE_DENIED", True)]
         assert not db.finish_calls
+
+
+def test_retained_flag_does_not_mock_an_unrelated_shop(monkeypatch):
+    from admin_store import DEV_FIXTURE_ORIGIN
+    import planning_worker
+    class Unconfigured:
+        configured = False
+    class ForbiddenMock:
+        def __init__(self):
+            raise AssertionError("unrelated shop must not use fixture mock")
+    monkeypatch.setattr(planning_worker, "AzureFoundryProvider", Unconfigured)
+    monkeypatch.setattr(planning_worker, "MockFoundryProvider", ForbiddenMock)
+    db = FakeAdmin()
+    db.origin = DEV_FIXTURE_ORIGIN
+    assert process_campaign(CID, db, mock_enabled=False, retained_fixture_enabled=True) == "UNCONFIGURED"
+    assert db.fail_calls == [("FOUNDRY_NOT_CONFIGURED", True)]
+    assert not db.finish_calls
