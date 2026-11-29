@@ -1,6 +1,6 @@
 /** Explicit, bounded, signed product preview; no new upload or paid request. */
 import {cloneElement,useEffect,useMemo,useRef,useState} from 'react'
-import {feature3ProductScope,loadFeature3Product} from './feature3-product-preview.mjs'
+import {feature3ProductScope,loadFeature3Product,recheckFeature3Products} from './feature3-product-preview.mjs'
 import {createFeature3PrivateModelUrlLedger} from './feature3-private-preview.mjs'
 const EMPTY=Object.freeze({})
 function decode(url){
@@ -40,6 +40,7 @@ export default function Feature3ProductPreviewHost({shopId,api,client,day,campai
     const isCurrent=()=>alive.current&&current.current===visit&&active.current===ticket
     setState({visit,images:EMPTY,busy:true,message:''})
     const opened=[]
+    const accepted=[]
     const images={}
     try{
       ledger.current.releaseAll()
@@ -49,12 +50,16 @@ export default function Feature3ProductPreviewHost({shopId,api,client,day,campai
           const result=await loadFeature3Product({api,client,shopId,assetId,isCurrent,decode,
             open:blob=>ledger.current.track(URL.createObjectURL(blob)),
             release:url=>ledger.current.release(url)})
-          if(result){opened.push(result.url);if(isCurrent())images[assetId]=result.image}
+          if(result){opened.push(result.url);if(isCurrent()){accepted.push(result);images[assetId]=result.image}}
         }catch{
           // Fail closed on a candidate; a retained cleanup failure stops the batch.
           if(ledger.current.pendingCount()>opened.length)throw Error('Preview cleanup pending')
         }
       }
+      if(!isCurrent())return
+      // Earlier products may have been revoked while later candidates loaded.
+      if(!await recheckFeature3Products({api,shopId,accepted,isCurrent}))
+        throw Error('Private product registration changed during preview batch')
       if(isCurrent())setState({visit,images,busy:false,message:Object.keys(images).length
         ? 'Registered private campaign product photos loaded for local poster editing.'
         : 'No current registered campaign product photos could be read.'})

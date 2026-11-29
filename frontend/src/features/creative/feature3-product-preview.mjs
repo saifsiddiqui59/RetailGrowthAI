@@ -32,10 +32,31 @@ export async function loadFeature3Product({api,client,shopId,assetId,isCurrent,d
        image.naturalWidth*image.naturalHeight>24_000_000)return null
     const after=await api.getRegisteredSource(shopId,assetId)
     if(!isCurrent()||after.mime_type!==before.mime_type||after.license_name!==before.license_name)return null
-    const accepted={image,url}
+    const accepted={image,url,assetId,receipt:Object.freeze({...after})}
     url=null
     return accepted
   } finally {
     if(url)release(url)
   }
+}
+
+/** Final bounded metadata recheck after the full sequential preview batch.
+ * This is not a transaction or continuous rights monitor. The actual signed
+ * API and backend save/render rights checks remain authoritative.
+ */
+export async function recheckFeature3Products({api,shopId,accepted,isCurrent}) {
+  if(!Array.isArray(accepted)||accepted.length>MAX_PRODUCT_PREVIEWS||!isCurrent())return false
+  const seen=new Set()
+  for(const item of accepted){
+    if(!item||typeof item.assetId!=='string'||!UUID4.test(item.assetId)||
+       seen.has(item.assetId)||item.receipt?.shop_id!==shopId||
+       item.receipt?.media_asset_id!==item.assetId||!isCurrent())return false
+    seen.add(item.assetId)
+    const fresh=await api.getRegisteredSource(shopId,item.assetId)
+    if(!isCurrent()||fresh?.shop_id!==shopId||fresh?.media_asset_id!==item.assetId||
+       fresh.mime_type!==item.receipt.mime_type||fresh.license_name!==item.receipt.license_name||
+       fresh.registered!==true||fresh.private_bytes_verified!==false||
+       fresh.model_reviewed!==false||fresh.gpu_eligible!==false)return false
+  }
+  return isCurrent()
 }

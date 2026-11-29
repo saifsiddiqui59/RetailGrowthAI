@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
 import {createRequire} from 'node:module'
-import {feature3ProductScope,loadFeature3Product} from '../../frontend/src/features/creative/feature3-product-preview.mjs'
+import {feature3ProductScope,loadFeature3Product,recheckFeature3Products} from '../../frontend/src/features/creative/feature3-product-preview.mjs'
 import {createFeature3Api} from '../../frontend/src/features/creative/feature3-api.mjs'
 const sid='a1000000-0000-4000-8000-000000000001',cid='a1000000-0000-4000-8000-000000000002',did='a1000000-0000-4000-8000-000000000003',aid='a1000000-0000-4000-8000-000000000004'
 const row={id:aid,shop_id:sid,source:'UPLOAD',mime_type:'image/png',license_name:'owned'}
@@ -49,4 +49,26 @@ test('host compiles and explicitly connects current private photos to editor',as
   await transformWithEsbuild(source,file,{loader:'jsx'})
   assert.doesNotMatch(source,/fetch\(|localStorage|service_role/)
  }
+})
+
+test('full preview batch rechecks each accepted source before exposing pixels',async()=>{
+ const aid2='a1000000-0000-4000-8000-000000000005'
+ const accepted=[{assetId:aid,receipt},{assetId:aid2,receipt:{...receipt,media_asset_id:aid2}}]
+ for(const mode of ['valid','changed','foreign','stale','duplicate','unavailable']){
+  let current=true,calls=[]
+  const api={getRegisteredSource:async(s,id)=>{
+   assert.equal(s,sid);calls.push(id)
+   if(mode==='unavailable')throw Error('source unavailable')
+   if(mode==='stale')current=false
+   return {...receipt,media_asset_id:mode==='foreign'?cid:id,
+     license_name:mode==='changed'&&id===aid?'cc0':'owned'}
+  }}
+  const args={api,shopId:sid,accepted:mode==='duplicate'?[accepted[0],accepted[0]]:accepted,isCurrent:()=>current}
+  if(mode==='unavailable')await assert.rejects(recheckFeature3Products(args),/unavailable/)
+  else assert.equal(await recheckFeature3Products(args),mode==='valid')
+  assert.deepEqual(calls,mode==='valid'?[aid,aid2]:[aid])
+ }
+ const source=await readFile(new URL('../../frontend/src/features/creative/Feature3ProductPreviewHost.jsx',import.meta.url),'utf8')
+ assert.match(source,/if\(!await recheckFeature3Products\(/)
+ assert.ok(source.indexOf('await recheckFeature3Products')<source.indexOf('setState({visit,images,busy:false'))
 })
