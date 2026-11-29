@@ -283,8 +283,13 @@
       "base_branch": "main",
       "work_owner": "manual-feature7-20261129",
       "priority": "P0",
-      "phase": "test",
-      "claim": null,
+      "phase": "review",
+      "claim": {
+        "owner": "manual-integration-chat-feature7",
+        "head_sha": "4b5f3e0973327e8ab2f015285887201176f85ae0",
+        "claimed_at": "2026-11-29T14:12:53.247Z",
+        "expires_at": "2026-11-29T15:42:53.247Z"
+      },
       "checkpoint": {
         "recorded_at": "2026-11-29T13:32:38.566Z",
         "owner": "manual-feature7-20261129",
