@@ -270,3 +270,28 @@ hosted budget RPC capability and shop budgets; guarded protected missing-only
 provider staging with exact DEV resource parity and reviewed cost guard;
 refresh inert ZIP, exclusive handoff and actual signed saved/write/revocation
 and private render proof. Tasks 3/4 and Issue #249 remain open.
+
+
+## 2026-11-29 — Reconcile main and stage only the existing provider
+Previous exact head 77fb534e passed Part 1 CI #46267409857 (4/4) and
+offline artifact #46267409885. Main advanced to 4901e0b6 on non-overlapping
+Feature3/7 changes. Read-only hosted DB confirms both exact service-only
+budget RPCs, zero current approved positive budgets among four DEV shops
+and three missing budget rows; no spending or SQL mutation was performed.
+The existing completion workflow now has an explicit STAGE-PROVIDER choice,
+not a new workflow or automatic release. It requires exact protected scope,
+all nine Y1 worker flags disabled, no active paid/global mock flags, exact
+successful inert ZIP including metering/activation source, idle durable work,
+and the existing exact South India OpenAI S0 account and Standard
+GPT-4.1-mini deployment. Reuses the Microsoft public-meter reader; a price
+increase or ambiguous meter blocks before mutation. Copies only missing
+existing provider settings in a private temporary file with exact readback,
+same-run owner marker and conditional rollback; no key retrieval,
+new resource, price/cap setting, budget approval or activation. No raw secret
+or baseline containing secrets enters argv, logs, artifact or marker.
+Existing configured values must be identical; unexpected partial write
+requires reconciliation. Provider stage is not a successful worker handoff,
+and the fixture-only handoff still rejects configured providers. Real
+metered handoff remains gated by an explicitly reviewed price/cap and
+authorized budget(s) for ordinary eligible shops. This source patch neither
+runs the stage nor changes Flex. Tasks 3/4 stay OPEN.

@@ -71,6 +71,12 @@ class FullSnapshotTests(unittest.TestCase):
    (path/SHARDS[2]).write_bytes(b"tampered")
    with self.assertRaises(ProviderBlocked):
     OfflineFluxKlein4B(path,approval_manifest=manifest)
+ def test_unreviewed_extra_file_denied_even_when_approved_hashes_match(self):
+  for extra in ("transformer/diffusion_pytorch_model.bin","tokenizer/unreviewed.json","custom_pipeline.py"):
+   with TemporaryDirectory() as td:
+    path,manifest,_=self.make(Path(td))
+    (path/extra).write_bytes(b"not reviewed")
+    with self.assertRaises(ProviderBlocked):verify_reviewed_flux_snapshot(path,manifest)
  def test_modified_or_missing_shard_rejected(self):
   with TemporaryDirectory() as td:
    path,manifest,_=self.make(Path(td))

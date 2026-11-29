@@ -50,3 +50,17 @@ class CompletionWorkflowContext(unittest.TestCase):
         self.assertIn("YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE", text)
         self.assertIn("Read-only provider profile passed; no worker activation", text)
         self.assertIn("if: inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE'", text)
+
+
+    def test_provider_stage_is_explicit_and_skips_activation_and_acceptance_jobs(self):
+        text = WORKFLOW.read_text()
+        mode = "YES-P0249-DEV-TASK3-TASK4-STAGE-PROVIDER"
+        for job, end in (("config", "planner"), ("task3", "task4"), ("task4", "completion")):
+            body = text.split("  " + job + ":\n", 1)[1].split("  " + end + ":\n", 1)[0]
+            self.assertIn("inputs.confirm != '" + mode + "'", body)
+        planner = text.split("  planner:\n", 1)[1].split("  task3:\n", 1)[0]
+        self.assertIn("inputs.confirm == '" + mode + "'", planner)
+        self.assertIn("environment: dev", planner)
+        self.assertIn("if: inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE'\n", planner)
+        self.assertIn("Existing DEV provider staged inert; paid flags OFF; no worker handoff", text)
+        self.assertIn('test "$CONFIG" = skipped', text)

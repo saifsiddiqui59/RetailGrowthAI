@@ -123,7 +123,7 @@ class PlannerHandoff(unittest.TestCase):
                     "host.json": m.SHORT_HOST.read_bytes()}
         for filename in ("planning_worker.py", "admin_store.py", "http_api.py",
                          "security.py", "tenant_store.py", "queue_adapter.py",
-                         "feature2_ai_budget_store.py"):
+                         "feature2_ai_budget_store.py", "feature2_ai_activation.py"):
             key = "azure-functions/campaign-api/" + filename
             expected[key] = (ROOT / key).read_bytes()
         for filename in ("providers.py", "feature2_llm.py"):
@@ -142,3 +142,94 @@ class PlannerHandoff(unittest.TestCase):
                 build({**expected, key: expected[key] + b"\n# drift"})
                 with self.assertRaisesRegex(RuntimeError, "ACTIVE_PLANNER_SOURCE_DRIFT"):
                     m.verify_active_sources(package)
+
+
+    def test_provider_stage_missing_only_preserves_existing_values(self):
+        old, new, evidence = baseline()
+        old.update(dict(zip(m.FOUNDRY, (m.PROVIDER_ORIGIN, m.PROVIDER_DEPLOYMENT, "test-secret-only"))))
+        new[m.FOUNDRY[0]] = old[m.FOUNDRY[0]]
+        m.inert_baseline(old, new, evidence)
+        plan = m.provider_stage_plan(old, new, "123")
+        self.assertEqual(set(plan), {m.FOUNDRY[1], m.FOUNDRY[2], m.PROVIDER_STAGE_OWNER})
+        self.assertEqual(m.provider_stage_plan(old, {**new, **plan}, "124"), {})
+        for bad in ({**new, m.FOUNDRY[2]: "different"}, {**new, m.PROVIDER_STAGE_OWNER: "42"}):
+            with self.assertRaises(RuntimeError):
+                m.provider_stage_plan(old, bad, "123")
+        for bad in ({**old, m.FOUNDRY[0]: "https://foreign.openai.azure.com"},
+                    {**old, m.FOUNDRY[1]: "other-model"}, {**old, m.FOUNDRY[2]: ""}):
+            with self.assertRaises(RuntimeError):
+                m.provider_stage_plan(bad, new, "123")
+        for flag in (*m.MODE, m.REAL_AI_FLAG, m.METERED_FLAG):
+            with self.assertRaises(RuntimeError):
+                m.inert_baseline(old, {**new, flag: "true"}, evidence)
+        with self.assertRaises(RuntimeError):
+            m.baseline(old, new, evidence)
+
+    def test_provider_stage_write_never_exposes_value_on_argv_or_enables_worker(self):
+        import json
+        from types import SimpleNamespace
+        secret = "fixture-secret-no-egress"
+        captured = []
+        def runner(args, **kw):
+            captured.append(args)
+            self.assertNotIn(secret, repr(args))
+            self.assertIn(m.Y1, args)
+            self.assertNotIn(m.FLEX, args)
+            p = Path(args[args.index("--settings") + 1][1:])
+            self.assertEqual(p.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(json.loads(p.read_text())[0]["value"], secret)
+            return SimpleNamespace(returncode=0)
+        m.provider_stage_change({m.FOUNDRY[2]: secret, m.PROVIDER_STAGE_OWNER: "123"}, runner=runner)
+        self.assertEqual(len(captured), 1)
+        for key in (m.METERED_FLAG, m.REAL_AI_FLAG, m.DISABLE[0], "RETAIL_STORAGE"):
+            with self.assertRaises(RuntimeError):
+                m.provider_stage_change({key: "true", m.PROVIDER_STAGE_OWNER: "123"}, runner=runner)
+        self.assertEqual(len(captured), 1)
+
+    def test_provider_arm_exact_identity_and_model_drift(self):
+        import json
+        from types import SimpleNamespace
+        sub = "12345678-1234-1234-1234-123456789abc"
+        prefix = "/subscriptions/" + sub + "/resourceGroups/" + m.RG + "/providers/Microsoft.CognitiveServices/accounts/" + m.PROVIDER_ACCOUNT
+        account = {"id": prefix, "name": m.PROVIDER_ACCOUNT, "location": "southindia",
+                   "kind": "OpenAI", "sku": {"name": "S0"},
+                   "properties": {"provisioningState": "Succeeded", "endpoint": m.PROVIDER_ORIGIN + "/"}}
+        dep = {"id": prefix + "/deployments/" + m.PROVIDER_DEPLOYMENT, "name": m.PROVIDER_DEPLOYMENT,
+               "sku": {"name": "Standard", "capacity": 1},
+               "properties": {"provisioningState": "Succeeded", "model": {"name": "gpt-4.1-mini", "version": "2025-04-14"}}}
+        old = {m.FOUNDRY[0]: m.PROVIDER_ORIGIN}
+        def runner_for(rows):
+            remaining = iter(rows)
+            def runner(args, **kw):
+                self.assertIn("show", args)
+                self.assertNotIn("keys", args)
+                self.assertIn(m.PROVIDER_ACCOUNT, args)
+                return SimpleNamespace(returncode=0, stdout=json.dumps(next(remaining)))
+            return runner
+        m.verify_provider_resource({"AZURE_SUBSCRIPTION_ID": sub}, old, runner_for([account, dep]))
+        for a, d in (({**account, "location": "eastus"}, dep),
+                     (account, {**dep, "sku": {"name": "GlobalStandard", "capacity": 1}}),
+                     (account, {**dep, "sku": {"name": "Standard", "capacity": 2}})):
+            with self.assertRaises(RuntimeError):
+                m.verify_provider_resource({"AZURE_SUBSCRIPTION_ID": sub}, old, runner_for([a, d]))
+
+    def test_provider_stage_preserves_ownership_and_rolls_back_only_exact_owned_settings(self):
+        from unittest.mock import patch
+        old, new, evidence = baseline()
+        old.update(dict(zip(m.FOUNDRY, (m.PROVIDER_ORIGIN, m.PROVIDER_DEPLOYMENT, "test-secret-only"))))
+        plan = m.provider_stage_plan(old, new, "123")
+        state = {m.FLEX: dict(old), m.Y1: dict(new)}
+        def mutate(values, remove=()):
+            self.assertTrue(set(values) | set(remove) <= set(plan))
+            state[m.Y1].update(values)
+            for key in remove:
+                state[m.Y1].pop(key)
+        with patch.object(m, "inventory", return_value=evidence), patch.object(m, "verify_stage_receipt"), \
+             patch.object(m, "idle_database"), patch.object(m, "verify_provider_resource"), \
+             patch.object(m, "verify_public_prices"), patch.object(m, "settings", side_effect=lambda app: dict(state[app])), \
+             patch.object(m, "provider_stage_change", side_effect=mutate) as write, \
+             patch.object(m.guard, "probe", side_effect=RuntimeError("synthetic health failure")):
+            with self.assertRaisesRegex(RuntimeError, "synthetic health failure"):
+                m.stage_provider({}, "123", "456", old, new)
+            self.assertEqual(state, {m.FLEX: old, m.Y1: new})
+            self.assertEqual(write.call_count, 2)

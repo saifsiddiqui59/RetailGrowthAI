@@ -3,11 +3,11 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: "Default: read-only provider profile; explicit selection required for handoff"
+        description: "Default: read-only profile; explicit choice stages provider only or performs fixture handoff"
         required: true
         type: choice
         default: YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE
-        options: [NO, YES-P0249-DEV-TASK3-TASK4, YES-P0249-DEV-TASK3-TASK4-STAGE-PARITY, YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER, YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE, YES-P0249-DEV-TASK3-TASK4-VERIFY-SAVED-WRITES, YES-P0249-DEV-TASK3-TASK4-VERIFY-REVOKED-VIEWER]
+        options: [NO, YES-P0249-DEV-TASK3-TASK4, YES-P0249-DEV-TASK3-TASK4-STAGE-PARITY, YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER, YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE, YES-P0249-DEV-TASK3-TASK4-STAGE-PROVIDER, YES-P0249-DEV-TASK3-TASK4-VERIFY-SAVED-WRITES, YES-P0249-DEV-TASK3-TASK4-VERIFY-REVOKED-VIEWER]
       stage_run_id:
         description: Successful inert-46 staging run (default is current verified DEV stage)
         required: false
@@ -28,7 +28,7 @@ jobs:
       github.repository == 'saifsiddiqui59/RetailGrowthAI' &&
       github.ref == 'refs/heads/main' &&
       github.event_name == 'workflow_dispatch' &&
-      (inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4' || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-STAGE-PARITY' || (inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER' || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE') || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-VERIFY-SAVED-WRITES' || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-VERIFY-REVOKED-VIEWER')
+      (inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4' || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-STAGE-PARITY' || (inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER' || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE' || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-STAGE-PROVIDER') || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-VERIFY-SAVED-WRITES' || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-VERIFY-REVOKED-VIEWER')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -56,7 +56,7 @@ jobs:
           python3 -m unittest discover -s tests/infra -p 'test_p0249_completion_workflow_context.py' -v
   config:
     needs: preflight
-    if: (inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE')
+    if: (inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-STAGE-PROVIDER')
     environment: dev
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -85,7 +85,7 @@ jobs:
         run: az logout
   planner:
     needs: preflight
-    if: ${{ !cancelled() && needs.preflight.result == 'success' && (inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER' || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE') }}
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && (inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER' || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE' || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-STAGE-PROVIDER') }}
     environment: dev
     concurrency:
       group: rgai-dev-live-canary
@@ -126,7 +126,7 @@ jobs:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-      - name: Read provider profile or perform the explicitly selected handoff
+      - name: Read profile, stage inert provider, or perform explicit fixture handoff
         env:
           RGAI_P0249_STAGE_ARTIFACT_DIR: ${{ runner.temp }}/stage-proof
           RGAI_ACTIONS_READ_TOKEN: ${{ github.token }}
@@ -136,7 +136,7 @@ jobs:
         run: az logout
   task3:
     needs: [preflight, config, planner]
-    if: ${{ !cancelled() && needs.preflight.result == 'success' && (inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE') }}
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && (inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-STAGE-PROVIDER') }}
     environment: dev
     concurrency:
       group: rgai-dev-live-canary
@@ -167,7 +167,7 @@ jobs:
           exit 1
   task4:
     needs: [preflight, config, planner]
-    if: ${{ !cancelled() && needs.preflight.result == 'success' && (inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE') }}
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && (inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-STAGE-PROVIDER') }}
     environment: dev
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -217,12 +217,15 @@ jobs:
           set -euo pipefail
           printf 'Preflight=%s Task3=%s Task4=%s\n' "$PREFLIGHT" "$TASK3" "$TASK4" >> "$GITHUB_STEP_SUMMARY"
           test "$PREFLIGHT" = success
-          if [ "$CONFIRM" = YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER ] || [ "$CONFIRM" = YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE ]; then
+          if [ "$CONFIRM" = YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER ] || [ "$CONFIRM" = YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE ] || [ "$CONFIRM" = YES-P0249-DEV-TASK3-TASK4-STAGE-PROVIDER ]; then
             test "$PLANNER" = success
+            test "$CONFIG" = skipped
             test "$TASK3" = skipped
             test "$TASK4" = skipped
             if [ "$CONFIRM" = YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE ]; then
               echo "Read-only provider profile passed; no worker activation; Tasks 3/4 remain OPEN." >> "$GITHUB_STEP_SUMMARY"
+            elif [ "$CONFIRM" = YES-P0249-DEV-TASK3-TASK4-STAGE-PROVIDER ]; then
+              echo "Existing DEV provider staged inert; paid flags OFF; no worker handoff; Tasks 3/4 remain OPEN." >> "$GITHUB_STEP_SUMMARY"
             else
               echo "Planner-only handoff passed; Tasks 3/4 remain OPEN." >> "$GITHUB_STEP_SUMMARY"
             fi
