@@ -86,10 +86,16 @@
         "head_sha": "66e545d05b5894d9caacfbdc73adc815a12b48a5",
         "commits": 3,
         "ci": "Exact head #46236406345 all 4 mandatory jobs PASS; frontend log 412/412 incl 13 transferred tests, Python log 18 new tests all ok",
-        "next_action": "Main moved to 3ede8f1e via concurrent #1171, paths disjoint from #1172. Wait for fresh main #46236640797 4/4 and no active pinned release; recheck compatible merge and claims before main merge. No change to local candidate.",
+        "next_action": "Exact head and fresh #1171 main 4/4. Disjoint paths; serialized source merge, no hosted writes.",
         "feature_done": false
       },
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1172"
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1172",
+      "claim": {
+        "owner": "manual-integration-chat-f2-f4-saved-pair",
+        "head_sha": "66e545d05b5894d9caacfbdc73adc815a12b48a5",
+        "claimed_at": "2026-11-29T07:12:38.234Z",
+        "expires_at": "2026-11-29T08:42:38.234Z"
+      }
     },
     {
       "pr": 1173,
