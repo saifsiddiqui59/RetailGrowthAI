@@ -39,6 +39,7 @@ def build_private_png_reader(*, tenant_store, verify_user_jwt,
         tenant_store=tenant_store,
         verify_user_jwt=verify_user_jwt,
         current_output_rights=rights,
+        current_output_rights_snapshot=rights.snapshot,
         transport=transport,
     )
 
