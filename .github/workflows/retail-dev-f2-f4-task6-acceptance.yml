@@ -1,0 +1,97 @@
+name: RetailGrowthAI protected F2 to F4 Task 6 end-to-end acceptance
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        required: true
+        type: choice
+        options: [NO, YES-RETAILGROWTHAI-DEV-F2-F4-TASK6]
+      mode:
+        required: true
+        type: choice
+        options: [VERIFY_EXISTING, SUBMIT_ABSENT_ONCE]
+        description: Explicit synthetic-owner plan review and one CPU render per shop; recover without new writes.
+      reviewed_main_sha:
+        required: true
+        type: string
+      task5_run_id:
+        description: Successful consolidated Task 5 protected run (not PR CI).
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: rgai-dev-live-canary
+  cancel-in-progress: false
+jobs:
+  task6:
+    if: github.repository == 'saifsiddiqui59/RetailGrowthAI' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    environment: dev
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    env:
+      RGAI_TASK6_CONFIRM: ${{ inputs.confirm }}
+      RGAI_TASK6_MODE: ${{ inputs.mode }}
+      RGAI_REVIEWED_MAIN_SHA: ${{ inputs.reviewed_main_sha }}
+      RGAI_TASK5_RUN_ID: ${{ inputs.task5_run_id }}
+      PYTHONPATH: ${{ github.workspace }}/ai-agents/src:${{ github.workspace }}/tests/e2e:${{ github.workspace }}/ops/p0249-y1-cutover
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Verify exact source and successful Task 5 provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RGAI_TASK6_CONFIRM" = YES-RETAILGROWTHAI-DEV-F2-F4-TASK6
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          [[ "$RGAI_REVIEWED_MAIN_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$RGAI_REVIEWED_MAIN_SHA" = "$GITHUB_SHA"
+          test "$(gh api repos/saifsiddiqui59/RetailGrowthAI/git/ref/heads/main --jq .object.sha)" = "$GITHUB_SHA"
+          [[ "$RGAI_TASK5_RUN_ID" =~ ^[1-9][0-9]{0,19}$ ]]
+          gh api "repos/saifsiddiqui59/RetailGrowthAI/actions/runs/$RGAI_TASK5_RUN_ID" > "$RUNNER_TEMP/task5-run.json"
+          RGAI_TASK5_RUN_JSON="$RUNNER_TEMP/task5-run.json" python3 - <<'PY'
+          import json, os
+          from f4_task6_protected_acceptance import guard, validate_task5
+          guard(os.environ)
+          with open(os.environ["RGAI_TASK5_RUN_JSON"]) as f:
+              validate_task5(json.load(f), os.environ["RGAI_TASK5_RUN_ID"])
+          PY
+      - name: Existing source regressions and new consolidated gate tests
+        run: |
+          python3 -m unittest discover -s tests/infra -p 'test_f4_retained*.py' -v
+          python3 -m unittest discover -s tests/infra -p 'test_f4_task6_protected_acceptance.py' -v
+          node --test tests/frontend/feature4-retained-hosted-execution.test.mjs
+      - name: Install pinned Playwright and Chromium for real browser login and preview
+        working-directory: frontend/e2e
+        run: |
+          npm install --no-audit --no-fund
+          ./node_modules/.bin/playwright install --with-deps chromium
+          command -v ffprobe
+      - name: Scoped read-only Azure OIDC
+        uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Recheck runtime, sign in, issue and review, render and verify both private MP4s and previews
+        env:
+          AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          RGAI_DEV_SERVICE_KEY: ${{ secrets.RETAIL_SUPABASE_SERVICE_ROLE_KEY }}
+          RGAI_DEV_PUBLISHABLE_KEY: sb_publishable_tEqNinZfiLzrAyF4E1pAeQ_vZRvJYjq
+          RGAI_TASK5_RUN_JSON: ${{ runner.temp }}/task5-run.json
+        run: python3 -u tests/e2e/f4_task6_protected_acceptance.py
