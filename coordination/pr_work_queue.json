@@ -13,13 +13,13 @@
     "main_merge": "manual-integration only"
   },
   "summary": {
-    "open_prs": 12,
+    "open_prs": 13,
     "by_feature": {
       "F2-F4": 2,
       "F3": 1,
       "F5": 1,
       "F7": 2,
-      "issue249": 4,
+      "issue249": 5,
       "shared": 2
     }
   },
@@ -250,6 +250,27 @@
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1214"
+    },
+    {
+      "pr": 1218,
+      "title": "fix(#249): meter existing campaign planner before Y1 provider migration",
+      "feature": "issue249",
+      "head_sha": "8cb33ea210209e39de2046b40e3eb2993819dcb3",
+      "base_branch": "main",
+      "work_owner": "manual-issue249",
+      "priority": "P0",
+      "phase": "in-progress",
+      "claim": {
+        "owner": "manual-integration-chat-y1",
+        "head_sha": "8cb33ea210209e39de2046b40e3eb2993819dcb3",
+        "claimed_at": "2026-11-29T13:18:00Z",
+        "expires_at": "2026-11-29T14:48:00Z"
+      },
+      "checkpoint": {
+        "head_sha": "8cb33ea210209e39de2046b40e3eb2993819dcb3",
+        "next_action": "Review exact paid transport and active package binding; preserve protected DEV gates."
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1218"
     }
   ],
   "last_inventory_checked_at": "2026-11-29T11:57:34Z"
