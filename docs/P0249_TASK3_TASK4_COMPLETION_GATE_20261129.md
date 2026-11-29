@@ -142,3 +142,15 @@ keeps protected manual-only execution. The F2-F4 #1193 consumer has the same
 job-env runner scope issue; coordinate its repair with that workstream.
 This is a source registration fix, not proof of a deployed worker or successful
 dispatch. Do not merge/release based on the old four-job CI alone.
+
+## Critical path: planner-only run releases Feature 2→4
+HANDOFF-PLANNER now executes only preflight and the protected planner job.
+It does not start poster parity or the two downstream acceptance jobs that
+necessarily require campaigns yet to be submitted. The final job checks a
+real planner success and both downstream jobs skipped, and explicitly labels
+this a partial handoff, Tasks 3/4 OPEN. The F2-F4 consumer already checks the
+exact protected preflight and planner job, so it can proceed immediately after
+that completed run. All full-gate modes still require both actual Task 3/4
+jobs to pass, and their remaining explicit blockers are preserved. No hosted
+execution or approval change. Earlier source tests were green; the new head
+needs exact CI and successful workflow registration.

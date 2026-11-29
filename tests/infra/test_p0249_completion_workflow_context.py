@@ -25,3 +25,16 @@ class CompletionWorkflowContext(unittest.TestCase):
         self.assertNotRegex(text, r"(?m)^  (?:push|pull_request|schedule|workflow_run):")
         self.assertEqual(text.count("    environment: dev"), 4)
         self.assertIn("group: rgai-p0249-y1-five-get-release", text)
+
+    def test_planner_lane_does_not_wait_for_its_own_downstream_campaign(self):
+        text = WORKFLOW.read_text()
+        planner = text.split("  planner:\n", 1)[1].split("  task3:\n", 1)[0]
+        self.assertIn("needs: preflight", planner)
+        for job, end in (("task3", "task4"), ("task4", "completion")):
+            body = text.split("  " + job + ":\n", 1)[1].split("  " + end + ":\n", 1)[0]
+            self.assertIn("inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER'", body)
+        self.assertIn('test "$TASK3" = skipped', text)
+        self.assertIn('test "$TASK4" = skipped', text)
+        self.assertIn("Tasks 3/4 remain OPEN.", text)
+        self.assertIn('test "$TASK3" = success', text)
+        self.assertIn('test "$TASK4" = success', text)

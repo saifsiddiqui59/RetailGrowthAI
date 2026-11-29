@@ -54,6 +54,7 @@ jobs:
           python3 -m unittest discover -s tests/infra -p 'test_p0249_completion_workflow_context.py' -v
   config:
     needs: preflight
+    if: inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER'
     environment: dev
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -81,7 +82,7 @@ jobs:
         if: always()
         run: az logout
   planner:
-    needs: [preflight, config]
+    needs: preflight
     if: ${{ !cancelled() && needs.preflight.result == 'success' && inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER' }}
     environment: dev
     concurrency:
@@ -132,7 +133,7 @@ jobs:
         run: az logout
   task3:
     needs: [preflight, config, planner]
-    if: ${{ !cancelled() && needs.preflight.result == 'success' }}
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER' }}
     environment: dev
     concurrency:
       group: rgai-dev-live-canary
@@ -163,7 +164,7 @@ jobs:
           exit 1
   task4:
     needs: [preflight, config, planner]
-    if: ${{ !cancelled() && needs.preflight.result == 'success' }}
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER' }}
     environment: dev
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -213,8 +214,14 @@ jobs:
           set -euo pipefail
           printf 'Preflight=%s Task3=%s Task4=%s\n' "$PREFLIGHT" "$TASK3" "$TASK4" >> "$GITHUB_STEP_SUMMARY"
           test "$PREFLIGHT" = success
+          if [ "$CONFIRM" = YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER ]; then
+            test "$PLANNER" = success
+            test "$TASK3" = skipped
+            test "$TASK4" = skipped
+            echo "Planner-only handoff passed; Tasks 3/4 remain OPEN." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           test "$CONFIG" = success
-          if [ "$CONFIRM" = YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER ]; then test "$PLANNER" = success; fi
           test "$TASK3" = success
           test "$TASK4" = success
           echo 'Both Task 3 and Task 4 live acceptance jobs passed.' >> "$GITHUB_STEP_SUMMARY"
