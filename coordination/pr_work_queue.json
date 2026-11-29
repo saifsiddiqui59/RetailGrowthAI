@@ -13,11 +13,11 @@
     "main_merge": "manual-integration only"
   },
   "summary": {
-    "open_prs": 5,
+    "open_prs": 4,
     "by_feature": {
       "unclassified": 2,
-      "issue249": 2,
-      "feature4": 1
+      "feature4": 1,
+      "issue249": 1
     }
   },
   "entries": [
@@ -56,23 +56,6 @@
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1076"
     },
     {
-      "pr": 1171,
-      "title": "test(#249): compare retained signed campaign reads on Y1 and Flex",
-      "feature": "issue249",
-      "head_sha": "f9eac7e76d5725dbf7812f0ef71ce42185250925",
-      "base_branch": "main",
-      "work_owner": "manual-issue249-retained-parity-20261129",
-      "priority": "P0",
-      "phase": "postmerge",
-      "checkpoint": {
-        "owner": "manual-issue249-retained-parity-20261129",
-        "ci": "Merged 3ede8f1e after exact reconciled #46235935093 and main #46235821463 both 4/4; postmerge pending",
-        "next_action": "Verify fresh main four jobs before removing claim. Manual protected auth workflow available on main, no dispatch.",
-        "feature_done": false
-      },
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1171"
-    },
-    {
       "pr": 1172,
       "title": "test(F2→F4): integrate local V3 retained campaign and render runners",
       "feature": "feature4",
@@ -101,15 +84,15 @@
       "pr": 1173,
       "title": "test(#249): verify complete vendored short-worker package before handoff",
       "feature": "issue249",
-      "head_sha": "8a9c89f413c470964f94c38413be77c63f19f388",
+      "head_sha": "dd3dd73bd806787beebbf2a789de7733f40753b5",
       "base_branch": "main",
       "work_owner": "manual-issue249-worker-package-20261129",
       "priority": "P0",
       "phase": "test",
       "checkpoint": {
         "owner": "manual-issue249-worker-package-20261129",
-        "ci": "Prior offline #46236487017 SUCCESS; reconciled worker head [{\"id\":46236707430,\"status\":\"in_progress\"},{\"id\":46236707433,\"status\":\"queued\"}]",
-        "next_action": "Reconciled with merged auth main 3ede8f1e, disjoint paths; require exact CI and offline package proof on reconciled head before merge.",
+        "ci": "Prior #46236707433 4/4 and #46236707430 real SDK and local ZIP proof passed; new exact head pending after disjoint main reconciliation.",
+        "next_action": "Exact CI and artifact verification, then source-only merge. Live inventory and worker activation separate.",
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1173"
