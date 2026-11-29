@@ -228,3 +228,6 @@ reports that both tasks remain open. This permits diagnosis without a third
 activation attempt. It does not copy or enable a provider. The ordinary provider
 must be preserved by the eventual migration; any added paid inference capability
 needs separate explicit review and a proven cost guard. No paid test calls.
+
+### Owner-delegated diagnostic dispatch
+The default completion-gate mode is now READ-PLANNER-PROFILE, not worker activation. Reuse the existing one-shot bridge with exact new source pins, exact main 4/4, successful stage #46258630570 and latest prior failure #46261883104. Its only dispatch is the protected read-only profile. No activation retry, config change, paid inference, tenant write, or new infrastructure. Existing DEV approval remains intact; tasks 3/4 stay open. Source CI and actual profile receipt are separate evidence.

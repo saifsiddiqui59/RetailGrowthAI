@@ -3,10 +3,10 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: "Default: planner handoff; read-only provider profile also available"
+        description: "Default: read-only provider profile; explicit selection required for handoff"
         required: true
         type: choice
-        default: YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER
+        default: YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE
         options: [NO, YES-P0249-DEV-TASK3-TASK4, YES-P0249-DEV-TASK3-TASK4-STAGE-PARITY, YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER, YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE, YES-P0249-DEV-TASK3-TASK4-VERIFY-SAVED-WRITES, YES-P0249-DEV-TASK3-TASK4-VERIFY-REVOKED-VIEWER]
       stage_run_id:
         description: Successful inert-46 staging run (default is current verified DEV stage)
