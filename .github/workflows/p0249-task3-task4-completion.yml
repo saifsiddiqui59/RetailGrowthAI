@@ -3,16 +3,16 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: "Default: read-only profile; explicit choice stages provider only or performs fixture handoff"
+        description: "Default: retained test-shop planner handoff (protected DEV only)"
         required: true
         type: choice
-        default: YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE
+        default: YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER
         options: [NO, YES-P0249-DEV-TASK3-TASK4, YES-P0249-DEV-TASK3-TASK4-STAGE-PARITY, YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER, YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE, YES-P0249-DEV-TASK3-TASK4-STAGE-PROVIDER, YES-P0249-DEV-TASK3-TASK4-VERIFY-SAVED-WRITES, YES-P0249-DEV-TASK3-TASK4-VERIFY-REVOKED-VIEWER]
       stage_run_id:
         description: Successful inert-46 staging run (default is current verified DEV stage)
         required: false
         type: string
-        default: '46258630570'
+        default: '46275139568'
       reviewed_main_sha:
         description: Exact reviewed current main SHA
         required: true
