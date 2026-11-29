@@ -382,7 +382,7 @@
       "base_branch": "main",
       "work_owner": "manual-feature7-20261129",
       "priority": "P0",
-      "phase": "merging",
+      "phase": "postmerge",
       "claim": {
         "owner": "manual-integration-chat-feature7",
         "head_sha": "0a6935b55c019e73c1f32e31c0baf1ab215cc18d",
@@ -390,13 +390,14 @@
         "expires_at": "2026-11-29T10:54:19.001Z"
       },
       "checkpoint": {
-        "recorded_at": "2026-11-29T09:24:19.001Z",
+        "recorded_at": "2026-11-29T09:25:29.143Z",
         "owner": "manual-integration-chat-feature7",
         "head_sha": "0a6935b55c019e73c1f32e31c0baf1ab215cc18d",
-        "ci_reported": "Combined #46246764262 mandatory 4/4 PASS; media 1088 collected, 11 skipped. Current main ecdb830e #46246511276 4/4 PASS. Older #1179 postmerge verified #46243068365 4/4, no current merge in progress.",
-        "next_action": "Exclusive serialized source merge in progress; do not advance main before postmerge CI.",
+        "ci_reported": "Combined head 4/4, merged; exact main CI 46247316658 pending",
+        "next_action": "Verify fresh exact-main 4/4 and all 17 original blobs before source acceptance and superseded PR closures. Hold other main merges.",
         "evidence_status": "worker-reported-unverified",
-        "self_review_comment_id": 7253746474
+        "self_review_comment_id": 7253746474,
+        "merge_sha": "ae8c161c104728d4738647553c6e296dfa193b04"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1196"
     },
