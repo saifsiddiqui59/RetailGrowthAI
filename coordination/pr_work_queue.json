@@ -588,6 +588,26 @@
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1208"
+    },
+    {
+      "pr": 1209,
+      "title": "feat(Feature7): native fullscreen B-roll and preserved source audio acceptance",
+      "feature": "F7",
+      "head_sha": "4637245dac59e51d0929c7f18cfbf4bda0bd2790",
+      "base_branch": "main",
+      "work_owner": "manual-feature7-20261129",
+      "priority": "P0",
+      "phase": "test",
+      "claim": null,
+      "checkpoint": {
+        "recorded_at": "2026-11-29T10:38:15.420Z",
+        "owner": "manual-feature7-20261129",
+        "head_sha": "4637245dac59e51d0929c7f18cfbf4bda0bd2790",
+        "ci_reported": "RetailGrowthAI Part 1 CI #46253274341 in_progress; RetailGrowthAI F7 synthetic native CPU acceptance #46253254027 in_progress; RetailGrowthAI Part 1 CI #46253254039 in_progress",
+        "next_action": "Verify exact native fullscreen cutaway pixel/audio/caption and mandatory CI; fix failures. Hosted F7 remains gated by current authorized Y1/F4 two-shop workflow and review persistence; do not duplicate #1193 or activate paid resources.",
+        "evidence_status": "worker-reported-unverified"
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1209"
     }
   ],
   "last_inventory_checked_at": "2026-11-29T08:30:35.632Z"
