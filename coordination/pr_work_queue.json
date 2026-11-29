@@ -304,23 +304,18 @@
       "pr": 1220,
       "title": "feat(Feature7): private reviewer host and current revision browser integration",
       "feature": "F7",
-      "head_sha": "89082f34ff31b7b16efaca57798de1f7010ec031",
+      "head_sha": "85e43dcbf39b94840ad8cda33a377aa331bd9000",
       "base_branch": "main",
       "work_owner": "manual-feature7-20261129",
       "priority": "P0",
-      "phase": "coding",
-      "claim": {
-        "owner": "manual-feature7-20261129",
-        "head_sha": "89082f34ff31b7b16efaca57798de1f7010ec031",
-        "claimed_at": "2026-11-29T21:21:16.288Z",
-        "expires_at": "2026-11-29T22:51:16.288Z"
-      },
+      "phase": "test",
+      "claim": null,
       "checkpoint": {
-        "recorded_at": "2026-11-29T21:21:16.288Z",
+        "recorded_at": "2026-11-29T21:22:47.560Z",
         "owner": "manual-feature7-20261129",
-        "head_sha": "89082f34ff31b7b16efaca57798de1f7010ec031",
-        "ci_reported": "#46286036855 3/4; frontend React fixture timed out before readiness, other jobs pass",
-        "next_action": "Fix Vite fixture bootstrap using actual application HTML; preserve checks; reconcile nonoverlapping Y1 main in one commit.",
+        "head_sha": "85e43dcbf39b94840ad8cda33a377aa331bd9000",
+        "ci_reported": "#46286036855 3/4, frontend React fixture readiness timeout; corrected actual Vite bootstrap and preserved all assertions. #46311800496 in_progress",
+        "next_action": "Verify exact corrected CI, inspect explicit import error if failure persists, then merge with fresh main checks. No hosted changes.",
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1220"
