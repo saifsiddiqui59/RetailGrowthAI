@@ -607,14 +607,19 @@
       "base_branch": "main",
       "work_owner": "manual-feature7-20261129",
       "priority": "P0",
-      "phase": "test",
-      "claim": null,
+      "phase": "coding",
+      "claim": {
+        "owner": "manual-feature7-20261129",
+        "head_sha": "e1a372050ad6fa12c8ded89401fa33dcaa808460",
+        "claimed_at": "2026-11-29T11:13:11.693Z",
+        "expires_at": "2026-11-29T12:43:11.693Z"
+      },
       "checkpoint": {
         "recorded_at": "2026-11-29T11:06:40.858Z",
         "owner": "manual-feature7-20261129",
         "head_sha": "e1a372050ad6fa12c8ded89401fa33dcaa808460",
         "ci_reported": "Previous exact #46254542754 4/4 PASS, 1105 passed 11 skipped; identical three blobs on reconciled head. #46255578602 in_progress",
-        "next_action": "Verify new exact head and current main before merge. Preserve protected Y1 handoff.",
+        "next_action": "Preserve three exact F7 blobs and reconcile nonoverlapping F3 main merge; rerun exact CI.",
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1210"
