@@ -13,13 +13,13 @@
     "main_merge": "manual-integration only"
   },
   "summary": {
-    "open_prs": 29,
+    "open_prs": 30,
     "by_feature": {
       "F2-F4": 2,
       "F3": 12,
       "F7": 9,
       "issue249": 5,
-      "shared": 1
+      "shared": 2
     }
   },
   "entries": [
@@ -227,44 +227,6 @@
       }
     },
     {
-      "pr": 1191,
-      "title": "fix(frontend): pin published Rollup patch to recover CI registry install",
-      "feature": "shared",
-      "head_sha": "84a5629f0f29d7593b7bcd952950a4f0ce60c420",
-      "base_branch": "main",
-      "work_owner": "manual-integration",
-      "priority": "P0",
-      "phase": "ready-for-review",
-      "claim": null,
-      "checkpoint": {
-        "recorded_at": "2026-11-29T08:30:35.632Z",
-        "owner": "manual-integration-chat-feature3",
-        "head_sha": "84a5629f0f29d7593b7bcd952950a4f0ce60c420",
-        "ci_reported": "46242386083 4/4 PASS; shared dependency review pending",
-        "evidence_status": "worker-reported-unverified",
-        "next_action": "Shared frontend build recovery candidate: exact-head CI passed; affected frontend review and fresh main CI before integration; no lockfile or deploy claim."
-      },
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1191"
-    },
-    {
-      "pr": 1193,
-      "title": "test(F2-F4): reconcile retained campaign submission once per shop",
-      "feature": "F2-F4",
-      "head_sha": "3076ecb4a2ec3312b6a30a5ee577df04300b2c2e",
-      "base_branch": "main",
-      "work_owner": "manual-f2-f4-integration-20261129",
-      "priority": "P0",
-      "phase": "test",
-      "claim": null,
-      "checkpoint": {
-        "owner": "manual-f2-f4-integration-20261129",
-        "ci": "#46255599102 queued",
-        "next_action": "Fixed runner.temp job context registration defect, added regression. #1197/#1198 merged; protected inert stage #46254795341 successful with unexpired exact artifact. Await actual planner activation and exact-head source CI/serialized merge, then single Task5 hosted run.",
-        "feature_done": false
-      },
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1193"
-    },
-    {
       "pr": 1188,
       "title": "fix(Feature7): preserve Indic word boundaries in retake and B-roll suggestions",
       "feature": "F7",
@@ -313,6 +275,26 @@
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1189"
     },
     {
+      "pr": 1191,
+      "title": "fix(frontend): pin published Rollup patch to recover CI registry install",
+      "feature": "shared",
+      "head_sha": "84a5629f0f29d7593b7bcd952950a4f0ce60c420",
+      "base_branch": "main",
+      "work_owner": "manual-integration",
+      "priority": "P0",
+      "phase": "ready-for-review",
+      "claim": null,
+      "checkpoint": {
+        "recorded_at": "2026-11-29T08:30:35.632Z",
+        "owner": "manual-integration-chat-feature3",
+        "head_sha": "84a5629f0f29d7593b7bcd952950a4f0ce60c420",
+        "ci_reported": "46242386083 4/4 PASS; shared dependency review pending",
+        "evidence_status": "worker-reported-unverified",
+        "next_action": "Shared frontend build recovery candidate: exact-head CI passed; affected frontend review and fresh main CI before integration; no lockfile or deploy claim."
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1191"
+    },
+    {
       "pr": 1192,
       "title": "fix(Feature7): bound CPU speech scoring and Feature4 review captions",
       "feature": "F7",
@@ -335,6 +317,24 @@
         "merge_sha": "ae8c161c104728d4738647553c6e296dfa193b04"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1192"
+    },
+    {
+      "pr": 1193,
+      "title": "test(F2-F4): reconcile retained campaign submission once per shop",
+      "feature": "F2-F4",
+      "head_sha": "3076ecb4a2ec3312b6a30a5ee577df04300b2c2e",
+      "base_branch": "main",
+      "work_owner": "manual-f2-f4-integration-20261129",
+      "priority": "P0",
+      "phase": "test",
+      "claim": null,
+      "checkpoint": {
+        "owner": "manual-f2-f4-integration-20261129",
+        "ci": "#46255599102 queued",
+        "next_action": "Fixed runner.temp job context registration defect, added regression. #1197/#1198 merged; protected inert stage #46254795341 successful with unexpired exact artifact. Await actual planner activation and exact-head source CI/serialized merge, then single Task5 hosted run.",
+        "feature_done": false
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1193"
     },
     {
       "pr": 1194,
@@ -618,6 +618,27 @@
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1210"
+    },
+    {
+      "pr": 1212,
+      "title": "Feature #1 Phase 2: consolidated AI credits and subscription enhancement",
+      "feature": "shared",
+      "head_sha": "6ab198e47cf902e0802244d6bb1e8efde030d9de",
+      "base_branch": "main",
+      "work_owner": "manual-integration",
+      "priority": "P2",
+      "phase": "in-progress",
+      "claim": {
+        "owner": "manual-integration-chat-f1-credits",
+        "head_sha": "6ab198e47cf902e0802244d6bb1e8efde030d9de",
+        "claimed_at": "2026-11-29T11:19:00.038Z",
+        "expires_at": "2026-11-29T12:49:00.038Z"
+      },
+      "checkpoint": {
+        "head_sha": "6ab198e47cf902e0802244d6bb1e8efde030d9de",
+        "next_action": "Complete explicit F2 settlement adapter and credit regressions on same draft PR; preserve other feature work and deployment guards."
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1212"
     },
     {
       "pr": 1213,
