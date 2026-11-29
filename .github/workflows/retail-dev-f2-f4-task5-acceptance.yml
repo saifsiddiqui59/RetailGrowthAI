@@ -47,7 +47,6 @@ jobs:
       RGAI_REVIEWED_MAIN_SHA: ${{ inputs.reviewed_main_sha }}
       RGAI_TASK5_HANDOFF_RUN_ID: ${{ inputs.planner_handoff_run_id }}
       RGAI_TASK5_STAGE_RUN_ID: ${{ inputs.stage_run_id }}
-      RGAI_P0249_STAGE_ARTIFACT_DIR: ${{ runner.temp }}/stage-proof
       PYTHONPATH: ai-agents/src:tests/e2e:ops/p0249-y1-cutover
     steps:
       - uses: actions/checkout@v7
@@ -102,6 +101,7 @@ jobs:
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
       - name: Verify active planner, submit retained pair once, verify saved drafts and Y1 isolation
         env:
+          RGAI_P0249_STAGE_ARTIFACT_DIR: ${{ runner.temp }}/stage-proof
           AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
           RGAI_ACTIONS_READ_TOKEN: ${{ github.token }}
           RGAI_DEV_SERVICE_KEY: ${{ secrets.RETAIL_SUPABASE_SERVICE_ROLE_KEY }}
