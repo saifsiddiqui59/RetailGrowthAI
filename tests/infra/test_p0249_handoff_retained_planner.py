@@ -80,3 +80,16 @@ class PlannerHandoff(unittest.TestCase):
                 pair[host][name] = value
                 with self.assertRaises(RuntimeError):
                     m.baseline(*pair, evidence)
+
+    def test_provider_profile_never_discloses_setting_values(self):
+        old = {m.FOUNDRY[0]: "secret-endpoint", m.FOUNDRY[1]: "secret-model",
+               m.FOUNDRY[2]: "secret-key", m.MODE[0]: "false",
+               "RETAIL_FEATURE2_REAL_AI_ENABLED": "unexpected-secret"}
+        new = {m.FOUNDRY[0]: "another-secret"}
+        result = m.planner_configuration_summary(old, new)
+        self.assertEqual(result["flex"]["foundry"], "COMPLETE")
+        self.assertEqual(result["y1"]["foundry"], "PARTIAL")
+        self.assertEqual(result["flex"]["global_mock"], "OFF")
+        self.assertEqual(result["flex"]["feature2_real_ai"], "INVALID")
+        self.assertFalse(result["existing_foundry_values_match"])
+        self.assertNotIn("secret", repr(result))

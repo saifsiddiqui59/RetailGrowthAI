@@ -173,6 +173,22 @@ def timeout_override(settings, maximum):
         require(0 < h * 3600 + m * 60 + s <= maximum, "HOST_TIMEOUT_OUTSIDE_DRAIN_BOUND")
 
 
+def planner_configuration_summary(old, new):
+    """Fixed booleans/categories only: never expose credentials or values."""
+    def profile(settings):
+        def flag(name):
+            value = settings.get(name)
+            return ("ABSENT" if value is None else
+                    "ON" if value == "true" else
+                    "OFF" if value == "false" else "INVALID")
+        count = sum(bool(settings.get(k)) for k in FOUNDRY)
+        return {"global_mock": flag(MODE[0]), "retained_fixture": flag(MODE[1]),
+                "feature2_real_ai": flag("RETAIL_FEATURE2_REAL_AI_ENABLED"),
+                "foundry": "ABSENT" if count == 0 else "COMPLETE" if count == 3 else "PARTIAL"}
+    return {"flex": profile(old), "y1": profile(new),
+            "existing_foundry_values_match": all(old.get(k) == new.get(k) for k in FOUNDRY)}
+
+
 def baseline(old, new, evidence):
     timeout_override(old, DRAIN_SECONDS)
     timeout_override(new, TARGET_DRAIN_SECONDS)
@@ -181,6 +197,7 @@ def baseline(old, new, evidence):
     require(all(old.get(k, "false") in ("false", "0") for k in DISABLE)
             and all(new.get("AzureWebJobs." + n + ".Disabled") == "true" for n in ALL),
             "INERT_TARGET_OR_FLEX_PAIR_UNVERIFIED")
+    print("P0249_PLANNER_PROVIDER_PROFILE=" + json.dumps(planner_configuration_summary(old, new), sort_keys=True), flush=True)
     require(all(s.get(k, "false") == "false" for s in (old, new) for k in MODE)
             and not any(s.get(k) for s in (old, new) for k in FOUNDRY)
             and all(s.get("RETAIL_FEATURE2_REAL_AI_ENABLED", "false") == "false" for s in (old, new)),

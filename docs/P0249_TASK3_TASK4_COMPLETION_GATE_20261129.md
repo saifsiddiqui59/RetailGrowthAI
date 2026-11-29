@@ -203,3 +203,18 @@ latest prior failed dispatch, and issues only the existing protected workflow
 with the reviewed SHA and exact new stage. No automatic retries. DEV approval,
 active ZIP, drain, single-owner and rollback guards remain in target workflow.
 Default stage is refreshed to #46258630570. Dispatch is not activation proof.
+
+## Second planner activation failure: existing provider configuration
+Delegated #46261520745 and fresh main #46261520722 passed; actual protected
+planner #46261883104 failed before stage digest or any settings mutation with
+PAID_OR_INVALID_PLANNER_CONFIGURATION. Historical project-state #72 records
+existing Flex-only Foundry configuration and mock=false; current exact setting
+presence has not been proven by the sanitized receipt. Do not remove/copy
+provider credentials, disable a serving ordinary provider, or activate global
+mock just to pass this gate. Add allowlisted per-host configuration categories
+(ABSENT/PARTIAL/COMPLETE and flag ON/OFF/INVALID), equality boolean only; no
+secret values. The guard remains fail-closed. If existing ordinary provider
+is configured, full shared-queue cutover must preserve normal tenant behavior
+with an explicitly reviewed cost-controlled provider migration, or use a
+separate fixture-only queue with Flex unchanged. Two additional DEV shops are
+not test fixtures. No automatic retry, paid calls, GPU or cloud mutations.
