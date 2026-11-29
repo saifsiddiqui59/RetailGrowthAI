@@ -371,23 +371,18 @@
       "pr": 1196,
       "title": "feat(Feature7): bridge canonical Feature4 storyboard into native edit review",
       "feature": "F7",
-      "head_sha": "d23f1e36cf71700ee13e58f32308e4c119b9bfc8",
+      "head_sha": "0533e5c589778320b359dc8f34bd815cc3b760fb",
       "base_branch": "main",
       "work_owner": "manual-feature7-20261129",
       "priority": "P0",
-      "phase": "coding",
-      "claim": {
-        "owner": "manual-feature7-20261129",
-        "head_sha": "d23f1e36cf71700ee13e58f32308e4c119b9bfc8",
-        "claimed_at": "2026-11-29T09:00:03.898Z",
-        "expires_at": "2026-11-29T10:30:03.898Z"
-      },
+      "phase": "test",
+      "claim": null,
       "checkpoint": {
-        "recorded_at": "2026-11-29T08:53:39.345Z",
+        "recorded_at": "2026-11-29T09:00:46.647Z",
         "owner": "manual-feature7-20261129",
-        "head_sha": "d23f1e36cf71700ee13e58f32308e4c119b9bfc8",
-        "ci_reported": "Previous head 4/4; new actual MP4 composition acceptance test #46244725090 pending",
-        "next_action": "Fix exact failing brand fixture in local composition acceptance, retain original contract.",
+        "head_sha": "0533e5c589778320b359dc8f34bd815cc3b760fb",
+        "ci_reported": "Prior head 3/4; FFmpeg suite failed only new fixture missing required nullable brand.logo_asset_id; fixed fixture, exact-head #46245245901 queued",
+        "next_action": "Verify corrected actual composition test and four jobs; no hosted acceptance.",
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1196"
