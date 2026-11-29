@@ -13,13 +13,13 @@
     "main_merge": "manual-integration only"
   },
   "summary": {
-    "open_prs": 21,
+    "open_prs": 29,
     "by_feature": {
-      "issue249": 6,
-      "F3": 8,
-      "shared": 1,
-      "F2-F4": 1,
-      "F7": 5
+      "F2-F4": 2,
+      "F3": 11,
+      "F7": 8,
+      "issue249": 7,
+      "shared": 1
     }
   },
   "entries": [
@@ -404,16 +404,16 @@
       "pr": 1197,
       "title": "ops(#249): protected inert 46-function staging with 38 HTTP rollback",
       "feature": "issue249",
-      "head_sha": "10e6c15b2e8e83434cfc4aefcff833cf7cb7154c",
+      "head_sha": "92d2c68e0aa3b0c21022c45e22cabe3257788c3d",
       "base_branch": "main",
       "work_owner": "manual-issue249-inert-worker-stage-20261129",
       "priority": "P0",
-      "phase": "test",
+      "phase": "ready-for-review",
       "claim": null,
       "checkpoint": {
         "owner": "manual-issue249-inert-worker-stage-20261129",
-        "ci": "Exact candidate #46244210746 and SDK artifact #46244210673 running.",
-        "next_action": "Validate source/rollback and same-run SDK proof; protected release review required; no active worker or Flex mutation.",
+        "ci": "#46244884477 4/4 PASS; #46244884502 source artifact PASS",
+        "next_action": "Manual integration writer: reviewed source integration, then protected inert 46 deploy after exact current main CI. Priority dependency of #1198 planner lane and #1193; no live stage proof.",
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1197"
@@ -613,6 +613,24 @@
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1209"
+    },
+    {
+      "pr": 1198,
+      "title": "test(#249): consolidate Task 3 and Task 4 hosted acceptance gate",
+      "feature": "issue249",
+      "head_sha": "7558e06782bab2d552b79da106141b454c7be24f",
+      "base_branch": "main",
+      "work_owner": "manual-issue249",
+      "priority": "P0",
+      "phase": "ready-for-review",
+      "claim": null,
+      "checkpoint": {
+        "owner": "manual-issue249",
+        "ci": "#46253009749 4/4 PASS; #46253009747 source artifact PASS; no workflow registration failure on current head observed",
+        "next_action": "Manual integration writer: serialize #1197 then #1198 source merge after review and fresh main compatibility; protected inert-46 stage then planner-only handoff. Exact latest main tenant_store differs from candidate; build stage after both merges; verify fresh main CI. No hosted acceptance yet.",
+        "feature_done": false
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1198"
     }
   ],
   "last_inventory_checked_at": "2026-11-29T08:30:35.632Z"
