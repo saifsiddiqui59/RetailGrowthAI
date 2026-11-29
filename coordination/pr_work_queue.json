@@ -627,15 +627,16 @@
       "base_branch": "main",
       "work_owner": "manual-integration",
       "priority": "P2",
-      "phase": "needs-triage",
-      "claim": null,
-      "checkpoint": {
+      "phase": "in-progress",
+      "claim": {
         "owner": "manual-integration-chat-f1-credits",
         "head_sha": "4be20e9c72897e6d15d7583d65511868c972b477",
-        "evidence_status": "worker-reported-unverified",
-        "ci_reported": "Latest #46257085625; exact-head completion not verified",
-        "next_action": "Finish missing feature5/7 durable job adapter wiring and full credit regression/quote validation in PR #1212; preserve latest concurrent changes and protected migration inventory; no activation.",
-        "feature_done": false
+        "claimed_at": "2026-11-29T11:36:16.743Z",
+        "expires_at": "2026-11-29T13:06:16.743Z"
+      },
+      "checkpoint": {
+        "head_sha": "4be20e9c72897e6d15d7583d65511868c972b477",
+        "next_action": "Consolidated manual credit integration and regression batch; preserve source-only gates."
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1212"
     },
