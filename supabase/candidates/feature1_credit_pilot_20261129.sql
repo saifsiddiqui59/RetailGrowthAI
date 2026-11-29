@@ -38,6 +38,9 @@ create table retail_private.credit_reservations (
   shop_id uuid not null,
   operation text not null references retail_private.credit_rates(operation),
   job_id uuid not null,
+  reservation_id uuid not null default gen_random_uuid() unique,
+  feature_binding_sha256 text check(feature_binding_sha256 ~ '^[a-f0-9]{64}$'),
+  terminal_evidence_sha256 text check(terminal_evidence_sha256 ~ '^[a-f0-9]{64}$'),
   period_start timestamptz not null,
   quantity integer not null check(quantity between 1 and 1000),
   amount bigint not null check(amount > 0),
@@ -171,15 +174,111 @@ revoke all on function retail_private.credit_finish(uuid,text,uuid,boolean) from
 -- A worker must call reserve in its durable admission transaction and finish only
 -- after authoritative terminal evidence. Never call finish on an ambiguous ACK.
 create function public.retail_credit_reserve(p_shop uuid,p_actor uuid,p_operation text,p_job uuid,p_quantity integer default 1)
-returns bigint language sql security definer set search_path=''
-as $$ select retail_private.credit_reserve(p_shop,p_actor,p_operation,p_job,p_quantity) $$;
+returns bigint language plpgsql security definer set search_path=''
+as $$
+begin
+ if p_operation in ('premium_motion_second','intelligent_edit') then
+   raise exception 'Feature job requires atomic private binding' using errcode='42501'; end if;
+ return retail_private.credit_reserve(p_shop,p_actor,p_operation,p_job,p_quantity);
+end $$;
 create function public.retail_credit_finish(p_shop uuid,p_operation text,p_job uuid,p_success boolean)
-returns boolean language sql security definer set search_path=''
-as $$ select retail_private.credit_finish(p_shop,p_operation,p_job,p_success) $$;
+returns boolean language plpgsql security definer set search_path=''
+as $$
+begin
+ if p_operation in ('premium_motion_second','intelligent_edit') then
+   raise exception 'Feature job requires atomic private settlement' using errcode='42501'; end if;
+ return retail_private.credit_finish(p_shop,p_operation,p_job,p_success);
+end $$;
 revoke all on function public.retail_credit_reserve(uuid,uuid,text,uuid,integer),
  public.retail_credit_finish(uuid,text,uuid,boolean) from public,anon,authenticated;
 grant execute on function public.retail_credit_reserve(uuid,uuid,text,uuid,integer),
  public.retail_credit_finish(uuid,text,uuid,boolean) to service_role;
+
+
+-- F5/F7 transaction primitives: use the SAME reservation row and wallet.
+-- Never expose these as standalone RPCs, even to service_role. An authorized
+-- SECURITY DEFINER coordinator must check current rights, immutable approved
+-- lineage, USD/compute limits, and write its job in the SAME transaction.
+-- F5 native Wan2.2 currently accepts exactly five seconds; F7 one approved
+-- edit dispatch. No archived Wan2.7 profile or browser-supplied quantity.
+create function retail_private.credit_feature_admit(
+ p_shop uuid,p_actor uuid,p_operation text,p_job uuid,p_quantity integer,p_binding_sha256 text)
+returns uuid language plpgsql security definer set search_path=''
+as $$
+declare amount bigint; r retail_private.credit_reservations%rowtype;
+begin
+ if p_operation is null or p_operation not in ('premium_motion_second','intelligent_edit')
+    or p_quantity is null or p_quantity<>case when p_operation='premium_motion_second' then 5 else 1 end
+    or p_binding_sha256 is null or p_binding_sha256 !~ '^[a-f0-9]{64}$' then
+   raise exception 'Invalid feature credit binding' using errcode='22023'; end if;
+ amount:=retail_private.credit_reserve(p_shop,p_actor,p_operation,p_job,p_quantity);
+ if amount is null then raise exception 'Feature credit pilot not active' using errcode='RG001'; end if;
+ select * into strict r from retail_private.credit_reservations
+  where shop_id=p_shop and operation=p_operation and job_id=p_job for update;
+ if r.feature_binding_sha256 is not null and r.feature_binding_sha256<>p_binding_sha256 then
+   raise exception 'Feature credit lineage conflict' using errcode='23505'; end if;
+ update retail_private.credit_reservations set feature_binding_sha256=p_binding_sha256
+  where shop_id=p_shop and operation=p_operation and job_id=p_job;
+ return r.reservation_id;
+end $$;
+
+-- Read within the authoritative claim transaction, AFTER checking the active
+-- job lease, rights, provider budget, immutable lineage and exact job scope.
+-- No new charge, no inferred authorization from the returned receipt.
+create function retail_private.credit_feature_current(
+ p_shop uuid,p_operation text,p_job uuid,p_receipt uuid,p_binding_sha256 text)
+returns boolean language sql stable security definer set search_path=''
+as $$
+ select coalesce(p_operation in ('premium_motion_second','intelligent_edit') and exists(
+  select 1 from retail_private.credit_reservations r
+   where r.shop_id=p_shop and r.operation=p_operation and r.job_id=p_job
+   and r.reservation_id=p_receipt and r.feature_binding_sha256=p_binding_sha256
+   and r.state='RESERVED'
+   and r.quantity=case when p_operation='premium_motion_second' then 5 else 1 end
+ ),false)
+$$;
+
+-- Call only after the authoritative coordinator locks the job row, fences the
+-- current attempt, verifies terminal evidence (private output byte readback
+-- for success; definitive failure or never-submitted cancellation for refund),
+-- and updates the job in this transaction. UNKNOWN and RETRYABLE do not settle.
+-- This function cannot itself certify a provider response or a worker lease.
+create function retail_private.credit_feature_finish(
+ p_shop uuid,p_operation text,p_job uuid,p_receipt uuid,p_binding_sha256 text,
+ p_outcome text,p_evidence_sha256 text)
+returns boolean language plpgsql security definer set search_path=''
+as $$
+declare r retail_private.credit_reservations%rowtype; target text;
+begin
+ if p_operation is null or p_operation not in ('premium_motion_second','intelligent_edit')
+    or p_receipt is null or p_binding_sha256 is null or p_binding_sha256 !~ '^[a-f0-9]{64}$'
+    or p_outcome is null or p_outcome not in ('SUCCEEDED','FAILED','CANCELED','UNKNOWN','RETRYABLE') then
+   raise exception 'Invalid feature credit outcome' using errcode='22023'; end if;
+ perform 1 from public.shop_subscriptions where shop_id=p_shop for update;
+ select * into r from retail_private.credit_reservations where shop_id=p_shop and operation=p_operation
+  and job_id=p_job and reservation_id=p_receipt and feature_binding_sha256=p_binding_sha256 for update;
+ if not found then raise exception 'Feature credit receipt denied' using errcode='42501'; end if;
+ if p_outcome in ('UNKNOWN','RETRYABLE') then
+   if r.state<>'RESERVED' then raise exception 'Feature credit terminal conflict' using errcode='23505'; end if;
+   return false;
+ end if;
+ if p_evidence_sha256 is null or p_evidence_sha256 !~ '^[a-f0-9]{64}$' then
+   raise exception 'Definitive terminal evidence required' using errcode='22023'; end if;
+ target:=case when p_outcome='SUCCEEDED' then 'CHARGED' else 'REFUNDED' end;
+ if r.state<>'RESERVED' then
+   if r.state=target and r.terminal_evidence_sha256=p_evidence_sha256 then return true; end if;
+   raise exception 'Feature credit terminal conflict' using errcode='23505';
+ end if;
+ if retail_private.credit_finish(p_shop,p_operation,p_job,p_outcome='SUCCEEDED') is distinct from true then
+   raise exception 'Feature credit settlement missing'; end if;
+ update retail_private.credit_reservations set terminal_evidence_sha256=p_evidence_sha256
+  where shop_id=p_shop and operation=p_operation and job_id=p_job;
+ return true;
+end $$;
+revoke all on function retail_private.credit_feature_admit(uuid,uuid,text,uuid,integer,text),
+ retail_private.credit_feature_current(uuid,text,uuid,uuid,text),
+ retail_private.credit_feature_finish(uuid,text,uuid,uuid,text,text,text)
+ from public,anon,authenticated,service_role;
 
 -- Database hooks are in the original job transaction, not a second network call.
 -- Only the known table names and columns may be mapped here.
