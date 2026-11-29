@@ -85,22 +85,70 @@ async function main(){
     }
     const services=await createRetainedRenderServices({apiOrigin:Y1,publishableKey:KEY})
     const preview=services.verifyPreviews
+    const foreign=services.denyForeign
+    async function denied(method,path,jwt,body,codes){
+      const response=await fetch(Y1+'/api'+path,{method,
+        headers:{...(jwt?{Authorization:'Bearer '+jwt}:{}),
+          ...(body?{'Content-Type':'application/json'}:{})},
+        ...(body?{body:JSON.stringify(body)}:{}),redirect:'error',cache:'no-store',
+        signal:AbortSignal.timeout(25000)})
+      try{require(codes.includes(response.status),'LIVE_SECURITY_DENIAL_FAILED')}
+      finally{await response.body?.cancel()}
+    }
+    services.denyForeign=async(s,other,jobId)=>{
+      require(await foreign(s,other,jobId)===true,'FOREIGN_RENDER_NOT_DENIED')
+      const jwt=await token(s.page)
+      const approved=await services.readPlan(other)
+      // Valid, foreign IDs and current exact digests, but NEVER the
+      // foreign actor's credential. Both operations must be rejected.
+      await denied('POST','/feature4-creative-plans/'+other.planId+'/review',jwt,
+        {expected_source_sha256:approved.proposal_sha256},[403,404])
+      await denied('POST','/campaigns/'+other.campaignId+'/feature4-renders',jwt,
+        {plan_id:other.planId,expected_review_hash:approved.review_hash},[403,404])
+      const parts=jwt.split('.')
+      parts[2]=(parts[2][0]==='A'?'B':'A')+parts[2].slice(1)
+      const bad=parts.join('.')
+      for(const candidate of [null,bad]){
+        await denied('GET','/feature4-render-jobs/'+jobId+'/download',candidate,null,[401])
+      }
+      return true
+    }
     services.verifyPreviews=async items=>{
       // The pair helper has already verified both actual private MP4s
       // and reciprocal foreign API denial. Report this before UI cutover.
       console.log('F2F4_TASK6_STAGE=TWO_PRIVATE_MP4_AND_FOREIGN_DENIAL')
-      const result=await preview(items)
+      const observed=new Map(items.map(s=>[s.slot,new Set()]))
+      const listeners=items.map(s=>{
+        const handler=response=>{
+          try{const u=new URL(response.url())
+            if(u.origin===Y1&&response.status()===200){
+              if(u.pathname==='/api/feature4-render-jobs/'+s.jobId)observed.get(s.slot).add('status')
+              if(u.pathname==='/api/feature4-render-jobs/'+s.jobId+'/download')observed.get(s.slot).add('download')
+            }
+          }catch{}
+        }
+        s.page.on('response',handler)
+        return [s.page,handler]
+      })
+      let result
+      try{result=await preview(items)}
+      finally{for(const [page,handler] of listeners)page.off('response',handler)}
+      require([...observed.values()].every(seen=>seen.has('status')&&seen.has('download')),
+        'SERVED_FRONTEND_Y1_PREVIEW_NOT_PROVEN')
       console.log('F2F4_TASK6_STAGE=TWO_Y1_BROWSER_PREVIEWS')
       return result
     }
     const byShop=new Map(subjects.map(s=>[s.shopId,s]))
-    await executeApprovedRenderPair(subjects,{apiOrigin:Y1,
+    const results=await executeApprovedRenderPair(subjects,{apiOrigin:Y1,
       consent:'I_APPROVE_SYNTHETIC_FEATURE4_DEV_RENDER_TEST',
       verifyLiveReadiness:async origin=>origin===Y1&&readiness(),
       claimRender:async(shop,plan,hash)=>{
         const s=byShop.get(shop);require(s?.planId===plan,'PERMIT_SCOPE_INVALID')
         return claimRender(s,hash)
       },services,timeoutMs:1800000})
+    // This receipt is captured only in the parent process's private pipe;
+    // the parent prints fixed stage markers and never forwards identifiers.
+    console.log('TASK6_PRIVATE_RESULT='+JSON.stringify(results))
   }catch(e){primary=true;throw e}
   finally{
     for(const s of subjects){
