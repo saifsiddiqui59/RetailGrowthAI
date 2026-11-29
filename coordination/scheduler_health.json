@@ -2,9 +2,9 @@
   "schema_version": 1,
   "repository": "saifsiddiqui59/RetailGrowthAI",
   "scope": "schedule-only diagnostics; source and main merges excluded",
-  "last_written_at": "2026-11-26T15:00:28Z",
-  "last_inventory_count": 5,
-  "last_inventory_checked_at": "2026-11-26T15:00:28Z",
+  "last_written_at": "2026-11-29T01:57:47Z",
+  "last_inventory_count": 4,
+  "last_inventory_checked_at": "2026-11-29T01:57:47Z",
   "owners": {
     "schedule-f2": {
       "automation_id": "Automation_da1315db6a28819188762e271906839a",
@@ -29,7 +29,10 @@
       "executor_status": "EXECUTOR_NOT_PROVISIONED",
       "executor_type": "GITHUB_CONNECTOR_ONLY",
       "environment_selection": "inherited",
-      "environments_verified": false
+      "environments_verified": false,
+      "current_run_verified_at": "2026-11-29T01:57:47Z",
+      "new_scheduler_runs": 0,
+      "new_verified_source_test_commits": 0
     },
     "schedule-f3": {
       "automation_id": "6ae731649368819198cd8ceea7a15a60",
@@ -37,7 +40,7 @@
       "last_run_status": "completed",
       "last_start_utc": "2026-11-17T14:34:31.574556Z",
       "last_end_utc": "2026-11-17T14:35:17.163639Z",
-      "duration_seconds": 45.59,
+      "duration_seconds": 45.589,
       "reported_code_commits": 0,
       "local_tests_verified": null,
       "last_pr": 944,
@@ -54,7 +57,10 @@
       "executor_status": "EXECUTOR_NOT_PROVISIONED",
       "executor_type": "GITHUB_CONNECTOR_ONLY",
       "environment_selection": "inherited",
-      "environments_verified": false
+      "environments_verified": false,
+      "current_run_verified_at": "2026-11-29T01:57:47Z",
+      "new_scheduler_runs": 0,
+      "new_verified_source_test_commits": 0
     },
     "schedule-f4": {
       "automation_id": "6af396f7239481918480cfed86af4b2c",
@@ -62,7 +68,7 @@
       "last_run_status": "completed",
       "last_start_utc": "2026-11-17T18:41:42.577114Z",
       "last_end_utc": "2026-11-17T18:42:12.370374Z",
-      "duration_seconds": 29.79,
+      "duration_seconds": 29.793,
       "reported_code_commits": 0,
       "local_tests_verified": null,
       "last_pr": 322,
@@ -79,7 +85,10 @@
       "executor_status": "EXECUTOR_NOT_PROVISIONED",
       "executor_type": "GITHUB_CONNECTOR_ONLY",
       "environment_selection": "inherited",
-      "environments_verified": false
+      "environments_verified": false,
+      "current_run_verified_at": "2026-11-29T01:57:47Z",
+      "new_scheduler_runs": 0,
+      "new_verified_source_test_commits": 0
     },
     "schedule-f7": {
       "automation_id": "6af396facd5c8191a5add51a377f199c",
@@ -87,7 +96,7 @@
       "last_run_status": "completed",
       "last_start_utc": "2026-11-17T17:07:16.668014Z",
       "last_end_utc": "2026-11-17T17:07:56.636870Z",
-      "duration_seconds": 39.97,
+      "duration_seconds": 39.969,
       "reported_code_commits": 0,
       "local_tests_verified": null,
       "last_pr": 513,
@@ -104,26 +113,13 @@
       "executor_status": "EXECUTOR_NOT_PROVISIONED",
       "executor_type": "GITHUB_CONNECTOR_ONLY",
       "environment_selection": "inherited",
-      "environments_verified": false
+      "environments_verified": false,
+      "current_run_verified_at": "2026-11-29T01:57:47Z",
+      "new_scheduler_runs": 0,
+      "new_verified_source_test_commits": 0
     }
   },
   "history": [
-    {
-      "event": "exact_head_ci",
-      "pr": 1076,
-      "run_id": 45048648868,
-      "head_sha": "b4b9f3f0396a27186f229dc8fe289f28e1e5708b",
-      "status": "PASS 4/4",
-      "evidence": "All four mandatory jobs independently verified SUCCESS on exact head"
-    },
-    {
-      "event": "exact_head_ci",
-      "pr": 1077,
-      "run_id": 45052084305,
-      "head_sha": "a5b0444a4856e4b15b979d99aa2fd2457da2529d",
-      "status": "PASS 4/4",
-      "evidence": "All four mandatory jobs independently verified SUCCESS on exact head"
-    },
     {
       "event": "exact_head_ci",
       "pr": 1097,
@@ -314,6 +310,24 @@
       "status": "PASS 4/4",
       "verified_at": "2026-11-26T15:00:28Z",
       "evidence": "Exact-head workflow and four mandatory jobs inspected"
+    },
+    {
+      "event": "exact_head_ci",
+      "pr": 1168,
+      "run_id": 46196874707,
+      "head_sha": "c52b85038ea26086dcc27fbc5823ab3c183b6674",
+      "status": "PASS 4/4",
+      "verified_at": "2026-11-29T01:57:47Z",
+      "evidence": "Exact-head Part 1 CI and four jobs individually verified"
+    },
+    {
+      "event": "exact_head_ci",
+      "pr": 1156,
+      "run_id": 46191206331,
+      "head_sha": "3f4f696806a124b08ce6107014dbce6f25defecd",
+      "status": "PASS 4/4",
+      "verified_at": "2026-11-29T01:57:47Z",
+      "evidence": "Exact-head Part 1 CI and four jobs individually verified"
     }
   ],
   "current_review_gates": {
@@ -469,7 +483,7 @@
       "run_id": 44377599370,
       "head_sha": "a65bb1503dd83af68de342329db45314aaa654cb",
       "status": "SUCCESS",
-      "verified_at_utc": "2026-11-26T15:00:28Z",
+      "verified_at_utc": "2026-11-29T01:57:47Z",
       "evidence": "Exact commit and all four mandatory jobs individually inspected success",
       "jobs_passed": 4,
       "jobs_total": 4
@@ -668,5 +682,49 @@
       "latest_status": "PASS 4/4 independently verified",
       "last_verified_at": "2026-11-26T15:00:28Z"
     }
+  },
+  "current_open_pr_ci": [
+    {
+      "event": "exact_head_ci",
+      "pr": 1168,
+      "run_id": 46196874707,
+      "head_sha": "c52b85038ea26086dcc27fbc5823ab3c183b6674",
+      "status": "PASS 4/4",
+      "verified_at": "2026-11-29T01:57:47Z",
+      "evidence": "Exact-head Part 1 CI and four jobs individually verified"
+    },
+    {
+      "event": "exact_head_ci",
+      "pr": 1156,
+      "run_id": 46191206331,
+      "head_sha": "3f4f696806a124b08ce6107014dbce6f25defecd",
+      "status": "PASS 4/4",
+      "verified_at": "2026-11-29T01:57:47Z",
+      "evidence": "Exact-head Part 1 CI and four jobs individually verified"
+    },
+    {
+      "event": "exact_head_ci",
+      "pr": 1076,
+      "run_id": 45048648868,
+      "head_sha": "b4b9f3f0396a27186f229dc8fe289f28e1e5708b",
+      "status": "PASS 4/4",
+      "verified_at": "2026-11-29T01:57:47Z",
+      "evidence": "Exact-head Part 1 CI and four jobs individually verified"
+    },
+    {
+      "event": "exact_head_ci",
+      "pr": 1064,
+      "run_id": 44804945219,
+      "head_sha": "bd6693e97af56014ea985f7ef3301e07a8ad107f",
+      "status": "PASS 4/4",
+      "verified_at": "2026-11-29T01:57:47Z",
+      "evidence": "Exact-head Part 1 CI and four jobs individually verified"
+    }
+  ],
+  "current_actionability": {
+    "verified_at": "2026-11-29T01:57:47Z",
+    "F4": "No distinct unclaimed target verified; #1168 and #1156 manual integration; hosted acceptance separate",
+    "F7": "No owner-scoped open PR verified; no auto-resume",
+    "automation_changes": 0
   }
 }
