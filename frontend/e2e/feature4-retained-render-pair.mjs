@@ -3,6 +3,8 @@
 // uncertain mutations. A separately reviewed protected runner must supply live
 // readiness, two real fixture sessions and a durable one-use render permit.
 import { verifyTwoRecoveredPreviews } from './feature4-hosted-preview-check.mjs'
+import { verifyPrivateMp4 } from './feature4-private-mp4-acceptance.mjs'
+import { openRenderPermits } from './feature4-retained-render-permits.mjs'
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/
 const SHA = /^[a-f0-9]{64}$/
 const ORIGINS = new Set(['https://rgai-dev-functions-d4e5ddbd.azurewebsites.net', 'https://rgai-dev-y1-p0249-d4e5ddbd.azurewebsites.net'])
@@ -85,7 +87,7 @@ export async function executeApprovedRenderPair(subjects,{apiOrigin,consent,veri
 // Repository adapter: real owner login, signed RLS job recovery and backend
 // transport, exact private URLs, actual downloaded bytes and FFprobe. No
 // live calls are made by importing this module or constructing the adapter.
-export async function createRetainedRenderServices({apiOrigin,publishableKey,verifyMp4}) {
+export async function createRetainedRenderServices({apiOrigin,publishableKey,verifyMp4=verifyPrivateMp4}) {
   require(ORIGINS.has(apiOrigin)&&publishableKey==='sb_publishable_tEqNinZfiLzrAyF4E1pAeQ_vZRvJYjq'&&typeof verifyMp4==='function','EXACT_DEV_RENDER_CONFIGURATION_REQUIRED')
   const { createVideoTransport }=await import('../src/features/video/video-transport.mjs')
   const { findFeature4CpuRenderJob }=await import('../src/features/video/feature4-cpu-job-recovery.mjs')
@@ -115,8 +117,22 @@ export async function createRetainedRenderServices({apiOrigin,publishableKey,ver
     findJob(s,reviewHash){return findFeature4CpuRenderJob({shopId:s.shopId,planId:s.planId,reviewHash,supabaseOrigin:SUPABASE,publishableKey,tokenProvider:()=>token(s)})},
     submit(s,reviewHash){return transport(s).createReviewedCpu({shopId:s.shopId,campaignId:s.campaignId,planId:s.planId,reviewHash})},
     status(s,jobId){return transport(s).status({shopId:s.shopId,jobId})},
-    async checkDownload(s,jobId,duration){const url=await transport(s).download({shopId:s.shopId,jobId});return verifyMp4(url,duration)},
+    async checkDownload(s,jobId,duration){const url=await transport(s).download({shopId:s.shopId,jobId});return verifyMp4(url,duration,{shopId:s.shopId,jobId})},
     async denyForeign(s,other,jobId){for(const p of ['/campaigns/'+other.campaignId,'/feature4-creative-plans/'+other.planId,'/feature4-render-jobs/'+jobId,'/feature4-render-jobs/'+jobId+'/download']){const r=await read(apiOrigin+'/api'+p,token(s));require([403,404].includes(r.status),'FOREIGN_RENDER_NOT_DENIED')}return true},
     verifyPreviews:verifyTwoRecoveredPreviews,
   }
+}
+
+// Concrete operator handoff: existing authenticated pages and explicitly
+// reviewed plans, verified current protected readiness, exact private MP4
+// downloader/probe, and durable one-use render permits. No CLI entrypoint,
+// no implicit approval, no deployment and no default CI execution.
+export async function runRetainedRenderPair(subjects,{apiOrigin,consent,publishableKey,permitDirectory,verifyLiveReadiness}) {
+  require(ORIGINS.has(apiOrigin)&&consent===CONFIRM&&typeof verifyLiveReadiness==='function','DEV_RENDER_CONSENT_REQUIRED')
+  const permits=openRenderPermits(permitDirectory,subjects)
+  try {
+    const services=await createRetainedRenderServices({apiOrigin,publishableKey})
+    return await executeApprovedRenderPair(subjects,{apiOrigin,consent,verifyLiveReadiness,
+      claimRender:permits.claim,services})
+  } finally { permits.close() }
 }
