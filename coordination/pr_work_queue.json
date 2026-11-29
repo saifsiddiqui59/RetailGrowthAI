@@ -13,10 +13,10 @@
     "main_merge": "manual-integration only"
   },
   "summary": {
-    "open_prs": 5,
+    "open_prs": 6,
     "by_feature": {
       "unclassified": 2,
-      "issue249": 3
+      "issue249": 4
     }
   },
   "entries": [
@@ -104,6 +104,23 @@
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1177"
+    },
+    {
+      "pr": 1183,
+      "title": "test(#249): verify worker-independent Y1 API denials",
+      "feature": "issue249",
+      "head_sha": "3cbafbfd0b17e0b984c22a1756d73c6c1655401b",
+      "base_branch": "main",
+      "work_owner": "manual-issue249-y1-api-denials-20261129",
+      "priority": "P0",
+      "phase": "test",
+      "checkpoint": {
+        "owner": "manual-issue249-y1-api-denials-20261129",
+        "ci": "Pending exact-head mandatory CI; 4 new offline tests",
+        "next_action": "Review and test negative checks; only separately protected execution, not GET-only auth rerun. Y1 authentication 6/6 already verified; full Task 3 remains pending.",
+        "feature_done": false
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1183"
     }
   ],
   "last_inventory_checked_at": "2026-11-29T05:56:13Z"
