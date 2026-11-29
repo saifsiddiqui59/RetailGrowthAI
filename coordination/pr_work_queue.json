@@ -507,6 +507,26 @@
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1202"
+    },
+    {
+      "pr": 1203,
+      "title": "feat(Feature7): CPU speech cohort and actual native render acceptance",
+      "feature": "F7",
+      "head_sha": "6db357fd3f5aff797353064f7bb27b13d865838c",
+      "base_branch": "main",
+      "work_owner": "manual-feature7-20261129",
+      "priority": "P0",
+      "phase": "test",
+      "claim": null,
+      "checkpoint": {
+        "recorded_at": "2026-11-29T09:50:51.625Z",
+        "owner": "manual-feature7-20261129",
+        "head_sha": "6db357fd3f5aff797353064f7bb27b13d865838c",
+        "ci_reported": "RetailGrowthAI Part 1 CI #46249376412 in_progress; RetailGrowthAI F7 synthetic native CPU acceptance #46249349093 in_progress; RetailGrowthAI Part 1 CI #46249349101 in_progress",
+        "next_action": "Verify four mandatory jobs and real native render smoke; fix failures. Actual approved model cohort and hosted E2E still outstanding; no paid GPU/provider or deployment.",
+        "evidence_status": "worker-reported-unverified"
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1203"
     }
   ],
   "last_inventory_checked_at": "2026-11-29T08:30:35.632Z"
