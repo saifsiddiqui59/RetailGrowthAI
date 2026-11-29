@@ -1,0 +1,71 @@
+"""Synthetic negative checks: no real Azure/DB access."""
+import sys
+import unittest
+from pathlib import Path
+from unittest.mock import Mock
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "ops" / "p0249-y1-cutover"))
+import handoff_retained_planner as m
+
+
+def baseline():
+    old = {}
+    new = {"AzureWebJobs." + n + ".Disabled": "true" for n in m.ALL}
+    evidence = {"y1_exact_short_worker_index": True, "y1_long_render_indexed": False,
+                "unknown_y1_index": False, "shared_exact_planning_storage": True,
+                "duplicate_potential_consumers": [], "planning_queues_zero_snapshot": True,
+                "flex_worker_flags": dict.fromkeys(m.PAIR, "INDEXED_POTENTIAL_CONSUMER"),
+                "y1_worker_flags": dict.fromkeys(m.PAIR, "INDEXED_DISABLED_SETTING")}
+    return old, new, evidence
+
+
+class PlannerHandoff(unittest.TestCase):
+    def test_inert_and_idle_required(self):
+        old, new, evidence = baseline()
+        m.baseline(old, new, evidence)
+        for bad in ({**evidence, "planning_queues_zero_snapshot": False},
+                    {**evidence, "duplicate_potential_consumers": ["plan_campaign"]},
+                    {**evidence, "y1_exact_short_worker_index": False}):
+            with self.assertRaises(RuntimeError):
+                m.baseline(old, new, bad)
+        for bad in ({**new, m.FOUNDRY[0]: "configured"},
+                    {**new, m.DISABLE[0]: "false"}, {**new, m.OWNER: "1"}):
+            with self.assertRaises(RuntimeError):
+                m.baseline(old, bad, evidence)
+
+    def test_timeout_override_bounds(self):
+        m.timeout_override({}, 1800)
+        m.timeout_override({"AzureFunctionsJobHost__functionTimeout": "00:30:00"}, 1800)
+        for value in ("-1", "00:31:00", "garbage"):
+            with self.assertRaises(RuntimeError):
+                m.timeout_override({"AzureFunctionsJobHost__functionTimeout": value}, 1800)
+
+    def test_no_unapproved_write(self):
+        cli = Mock()
+        for app, values in ((m.FLEX, {m.MODE[0]: "true"}),
+                            (m.Y1, {"RETAIL_FEATURE3_GPU_ENABLED": "true"}),
+                            ("foreign", {m.DISABLE[0]: "true"})):
+            with self.assertRaises(RuntimeError):
+                m.change(app, values, runner=cli)
+        cli.assert_not_called()
+
+    def test_stage_must_be_real_main_success(self):
+        sha = "a" * 40
+        good = {"id": 123, "path": m.STAGE_PATH, "event": "workflow_dispatch",
+                "head_branch": "main", "status": "completed", "conclusion": "success",
+                "run_attempt": 1, "head_repository": {"full_name": "saifsiddiqui59/RetailGrowthAI"},
+                "head_sha": sha}
+        m.verify_stage_meta(good, "123", sha)
+        for key, value in (("conclusion", "failure"), ("head_branch", "test"),
+                           ("event", "push"), ("run_attempt", 2), ("path", "other.yml")):
+            with self.assertRaises(RuntimeError):
+                m.verify_stage_meta({**good, key: value}, "123", sha)
+
+    def test_blob_endpoint_cannot_override_exact_storage(self):
+        prefix = ("DefaultEndpointsProtocol=https;AccountName=" + m.guard.STORAGE
+                  + ";AccountKey=synthetic-test-key;EndpointSuffix=core.windows.net")
+        self.assertTrue(m.verified_blob_connection(prefix))
+        self.assertFalse(m.verified_blob_connection(prefix + ";BlobEndpoint=https://foreign.example"))
+        self.assertFalse(m.verified_blob_connection(prefix + ";BlobEndpoint=http://"
+                                                      + m.guard.STORAGE + ".blob.core.windows.net"))

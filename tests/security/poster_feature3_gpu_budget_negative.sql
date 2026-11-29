@@ -50,3 +50,6 @@ begin
 end $$;
 rollback;
 \echo 'PASS: Feature3 GPU default OFF; shared cost ledger and service-only fenced job/outbox API'
+
+-- Run the new review-only VTON pin candidate in the existing disposable SQL suite.
+\ir poster_feature3_vton_job_pin_negative.sql

@@ -110,11 +110,11 @@ def build_local_package(http_zip, short_zip, output):
             raise
 
 
-def verify(http_zip, short_zip):
+def verify(http_zip, short_zip, output=None):
     with tempfile.TemporaryDirectory(prefix="p0249-short-index-") as directory:
         root = Path(directory) / "extracted"
         root.mkdir()
-        package = Path(directory) / "y1-46-short-worker-vendored.zip"
+        package = output if output is not None else Path(directory) / "y1-46-short-worker-vendored.zip"
         build_local_package(http_zip, short_zip, package)
         with package.open("rb") as stream:
             digest = hashlib.file_digest(stream, "sha256").hexdigest()
@@ -153,5 +153,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--http-vendored", required=True, type=Path)
     parser.add_argument("--short-source", required=True, type=Path)
+    parser.add_argument("--output", type=Path, help="Retain the exact SDK-tested ZIP for a separate protected release")
     args = parser.parse_args()
-    verify(args.http_vendored, args.short_source)
+    verify(args.http_vendored, args.short_source, args.output)
