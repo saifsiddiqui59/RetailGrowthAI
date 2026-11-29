@@ -1,0 +1,92 @@
+"""Single protected retained pair sign-in for Task 3 partial live acceptance.
+
+Never submits a valid write, creates accounts, deploys or claims full acceptance.
+"""
+import os
+import re
+import secrets
+import sys
+from datetime import date
+
+import f4_reusable_dev_fixtures as fixtures
+import p0249_retained_y1_campaign_parity as parity
+import p0249_y1_api_denials as denials
+from p0249_y1_denial_media_runner import verify_media
+
+CONFIRM = "YES-P0249-DEV-TASK3-TASK4"
+
+
+def verify_checks(subjects, report):
+    denials.validate_subjects(subjects)
+    checks = (
+        ("SIGNED_AUTH", lambda: parity.verify_auth_before_campaigns(subjects, report),
+         {"signed_not_found": 4, "invalid_denied": 8}),
+        ("PRIVATE_PNG", lambda: verify_media(subjects),
+         {"owned": 2, "foreign_denied": 2}),
+        ("API_DENIALS", lambda: denials.verify_denials(subjects, report=report),
+         {"signed_missing_private": 8, "invalid_write_denied": 8}),
+        ("SAVED_CAMPAIGNS", lambda: parity.verify_pair(subjects),
+         {"own": 4, "foreign_denied": 4, "invalid_denied": 8}),
+    )
+    failed = []
+    for label, check, expected in checks:
+        try:
+            fixtures.require(check() == expected, "INCOMPLETE_PROOF")
+        except Exception:
+            # No raw response, user, token, signed URL or exception data.
+            failed.append(label)
+            report("P0249_TASK3_" + label + "=FAILED_OR_BLOCKED")
+        else:
+            report("P0249_TASK3_" + label + "=PASS")
+    fixtures.require(not failed, "TASK3_READBACK_INCOMPLETE")
+
+
+def run(env, report=lambda _: None):
+    sha = env.get("GITHUB_SHA", "")
+    fixtures.require(env.get("RGAI_P0249_TASK3_TASK4_CONFIRM") == CONFIRM and
+                     bool(re.fullmatch(r"[0-9a-f]{40}", sha)) and
+                     sha == env.get("RGAI_REVIEWED_MAIN_SHA"), "EXACT_CONFIRM_AND_SHA_REQUIRED")
+    key = fixtures.preflight({**env, "RGAI_REUSABLE_FIXTURES_CONFIRM": fixtures.CONFIRM})
+    existing = fixtures.inventory(key)
+    fixtures.require(set(existing) == {email for _, email, _ in fixtures.ACCOUNTS}
+                     and len(set(existing.values())) == 2, "RETAINED_PAIR_REQUIRED")
+    for _, email, _ in fixtures.ACCOUNTS:
+        uid = existing[email]
+        fixtures.verify_account(fixtures.admin(key, "/" + uid), email, uid)
+    sessions = []
+    subjects = []
+    try:
+        for slot, email, name in fixtures.ACCOUNTS:
+            uid = existing[email]
+            password = secrets.token_urlsafe(36)
+            fixtures.verify_account(fixtures.admin(key, "/" + uid), email, uid)
+            fixtures.verify_account(fixtures.admin(key, "/" + uid, method="PUT",
+                                    data={"password": password}), email, uid)
+            bearer = fixtures.sign_in(email, password, uid)
+            sessions.append(bearer)
+            # Existing request inspection reuses the persisted start date.
+            subjects.append((bearer, fixtures.expected_shop(slot, name, uid),
+                             slot, date.today().isoformat()))
+        verify_checks(subjects, report)
+    finally:
+        primary_failed = sys.exc_info()[0] is not None
+        cleanup_failed = False
+        for bearer in sessions:
+            try:
+                fixtures.user_call(bearer, "/auth/v1/logout?scope=local", method="POST",
+                                   expected=(200, 204))
+            except Exception:
+                cleanup_failed = True
+                report("P0249_TASK3_LOGOUT=FAILED")
+        if cleanup_failed and not primary_failed:
+            raise RuntimeError("FIXTURE_SESSION_LOGOUT_FAILED")
+
+
+if __name__ == "__main__":
+    try:
+        run(os.environ, report=lambda line: print(line, flush=True))
+        print("P0249_TASK3_CONSOLIDATED_READBACK=PASS", flush=True)
+        print("P0249_FULL_TASK3_ACCEPTANCE=false", flush=True)
+    except Exception:
+        print("P0249_TASK3_CONSOLIDATED_READBACK=FAILED_OR_BLOCKED", file=sys.stderr)
+        raise SystemExit(2) from None

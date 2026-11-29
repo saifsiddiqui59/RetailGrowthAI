@@ -40,6 +40,7 @@ jobs:
           python3 -m unittest discover -s tests/infra -p 'test_p0249_y1_api_denials.py' -v
           python3 -m unittest discover -s tests/infra -p 'test_p0249_y1_denial_media_runner.py' -v
           python3 -m unittest discover -s tests/infra -p 'test_p0249_worker_ownership_inventory.py' -v
+          python3 -m unittest discover -s tests/infra -p 'test_p0249_task3_consolidated_readback.py' -v
   task3:
     needs: preflight
     environment: dev
@@ -55,27 +56,18 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
-      - name: Live signed auth parity (retained fixtures only)
+      - name: Live signed auth, private media, API denials and positive saved campaign parity
         env:
-          RGAI_P0249_AUTH_CONFIRM: YES-P0249-DEV-RETAINED-AUTH-ONLY
+          RGAI_P0249_TASK3_TASK4_CONFIRM: ${{ inputs.confirm }}
           RGAI_REVIEWED_MAIN_SHA: ${{ inputs.reviewed_main_sha }}
           RGAI_DEV_SERVICE_KEY: ${{ secrets.RETAIL_SUPABASE_SERVICE_ROLE_KEY }}
           RGAI_DEV_PUBLISHABLE_KEY: sb_publishable_tEqNinZfiLzrAyF4E1pAeQ_vZRvJYjq
           PYTHONPATH: ai-agents/src
-        run: python3 -u tests/e2e/p0249_retained_y1_auth_runner.py
-      - name: Live invalid-write denial and retained private PNG readback
-        if: ${{ !cancelled() }}
-        env:
-          RGAI_P0249_DENIAL_MEDIA_CONFIRM: YES-P0249-DEV-Y1-API-DENIALS-AND-MEDIA
-          RGAI_REVIEWED_MAIN_SHA: ${{ inputs.reviewed_main_sha }}
-          RGAI_DEV_SERVICE_KEY: ${{ secrets.RETAIL_SUPABASE_SERVICE_ROLE_KEY }}
-          RGAI_DEV_PUBLISHABLE_KEY: sb_publishable_tEqNinZfiLzrAyF4E1pAeQ_vZRvJYjq
-          PYTHONPATH: ai-agents/src
-        run: python3 -u tests/e2e/p0249_y1_denial_media_runner.py
+        run: python3 -u tests/e2e/p0249_task3_consolidated_readback.py
       - name: Require full Task 3 hosted acceptance (not yet implemented)
         if: ${{ !cancelled() }}
         run: |
-          echo 'BLOCKED: positive saved campaign, revoked membership, valid POST/PATCH, private signed download, and billing/queue/outbox proof are not yet wired into this gate.'
+          echo 'BLOCKED: revoked membership, valid POST/PATCH, private signed download, and billing/queue/outbox proof are not yet wired into this gate.'
           exit 1
   task4:
     needs: preflight
