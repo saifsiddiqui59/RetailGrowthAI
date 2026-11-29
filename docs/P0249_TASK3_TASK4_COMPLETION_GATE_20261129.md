@@ -87,3 +87,14 @@ paid calls or source-based hosted claim. The full gate remains blocked pending
 real POST receipt, revoked membership, signed rendered output, remaining workers
 and CPU handoff. Prior exact-head #46248319410 and artifact #46248319403 passed;
 new source requires fresh exact-head CI.
+
+## Private rendered output readback
+The same Task 3 retained sessions now verify real legacy MP4 and poster PNG
+status and short-lived signed download URLs against exact fenced output paths
+for each saved fixture day. Both shops must have exactly one successful job
+of each type; byte digest/length must agree with the direct JWT-authenticated
+private object read. No URL, JWT, output bytes or identifier is emitted.
+Reciprocal foreign and missing/modified JWT denials apply to both status and
+download. No rendering or job submission occurs; format-header checks do
+not replace full Task 4 FFprobe/decode and actual worker acceptance. Missing
+rendered fixtures fail closed. Source-only; no new hosted run.

@@ -14,6 +14,7 @@ import p0249_retained_y1_campaign_parity as parity
 import p0249_y1_api_denials as denials
 from p0249_y1_denial_media_runner import verify_media
 import p0249_saved_write_ledger as saved_writes
+import p0249_rendered_download_readback as rendered_downloads
 
 CONFIRM = "YES-P0249-DEV-TASK3-TASK4"
 
@@ -34,6 +35,8 @@ def verify_checks(subjects, report, key=None, allow_patch=False):
         checks += (("SAVED_WRITE_LEDGER", lambda: saved_writes.verify(subjects, key, allow_patch=allow_patch),
                     {"reservation_outbox": 2, "own_patch": 2 if allow_patch else 0,
                      "foreign_patch_denied": 2 if allow_patch else 0}),)
+    checks += (("RENDERED_DOWNLOADS", lambda: rendered_downloads.verify(subjects),
+                {"own_status": 4, "own_download": 4, "foreign_or_invalid_denials": 24}),)
     failed = []
     for label, check, expected in checks:
         try:

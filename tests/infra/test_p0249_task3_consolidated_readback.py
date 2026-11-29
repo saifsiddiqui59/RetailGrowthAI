@@ -30,13 +30,15 @@ class ConsolidatedTests(unittest.TestCase):
              patch.object(m, "verify_media", return_value={"owned": 2, "foreign_denied": 2}), \
              patch.object(m.denials, "verify_denials",
                           return_value={"signed_missing_private": 8, "invalid_write_denied": 8}), \
-             patch.object(m.parity, "verify_pair", side_effect=RuntimeError("secret response")):
+             patch.object(m.parity, "verify_pair", side_effect=RuntimeError("secret response")), \
+             patch.object(m.rendered_downloads, "verify", side_effect=RuntimeError("no output")):
             with self.assertRaises(RuntimeError):
                 m.verify_checks([], reports.append)
         self.assertEqual(reports, ["P0249_TASK3_SIGNED_AUTH=PASS",
                                   "P0249_TASK3_PRIVATE_PNG=PASS",
                                   "P0249_TASK3_API_DENIALS=PASS",
-                                  "P0249_TASK3_SAVED_CAMPAIGNS=FAILED_OR_BLOCKED"])
+                                  "P0249_TASK3_SAVED_CAMPAIGNS=FAILED_OR_BLOCKED",
+                                  "P0249_TASK3_RENDERED_DOWNLOADS=FAILED_OR_BLOCKED"])
 
     def test_single_pair_rotation_and_logout_on_failed_probe(self):
         with patch.object(m.fixtures, "preflight", return_value="key"), \

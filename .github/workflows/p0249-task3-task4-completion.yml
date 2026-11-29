@@ -48,6 +48,7 @@ jobs:
           python3 -m unittest discover -s tests/infra -p 'test_p0249_stage_poster_runtime_parity.py' -v
           python3 -m unittest discover -s tests/infra -p 'test_p0249_handoff_retained_planner.py' -v
           python3 -m unittest discover -s tests/infra -p 'test_p0249_saved_write_ledger.py' -v
+          python3 -m unittest discover -s tests/infra -p 'test_p0249_rendered_download_readback.py' -v
   config:
     needs: preflight
     environment: dev
@@ -154,7 +155,7 @@ jobs:
       - name: Require full Task 3 hosted acceptance (not yet implemented)
         if: ${{ !cancelled() }}
         run: |
-          echo 'BLOCKED: revoked membership, exact authorized POST receipt and private signed render/poster download remain; the saved-write lane covers PATCH and planning quota/outbox only.'
+          echo 'BLOCKED: revoked membership and exact authorized POST receipt remain; the signed rendered-output readback requires real existing successful jobs, and the saved-write lane covers PATCH and planning quota/outbox only.'
           exit 1
   task4:
     needs: [preflight, config, planner]
