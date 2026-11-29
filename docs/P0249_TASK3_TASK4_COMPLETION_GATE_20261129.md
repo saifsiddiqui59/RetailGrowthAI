@@ -131,3 +131,14 @@ inference or blind grant retry. Lost grant acknowledgement or cancellation
 may require reviewed reconciliation; existing relations are never overwritten
 or deleted on a later run. Full gate still requires the exact signed campaign
 POST receipt from #1193 and combined hosted evidence. No live mutation here.
+
+## Workflow registration blocker repaired
+GitHub recorded zero-job failures #46252186360 and #46250317417 for this
+manual workflow definition even though separate Part 1 CI and source package
+checks passed. GitHub's contexts reference excludes runner from jobs.<id>.env;
+move the stage artifact directory to the specific executing step's env.
+A regression test checks that no job-level env uses runner/steps/job and
+keeps protected manual-only execution. The F2-F4 #1193 consumer has the same
+job-env runner scope issue; coordinate its repair with that workstream.
+This is a source registration fix, not proof of a deployed worker or successful
+dispatch. Do not merge/release based on the old four-job CI alone.
