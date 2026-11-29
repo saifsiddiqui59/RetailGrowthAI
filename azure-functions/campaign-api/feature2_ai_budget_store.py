@@ -36,16 +36,23 @@ class Feature2BudgetStore:
             raise ValueError("Invalid USD spend amount") from exc
 
     def reserve(self, *, shop_id: str, actor_id: str, operation: str,
-                max_cost_usd: float, request_id: str | None = None) -> str:
+                max_cost_usd: float, request_id: str | None = None,
+                campaign_planner: bool = False) -> str:
         if operation not in ("prompt", "campaign_copy"):
             raise ValueError("Invalid AI operation")
         sid, uid = canonical_uuid(shop_id), canonical_uuid(actor_id)
         rid = canonical_uuid(request_id) if request_id is not None else str(uuid4())
         amt = self._usd(max_cost_usd)
-        receipt = self.admin.request("rpc/feature2_reserve_ai_budget", method="POST",
-            data={"p_shop_id": sid, "p_actor_id": uid,
-                  "p_operation": operation, "p_upper_cost_usd": amt,
-                  "p_request_id": rid})
+        data = {"p_shop_id": sid, "p_actor_id": uid,
+                "p_operation": operation, "p_upper_cost_usd": amt,
+                "p_request_id": rid}
+        path = "rpc/feature2_reserve_ai_budget"
+        if campaign_planner:
+            if operation != "campaign_copy" or request_id is None:
+                raise ValueError("Explicit durable campaign identity required")
+            path = "rpc/retail_credit_planner_reserve_ai_budget"
+            del data["p_operation"]
+        receipt = self.admin.request(path, method="POST", data=data)
         try:
             return canonical_uuid(receipt)
         except (ValueError, TypeError) as exc:
@@ -53,11 +60,18 @@ class Feature2BudgetStore:
             # acknowledgement is malformed or lost.
             raise StorageUnavailable("Cannot reconcile Feature2 AI budget reservation") from exc
 
-    def settle(self, *, reservation_id: str, actual_cost_usd: float) -> None:
+    def settle(self, *, reservation_id: str, actual_cost_usd: float,
+               credit_outcome: bool | None = None) -> None:
         receipt = canonical_uuid(reservation_id)
         amt = self._usd(actual_cost_usd, allow_zero=True)
-        ok = self.admin.request("rpc/feature2_settle_ai_budget", method="POST",
-            data={"p_reservation_id": receipt, "p_actual_usd": amt})
+        data = {"p_reservation_id": receipt, "p_actual_usd": amt}
+        path = "rpc/feature2_settle_ai_budget"
+        if credit_outcome is not None:
+            if type(credit_outcome) is not bool:
+                raise ValueError("Explicit credit outcome required")
+            path = "rpc/retail_credit_feature2_settle"
+            data["p_accepted"] = credit_outcome
+        ok = self.admin.request(path, method="POST", data=data)
         if ok is not True:
             # Unsettled reservations conservatively count at their full cap.
             raise StorageUnavailable("AI charge settlement unconfirmed, hold full reservation")
@@ -97,6 +111,7 @@ class MeteredCampaignTransport:
         self.model = provider.deployment
         self.budget = Feature2BudgetStore(admin)
         self.row = row
+        self.credit_enabled = env.get("RETAIL_CREDIT_LEDGER_ENABLED") == "true"
         self.transport = transport or post_once
         self.attempted = False
 
@@ -123,7 +138,7 @@ class MeteredCampaignTransport:
             reservation = self.budget.reserve(
                 shop_id=self.row["shop_id"], actor_id=self.row["created_by"],
                 operation="campaign_copy", request_id=self.row["id"],
-                max_cost_usd=amount)
+                max_cost_usd=amount, campaign_planner=self.credit_enabled)
             response = self.transport(url, headers, body)
             usage = response["usage"]
             p, c = usage["prompt_tokens"], usage["completion_tokens"]

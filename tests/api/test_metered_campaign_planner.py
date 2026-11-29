@@ -98,3 +98,13 @@ def test_uncertain_usage_holds_reservation_and_disallows_retry(response):
         with pytest.raises(FoundryUnavailable):
             transport(URL,{},BODY)
     assert len(calls)==1 and len(admin.calls)==1
+
+
+def test_credit_enabled_planner_uses_typed_usd_only_admission():
+    admin=Admin()
+    def model(*args):
+        assert admin.calls[0][0]=="rpc/retail_credit_planner_reserve_ai_budget"
+        assert "p_operation" not in admin.calls[0][1]
+        return {"usage":{"prompt_tokens":100,"completion_tokens":200,"total_tokens":300}}
+    MeteredCampaignTransport(PROVIDER,admin,ROW,{**ENV,"RETAIL_CREDIT_LEDGER_ENABLED":"true"},model)(URL,{},BODY)
+    assert admin.calls[1][0]=="rpc/feature2_settle_ai_budget"

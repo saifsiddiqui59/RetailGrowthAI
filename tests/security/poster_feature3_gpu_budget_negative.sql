@@ -1,5 +1,10 @@
 -- Disposable PostgreSQL only. Assertions must not write hosted DEV.
 \set ON_ERROR_STOP on
+-- Stage the reviewed credit candidate in disposable PostgreSQL only.
+select to_regclass('retail_private.credit_controls') is null as credit_candidate_missing \gset
+\if :credit_candidate_missing
+\ir ../../supabase/candidates/feature1_credit_pilot_20261129.sql
+\endif
 begin;
 do $$
 declare
@@ -8,6 +13,9 @@ declare
   enabled_default text;
   allowed_count int;
 begin
+  if not exists(select 1 from pg_trigger where tgrelid='public.feature3_gpu_jobs'::regclass
+    and tgname='feature1_credit_gpu_image' and not tgisinternal) then
+    raise exception 'FAIL: GPU credit lifecycle hook missing'; end if;
   select relrowsecurity into rls_job from pg_class
     where oid='public.feature3_gpu_jobs'::regclass;
   select relrowsecurity into rls_outbox from pg_class
