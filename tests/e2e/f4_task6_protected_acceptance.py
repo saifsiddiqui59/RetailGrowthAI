@@ -1,4 +1,5 @@
 """One protected Task 6 run, using existing signed plan/render contracts."""
+import hashlib
 import json
 import os
 import re
@@ -29,6 +30,7 @@ SUPABASE = fixtures.helper.SUPABASE
 REPO = "saifsiddiqui59/RetailGrowthAI"
 CONFIRM = "YES-RETAILGROWTHAI-DEV-F2-F4-TASK6"
 TASK5_PATH = ".github/workflows/retail-dev-f2-f4-task5-acceptance.yml"
+CPU_RELEASE_PATH = ".github/workflows/retail-dev-feature4-cpu-zip-once.yml"
 F4_ROUTES = {"issue_feature4_creative_plan", "read_feature4_creative_plan",
              "review_feature4_creative_plan", "revoke_feature4_creative_plan",
              "create_feature4_render", "get_feature4_render", "download_feature4_render"}
@@ -48,6 +50,42 @@ def validate_task5(run, run_id):
             (run.get("repository") or {}).get("full_name") == REPO and
             (run.get("head_repository") or {}).get("full_name") == REPO,
             "TASK5_PROTECTED_SUCCESS_REQUIRED")
+
+
+def validate_worker_release(run, receipt, run_id):
+    """Only a real protected release can attest active source; CI/inventory cannot."""
+    require(isinstance(run, dict) and isinstance(receipt, dict) and
+            str(run.get("id")) == run_id and run.get("path") == CPU_RELEASE_PATH and
+            run.get("event") in ("push", "workflow_dispatch") and
+            run.get("head_branch") == "main" and run.get("status") == "completed" and
+            run.get("conclusion") == "success" and
+            (run.get("repository") or {}).get("full_name") == REPO and
+            (run.get("head_repository") or {}).get("full_name") == REPO,
+            "CPU_RELEASE_PROVENANCE_REQUIRED")
+    require(set(receipt) == {"schema_version","run_id","source_sha","worker_app",
+                            "package_sha256","deployment_storage_sha256",
+                            "active_package_verified","cpu_only_verified"} and
+            type(receipt["schema_version"]) is int and receipt["schema_version"] == 1 and
+            receipt["run_id"] == run_id and receipt["source_sha"] == run.get("head_sha") and
+            isinstance(receipt["source_sha"],str) and re.fullmatch(r"[0-9a-f]{40}",receipt["source_sha"]) and
+            receipt["worker_app"] == WORKER and
+            isinstance(receipt["package_sha256"],str) and SHA.fullmatch(receipt["package_sha256"]) and
+            isinstance(receipt["deployment_storage_sha256"],str) and SHA.fullmatch(receipt["deployment_storage_sha256"]) and
+            receipt["active_package_verified"] is True and receipt["cpu_only_verified"] is True,
+            "CPU_ACTIVE_RELEASE_RECEIPT_REQUIRED")
+    return receipt
+
+
+def read_receipt(path):
+    p = Path(path)
+    require(p.is_file() and not p.is_symlink() and p.stat().st_size <= 65536,
+            "CPU_RELEASE_RECEIPT_REQUIRED")
+    return json.loads(p.read_text())
+
+
+def worker_receipt(env):
+    return validate_worker_release(read_receipt(env["RGAI_TASK6_CPU_RUN_JSON"]),
+        read_receipt(env["RGAI_TASK6_CPU_RECEIPT"]), env["RGAI_TASK6_CPU_RUN_ID"])
 
 
 def guard(env):
@@ -153,6 +191,13 @@ def readiness(env):
         require(len(names) == len(listed), "F4_RUNTIME_INDEX")
         apps[name] = (site, config, names)
     check_runtime(apps, subscription=sub)
+    # Bind the current worker deployment configuration to the same protected
+    # release. A matching storage configuration alone is not active-byte proof.
+    receipt = worker_receipt(env)
+    deployment = ((apps[WORKER][0].get("properties") or {}).get("functionAppConfig") or {}).get("deployment")
+    storage = deployment.get("storage") if isinstance(deployment,dict) else None
+    require(isinstance(storage,dict) and hashlib.sha256(json.dumps(storage,sort_keys=True,separators=(",",":"),ensure_ascii=True).encode()).hexdigest() ==
+            receipt["deployment_storage_sha256"], "CPU_RELEASE_STORAGE_CHANGED")
     # Require the established exact private queue account, and real ARM
     # existence for BOTH F4 queues. No queue message read or mutation.
     from inspect_worker_ownership import exact_storage_connection, STORAGE
@@ -299,7 +344,8 @@ def run(env):
             "PATH","HOME","GITHUB_ACTIONS","GITHUB_REPOSITORY","GITHUB_REF","GITHUB_EVENT_NAME",
             "GITHUB_RUN_ATTEMPT","GITHUB_SHA","RGAI_TASK6_CONFIRM","RGAI_TASK6_MODE",
             "RGAI_REVIEWED_MAIN_SHA","AZURE_SUBSCRIPTION_ID","AZURE_CONFIG_DIR",
-            "PYTHONPATH","PLAYWRIGHT_BROWSERS_PATH","XDG_CACHE_HOME","LANG","LC_ALL")}
+            "PYTHONPATH","PLAYWRIGHT_BROWSERS_PATH","XDG_CACHE_HOME","LANG","LC_ALL",
+            "RGAI_TASK6_CPU_RUN_JSON","RGAI_TASK6_CPU_RECEIPT","RGAI_TASK6_CPU_RUN_ID")}
         proc = subprocess.run(("node", str(ROOT/"frontend/e2e/feature4-task6-protected.mjs")),
             input=json.dumps(credentials), text=True, env=child_env, cwd=ROOT,
             capture_output=True, timeout=2400, check=False)
