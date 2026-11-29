@@ -1,6 +1,11 @@
 -- Disposable CI only. Included via the existing poster*.sql security glob.
 -- Verify disabled default, then test the opt-in accounting against isolated fixture.
 \set ON_ERROR_STOP on
+select (:'HOST'='127.0.0.1' and :'PORT'='54322' and :'DBNAME'='postgres') as credit_disposable \gset
+\if :credit_disposable
+\else
+  select 1/0;
+\endif
 -- Stage the reviewed credit candidate in disposable PostgreSQL only.
 select to_regclass('retail_private.credit_controls') is null as credit_candidate_missing \gset
 \if :credit_candidate_missing
@@ -36,6 +41,8 @@ begin
  exception when insufficient_privilege then null; end;
 end $$;
 reset role;
+update public.shop_subscriptions set valid_from=now()-interval '1 day',period_start=now()-interval '1 hour'
+ where shop_id='fc000000-0000-4000-8000-000000000011';
 insert into retail_private.credit_controls(shop_id,enabled)
  values('fc000000-0000-4000-8000-000000000011',true);
 set local role service_role;
@@ -88,5 +95,89 @@ do $$ begin
   raise exception 'foreign credit read';
  exception when insufficient_privilege then null; end;
 end $$;
+
+reset role;
+-- F2 known rejected content must refund customer credits but preserve USD usage.
+insert into public.shop_ai_budget_controls(shop_id,enabled,period_cap_usd,approved_until)
+ values('fc000000-0000-4000-8000-000000000011',true,0.05,now()+interval '1 day');
+set local role service_role;
+select set_config('request.jwt.claim.role','service_role',true);
+do $$
+declare receipt uuid;
+begin
+ receipt:=public.feature2_reserve_ai_budget('fc000000-0000-4000-8000-000000000011',
+  'fc000000-0000-4000-8000-000000000001','prompt',0.001,
+  'fc000000-0000-4000-8000-000000000092');
+ if public.retail_credit_feature2_settle(receipt,0.0008,false) is distinct from true then raise exception 'F2 rejected settlement failed'; end if;
+ if public.retail_credit_feature2_settle(receipt,0.0008,false) is distinct from true then raise exception 'F2 settlement replay failed'; end if;
+ begin
+  perform public.retail_credit_feature2_settle(receipt,0.0008,true);
+  raise exception 'opposite F2 terminal outcome accepted';
+ exception when unique_violation then null; end;
+end $$;
+reset role;
+do $$ begin
+ if not exists(select 1 from public.shop_ai_spend_reservations where
+  request_id='fc000000-0000-4000-8000-000000000092' and state='SETTLED' and actual_usd=0.0008)
+ then raise exception 'F2 provider usage was lost'; end if;
+ if not exists(select 1 from retail_private.credit_reservations where shop_id='fc000000-0000-4000-8000-000000000011'
+  and operation='prompt' and state='REFUNDED' and amount=2)
+ then raise exception 'F2 customer refund not recorded'; end if;
+end $$;
+-- Distinct platform admin, audited grant and compare-and-set rate update.
+insert into retail_private.platform_admins(user_id)
+values('fc000000-0000-4000-8000-000000000002');
+set local role authenticated;
+select set_config('request.jwt.claim.role','authenticated',true);
+select set_config('request.jwt.claim.sub','fc000000-0000-4000-8000-000000000002',true);
+do $$
+declare s constant uuid:='fc000000-0000-4000-8000-000000000011';
+ k constant uuid:='fc000000-0000-4000-8000-000000000081'; v jsonb;
+begin
+ if public.retail_credit_admin_grant(s,k,20,'Verified pilot manual credit') is distinct from true then raise exception 'admin grant failed'; end if;
+ if public.retail_credit_admin_grant(s,k,20,'Verified pilot manual credit') is distinct from true then raise exception 'admin grant replay failed'; end if;
+ v:=public.retail_credit_admin_summary(s);
+ if (v->>'balance')::integer is distinct from 110 then raise exception 'grant duplicated: %',v; end if;
+ begin
+  perform public.retail_credit_admin_grant(s,k,21,'Verified pilot manual credit');
+  raise exception 'changed grant replay accepted';
+ exception when unique_violation then null; end;
+ if public.retail_credit_admin_set_rate('campaign',10,11,'Verified pilot rate correction') is distinct from true then raise exception 'rate failed'; end if;
+ begin
+  perform public.retail_credit_admin_set_rate('campaign',10,12,'Stale candidate credit rate');
+  raise exception 'stale price change accepted';
+ exception when unique_violation then null; end;
+end $$;
+reset role;
+do $$ begin
+ if (select count(*) from retail_private.credit_rate_audit where operation='campaign' and old_credits=10 and new_credits=11)<>1 then raise exception 'missing rate audit'; end if;
+end $$;
+set local role service_role;
+select set_config('request.jwt.claim.role','service_role',true);
+do $$ begin
+ if public.retail_credit_reserve('fc000000-0000-4000-8000-000000000011',
+ 'fc000000-0000-4000-8000-000000000001','campaign','fc000000-0000-4000-8000-000000000091',1) is distinct from 11::bigint
+ then raise exception 'price update not applied'; end if;
+end $$;
+reset role;
+-- Move subscription to a distinct current period. Refund remains in old wallet.
+update public.shop_subscriptions set period_start=now()
+ where shop_id='fc000000-0000-4000-8000-000000000011';
+set local role service_role;
+do $$ begin
+ if public.retail_credit_finish('fc000000-0000-4000-8000-000000000011','campaign',
+ 'fc000000-0000-4000-8000-000000000091',false) is distinct from true then raise exception 'late refund failed'; end if;
+ if public.retail_credit_reserve('fc000000-0000-4000-8000-000000000011',
+ 'fc000000-0000-4000-8000-000000000001','campaign','fc000000-0000-4000-8000-000000000093',1) is distinct from 11::bigint
+ then raise exception 'new period did not allocate allowance'; end if;
+end $$;
+reset role;
+do $$ begin
+ if (select balance from retail_private.credit_wallets where shop_id='fc000000-0000-4000-8000-000000000011'
+ and period_start=now()-interval '1 hour') is distinct from 110::bigint then raise exception 'refund moved to new period'; end if;
+ if (select balance from retail_private.credit_wallets where shop_id='fc000000-0000-4000-8000-000000000011'
+ and period_start=now()) is distinct from 89::bigint then raise exception 'renewal allowance incorrect'; end if;
+end $$;
+
 rollback;
 \echo 'PASS feature1 credit pilot disabled default, reservation, replay, refund, terminal conflict and tenant checks'

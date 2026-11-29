@@ -251,9 +251,11 @@ create function retail_private.credit_feature2_reserve()
 returns trigger language plpgsql security definer set search_path=''
 as $$
 begin
- if new.operation in ('prompt','campaign_copy') and exists(
-    select 1 from retail_private.credit_controls where shop_id=new.shop_id and enabled) then
-   perform retail_private.credit_reserve(new.shop_id,new.actor_id,new.operation,new.id,1);
+ if new.operation in ('prompt','campaign_copy') then
+   perform 1 from public.shop_subscriptions where shop_id=new.shop_id for update;
+   if exists(select 1 from retail_private.credit_controls where shop_id=new.shop_id and enabled) then
+     perform retail_private.credit_reserve(new.shop_id,new.actor_id,new.operation,new.id,1);
+   end if;
  end if;
  return new;
 end $$;
@@ -302,7 +304,7 @@ begin
      from retail_private.credit_reservations where shop_id=p_shop and period_start=s.period_start
      order by created_at desc,job_id limit 50) h;
   select coalesce(jsonb_agg(to_jsonb(g) order by g.created_at desc),'[]'::jsonb) into grants
-   from (select amount,created_at from retail_private.credit_grants
+   from (select request_id,amount,created_at from retail_private.credit_grants
      where shop_id=p_shop and period_start=s.period_start order by created_at desc,request_id limit 50) g;
   select jsonb_object_agg(operation,credits) into rate_card from retail_private.credit_rates;
   return jsonb_build_object('shop_id',p_shop,'enabled',coalesce(on_flag,false),'active',active,

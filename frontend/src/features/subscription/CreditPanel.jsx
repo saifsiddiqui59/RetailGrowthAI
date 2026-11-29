@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { creditEstimate } from './credit-estimate.mjs'
 
 export function validateCreditSummary(value, shopId) {
   if (!value || value.shop_id !== shopId || typeof value.enabled !== 'boolean' ||
@@ -24,6 +25,8 @@ export default function CreditPanel({client, shopId, admin=false}) {
   const [reason,setReason]=useState('')
   const [operation,setOperation]=useState('')
   const [rate,setRate]=useState('')
+  const [quoteOperation,setQuoteOperation]=useState('campaign')
+  const [seconds,setSeconds]=useState('5')
   const [saving,setSaving]=useState(false)
   const grant=useRef(null)
   const busy=useRef(false)
@@ -49,12 +52,12 @@ export default function CreditPanel({client, shopId, admin=false}) {
     try{
       if(await client.grantShopCredits(shopId,grant.current.id,n,why)!==true)throw Error('No confirmation')
       grant.current=null;setAmount('');setReason('');setVersion(v=>v+1)
-    }catch{setError('Grant not confirmed. Retry the identical request only; do not create a new grant.')}
+    }catch{setError('Grant not confirmed. Keep this request reference: '+grant.current?.id+'. Retry the identical request only; do not create a new grant.')}
     finally{busy.current=false;setSaving(false)}
   }
   async function submitRate(){
     const n=Number(rate), why=reason.trim(), expected=summary?.rates[operation]
-    if(busy.current||!admin||!Number.isSafeInteger(expected)||!Number.isSafeInteger(n)||n<1||n>100000||why.length<10||why.length>300)return
+    if(busy.current||grant.current||!admin||!Number.isSafeInteger(expected)||!Number.isSafeInteger(n)||n<1||n>100000||why.length<10||why.length>300)return
     busy.current=true;setSaving(true);setError('')
     try{
       if(await client.setCreditRate(operation,expected,n,why)!==true)throw Error('No confirmation')
@@ -62,6 +65,8 @@ export default function CreditPanel({client, shopId, admin=false}) {
     }catch{setError('Rate update not confirmed. Refresh before making another change.');setSummary(null)}
     finally{busy.current=false;setSaving(false)}
   }
+  let estimate=null
+  try { if(summary) estimate=creditEstimate(summary.rates,quoteOperation,quoteOperation==='premium_motion_second'?Number(seconds):1) } catch { /* No estimated cost on invalid input. */ }
   return <section aria-label="AI credit pilot" className="panel">
     <button type="button" className="subtle-button" onClick={()=>setOpen(v=>!v)} aria-expanded={open}>{open?'Hide AI credits':'View AI credits'}</button>
     {open&&<>
@@ -74,9 +79,16 @@ export default function CreditPanel({client, shopId, admin=false}) {
         <p>Candidate period allowance: {summary.allowance}. No payments enabled.</p>
         <h4>Candidate credit rate card</h4>
         <ul>{Object.entries(summary.rates).map(([key,n])=><li key={key}>{key.replaceAll('_',' ')}: {n} credits</li>)}</ul>
+        <h4>Estimate credits before generation</h4>
+        <label>AI operation <select value={quoteOperation} onChange={e=>setQuoteOperation(e.target.value)}>
+          {Object.keys(summary.rates).map(k=><option key={k} value={k}>{k.replaceAll('_',' ')}</option>)}
+        </select></label>
+        {quoteOperation==='premium_motion_second'&&<label>Motion duration (seconds) <input type="number" min="1" max="1000" value={seconds} onChange={e=>setSeconds(e.target.value)}/></label>}
+        <p role="status">{estimate===null?'Estimate unavailable':estimate+' estimated credits'}{estimate!==null&&summary.enabled&&summary.active&&estimate>summary.balance?' · insufficient balance':''}</p>
+        <p>Estimate only. Rates are applied by the server when a supported job is admitted; not all operations are activated.</p>
         <h4>Recent reservations</h4>
         {summary.history.length===0?<p>No reservations in this period.</p>:<ul>{summary.history.map(h=><li key={h.operation+':'+h.job_id}>{h.operation}: {h.amount} · {h.state}</li>)}</ul>}
-        <h4>Recent additional grants</h4><ul>{summary.grants.map((g,i)=><li key={i}>{g.amount} credits · {g.created_at}</li>)}</ul>
+        <h4>Recent additional grants</h4><ul>{summary.grants.map((g,i)=><li key={i}>{g.amount} credits · {g.created_at}{admin&&g.request_id?' · '+g.request_id:''}</li>)}</ul>
         {admin&&<>
           <label>Credit audit reason <input value={reason} maxLength={300} onChange={e=>setReason(e.target.value)} disabled={saving}/></label>
           {summary.enabled&&summary.active&&<>
@@ -87,7 +99,7 @@ export default function CreditPanel({client, shopId, admin=false}) {
             <option value="">Choose operation</option>{Object.keys(summary.rates).map(k=><option key={k} value={k}>{k}</option>)}
           </select></label>
           <label>New credit rate <input type="number" min="1" max="100000" value={rate} onChange={e=>setRate(e.target.value)} disabled={saving}/></label>
-          <button type="button" onClick={submitRate} disabled={saving||!operation||!rate||reason.trim().length<10}>Update rate</button>
+          <button type="button" onClick={submitRate} disabled={saving||!!grant.current||!operation||!rate||reason.trim().length<10}>Update rate</button>
         </>}
       </>}
     </>}
