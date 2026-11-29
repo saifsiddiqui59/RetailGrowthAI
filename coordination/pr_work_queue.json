@@ -199,14 +199,19 @@
       "base_branch": "main",
       "work_owner": "manual-feature7-20261129",
       "priority": "P0",
-      "phase": "test",
-      "claim": null,
+      "phase": "coding",
+      "claim": {
+        "owner": "manual-feature7-20261129",
+        "head_sha": "16d21309599b2dafa7c6ef9860663d63e87efd33",
+        "claimed_at": "2026-11-29T13:10:53.881Z",
+        "expires_at": "2026-11-29T14:40:53.881Z"
+      },
       "checkpoint": {
         "recorded_at": "2026-11-29T11:13:43.487Z",
         "owner": "manual-feature7-20261129",
         "head_sha": "16d21309599b2dafa7c6ef9860663d63e87efd33",
         "ci_reported": "Two previous exact heads 4/4 PASS (#46254542754, #46255578602); all three blobs unchanged; #46256175384 queued",
-        "next_action": "Verify exact new-head CI; serialize merge with Y1 protected handoff. No further source changes unless a real test or implementation gap.",
+        "next_action": "Consolidate native video cutaway with existing tested private audio PR, preserve current main and no shared contract changes.",
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1210"
