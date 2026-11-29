@@ -260,20 +260,20 @@
       "pr": 1218,
       "title": "fix(#249): meter existing campaign planner before Y1 provider migration",
       "feature": "issue249",
-      "head_sha": "8cb33ea210209e39de2046b40e3eb2993819dcb3",
+      "head_sha": "77fb534ee9b4b71ddf203e0bc2bc08aa313c063e",
       "base_branch": "main",
       "work_owner": "manual-issue249",
       "priority": "P0",
-      "phase": "in-progress",
-      "claim": {
-        "owner": "manual-integration-chat-y1",
-        "head_sha": "8cb33ea210209e39de2046b40e3eb2993819dcb3",
-        "claimed_at": "2026-11-29T13:18:00Z",
-        "expires_at": "2026-11-29T14:48:00Z"
-      },
+      "phase": "test",
+      "claim": null,
       "checkpoint": {
-        "head_sha": "8cb33ea210209e39de2046b40e3eb2993819dcb3",
-        "next_action": "Review exact paid transport and active package binding; preserve protected DEV gates."
+        "owner": "manual-integration-chat-y1",
+        "head_sha": "77fb534ee9b4b71ddf203e0bc2bc08aa313c063e",
+        "commits_reported": 5,
+        "tests_reported": "Added 3 targeted synthetic regression cases; not yet executed on final head",
+        "ci_reported": "Exact #46267409857 and artifact #46267409885 pending",
+        "next_action": "Verify exact-head CI and artifact; then implement guarded existing-provider staging after authoritative pricing and budget capability verification. No activation while guard unresolved.",
+        "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1218"
     }
