@@ -9,6 +9,7 @@ import sys
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import urlencode
 from urllib.error import HTTPError
 from urllib.request import Request
 from zoneinfo import ZoneInfo
@@ -231,7 +232,7 @@ def readiness(env):
 
 
 def permit_path(shop_id, stage):
-    require(stage in ("issue", "review", "render"), "INVALID_PERMIT_STAGE")
+    require(stage in ("issue", "review", "render", "revoke"), "INVALID_PERMIT_STAGE")
     sid = fixtures.canonical(shop_id)
     # Exact deterministic create-only object in existing private DEV uploads.
     # Never register it as a media asset or use it as render input.
@@ -309,6 +310,75 @@ def review(subject, item, *, mode, verify):
     return approved
 
 
+def verify_render_receipts(stdout, subjects, plans, key):
+    lines = [line.removeprefix("TASK6_PRIVATE_RESULT=") for line in stdout.splitlines()
+             if line.startswith("TASK6_PRIVATE_RESULT=")]
+    require(len(lines) == 1 and len(lines[0]) <= 8192, "TASK6_PRIVATE_RECEIPT_REQUIRED")
+    pair = json.loads(lines[0])
+    require(isinstance(pair, dict) and set(pair) == {"a","b"}, "TASK6_PRIVATE_RECEIPT_REQUIRED")
+    for s in subjects:
+        item = pair[s.slot]
+        job = fixtures.canonical(item.get("job_id"))
+        require(item == {"campaign_id":plans[s.slot]["campaign_id"],"plan_id":plans[s.slot]["plan_id"],
+                         "job_id":job,"status":"SUCCEEDED"}, "TASK6_PRIVATE_RECEIPT_MISMATCH")
+        # Read back exactly one actual reservation for each exact synthetic
+        # job. Never insert, refund or otherwise alter the billing ledger.
+        query = urlencode({"select":"shop_id,operation,job_id","job_id":"eq."+job,"limit":2})
+        _, rows, _, _ = fixtures.helper.request(SUPABASE+"/rest/v1/shop_usage_reservations?"+query,
+            headers=fixtures.helper.admin_headers(key), expected=(200,), timeout=25)
+        require(rows == [{"shop_id":s.shop["id"],"operation":"render","job_id":job}],
+                "TASK6_SINGLE_QUOTA_RESERVATION_REQUIRED")
+        jobs = fixtures.user_call(s.bearer,"/rest/v1/feature4_cpu_render_jobs?"+urlencode({
+            "select":"id,shop_id,campaign_id,plan_id,status","plan_id":"eq."+item["plan_id"],"limit":2}))
+        require(jobs == [{"id":job,"shop_id":s.shop["id"],"campaign_id":item["campaign_id"],
+                          "plan_id":item["plan_id"],"status":"SUCCEEDED"}], "TASK6_SINGLE_JOB_REQUIRED")
+    require(pair["a"]["job_id"] != pair["b"]["job_id"], "DISTINCT_RENDER_JOBS_REQUIRED")
+    return pair
+
+
+def finalize_revocation(subject, item, *, mode, verify):
+    """Last step only: revoke synthetic B plan after positive evidence.
+    Leave shop A's approved render available for later Y1 validation.
+    """
+    require(subject.slot == "b" and verify() is True, "FINAL_REVOKE_SCOPE")
+    pid, job = fixtures.canonical(item["plan_id"]), fixtures.canonical(item["job_id"])
+    path = "/api/feature4-creative-plans/"+pid
+    code, prior = signed_plan_api(subject.bearer,Y1,"GET",path,None)
+    require(code == 200 and prior.get("shop_id") == subject.shop["id"] and
+            prior.get("plan_id") == pid and prior.get("status") == "APPROVED",
+            "FINAL_REVOKE_SCOPE")
+    require(claim(subject,"revoke",mode), "FINAL_REVOKE_PERMIT_REQUIRED")
+    require(signed_plan_api(subject.bearer,Y1,"GET",path,None) == (200,prior),
+            "PLAN_CHANGED_BEFORE_REVOKE")
+    req = Request(Y1+path+"/revoke",method="POST",data=b"{}",
+                  headers={"Authorization":subject.bearer["Authorization"],
+                           "Content-Type":"application/json","Accept":"application/json"})
+    try:
+        with fixtures.helper.NO_REDIRECT_OPENER.open(req,timeout=25) as res:
+            require(res.status == 200 and res.geturl() == req.full_url,"REVOKE_UNCONFIRMED")
+            raw = res.read(65537)
+            require(len(raw) <= 65536,"REVOKE_UNCONFIRMED")
+            require(json.loads(raw) == {"plan_id":pid,"shop_id":subject.shop["id"],"status":"REVOKED"},
+                    "REVOKE_UNCONFIRMED")
+    except Exception:
+        raise RuntimeError("REVOKE_UNCERTAIN_RECONCILE_ONLY") from None
+    code, after = signed_plan_api(subject.bearer,Y1,"GET",path,None)
+    require(code == 200 and after.get("status") == "REVOKED" and
+            after.get("plan_id") == pid and after.get("shop_id") == subject.shop["id"],
+            "REVOCATION_NOT_PERSISTED")
+    download = Request(Y1+"/api/feature4-render-jobs/"+job+"/download",method="GET",
+                       headers={"Authorization":subject.bearer["Authorization"]})
+    try:
+        with fixtures.helper.NO_REDIRECT_OPENER.open(download,timeout=25):
+            raise RuntimeError("REVOKED_DOWNLOAD_VISIBLE")
+    except HTTPError as exc:
+        try:
+            require(exc.code == 404 and exc.geturl() == download.full_url,
+                    "REVOKED_DOWNLOAD_NOT_DENIED")
+        finally:
+            exc.close()
+
+
 def run(env):
     guard(env)
     path = Path(env["RGAI_TASK5_RUN_JSON"])
@@ -369,6 +439,13 @@ def run(env):
                 print(line, flush=True)
         require(proc.returncode == 0 and "F2F4_TASK6_STAGE=TWO_Y1_BROWSER_PREVIEWS" in proc.stdout,
                 "TASK6_RENDER_OR_PREVIEW_FAILED")
+        receipts = verify_render_receipts(proc.stdout, subjects, plans, key)
+        print("F2F4_TASK6_STAGE=ONE_JOB_AND_QUOTA_PER_SHOP", flush=True)
+        # This explicit synthetic-only finalization consumes no extra render.
+        # Recovery mode can verify positive evidence but cannot mutate/revoke.
+        finalize_revocation(next(s for s in subjects if s.slot=="b"), receipts["b"],
+                            mode=mode, verify=lambda:readiness(env))
+        print("F2F4_TASK6_STAGE=REVOKED_B_DOWNLOAD_DENIED", flush=True)
     finally:
         primary = sys.exc_info()[0] is not None
         cleanup = False
