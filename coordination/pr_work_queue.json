@@ -63,11 +63,11 @@
       "base_branch": "main",
       "work_owner": "manual-issue249-retained-parity-20261129",
       "priority": "P0",
-      "phase": "test",
+      "phase": "postmerge",
       "checkpoint": {
         "owner": "manual-issue249-retained-parity-20261129",
-        "ci": "Prior #46235477945 4/4; reconciled exact-head #46235935093 pending",
-        "next_action": "Latest main changes disjoint; require fresh 4/4 on main and PR before source-only merge; protected auth dispatch separate.",
+        "ci": "Merged 3ede8f1e after exact reconciled #46235935093 and main #46235821463 both 4/4; postmerge pending",
+        "next_action": "Verify fresh main four jobs before removing claim. Manual protected auth workflow available on main, no dispatch.",
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1171"
