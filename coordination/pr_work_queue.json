@@ -623,20 +623,19 @@
       "pr": 1212,
       "title": "Feature #1 Phase 2: consolidated AI credits and subscription enhancement",
       "feature": "shared",
-      "head_sha": "fcf825b6a49d417578681b797639129700a24638",
+      "head_sha": "a029d7d974d3d007c00eae0a852d6ef326eaca3f",
       "base_branch": "main",
       "work_owner": "manual-integration",
       "priority": "P2",
-      "phase": "in-progress",
-      "claim": {
-        "owner": "manual-integration-chat-f1-credits",
-        "head_sha": "fcf825b6a49d417578681b797639129700a24638",
-        "claimed_at": "2026-11-29T11:48:54.057Z",
-        "expires_at": "2026-11-29T13:18:54.057Z"
-      },
+      "phase": "needs-triage",
+      "claim": null,
       "checkpoint": {
-        "head_sha": "fcf825b6a49d417578681b797639129700a24638",
-        "next_action": "Add credit UI E2E and audit existing source candidate; preserve release gates."
+        "owner": "manual-integration-chat-f1-credits",
+        "head_sha": "a029d7d974d3d007c00eae0a852d6ef326eaca3f",
+        "feature_done": false,
+        "evidence_status": "worker-reported-unverified",
+        "ci_reported": "Prior fcf825b6 #46258664050 4/4 passed; browser batch fresh CI pending",
+        "next_action": "Verify new browser regressions; resolve cross-reload manual grant reconciliation; F5/F7 durable hosted contracts and protected activation remain blocked. Single PR only."
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1212"
     },
