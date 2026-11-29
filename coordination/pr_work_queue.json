@@ -488,6 +488,24 @@
         "next_action": "Verify role binding, category, paid lease and input tests; no paid execution."
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1201"
+    },
+    {
+      "pr": 1202,
+      "title": "test(F2-F4): consolidate protected Task 6 end-to-end acceptance",
+      "feature": "F2-F4",
+      "head_sha": "f45dd0f9f94540b2b10a01217bb87c4bc3d90d7e",
+      "base_branch": "main",
+      "work_owner": "manual-f2-f4-task6-20261129",
+      "priority": "P0",
+      "phase": "test",
+      "claim": null,
+      "checkpoint": {
+        "owner": "manual-f2-f4-task6-20261129",
+        "ci": "#46248865924 in_progress",
+        "next_action": "Review consolidated source and exact CI; wait Task 5 live success and actual F4 native worker release receipt and Y1 preview. No temporary infrastructure.",
+        "feature_done": false
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1202"
     }
   ],
   "last_inventory_checked_at": "2026-11-29T08:30:35.632Z"
