@@ -3,7 +3,7 @@
  */
 import { cloneElement, useEffect, useMemo, useRef, useState } from 'react'
 import { createFeature3Api } from './feature3-api.mjs'
-import { scopedFeature3Preview, createFeature3PrivateModelUrlLedger } from './feature3-private-preview.mjs'
+import { scopedFeature3Preview, createFeature3PrivateModelUrlLedger, currentFeature3ModelCatalog, modelPreviewsStillCurrent } from './feature3-private-preview.mjs'
 import Feature3GeneratedHistory from './Feature3GeneratedHistory.jsx'
 import Feature3ProductPreviewHost from './Feature3ProductPreviewHost.jsx'
 import {createFeature3PrivatePNGClient} from './feature3-private-png-client.mjs'
@@ -79,6 +79,9 @@ export default function Feature3PosterHost({ client, shopId, children }) {
       // Never load more models while a previously owned URL cannot be revoked.
       release()
       const rows = await api.listModels(scope)
+      if (!isCurrent()) return
+      const catalog = currentFeature3ModelCatalog(rows, scope)
+      if (!catalog) throw Error('Untrusted private model catalog')
       const accepted = []
       const loaded = {}
       for (const model of rows.slice(0, MAX_MODEL_PREVIEWS)) {
@@ -115,6 +118,15 @@ export default function Feature3PosterHost({ client, shopId, children }) {
         }
       }
       if (!isCurrent()) return
+      // Rights or media metadata may have changed during the bounded download
+      // batch. Read the signed catalog again before exposing any decoded pixels.
+      if (accepted.length) {
+        const fresh = await api.listModels(scope)
+        if (!isCurrent()) return
+        if (!modelPreviewsStillCurrent(catalog, accepted, fresh, scope)) {
+          throw Error('Private model approval changed during preview')
+        }
+      }
       // Registry continues to own every surviving preview URL until cleanup.
       setPreview({scope, api:provider, models:accepted, imageMap:loaded, busy:false,
         message:accepted.length
