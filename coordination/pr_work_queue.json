@@ -352,6 +352,30 @@
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1222"
+    },
+    {
+      "pr": 1223,
+      "title": "fix(#249): consolidate remaining protected acceptance readbacks",
+      "feature": "issue249",
+      "head_sha": "f9df150f9ab1805d8288d58bce8a2199b0cbd882",
+      "base_branch": "main",
+      "work_owner": "manual-issue249",
+      "priority": "P0",
+      "phase": "in-progress",
+      "claim": {
+        "owner": "manual-integration-chat-y1",
+        "head_sha": "f9df150f9ab1805d8288d58bce8a2199b0cbd882",
+        "claimed_at": "2026-11-29T19:10:00Z",
+        "expires_at": "2026-11-29T20:40:00Z"
+      },
+      "checkpoint": {
+        "owner": "manual-integration-chat-y1",
+        "head_sha": "f9df150f9ab1805d8288d58bce8a2199b0cbd882",
+        "ci_reported": "Exact #46290056293 4/4 and #46290056299 artifact passed",
+        "next_action": "source-only merge then protected recovery; full hosted acceptance not established",
+        "evidence_status": "worker-reported-unverified"
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1223"
     }
   ],
   "last_inventory_checked_at": "2026-11-29T11:57:34Z"
