@@ -314,24 +314,18 @@
       "pr": 1192,
       "title": "fix(Feature7): bound CPU speech scoring and Feature4 review captions",
       "feature": "F7",
-      "head_sha": "c564e8f6b0ad4a6eeb9cf84c0f168b8ee2feea47",
+      "head_sha": "4e628085934791c6a16b0e9dee8a93bea2b861a7",
       "base_branch": "main",
       "work_owner": "manual-feature7-20261129",
       "priority": "P0",
-      "phase": "coding",
-      "claim": {
-        "owner": "manual-feature7-20261129",
-        "head_sha": "c564e8f6b0ad4a6eeb9cf84c0f168b8ee2feea47",
-        "claimed_at": "2026-11-29T09:03:10.645Z",
-        "expires_at": "2026-11-29T10:33:10.645Z"
-      },
+      "phase": "test",
+      "claim": null,
       "checkpoint": {
-        "recorded_at": "2026-11-29T08:47:22.726Z",
+        "recorded_at": "2026-11-29T09:04:17.964Z",
         "owner": "manual-feature7-20261129",
-        "head_sha": "c564e8f6b0ad4a6eeb9cf84c0f168b8ee2feea47",
-        "ci_reported": "4/4 exact-head mandatory CI passed",
-        "self_review_comment_id": 7253328369,
-        "next_action": "Fix benchmark original WAV and independent reference provenance across actual CPU inference; bounded reads and negative tests.",
+        "head_sha": "4e628085934791c6a16b0e9dee8a93bea2b861a7",
+        "ci_reported": "Prior head 4/4; new immutable WAV/reference benchmark regression tests pending on 46245557366",
+        "next_action": "Verify exact-head mandatory jobs and provenance denial tests; no real model acceptance.",
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1192"
