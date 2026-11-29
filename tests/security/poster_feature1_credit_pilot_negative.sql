@@ -153,6 +153,23 @@ do $$ begin
 end $$;
 
 reset role;
+-- Preserve the existing trial provider-call quota, even after USD settlement.
+set local role service_role;
+select set_config('request.jwt.claim.role','service_role',true);
+do $trial_quota$
+begin
+ begin
+  perform public.feature2_reserve_ai_budget('fc000000-0000-4000-8000-000000000011',
+   'fc000000-0000-4000-8000-000000000001','prompt',0.001,
+   'fc000000-0000-4000-8000-000000000092');
+  raise exception 'Trial provider call quota was bypassed';
+ exception when sqlstate 'RG004' then null; end;
+end $trial_quota$;
+reset role;
+-- Fixture-only upgrade: retain the original period wallet snapshot (100),
+-- and allocate the Starter allowance (500) only in the next period.
+update public.shop_subscriptions set plan_code='STARTER',status='ACTIVE'
+ where shop_id='fc000000-0000-4000-8000-000000000011';
 -- F2 known rejected content must refund customer credits but preserve USD usage.
 set local role service_role;
 select set_config('request.jwt.claim.role','service_role',true);
@@ -244,7 +261,7 @@ do $$ begin
  if (select balance from retail_private.credit_wallets where shop_id='fc000000-0000-4000-8000-000000000011'
  and period_start=now()-interval '1 hour') is distinct from 110::bigint then raise exception 'refund moved to new period'; end if;
  if (select balance from retail_private.credit_wallets where shop_id='fc000000-0000-4000-8000-000000000011'
- and period_start=now()) is distinct from 89::bigint then raise exception 'renewal allowance incorrect'; end if;
+ and period_start=now()) is distinct from 489::bigint then raise exception 'renewal allowance incorrect'; end if;
 end $$;
 
 set local role authenticated;
@@ -263,7 +280,7 @@ begin
     or (v->>'charged')::bigint is distinct from 10 or (v->>'held')::bigint is distinct from 0
     or (v->>'refunded')::bigint is distinct from 23 then raise exception 'historic wallet reconciliation failed: %',v; end if;
  v:=public.retail_credit_admin_period_audit(s,now());
- if v->>'consistent' is distinct from 'true' or (v->>'balance')::bigint is distinct from 89
+ if v->>'consistent' is distinct from 'true' or (v->>'balance')::bigint is distinct from 489
     or (v->>'held')::bigint is distinct from 11 or (v->>'pending_count')::bigint is distinct from 1 then raise exception 'renewed wallet reconciliation failed: %',v; end if;
 end $$;
 reset role;

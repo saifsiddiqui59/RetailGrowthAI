@@ -63,3 +63,6 @@ Exact prior head b08984f7 passed Part 1 CI 4/4 (46267380626) and F2/F4 (46267380
 
 ## Final acceptance fixture correction
 Exact head d4f4c2c9: three mandatory jobs passed; SQL failed at test line 107 (run 46297198825). All three supplementary workflows passed. Repaired the four remaining single-dollar test delimiters, leaving all credit assertions unchanged. Recheck exact-head CI; no hosted changes.
+
+## Trial quota fixture compatibility
+Run 46311800739 reached and passed the new planner USD-only assertions, then denied the next call with RG004: existing TRIAL permits one provider call per period. Keep the provider quota unchanged; explicitly assert the denial, upgrade only the disposable subscription to STARTER, and verify the existing 100-credit wallet is preserved and the next period allocates 500 (489 after the 11-credit hold). No hosted changes. Fresh CI required.
