@@ -280,17 +280,15 @@
       "work_owner": "manual-feature7-20261129",
       "priority": "P0",
       "phase": "review",
-      "claim": {
+      "claim": null,
+      "checkpoint": {
+        "recorded_at": "2026-11-29T08:47:22.726Z",
         "owner": "manual-feature7-20261129",
         "head_sha": "2bfdd6acadd35e0827a12d016c9f1f2253146d5f",
-        "claimed_at": "2026-11-29T08:45:32.620Z",
-        "expires_at": "2026-11-29T10:15:32.620Z"
-      },
-      "checkpoint": {
-        "owner": "manual-feature7-20261129",
-        "ci": "Exact-head #46241876855 completed SUCCESS 4/4; each job verified",
-        "next_action": "Single manual main writer: recheck base, review and merge eligibility; fresh main CI before source acceptance",
-        "feature_done": false
+        "ci_reported": "4/4 exact-head mandatory CI passed",
+        "self_review_comment_id": 7253327417,
+        "next_action": "Ready for single manual main writer after other active main integrations; fresh main CI required; no hosted acceptance.",
+        "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1188"
     },
@@ -303,17 +301,15 @@
       "work_owner": "manual-feature7-20261129",
       "priority": "P0",
       "phase": "review",
-      "claim": {
+      "claim": null,
+      "checkpoint": {
+        "recorded_at": "2026-11-29T08:47:22.726Z",
         "owner": "manual-feature7-20261129",
         "head_sha": "20dda81f07772479bcb8440f23052ad5c0c96455",
-        "claimed_at": "2026-11-29T08:45:32.620Z",
-        "expires_at": "2026-11-29T10:15:32.620Z"
-      },
-      "checkpoint": {
-        "owner": "manual-feature7-20261129",
-        "ci": "Exact-head #46242123861 completed SUCCESS 4/4; each job verified",
-        "next_action": "Single manual main writer: recheck base, review and merge eligibility; fresh main CI before source acceptance",
-        "feature_done": false
+        "ci_reported": "4/4 exact-head mandatory CI passed",
+        "self_review_comment_id": 7253328007,
+        "next_action": "Ready for single manual main writer after other active main integrations; fresh main CI required; no hosted acceptance.",
+        "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1189"
     },
@@ -326,17 +322,15 @@
       "work_owner": "manual-feature7-20261129",
       "priority": "P0",
       "phase": "review",
-      "claim": {
+      "claim": null,
+      "checkpoint": {
+        "recorded_at": "2026-11-29T08:47:22.726Z",
         "owner": "manual-feature7-20261129",
         "head_sha": "c564e8f6b0ad4a6eeb9cf84c0f168b8ee2feea47",
-        "claimed_at": "2026-11-29T08:45:32.620Z",
-        "expires_at": "2026-11-29T10:15:32.620Z"
-      },
-      "checkpoint": {
-        "owner": "manual-feature7-20261129",
-        "ci": "Exact-head #46242774744 completed SUCCESS 4/4; each job verified",
-        "next_action": "Single manual main writer: recheck base, review and merge eligibility; fresh main CI before source acceptance",
-        "feature_done": false
+        "ci_reported": "4/4 exact-head mandatory CI passed",
+        "self_review_comment_id": 7253328369,
+        "next_action": "Ready for single manual main writer after other active main integrations; fresh main CI required; no hosted acceptance.",
+        "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1192"
     },
@@ -367,17 +361,15 @@
       "work_owner": "manual-feature7-20261129",
       "priority": "P0",
       "phase": "review",
-      "claim": {
+      "claim": null,
+      "checkpoint": {
+        "recorded_at": "2026-11-29T08:47:22.726Z",
         "owner": "manual-feature7-20261129",
         "head_sha": "e4b435f89a6134fc53ab924587858ca5ba57d814",
-        "claimed_at": "2026-11-29T08:45:32.620Z",
-        "expires_at": "2026-11-29T10:15:32.620Z"
-      },
-      "checkpoint": {
-        "owner": "manual-feature7-20261129",
-        "ci": "Exact-head #46243283608 completed SUCCESS 4/4; verified jobs",
-        "next_action": "Single manual main writer: recheck base, review and merge eligibility; fresh main CI before source acceptance",
-        "feature_done": false
+        "ci_reported": "4/4 exact-head mandatory CI passed",
+        "self_review_comment_id": 7253328746,
+        "next_action": "Ready for single manual main writer after other active main integrations; fresh main CI required; no hosted acceptance.",
+        "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1195"
     },
@@ -390,18 +382,14 @@
       "work_owner": "manual-feature7-20261129",
       "priority": "P0",
       "phase": "review",
-      "claim": {
-        "owner": "manual-feature7-20261129",
-        "head_sha": "b344887fe5dff51bf2f667b510cce3af079899da",
-        "claimed_at": "2026-11-29T08:45:32.620Z",
-        "expires_at": "2026-11-29T10:15:32.620Z"
-      },
+      "claim": null,
       "checkpoint": {
-        "recorded_at": "2026-11-29T08:45:32.620Z",
+        "recorded_at": "2026-11-29T08:47:22.726Z",
         "owner": "manual-feature7-20261129",
         "head_sha": "b344887fe5dff51bf2f667b510cce3af079899da",
-        "ci_reported": "Exact head #46243771552 four jobs passed; native bridge 2 tests explicitly passed; media suite 1073 tests, 11 skipped",
-        "next_action": "Source self-review and serialized integration; no live acceptance.",
+        "ci_reported": "4/4 exact-head mandatory CI passed",
+        "self_review_comment_id": 7253329149,
+        "next_action": "Ready for single manual main writer after other active main integrations; fresh main CI required; no hosted acceptance.",
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1196"
