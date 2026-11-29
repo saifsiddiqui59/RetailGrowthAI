@@ -270,8 +270,12 @@ export function createRetailClient({
   }
   // Credits are additive and explicitly opened; original quota calls stay intact.
   async function creditRpc(name, body) {
-    if (!['retail_credit_owner_summary','retail_credit_admin_summary','retail_credit_admin_grant','retail_credit_admin_set_rate'].includes(name)) throw new Error('Unsupported credit operation')
+    if (!['retail_credit_owner_summary','retail_credit_admin_summary','retail_credit_admin_grant','retail_credit_admin_set_rate','retail_credit_estimate'].includes(name)) throw new Error('Unsupported credit operation')
     return send('/rest/v1/rpc/' + name, { method: 'POST', body, token: await accessToken() })
+  }
+  async function getCreditEstimate(shopId, operation) {
+    if (!UUID_V4.test(shopId || '') || !['campaign','render','poster','feature4_cpu_render'].includes(operation)) throw new Error('Invalid credit estimate scope')
+    return creditRpc('retail_credit_estimate', { p_shop: shopId, p_operation: operation })
   }
   async function getCreditSummary(shopId, admin = false) {
     if (!UUID_V4.test(shopId || '')) throw new Error('Invalid business')
@@ -872,7 +876,7 @@ export function createRetailClient({
   return {
     configured, getStoredSession: () => session, getAccessToken: accessToken,
     signIn, signUp, signOut, getUser, requestPasswordReset, acceptEmailLinkSession, updatePassword,
-    listShops, createShop, getShopSubscription, getShopMetrics, getShopUsage, getCreditSummary, grantShopCredits, setCreditRate,
+    listShops, createShop, getShopSubscription, getShopMetrics, getShopUsage, getCreditSummary, getCreditEstimate, grantShopCredits, setCreditRate,
     isPlatformAdmin, getPlatformSummary, listPlatformShops, setPlatformSubscription,
     listPlatformNotifications, setPlatformNotificationRead, listPlatformSubscriptionWatch,
     getOnboardingStatus, listPlatformOnboardingRequests, reviewPlatformOnboarding, getBusinessProfile, updateBusinessProfile, listShopCalendarMonth, listFeature4SourceDays, issueFeature4CreativePlan, listFeature4CreativePlans, reviewFeature4CreativePlan, revokeFeature4CreativePlan, listMediaAssets, listMediaAssetsPage, listMediaAssetsKeysetPage, listRetailerInbox, setRetailerInboxRead, downloadPrivateImage, uploadImageAsset, uploadModelOriginal,

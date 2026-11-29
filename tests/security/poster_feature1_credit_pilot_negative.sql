@@ -29,6 +29,12 @@ declare v jsonb;
 begin
  v:=public.retail_credit_owner_summary('fc000000-0000-4000-8000-000000000011');
  if v->>'enabled'<>'false' or v->>'balance' is not null then raise exception 'pilot not disabled'; end if;
+ v:=public.retail_credit_estimate('fc000000-0000-4000-8000-000000000011','campaign');
+ if v->>'enabled' is distinct from 'false' or v->>'credits' is not null then raise exception 'disabled estimate exposed a charge'; end if;
+ begin
+  perform public.retail_credit_estimate('fc000000-0000-4000-8000-000000000011','premium_motion_second');
+  raise exception 'unintegrated operation was quoted';
+ exception when invalid_parameter_value then null; end;
  begin
    perform public.retail_credit_reserve('fc000000-0000-4000-8000-000000000011',
     'fc000000-0000-4000-8000-000000000001','campaign','fc000000-0000-4000-8000-000000000021',1);
@@ -79,6 +85,9 @@ insert into public.campaigns(id,shop_id,created_by,brief,start_date) values
 do $$ declare v jsonb; begin
  v:=public.retail_credit_owner_summary('fc000000-0000-4000-8000-000000000011');
  if (v->>'balance')::integer<>90 then raise exception 'expected exactly one 10-credit hold: %',v; end if;
+ v:=public.retail_credit_estimate('fc000000-0000-4000-8000-000000000011','campaign');
+ if v->>'enabled' is distinct from 'true' or (v->>'credits')::integer is distinct from 10 or v ? 'balance' then
+   raise exception 'incorrect or overbroad action estimate: %',v; end if;
 end $$;
 reset role;
 update public.campaigns set status='DRAFT' where id='fc000000-0000-4000-8000-000000000023';
@@ -93,6 +102,10 @@ do $$ begin
  begin
   perform public.retail_credit_owner_summary('fc000000-0000-4000-8000-000000000011');
   raise exception 'foreign credit read';
+ exception when insufficient_privilege then null; end;
+ begin
+  perform public.retail_credit_estimate('fc000000-0000-4000-8000-000000000011','campaign');
+  raise exception 'foreign quote accepted';
  exception when insufficient_privilege then null; end;
 end $$;
 

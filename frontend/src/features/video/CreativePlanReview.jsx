@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Button } from '../../components/ui/button.jsx'
 import { Card } from '../../components/ui/card.jsx'
+import ActionCreditEstimate from '../subscription/ActionCreditEstimate.jsx'
 import { createVideoTransport } from './video-transport.mjs'
 import { findFeature4CpuRenderJob } from './feature4-cpu-job-recovery.mjs'
 
@@ -326,6 +327,7 @@ export default function CreativePlanReview({ client, user, shopId, role }) {
         {!cpuApi && <p role="status">
           The verified CPU renderer is not configured; no job or credits were used.
         </p>}
+        {cpuApi && <ActionCreditEstimate key={user.id+':'+shopId+':feature4_cpu_render'} client={client} shopId={shopId} operation="feature4_cpu_render" label="CPU Reel" />}
         {cpuApi && <Button type="button" disabled={working || lockedPlans.includes(plan.id) || cpuJob?.planId === plan.id} onClick={submitCpuRender}>
           Render approved Reel using owned media
         </Button>}

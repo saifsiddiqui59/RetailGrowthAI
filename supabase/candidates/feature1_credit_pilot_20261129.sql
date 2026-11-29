@@ -379,4 +379,31 @@ revoke all on function public.retail_credit_owner_summary(uuid),public.retail_cr
 grant execute on function public.retail_credit_owner_summary(uuid),public.retail_credit_admin_summary(uuid),
  public.retail_credit_admin_grant(uuid,uuid,integer,text,timestamptz),public.retail_credit_admin_set_rate(text,integer,integer,text)
  to authenticated;
+-- Read-only, non-binding price preview for existing durable job operations.
+-- No wallet, usage history, reservation, authorization to generate, or payment.
+create function public.retail_credit_estimate(p_shop uuid,p_operation text)
+returns jsonb language plpgsql stable security definer set search_path=''
+as $$
+declare enabled boolean; amount integer; s public.shop_subscriptions%rowtype; attached boolean;
+begin
+ if not retail_private.has_role(p_shop,array['OWNER','EDITOR']) then
+   raise exception 'Credit estimate denied' using errcode='42501'; end if;
+ if p_operation is null or p_operation not in ('campaign','render','poster','feature4_cpu_render') then
+   raise exception 'Unsupported credit estimate operation' using errcode='22023'; end if;
+ select * into s from public.shop_subscriptions where shop_id=p_shop;
+ if not found then raise exception 'Subscription missing' using errcode='RG001'; end if;
+ select c.enabled into enabled from retail_private.credit_controls c where c.shop_id=p_shop;
+ select r.credits into strict amount from retail_private.credit_rates r where r.operation=p_operation;
+ attached:=case when p_operation='feature4_cpu_render' then exists(
+   select 1 from pg_catalog.pg_trigger where tgrelid=to_regclass('public.feature4_cpu_render_jobs')
+     and tgname='feature1_credit_cpu_render' and not tgisinternal and tgenabled in ('O','A'))
+   else true end;
+ enabled:=coalesce(enabled,false) and attached;
+ return jsonb_build_object('shop_id',p_shop,'operation',p_operation,'enabled',enabled,
+   'active',s.status in ('TRIAL','ACTIVE') and now()>=s.valid_from and now()<s.valid_until and now()>=s.period_start and now()<s.period_end,
+   'credits',case when enabled then amount else null end);
+end $$;
+revoke all on function public.retail_credit_estimate(uuid,text) from public,anon;
+grant execute on function public.retail_credit_estimate(uuid,text) to authenticated;
+
 commit;
