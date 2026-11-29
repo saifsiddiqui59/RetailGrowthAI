@@ -513,18 +513,14 @@
       "work_owner": "manual-feature7-20261129",
       "priority": "P0",
       "phase": "review",
-      "claim": {
-        "owner": "manual-feature7-20261129",
-        "head_sha": "6db357fd3f5aff797353064f7bb27b13d865838c",
-        "claimed_at": "2026-11-29T09:56:27.289Z",
-        "expires_at": "2026-11-29T11:26:27.289Z"
-      },
+      "claim": null,
       "checkpoint": {
-        "recorded_at": "2026-11-29T09:50:51.625Z",
+        "recorded_at": "2026-11-29T09:56:32.899Z",
         "owner": "manual-feature7-20261129",
         "head_sha": "6db357fd3f5aff797353064f7bb27b13d865838c",
-        "ci_reported": "RetailGrowthAI Part 1 CI #46249376412 in_progress; RetailGrowthAI F7 synthetic native CPU acceptance #46249349093 in_progress; RetailGrowthAI Part 1 CI #46249349101 in_progress",
-        "next_action": "Verify four mandatory jobs and real native render smoke; fix failures. Actual approved model cohort and hosted E2E still outstanding; no paid GPU/provider or deployment.",
+        "ci_reported": "Mandatory #46249376412 4/4 PASS; native #46249349093 1/1 PASS, artifact 15304244850; media 1087 passed, 11 skipped.",
+        "self_review_comment_id": 7254100286,
+        "next_action": "Serialized source merge after latest main #46249734821 4/4; actual CPU cohort and hosted gates remain open.",
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1203"
