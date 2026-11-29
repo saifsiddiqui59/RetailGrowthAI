@@ -1,5 +1,7 @@
 """Offline tests; no hosted credentials or connections."""
 import sys
+from io import BytesIO
+from urllib.error import HTTPError
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -16,6 +18,40 @@ class ParityTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 m.read_campaign("https://example.invalid", "not-an-id", None)
             request.assert_not_called()
+
+    def test_transport_rejects_redirect_and_missing_marker(self):
+        from unittest.mock import MagicMock
+        cid = "11111111-1111-4111-8111-111111111111"
+        origin = m.ORIGINS[1]
+        url = origin + "/api/campaigns/" + cid
+        for actual_url, headers in (
+                ("https://example.invalid/other", {"X-Request-ID": "test"}),
+                (url, {})):
+            response = MagicMock()
+            response.__enter__.return_value = response
+            response.code = 200
+            response.headers = headers
+            response.geturl.return_value = actual_url
+            response.read.return_value = b'{}'
+            with patch.object(m.fixtures.helper.NO_REDIRECT_OPENER, "open",
+                              return_value=response):
+                with self.assertRaises(RuntimeError):
+                    m.read_campaign(origin, cid, None)
+
+    def test_http_denial_is_parsed_without_logging_token(self):
+        cid = "11111111-1111-4111-8111-111111111111"
+        origin = m.ORIGINS[1]
+        url = origin + "/api/campaigns/" + cid
+        error = HTTPError(url, 401, "Unauthorized",
+                          {"X-Request-ID": "test"}, BytesIO(b'{"error":"UNAUTHORIZED"}'))
+        with patch.object(m.fixtures.helper.NO_REDIRECT_OPENER, "open",
+                          side_effect=error) as request:
+            self.assertEqual(m.read_campaign(origin, cid, "synthetic.jwt.token"),
+                             (401, {"error": "UNAUTHORIZED"}))
+            req = request.call_args.args[0]
+            self.assertEqual(req.full_url, url)
+            self.assertEqual(req.get_method(), "GET")
+            self.assertEqual(req.get_header("Authorization"), "Bearer synthetic.jwt.token")
 
     def test_changed_signature(self):
         self.assertEqual(m.changed_signature("abc.def.ABC"), "abc.def.BBC")
