@@ -377,14 +377,15 @@
       "base_branch": "main",
       "work_owner": "manual-feature7-20261129",
       "priority": "P0",
-      "phase": "test",
+      "phase": "review",
       "claim": null,
       "checkpoint": {
-        "recorded_at": "2026-11-29T09:00:46.647Z",
+        "recorded_at": "2026-11-29T09:04:48.708Z",
         "owner": "manual-feature7-20261129",
         "head_sha": "0533e5c589778320b359dc8f34bd815cc3b760fb",
-        "ci_reported": "Prior head 3/4; FFmpeg suite failed only new fixture missing required nullable brand.logo_asset_id; fixed fixture, exact-head #46245245901 queued",
-        "next_action": "Verify corrected actual composition test and four jobs; no hosted acceptance.",
+        "ci_reported": "Exact corrected head #46245245901 4/4 PASS, all 3 native integration tests pass; 1074 media tests, 11 skipped",
+        "self_review_comment_id": 7253522162,
+        "next_action": "Serialized main merge after other active main verification; fresh main 4/4 required.",
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1196"
