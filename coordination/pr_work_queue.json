@@ -219,15 +219,16 @@
       "base_branch": "main",
       "work_owner": "manual-integration",
       "priority": "P2",
-      "phase": "needs-triage",
-      "claim": null,
-      "checkpoint": {
+      "phase": "in-progress",
+      "claim": {
         "owner": "manual-integration-chat-f1-credits",
         "head_sha": "2036093d6f504fe59a1dfd6daced6793a6410ddd",
-        "feature_done": false,
-        "evidence_status": "worker-reported-unverified",
-        "ci_reported": "f2209ddb9 mandatory 3/4, F3 SQL failed same syntax; F2/F4 and Y1 passed; exact-head repair CI pending",
-        "next_action": "Verify exact-head consolidated SQL acceptance. Repair real failure only; then complete authoritative F5/F7 coordinator integration. No activation."
+        "claimed_at": "2026-11-29T13:22:09.687Z",
+        "expires_at": "2026-11-29T14:52:09.687Z"
+      },
+      "checkpoint": {
+        "head_sha": "2036093d6f504fe59a1dfd6daced6793a6410ddd",
+        "next_action": "Develop source-only F5/F7 shared durable job state and transactional credit coordinator; no provider or hosted activation."
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1212"
     },
