@@ -1,0 +1,19 @@
+# Feature #1 phase 2 — credits (source candidate; OFF)
+
+One consolidated PR on `feat/feature1-credit-enhancement-20261129`. Preserve existing subscriptions, quotas, AI USD budgets, and all release guards. No payments, new server, GPU, PROD or WineShopPOS.
+
+## Reuse
+Adapted selected reserve/refund patterns from Ledger Fortress at pinned Apache-2.0 commit ea9bacdc741e53b4298ec9d8d130209429535865. Names, locking, period allocation, permissions, terminal states and grants are modified for RetailGrowthAI. Full license accompanies the source. No imported Stripe code or external runtime.
+
+## Delivered candidate
+- Additive migration `supabase/migrations/20261129160000_feature1_credit_pilot.sql` with per-shop opt-in OFF, candidate plan allowances/rate card, period-scoped wallets, durable reservation states, audited manual grants/rates, owner/admin summary, service-only adapter.
+- Original subscription row lock serializes wallet changes. Existing quotas and cost controls remain unchanged. Credits are reserved and settled transactionally for existing campaign/render jobs. Refund goes to original period; ambiguous outcomes stay held. No browser mutation of wallets.
+- Existing subscription/admin screens gain a manually opened credit panel (no extra requests for existing users by default).
+- Initial disposable SQL regression covers disabled defaults, actor permission, idempotency, insufficient credits, refund, opposite terminal, campaign integration and cross-shop denial. Existing CI picks up test via poster SQL glob; no shared workflow changes.
+
+## Open within this same PR before activation
+- Verify exact stable actor fields and terminal states for poster/GPU and separately installed Feature4 CPU candidate tables, then wire their transactions without double billing. Feature2 synchronous prompt/copy completion must distinguish confirmed failure from actual zero-cost success. Feature5 and Feature7 hosted durable admission/terminal paths are not present in the reviewed main tree; wire when their owners expose the accepted contracts. The generic service RPC is a boundary, not evidence these paths are connected.
+- Add real concurrent PostgreSQL tests, period rollover/refund tests, admin grant/rate audit negatives, browser tests, per-action quotes, and all feature integration proof. Validate migration ordering and exact-head four-job CI. No activation until full coverage, approved rates and protected DEV acceptance. Source-only draft; not merged, deployed or charged.
+
+## Decisions
+No separate service; integer credits, per-period snapshots and period-local manual grants; candidate rates not paid pricing. Credit controls are service-only release configuration. Existing job quotas remain additional guardrails. No automatic credit renewal beyond existing operator-managed subscription period transitions. Do not reset a period merely to grant credits. Recovery must use terminal evidence rather than blindly releasing unknown provider spend.

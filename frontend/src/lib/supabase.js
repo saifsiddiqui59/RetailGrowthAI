@@ -268,6 +268,23 @@ export function createRetailClient({
     ])
     return { campaigns, drafts, reelsReady, rendersProcessing }
   }
+  // Credits are additive and explicitly opened; original quota calls stay intact.
+  async function creditRpc(name, body) {
+    if (!['retail_credit_owner_summary','retail_credit_admin_summary','retail_credit_admin_grant','retail_credit_admin_set_rate'].includes(name)) throw new Error('Unsupported credit operation')
+    return send('/rest/v1/rpc/' + name, { method: 'POST', body, token: await accessToken() })
+  }
+  async function getCreditSummary(shopId, admin = false) {
+    if (!UUID_V4.test(shopId || '')) throw new Error('Invalid business')
+    return creditRpc(admin ? 'retail_credit_admin_summary' : 'retail_credit_owner_summary', { p_shop: shopId })
+  }
+  async function grantShopCredits(shopId, requestId, amount, reason) {
+    if (!UUID_V4.test(shopId || '') || !UUID_V4.test(requestId || '') || !Number.isSafeInteger(amount) || amount < 1 || amount > 100000 || typeof reason !== 'string' || reason.trim().length < 10 || reason.trim().length > 300) throw new Error('Invalid credit grant')
+    return creditRpc('retail_credit_admin_grant', { p_shop: shopId, p_request: requestId, p_amount: amount, p_reason: reason.trim() })
+  }
+  async function setCreditRate(operation, expected, credits, reason) {
+    if (typeof operation !== 'string' || !/^[a-z_]{1,40}$/.test(operation) || !Number.isSafeInteger(expected) || !Number.isSafeInteger(credits) || credits < 1 || credits > 100000 || typeof reason !== 'string' || reason.trim().length < 10 || reason.trim().length > 300) throw new Error('Invalid rate')
+    return creditRpc('retail_credit_admin_set_rate', { p_operation: operation, p_expected: expected, p_credits: credits, p_reason: reason.trim() })
+  }
   async function getShopUsage(shopId, periodStart) {
     if (!UUID_V4.test(shopId || '') || typeof periodStart !== 'string' ||
         !Number.isFinite(Date.parse(periodStart))) {
@@ -854,7 +871,7 @@ export function createRetailClient({
   return {
     configured, getStoredSession: () => session, getAccessToken: accessToken,
     signIn, signUp, signOut, getUser, requestPasswordReset, acceptEmailLinkSession, updatePassword,
-    listShops, createShop, getShopSubscription, getShopMetrics, getShopUsage,
+    listShops, createShop, getShopSubscription, getShopMetrics, getShopUsage, getCreditSummary, grantShopCredits, setCreditRate,
     isPlatformAdmin, getPlatformSummary, listPlatformShops, setPlatformSubscription,
     listPlatformNotifications, setPlatformNotificationRead, listPlatformSubscriptionWatch,
     getOnboardingStatus, listPlatformOnboardingRequests, reviewPlatformOnboarding, getBusinessProfile, updateBusinessProfile, listShopCalendarMonth, listFeature4SourceDays, issueFeature4CreativePlan, listFeature4CreativePlans, reviewFeature4CreativePlan, revokeFeature4CreativePlan, listMediaAssets, listMediaAssetsPage, listMediaAssetsKeysetPage, listRetailerInbox, setRetailerInboxRead, downloadPrivateImage, uploadImageAsset, uploadModelOriginal,

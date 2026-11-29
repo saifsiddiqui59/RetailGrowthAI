@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useRetailAuth } from '../../auth/AuthProvider.jsx'
+import CreditPanel from '../subscription/CreditPanel.jsx'
 import SubscriptionHealthPanel from './SubscriptionHealthPanel.jsx'
 import VerifiedMetricsChart from '../dashboard/VerifiedMetricsChart.jsx'
 import { Card } from '../../components/ui/card.jsx'
@@ -321,6 +322,7 @@ export default function PlatformAdmin() {
     </Card>
     {editing && <Card className="panel platform-edit" aria-label="Admin subscription editor">
       <h2>Manage {editing.name}</h2>
+      <CreditPanel key={editing.shop_id} client={client} shopId={editing.shop_id} admin />
       <p>Changes are applied only after explicit confirmation and are logged with the acting user and reason. Changing a plan starts a new usage period; historic usage is preserved.</p>
       <form onSubmit={save}>
         <label>Subscription tier

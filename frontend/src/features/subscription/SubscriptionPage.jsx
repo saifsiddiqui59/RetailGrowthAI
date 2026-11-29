@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import CreditPanel from './CreditPanel.jsx'
 import { useRetailAuth } from '../../auth/AuthProvider.jsx'
 import { PLAN_LIMITS, presentSubscription, subscriptionNotice } from './plan-display.mjs'
 
@@ -129,6 +130,7 @@ export default function SubscriptionPage() {
           <h3>Current usage · this billing period</h3>
           <Meter label="Campaign jobs" meter={summary.meters.campaign} />
           <Meter label="Video render jobs" meter={summary.meters.render} />
+          <CreditPanel key={shopId} client={client} shopId={shopId} />
           <p className="plan-fineprint">These are atomic job reservations, not post impressions or paid invoices. Once your plan expires or a limit is reached, new campaign/render spending is denied by the backend; existing drafts remain viewable.</p>
         </>}
       </section>}
