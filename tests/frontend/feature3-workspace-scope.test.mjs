@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { feature3ContextKey } from '../../frontend/src/features/creative/feature3-context.mjs'
-import { createFeature3DraftWriteGuard } from '../../frontend/src/features/creative/feature3-draft-write-guard.mjs'
+import { createFeature3DraftWriteGuard, sharedFeature3DraftWriteGuard } from '../../frontend/src/features/creative/feature3-draft-write-guard.mjs'
 import {
   scopedFeature3WorkspaceValue,currentFeature3WorkspaceRequest,
   createFeature3WorkspaceReadGate,feature3DraftMediaReady,
@@ -236,7 +236,7 @@ test('F3-09 reconciled save guard is mounted on the signed private workspace, no
   const source=await readFile(new URL(
     '../../frontend/src/features/creative/Feature3SecureDraftWorkspace.jsx',import.meta.url),'utf8')
   for(const usage of [
-    'createFeature3DraftWriteGuard()', 'writeGuard.current.begin(scope,provider)',
+    'sharedFeature3DraftWriteGuard(feature3Api)', 'writeGuard.current.begin(scope,provider)',
     'writeGuard.current.unknownAfterPost(writeTicket)',
     'writeGuard.current.abortBeforePost(writeTicket)',
     'writeGuard.current.verifiedHistory(scope,provider)',
@@ -247,4 +247,88 @@ test('F3-09 reconciled save guard is mounted on the signed private workspace, no
     source.indexOf('const response=await feature3Api.saveDesign('))
   assert.ok(source.indexOf('writeGuard.current.begin(scope,provider)')<
     source.indexOf('const response=await feature3Api.saveDesign('))
+})
+
+
+test('F3-09 unresolved POST stays locked when returning to the same signed day',()=>{
+  const guard=createFeature3DraftWriteGuard(),api={}
+  const a=guard.begin(scope,api)
+  assert.ok(a)
+  guard.select(changedDay,api)
+  const b=guard.begin(changedDay,api)
+  assert.ok(b)
+  guard.select(scope,api)
+  assert.equal(guard.status(scope,api).busy,true)
+  assert.equal(guard.begin(scope,api),null)
+  assert.equal(guard.verifiedHistory(scope,api),false)
+  assert.equal(guard.unknownAfterPost(a),true)
+  assert.equal(guard.status(changedDay,api).busy,true)
+  assert.equal(guard.begin(scope,api),null)
+  assert.equal(guard.verifiedHistory(scope,api),true)
+  guard.select(changedDay,api)
+  guard.select(scope,api)
+  assert.equal(guard.resolveDeliberately(scope,api),false)
+  assert.equal(guard.verifiedHistory(scope,api),true)
+  assert.equal(guard.resolveDeliberately(scope,api),true)
+  const fresh=guard.begin(scope,api)
+  assert.ok(fresh)
+  assert.equal(guard.complete(a),false)
+  assert.equal(guard.complete(b),true)
+  assert.equal(guard.status(scope,api).busy,true)
+  assert.equal(guard.complete(fresh),true)
+})
+
+test('F3-09 a late failure in a nonselected day remains uncertain only for its original scope',()=>{
+  const guard=createFeature3DraftWriteGuard(),api={},otherApi={}
+  const original=guard.begin(scope,api)
+  guard.select(foreign,otherApi)
+  const other=guard.begin(foreign,otherApi)
+  assert.ok(other)
+  assert.equal(guard.unknownAfterPost(original),true)
+  assert.equal(guard.status(foreign,otherApi).busy,true)
+  assert.equal(guard.status(foreign,otherApi).uncertain,false)
+  assert.equal(guard.status(scope,otherApi).uncertain,false)
+  guard.select(scope,api)
+  assert.equal(guard.status(scope,api).uncertain,true)
+  assert.equal(guard.begin(scope,api),null)
+  assert.equal(guard.complete(other),true)
+})
+
+test('F3-09 workspace uses visit identity for receipts and only refreshes generic stale outcome',async()=>{
+  const source=await readFile(new URL(
+    '../../frontend/src/features/creative/Feature3SecureDraftWorkspace.jsx',import.meta.url),'utf8')
+  assert.ok(source.includes('activeScope.current===visit'))
+  assert.ok(source.includes('if(!currentScope(visit))'))
+  assert.ok(source.includes('const busy=stateBusy || writeStatus.busy'))
+  assert.ok(source.includes('pending.current.writeTicket===writeTicket'))
+  assert.ok(source.includes('if (!outcome.busy && !readGate.current.busy()) setBusy(false)'))
+})
+
+test('F3-09 actual keyed workspace remount retains pending and uncertain save gate for same signed API',()=>{
+ const api={},replacement={}
+ const first=sharedFeature3DraftWriteGuard(api)
+ first.select(scope,api)
+ const ticket=first.begin(scope,api)
+ assert.ok(ticket)
+ const remounted=sharedFeature3DraftWriteGuard(api)
+ assert.equal(remounted,first)
+ assert.equal(remounted.status(scope,api).busy,true)
+ assert.equal(remounted.begin(scope,api),null)
+ let notified=0
+ const stop=remounted.subscribe(()=>notified++)
+ assert.equal(first.unknownAfterPost(ticket),true)
+ assert.equal(notified,1)
+ assert.equal(remounted.status(scope,api).uncertain,true)
+ assert.equal(remounted.begin(scope,api),null)
+ assert.equal(sharedFeature3DraftWriteGuard(replacement).status(scope,replacement).uncertain,false)
+ assert.equal(remounted.verifiedHistory(scope,api),true)
+ // A newly mounted view explicitly invalidates the previous history receipt.
+ remounted.invalidateHistory(scope,api)
+ assert.equal(remounted.resolveDeliberately(scope,api),false)
+ assert.equal(remounted.verifiedHistory(scope,api),true)
+ assert.equal(remounted.resolveDeliberately(scope,api),true)
+ stop()
+ const before=notified
+ assert.ok(remounted.begin(scope,api))
+ assert.equal(notified,before)
 })
