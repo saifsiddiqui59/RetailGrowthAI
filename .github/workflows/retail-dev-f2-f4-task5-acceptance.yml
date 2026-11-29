@@ -17,19 +17,26 @@ on:
       planner_handoff_run_id:
         required: true
         type: string
-        description: Successful reviewed protected Y1 short-worker handoff run.
+        description: Protected Y1 consolidated run with successful planner job.
+      stage_run_id:
+        required: true
+        type: string
+        description: Existing successful inert-46 stage run used by the planner handoff.
 permissions:
   contents: read
   actions: read
 concurrency:
-  group: rgai-dev-live-canary
+  group: rgai-p0249-y1-five-get-release
   cancel-in-progress: false
 jobs:
   task5:
     if: github.repository == 'saifsiddiqui59/RetailGrowthAI' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
     environment: dev
+    concurrency:
+      group: rgai-dev-live-canary
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 45
     permissions:
       contents: read
       actions: read
@@ -39,6 +46,8 @@ jobs:
       RGAI_TASK5_MODE: ${{ inputs.mode }}
       RGAI_REVIEWED_MAIN_SHA: ${{ inputs.reviewed_main_sha }}
       RGAI_TASK5_HANDOFF_RUN_ID: ${{ inputs.planner_handoff_run_id }}
+      RGAI_TASK5_STAGE_RUN_ID: ${{ inputs.stage_run_id }}
+      RGAI_P0249_STAGE_ARTIFACT_DIR: ${{ runner.temp }}/stage-proof
       PYTHONPATH: ai-agents/src:tests/e2e:ops/p0249-y1-cutover
     steps:
       - uses: actions/checkout@v7
@@ -59,27 +68,29 @@ jobs:
           test "$RGAI_REVIEWED_MAIN_SHA" = "$GITHUB_SHA"
           test "$(gh api repos/saifsiddiqui59/RetailGrowthAI/git/ref/heads/main --jq .object.sha)" = "$GITHUB_SHA"
           [[ "$RGAI_TASK5_HANDOFF_RUN_ID" =~ ^[1-9][0-9]{0,19}$ ]]
+          [[ "$RGAI_TASK5_STAGE_RUN_ID" =~ ^[1-9][0-9]{0,19}$ ]]
           gh api "repos/saifsiddiqui59/RetailGrowthAI/actions/runs/$RGAI_TASK5_HANDOFF_RUN_ID" > "$RUNNER_TEMP/task5-handoff-run.json"
+          gh api "repos/saifsiddiqui59/RetailGrowthAI/actions/runs/$RGAI_TASK5_HANDOFF_RUN_ID/attempts/1/jobs?per_page=30" > "$RUNNER_TEMP/task5-handoff-jobs.json"
       - name: Run offline Task 5 regression cases
         run: python3 -m unittest discover -s tests/infra -p 'test_f4_reusable_dev_campaign*.py' -v
-      - name: Retrieve protected handoff receipt from its exact run
+      - name: Retrieve existing protected inert-stage artifact
         uses: actions/download-artifact@v4
         with:
-          name: p0249-y1-planner-handoff-receipt-${{ inputs.planner_handoff_run_id }}
-          run-id: ${{ inputs.planner_handoff_run_id }}
+          name: p0249-y1-46-inert-protected-vendored-${{ inputs.stage_run_id }}
+          run-id: ${{ inputs.stage_run_id }}
           github-token: ${{ github.token }}
           repository: saifsiddiqui59/RetailGrowthAI
-          path: ${{ runner.temp }}/task5-handoff
+          path: ${{ runner.temp }}/stage-proof
       - name: Verify handoff provenance before credentials
         env:
           RGAI_TASK5_HANDOFF_RUN_JSON: ${{ runner.temp }}/task5-handoff-run.json
-          RGAI_TASK5_HANDOFF_RECEIPT: ${{ runner.temp }}/task5-handoff/planner-handoff.json
+          RGAI_TASK5_HANDOFF_JOBS_JSON: ${{ runner.temp }}/task5-handoff-jobs.json
         run: |
           python3 - <<'PY'
           import os
           from f4_task5_protected_acceptance import read_json, validate_handoff
           validate_handoff(read_json(os.environ["RGAI_TASK5_HANDOFF_RUN_JSON"]),
-                           read_json(os.environ["RGAI_TASK5_HANDOFF_RECEIPT"]),
+                           read_json(os.environ["RGAI_TASK5_HANDOFF_JOBS_JSON"]),
                            os.environ["RGAI_TASK5_HANDOFF_RUN_ID"])
           print("F2F4_TASK5_HANDOFF_PROVENANCE=PASS")
           PY
@@ -92,8 +103,9 @@ jobs:
       - name: Verify active planner, submit retained pair once, verify saved drafts and Y1 isolation
         env:
           AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          RGAI_ACTIONS_READ_TOKEN: ${{ github.token }}
           RGAI_DEV_SERVICE_KEY: ${{ secrets.RETAIL_SUPABASE_SERVICE_ROLE_KEY }}
           RGAI_DEV_PUBLISHABLE_KEY: sb_publishable_tEqNinZfiLzrAyF4E1pAeQ_vZRvJYjq
           RGAI_TASK5_HANDOFF_RUN_JSON: ${{ runner.temp }}/task5-handoff-run.json
-          RGAI_TASK5_HANDOFF_RECEIPT: ${{ runner.temp }}/task5-handoff/planner-handoff.json
+          RGAI_TASK5_HANDOFF_JOBS_JSON: ${{ runner.temp }}/task5-handoff-jobs.json
         run: python3 -u tests/e2e/f4_task5_protected_acceptance.py
