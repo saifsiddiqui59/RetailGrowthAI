@@ -384,7 +384,7 @@ create trigger feature1_credit_feature2_admission after insert on public.shop_ai
 create function public.retail_credit_planner_reserve_ai_budget(
  p_shop_id uuid,p_actor_id uuid,p_upper_cost_usd numeric,p_request_id uuid)
 returns uuid language plpgsql security definer set search_path=''
-as $
+as $$
 declare receipt uuid; previous_marker text;
 begin
  if auth.role() is distinct from 'service_role' then
@@ -401,7 +401,7 @@ begin
  receipt:=public.feature2_reserve_ai_budget(p_shop_id,p_actor_id,'campaign_copy',p_upper_cost_usd,p_request_id);
  perform set_config('retail.credit_planner_campaign',coalesce(previous_marker,''),true);
  return receipt;
-end $;
+end $$;
 revoke all on function public.retail_credit_planner_reserve_ai_budget(uuid,uuid,numeric,uuid) from public,anon,authenticated;
 grant execute on function public.retail_credit_planner_reserve_ai_budget(uuid,uuid,numeric,uuid) to service_role;
 
