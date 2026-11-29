@@ -100,15 +100,20 @@
       "base_branch": "main",
       "work_owner": "schedule-f3",
       "priority": "P0",
-      "phase": "ready-for-review",
-      "claim": null,
-      "checkpoint": {
-        "recorded_at": "2026-11-29T07:56:59Z",
+      "phase": "in-progress",
+      "claim": {
         "owner": "manual-integration-chat-feature3",
         "head_sha": "fe75b39b186616eec650ac20b0a566760e77fbb4",
-        "ci_reported": "Exact-head 46238409528 4/4 verified",
-        "evidence_status": "worker-reported-unverified",
-        "next_action": "Single main integration writer: review full exact-head diff/latest main, claim, merge with expected SHA, verify fresh main 4/4. Hosted acceptance remains open."
+        "claimed_at": "2026-11-29T08:06:45.499Z",
+        "expires_at": "2026-11-29T09:36:45.499Z"
+      },
+      "checkpoint": {
+        "recorded_at": "2026-11-29T08:06:45.499Z",
+        "owner": "manual-integration-chat-feature3",
+        "head_sha": "fe75b39b186616eec650ac20b0a566760e77fbb4",
+        "ci_reported": "Exact-head 46238409528 4/4; current main 46240423316 4/4",
+        "next_action": "Manual serialized SOURCE integration in progress for #1178 only; other main writers should defer until fresh postmerge CI. Review full diff and check latest main immediately before merge.",
+        "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1178"
     },
