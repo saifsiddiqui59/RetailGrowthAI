@@ -1,0 +1,129 @@
+name: "RetailGrowthAI #249 DEV Task 3 + Task 4 completion gate"
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Retained synthetic DEV credential rotations and read-only worker inventory; no deployment or handoff"
+        required: true
+        type: choice
+        options: [NO, YES-P0249-DEV-TASK3-TASK4]
+      reviewed_main_sha:
+        description: Exact reviewed current main SHA
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: rgai-p0249-task3-task4-completion
+  cancel-in-progress: false
+jobs:
+  preflight:
+    if: >-
+      github.repository == 'saifsiddiqui59/RetailGrowthAI' &&
+      github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_dispatch' &&
+      inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Exact reviewed source and offline regressions
+        env:
+          REVIEWED_MAIN_SHA: ${{ inputs.reviewed_main_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$REVIEWED_MAIN_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$REVIEWED_MAIN_SHA" = "$GITHUB_SHA"
+          python3 -m unittest discover -s tests/infra -p 'test_p0249_retained_y1*.py' -v
+          python3 -m unittest discover -s tests/infra -p 'test_p0249_y1_api_denials.py' -v
+          python3 -m unittest discover -s tests/infra -p 'test_p0249_y1_denial_media_runner.py' -v
+          python3 -m unittest discover -s tests/infra -p 'test_p0249_worker_ownership_inventory.py' -v
+  task3:
+    needs: preflight
+    environment: dev
+    concurrency:
+      group: rgai-dev-live-canary
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Live signed auth parity (retained fixtures only)
+        env:
+          RGAI_P0249_AUTH_CONFIRM: YES-P0249-DEV-RETAINED-AUTH-ONLY
+          RGAI_REVIEWED_MAIN_SHA: ${{ inputs.reviewed_main_sha }}
+          RGAI_DEV_SERVICE_KEY: ${{ secrets.RETAIL_SUPABASE_SERVICE_ROLE_KEY }}
+          RGAI_DEV_PUBLISHABLE_KEY: sb_publishable_tEqNinZfiLzrAyF4E1pAeQ_vZRvJYjq
+          PYTHONPATH: ai-agents/src
+        run: python3 -u tests/e2e/p0249_retained_y1_auth_runner.py
+      - name: Live invalid-write denial and retained private PNG readback
+        if: ${{ !cancelled() }}
+        env:
+          RGAI_P0249_DENIAL_MEDIA_CONFIRM: YES-P0249-DEV-Y1-API-DENIALS-AND-MEDIA
+          RGAI_REVIEWED_MAIN_SHA: ${{ inputs.reviewed_main_sha }}
+          RGAI_DEV_SERVICE_KEY: ${{ secrets.RETAIL_SUPABASE_SERVICE_ROLE_KEY }}
+          RGAI_DEV_PUBLISHABLE_KEY: sb_publishable_tEqNinZfiLzrAyF4E1pAeQ_vZRvJYjq
+          PYTHONPATH: ai-agents/src
+        run: python3 -u tests/e2e/p0249_y1_denial_media_runner.py
+      - name: Require full Task 3 hosted acceptance (not yet implemented)
+        if: ${{ !cancelled() }}
+        run: |
+          echo 'BLOCKED: positive saved campaign, revoked membership, valid POST/PATCH, private signed download, and billing/queue/outbox proof are not yet wired into this gate.'
+          exit 1
+  task4:
+    needs: preflight
+    environment: dev
+    concurrency:
+      group: rgai-p0249-y1-five-get-release
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      REVIEWED_MAIN_SHA: ${{ inputs.reviewed_main_sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Live worker ownership and planning queue inventory
+        run: python3 ops/p0249-y1-cutover/inspect_worker_ownership.py
+      - name: Require full Task 4 hosted acceptance (not yet implemented)
+        run: |
+          echo 'BLOCKED: eight short workers exclusive on Y1, old listener drain, CPU worker lease/poison/rollback and private MP4 readback are not yet wired into this gate.'
+          exit 1
+      - name: End Azure session
+        if: always()
+        run: az logout
+  completion:
+    if: always()
+    needs: [preflight, task3, task4]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    env:
+      PREFLIGHT: ${{ needs.preflight.result }}
+      TASK3: ${{ needs.task3.result }}
+      TASK4: ${{ needs.task4.result }}
+    steps:
+      - name: Require all jobs successful, never skipped
+        run: |
+          set -euo pipefail
+          printf 'Preflight=%s Task3=%s Task4=%s\n' "$PREFLIGHT" "$TASK3" "$TASK4" >> "$GITHUB_STEP_SUMMARY"
+          test "$PREFLIGHT" = success
+          test "$TASK3" = success
+          test "$TASK4" = success
+          echo 'Both Task 3 and Task 4 live acceptance jobs passed.' >> "$GITHUB_STEP_SUMMARY"
