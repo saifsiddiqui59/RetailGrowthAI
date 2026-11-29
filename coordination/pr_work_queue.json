@@ -556,19 +556,14 @@
       "work_owner": "manual-feature7-20261129",
       "priority": "P0",
       "phase": "postmerge",
-      "claim": {
-        "owner": "manual-integration-chat-feature7",
-        "head_sha": "c835bedcd3fde626e9a1c32b7215051bfdc1b484",
-        "claimed_at": "2026-11-29T10:26:42.109Z",
-        "expires_at": "2026-11-29T11:56:42.109Z"
-      },
+      "claim": null,
       "checkpoint": {
-        "recorded_at": "2026-11-29T10:27:25.088Z",
+        "recorded_at": "2026-11-29T10:33:44.248Z",
         "owner": "manual-integration-chat-feature7",
         "head_sha": "c835bedcd3fde626e9a1c32b7215051bfdc1b484",
-        "ci_reported": "Exact PR #46251311626 4/4 PASS; merged; exact-main #46252386597",
+        "ci_reported": "Exact PR #46251311626 and exact main #46252386597 4/4 PASS; real multicut/caption preview verified.",
         "self_review_comment_id": 7254439069,
-        "next_action": "Verify fresh main 4/4 before releasing serialized claim. Actual real CPU cohort, native final B-roll and hosted E2E remain open.",
+        "next_action": "Source accepted. Native B-roll and hosted acceptance continue; actual ASR still pending.",
         "evidence_status": "worker-reported-unverified",
         "merge_sha": "b2cd0b25eb43e97dc6a49317583991dcf5fec00c"
       },
