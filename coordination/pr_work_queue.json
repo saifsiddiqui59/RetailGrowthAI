@@ -219,15 +219,16 @@
       "base_branch": "main",
       "work_owner": "manual-integration",
       "priority": "P2",
-      "phase": "needs-triage",
-      "claim": null,
-      "checkpoint": {
+      "phase": "in-progress",
+      "claim": {
         "owner": "manual-integration-chat-f1-credits",
         "head_sha": "4df155a900ff205699b9fefa9ce9283c3fbd9724",
-        "feature_done": false,
-        "evidence_status": "worker-reported-unverified",
-        "ci_reported": "Prior #46260587208 4/4 + 3 supplementary passed; new estimates CI pending",
-        "next_action": "Validate action estimates exact-head CI; coordinate F5/F7 durable hosted admission/terminal contracts. No second ledger or activation. Price-lock semantics require shared API review."
+        "claimed_at": "2026-11-29T12:26:09.127Z",
+        "expires_at": "2026-11-29T13:56:09.127Z"
+      },
+      "checkpoint": {
+        "head_sha": "4df155a900ff205699b9fefa9ce9283c3fbd9724",
+        "next_action": "Consolidated source-readiness audit, release safeguards and remaining regression coverage; no small CI dispatches."
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1212"
     },
