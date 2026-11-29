@@ -258,20 +258,20 @@
       "pr": 1218,
       "title": "fix(#249): meter existing campaign planner before Y1 provider migration",
       "feature": "issue249",
-      "head_sha": "ff4df455ede17917bc28e87eb30cc7a9bdea9505",
+      "head_sha": "e720206dbc617aa54e25bcbad98aa8158d851972",
       "base_branch": "main",
       "work_owner": "manual-issue249",
       "priority": "P0",
-      "phase": "in-progress",
-      "claim": {
-        "owner": "manual-integration-chat-y1",
-        "head_sha": "ff4df455ede17917bc28e87eb30cc7a9bdea9505",
-        "claimed_at": "2026-11-29T13:40:00Z",
-        "expires_at": "2026-11-29T15:10:00Z"
-      },
+      "phase": "test",
+      "claim": null,
       "checkpoint": {
-        "head_sha": "ff4df455ede17917bc28e87eb30cc7a9bdea9505",
-        "next_action": "Actual fixture-only queue handoff guard: verified zero current ordinary subscriptions; retain Flex provider, Y1 Foundry absent, restore exact F2 activation step."
+        "owner": "manual-integration-chat-y1",
+        "head_sha": "e720206dbc617aa54e25bcbad98aa8158d851972",
+        "commits_reported": 1,
+        "tests_reported": "Added exact subscription proof, repeated drain guard, activation step receipt regression; exact previous head 4/4 + artifact pass",
+        "ci_reported": "Exact #46271729951 and artifact #46271729905 running",
+        "next_action": "After exact green + latest main check, merge #1218 and refresh protected inert package. Fixture handoff only, not credential staging; F2-F4 notified to recheck subscriptions. No ordinary activation.",
+        "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1218"
     },
