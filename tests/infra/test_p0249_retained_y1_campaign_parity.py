@@ -1,0 +1,55 @@
+"""Offline tests; no hosted credentials or connections."""
+import sys
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "e2e"))
+import p0249_retained_y1_campaign_parity as m
+
+
+class ParityTests(unittest.TestCase):
+    def test_foreign_origin_rejected_before_network(self):
+        with patch.object(m.fixtures.helper.NO_REDIRECT_OPENER, "open") as request:
+            with self.assertRaises(RuntimeError):
+                m.read_campaign("https://example.invalid", "not-an-id", None)
+            request.assert_not_called()
+
+    def test_changed_signature(self):
+        self.assertEqual(m.changed_signature("abc.def.ABC"), "abc.def.BBC")
+        self.assertEqual(m.changed_signature("abc.def.BBC"), "abc.def.ABC")
+
+    def test_service_credential_rejected(self):
+        with self.assertRaises(RuntimeError):
+            m.bearer_token({"apikey": "service-role", "Authorization": "Bearer x"},
+                           {"owner_user_id": "fixture"})
+
+    def test_pair_requires_two_subjects(self):
+        with patch.object(m.campaign, "read_saved_pair") as saved:
+            with self.assertRaises(RuntimeError):
+                m.verify_pair([])
+            saved.assert_not_called()
+
+    def test_reciprocal_parity_and_denial(self):
+        subjects = [({"session": "a"}, {"owner_user_id": "a"}, "a", "2026-11-29"),
+                    ({"session": "b"}, {"owner_user_id": "b"}, "b", "2026-11-29")]
+        pair = [{"campaign_id": "a"}, {"campaign_id": "b"}]
+        current = [{"campaign_id": "a", "status": "DRAFT", "request": {}},
+                   {"campaign_id": "b", "status": "DRAFT", "request": {}}]
+        with patch.object(m, "bearer_token", side_effect=["a.payload.ZZ", "b.payload.ZZ"]), \
+             patch.object(m.campaign, "read_saved_pair", return_value=pair), \
+             patch.object(m.campaign, "prepare", return_value={}), \
+             patch.object(m.campaign, "inspect_campaign", side_effect=[current[0], current[0], current[1], current[1]]), \
+             patch.object(m.campaign.CampaignBrief, "from_dict", return_value={}), \
+             patch.object(m.campaign, "generate_campaign", side_effect=lambda _, campaign_id: {"id": campaign_id}), \
+             patch.object(m, "read_campaign", side_effect=lambda origin, cid, token:
+                          (401, {"error": "UNAUTHORIZED"}) if token is None or token.endswith(".AZ")
+                          else (200, {"id": cid}) if token == cid + ".payload.ZZ"
+                          else (404, {"error": "NOT_FOUND"})) as call:
+            self.assertEqual(m.verify_pair(subjects),
+                             {"own": 4, "foreign_denied": 4, "invalid_denied": 8})
+            self.assertEqual(call.call_count, 16)
+
+
+if __name__ == "__main__":
+    unittest.main()
