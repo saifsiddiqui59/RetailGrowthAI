@@ -272,15 +272,20 @@
       "base_branch": "main",
       "work_owner": "manual-feature7-20261129",
       "priority": "P0",
-      "phase": "blocked",
-      "claim": null,
+      "phase": "review",
+      "claim": {
+        "owner": "manual-integration-chat-feature7",
+        "head_sha": "2bfdd6acadd35e0827a12d016c9f1f2253146d5f",
+        "claimed_at": "2026-11-29T09:32:37.275Z",
+        "expires_at": "2026-11-29T11:02:37.275Z"
+      },
       "checkpoint": {
         "recorded_at": "2026-11-29T09:19:15.251Z",
         "owner": "manual-feature7-20261129",
         "head_sha": "2bfdd6acadd35e0827a12d016c9f1f2253146d5f",
         "ci_reported": "4/4 exact-head mandatory CI passed",
         "self_review_comment_id": 7253327417,
-        "next_action": "Preserved byte-identical in consolidated #1196; hold independent merge, verify combined exact-head/main 4/4 and same blob SHA before closing as superseded. Not DONE.",
+        "next_action": "Verified exact original blobs on merged main and postmerge 4/4; close as superseded by #1196, not as separately merged.",
         "evidence_status": "worker-reported-unverified",
         "consolidated_pr": 1196,
         "consolidated_head": "0a6935b55c019e73c1f32e31c0baf1ab215cc18d"
@@ -295,15 +300,20 @@
       "base_branch": "main",
       "work_owner": "manual-feature7-20261129",
       "priority": "P0",
-      "phase": "blocked",
-      "claim": null,
+      "phase": "review",
+      "claim": {
+        "owner": "manual-integration-chat-feature7",
+        "head_sha": "20dda81f07772479bcb8440f23052ad5c0c96455",
+        "claimed_at": "2026-11-29T09:32:37.275Z",
+        "expires_at": "2026-11-29T11:02:37.275Z"
+      },
       "checkpoint": {
         "recorded_at": "2026-11-29T09:19:15.251Z",
         "owner": "manual-feature7-20261129",
         "head_sha": "20dda81f07772479bcb8440f23052ad5c0c96455",
         "ci_reported": "4/4 exact-head mandatory CI passed",
         "self_review_comment_id": 7253328007,
-        "next_action": "Preserved byte-identical in consolidated #1196; hold independent merge, verify combined exact-head/main 4/4 and same blob SHA before closing as superseded. Not DONE.",
+        "next_action": "Verified exact original blobs on merged main and postmerge 4/4; close as superseded by #1196, not as separately merged.",
         "evidence_status": "worker-reported-unverified",
         "consolidated_pr": 1196,
         "consolidated_head": "0a6935b55c019e73c1f32e31c0baf1ab215cc18d"
@@ -318,15 +328,20 @@
       "base_branch": "main",
       "work_owner": "manual-feature7-20261129",
       "priority": "P0",
-      "phase": "blocked",
-      "claim": null,
+      "phase": "review",
+      "claim": {
+        "owner": "manual-integration-chat-feature7",
+        "head_sha": "4e628085934791c6a16b0e9dee8a93bea2b861a7",
+        "claimed_at": "2026-11-29T09:32:37.275Z",
+        "expires_at": "2026-11-29T11:02:37.275Z"
+      },
       "checkpoint": {
         "recorded_at": "2026-11-29T09:19:15.251Z",
         "owner": "manual-feature7-20261129",
         "head_sha": "4e628085934791c6a16b0e9dee8a93bea2b861a7",
         "ci_reported": "Exact head #46245557366 4/4 PASS, mutation/decoder digest regression passed; 1076 media tests, 11 skipped",
         "self_review_comment_id": 7253580213,
-        "next_action": "Preserved byte-identical in consolidated #1196; hold independent merge, verify combined exact-head/main 4/4 and same blob SHA before closing as superseded. Not DONE.",
+        "next_action": "Verified exact original blobs on merged main and postmerge 4/4; close as superseded by #1196, not as separately merged.",
         "evidence_status": "worker-reported-unverified",
         "consolidated_pr": 1196,
         "consolidated_head": "0a6935b55c019e73c1f32e31c0baf1ab215cc18d"
@@ -359,15 +374,20 @@
       "base_branch": "main",
       "work_owner": "manual-feature7-20261129",
       "priority": "P0",
-      "phase": "blocked",
-      "claim": null,
+      "phase": "review",
+      "claim": {
+        "owner": "manual-integration-chat-feature7",
+        "head_sha": "e4b435f89a6134fc53ab924587858ca5ba57d814",
+        "claimed_at": "2026-11-29T09:32:37.275Z",
+        "expires_at": "2026-11-29T11:02:37.275Z"
+      },
       "checkpoint": {
         "recorded_at": "2026-11-29T09:19:15.251Z",
         "owner": "manual-feature7-20261129",
         "head_sha": "e4b435f89a6134fc53ab924587858ca5ba57d814",
         "ci_reported": "4/4 exact-head mandatory CI passed",
         "self_review_comment_id": 7253328746,
-        "next_action": "Preserved byte-identical in consolidated #1196; hold independent merge, verify combined exact-head/main 4/4 and same blob SHA before closing as superseded. Not DONE.",
+        "next_action": "Verified exact original blobs on merged main and postmerge 4/4; close as superseded by #1196, not as separately merged.",
         "evidence_status": "worker-reported-unverified",
         "consolidated_pr": 1196,
         "consolidated_head": "0a6935b55c019e73c1f32e31c0baf1ab215cc18d"
@@ -393,8 +413,8 @@
         "recorded_at": "2026-11-29T09:25:29.143Z",
         "owner": "manual-integration-chat-feature7",
         "head_sha": "0a6935b55c019e73c1f32e31c0baf1ab215cc18d",
-        "ci_reported": "Combined head 4/4, merged; exact main CI 46247316658 pending",
-        "next_action": "Verify fresh exact-main 4/4 and all 17 original blobs before source acceptance and superseded PR closures. Hold other main merges.",
+        "ci_reported": "Exact merged main #46247316658 4/4 PASS; 1088 media tests, 1077 pass, 11 skipped; all donor changed blobs verified identical.",
+        "next_action": "Close four equivalent donor PRs; release merge lease. Source acceptance only.",
         "evidence_status": "worker-reported-unverified",
         "self_review_comment_id": 7253746474,
         "merge_sha": "ae8c161c104728d4738647553c6e296dfa193b04"
