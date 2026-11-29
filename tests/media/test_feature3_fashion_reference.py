@@ -137,7 +137,7 @@ class FashionKurtiReferenceTests(unittest.TestCase):
 
     def test_vton_role_binding_preserves_durable_order_and_denies_stale_inputs(self):
         from ai_providers_v2 import InferenceJob, ProviderBlocked
-        from feature3_vton_role_binding import bind_reviewed_try_on_inputs
+        from feature3_worker_input_handoff import bind_reviewed_try_on_inputs
         bundle=self.prepare(model_asset_id=self.model_asset,model_id=self.model_id)
         ids=tuple(sorted((self.garment,self.model_asset)))
         job=InferenceJob(self.shop,self.job,"virtual_try_on",ids,category="tops")
@@ -162,6 +162,16 @@ class FashionKurtiReferenceTests(unittest.TestCase):
         from dataclasses import replace
         with self.assertRaises(ProviderBlocked):
             bind_reviewed_try_on_inputs(**{**args,"job":replace(job,category="one-pieces")})
+        # A paid lease revoked during the final private read must never
+        # produce an adapter job, even if the initial claim was valid.
+        lease_checks = []
+        def expiring_lease(*args):
+            lease_checks.append(args)
+            return len(lease_checks) == 1
+        from fashion_reference_v1 import FashionReferenceDenied
+        with self.assertRaises((ProviderBlocked, FashionReferenceDenied)):
+            bind_reviewed_try_on_inputs(**{**args,"verify_current_paid_claim":expiring_lease})
+        self.assertGreater(len(lease_checks), 1)
         self.model_data["approved_uses"]=["poster","video_reference"]
         with self.assertRaisesRegex(ProviderBlocked,"try-on use"):
             bind_reviewed_try_on_inputs(**args)
