@@ -85,10 +85,16 @@
         "owner": "manual-integration-chat-f2-f4-saved-pair",
         "head_sha": "7f6732affdf60a88267a865acad4028474ee5a36",
         "ci": "Local 22/22 Node; 9 new tests; real FFmpeg/FFprobe offline pass; five exact transferred Git blobs; Part 1 CI pending",
-        "next_action": "Inspect exact-head four jobs and fresh main; source merge only. Y1 worker #1173 and protected auth owned by parallel chat. Actual protected readiness, durable directory and plan approvals needed before hosted execution.",
+        "next_action": "Batch tested draft issuance and recovery into same source-only PR #1175; no protected deployment dispatch.",
         "feature_done": false
       },
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1175"
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1175",
+      "claim": {
+        "owner": "manual-integration-chat-f2-f4-saved-pair",
+        "head_sha": "7f6732affdf60a88267a865acad4028474ee5a36",
+        "claimed_at": "2026-11-29T07:34:55.466Z",
+        "expires_at": "2026-11-29T09:04:55.466Z"
+      }
     },
     {
       "pr": 1176,
