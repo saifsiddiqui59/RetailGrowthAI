@@ -103,7 +103,7 @@ def audio_at(path,second):
         c=sum(x*math.cos(2*math.pi*freq*i/16000) for i,x in enumerate(pcm))
         return s*s+c*c
     rms=math.sqrt(sum(x*x for x in pcm)/len(pcm))
-    checked(rms>50 and energy(880)>4*max(energy(220),1),"Original audio lost during B-roll")
+    checked(rms>50 and energy(880)>100*max(energy(220),1),"Original audio lost during B-roll")
     return round(rms,2)
 
 
@@ -124,8 +124,10 @@ def native(output,video_cutaway=False):
         # FFmpeg creates the test-only owned cutaway. No stock/customer assets.
         if video_cutaway:
             subprocess.run(["ffmpeg","-nostdin","-v","error","-f","lavfi","-i",
-                "color=c=blue:s=320x568:r=24:d=4","-f","lavfi","-i",
+                "color=c=blue:s=320x568:r=24:d=2","-f","lavfi","-i",
+                "color=c=cyan:s=320x568:r=24:d=2","-f","lavfi","-i",
                 "sine=frequency=220:sample_rate=48000:duration=4",
+                "-filter_complex","[0:v][1:v]concat=n=2:v=1:a=0[v]","-map","[v]","-map","2:a:0",
                 "-c:v","libx264","-preset","ultrafast","-threads","2","-pix_fmt","yuv420p",
                 "-c:a","aac","-t","4",str(image)],check=True,capture_output=True,timeout=30)
         else:
@@ -154,6 +156,11 @@ def native(output,video_cutaway=False):
             rgb=frame(movie,sec,"crop=64:64:(iw-64)/2:(ih-64)*0.30,scale=1:1")
             checked(len(rgb)==3 and rgb[channel]>max(rgb[i] for i in range(3) if i!=channel)+15,
                     "Decoded original/cutaway sequence incorrect")
+            colors.append(list(rgb))
+        if video_cutaway:
+            rgb=frame(movie,7.5,"crop=64:64:(iw-64)/2:(ih-64)*0.30,scale=1:1")
+            checked(len(rgb)==3 and rgb[1]>rgb[0]+50 and rgb[2]>rgb[0]+50,
+                    "Moving cutaway did not show its later cyan frame")
             colors.append(list(rgb))
         audio=[audio_at(movie,t) for t in (2,6,10)]
         # Caption is visible on a blue background. Count near-white pixels in
