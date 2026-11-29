@@ -185,21 +185,20 @@ grant execute on function public.retail_credit_reserve(uuid,uuid,text,uuid,integ
 create function retail_private.credit_job_lifecycle()
 returns trigger language plpgsql security definer set search_path=''
 as $$
-declare kind text; actor uuid; row_data jsonb; success boolean;
+declare kind text; actor uuid; success boolean;
 begin
   if tg_table_schema<>'public' then raise exception 'Invalid credit hook'; end if;
-  row_data:=to_jsonb(new);
   case tg_table_name
     when 'campaigns' then kind:='campaign'; actor:=new.created_by;
     when 'render_jobs' then kind:='render'; actor:=new.requested_by;
-    when 'poster_jobs' then kind:='poster'; actor:=(row_data->>'requested_by')::uuid;
-    when 'feature3_gpu_jobs' then kind:='image_generation'; actor:=(row_data->>'actor_id')::uuid;
-    when 'feature4_cpu_render_jobs' then kind:='feature4_cpu_render'; actor:=(row_data->>'requested_by')::uuid;
+    when 'poster_jobs' then kind:='poster'; actor:=new.requested_by;
+    when 'feature3_gpu_jobs' then kind:='image_generation'; actor:=new.requested_by;
+    when 'feature4_cpu_render_jobs' then kind:='feature4_cpu_render'; actor:=new.requested_by;
     else raise exception 'Invalid credit hook';
   end case;
   if tg_op='INSERT' then
-    -- Existing disabled shops are unchanged even when a feature has a
-    -- different actor-column mapping; missing actor fails closed on opt-in.
+    -- Same subscription lock as reserve and renewal; no opt-in race.
+    perform 1 from public.shop_subscriptions where shop_id=new.shop_id for update;
     if not exists(select 1 from retail_private.credit_controls where shop_id=new.shop_id and enabled) then return new; end if;
     if (kind='campaign' and new.status<>'PLANNING') or
        (kind<>'campaign' and new.status<>'QUEUED') then
@@ -207,6 +206,13 @@ begin
     end if;
     perform retail_private.credit_reserve(new.shop_id,actor,kind,new.id,1);
   elsif new.status is distinct from old.status then
+    if kind='campaign' and old.status<>'PLANNING' then
+      if old.status='FAILED' and exists(select 1 from retail_private.credit_reservations where
+        shop_id=new.shop_id and operation=kind and job_id=new.id and state='REFUNDED') then
+        raise exception 'Refunded campaign cannot restart' using errcode='23505';
+      end if;
+      return new; -- editorial status changes are not a second generation
+    end if;
     if (kind='campaign' and new.status in ('DRAFT','READY')) or
        (kind<>'campaign' and new.status='SUCCEEDED') then success:=true;
     elsif new.status='FAILED' then success:=false;
@@ -226,8 +232,17 @@ create trigger feature1_credit_campaign after insert or update of status on publ
  for each row execute function retail_private.credit_job_lifecycle();
 create trigger feature1_credit_render after insert or update of status on public.render_jobs
  for each row execute function retail_private.credit_job_lifecycle();
--- Other job hooks require confirmed authoritative actor and terminal columns.
--- See handoff: intentionally not attached until those contracts are verified.
+create trigger feature1_credit_poster after insert or update of status on public.poster_jobs
+ for each row execute function retail_private.credit_job_lifecycle();
+create trigger feature1_credit_gpu_image after insert or update of status on public.feature3_gpu_jobs
+ for each row execute function retail_private.credit_job_lifecycle();
+-- F4 CPU is an independently staged candidate, not in canonical migrations.
+-- Attach in this transaction if present; otherwise use the companion candidate.
+do $ begin
+  if to_regclass('public.feature4_cpu_render_jobs') is not null then
+    execute 'create trigger feature1_credit_cpu_render after insert or update of status on public.feature4_cpu_render_jobs for each row execute function retail_private.credit_job_lifecycle()';
+  end if;
+end $;
 
 create function retail_private.credit_summary(p_shop uuid)
 returns jsonb language plpgsql stable security definer set search_path=''

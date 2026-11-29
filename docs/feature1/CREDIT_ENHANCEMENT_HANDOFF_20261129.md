@@ -17,3 +17,6 @@ Adapted selected reserve/refund patterns from Ledger Fortress at pinned Apache-2
 
 ## Decisions
 No separate service; integer credits, per-period snapshots and period-local manual grants; candidate rates not paid pricing. Credit controls are service-only release configuration. Existing job quotas remain additional guardrails. No automatic credit renewal beyond existing operator-managed subscription period transitions. Do not reset a period merely to grant credits. Recovery must use terminal evidence rather than blindly releasing unknown provider spend.
+
+## Follow-up source checkpoint
+Verified actor fields in the existing poster, GPU image and F4 CPU job definitions: all use requested_by; all three use QUEUED/RUNNING/SUCCEEDED/FAILED. Added poster/GPU lifecycle hooks and conditional F4 CPU hook with separately staged attachment script. Existing poster SQL fixture now checks one credit reservation despite replay and CHARGED state on real fenced completion; GPU SQL checks hook presence, not hosted inference. Campaign editorial DRAFT/READY changes no longer re-settle previously charged work. CI for updated head required. F2 direct, F5 and F7 integrations remain open; no opt-in or deployment.
