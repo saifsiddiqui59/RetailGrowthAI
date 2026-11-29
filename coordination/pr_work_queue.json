@@ -215,24 +215,19 @@
       "pr": 1212,
       "title": "Feature #1 Phase 2: consolidated AI credits and subscription enhancement",
       "feature": "shared",
-      "head_sha": "a029d7d974d3d007c00eae0a852d6ef326eaca3f",
+      "head_sha": "9fd326f63796881a4067575bf69ec5a3c1ee6d0b",
       "base_branch": "main",
       "work_owner": "manual-integration",
       "priority": "P2",
-      "phase": "in-progress",
-      "claim": {
-        "owner": "manual-integration-chat-f1-credits",
-        "head_sha": "a029d7d974d3d007c00eae0a852d6ef326eaca3f",
-        "claimed_at": "2026-11-29T12:04:11.780Z",
-        "expires_at": "2026-11-29T13:34:11.780Z"
-      },
+      "phase": "needs-triage",
+      "claim": null,
       "checkpoint": {
         "owner": "manual-integration-chat-f1-credits",
-        "head_sha": "a029d7d974d3d007c00eae0a852d6ef326eaca3f",
+        "head_sha": "9fd326f63796881a4067575bf69ec5a3c1ee6d0b",
         "feature_done": false,
         "evidence_status": "worker-reported-unverified",
-        "ci_reported": "Prior fcf825b6 #46258664050 4/4 passed; browser batch fresh CI pending",
-        "next_action": "Verify new browser regressions; resolve cross-reload manual grant reconciliation; F5/F7 durable hosted contracts and protected activation remain blocked. Single PR only."
+        "ci_reported": "Prior #46259224862 4/4 and 3 supplementary workflows passed; latest #46260587208 pending",
+        "next_action": "Verify exact-head grant journal/period fence tests; fix owned failures. Coordinate hosted F5/F7 job contracts and locked action-level quotes; no activation, no duplicate PR."
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1212"
     },
