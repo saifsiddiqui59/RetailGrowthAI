@@ -1,3 +1,5 @@
 # F7-L/P/AG and F7-F/O — CPU benchmark and Feature4 review boundary
 
 Use existing deterministic transcript and review fixtures. Empty ASR output now scores full word deletion rather than failing the benchmark; WER token work is bounded at 3000 per input. Feature4 review packet captions deny invisible control/bidi/escaped Unicode and blank text while retaining Hindi, Marathi and emoji; cap caption count. Existing source remains review-only, with no hosted acceptance or actual model inference claimed. New regression tests and exact-head mandatory CI required. No GPU, paid inference, cloud writes, PROD or WineShopPOS. Canonical docs pending reviewed integration.
+
+Benchmark provenance extension: use bounded regular-file reads, decode the hash-verified reference snapshot before inference, recheck input bytes and the actual decoder's audio digest afterward. Regression tests simulate reference/WAV replacement and wrong decoder digest; these mocks are denial tests, not model performance evidence. Licensed model and human reference acceptance remain pending.
