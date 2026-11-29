@@ -1,16 +1,19 @@
 """Exercise actual F7 producer -> F4 compiler, with synthetic trust only."""
 import copy
+import hashlib
 import json
 from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "video-engine"))
 sys.path.insert(0, str(ROOT / "video-engine" / "feature7"))
-from creative_contract import CreativeContractError, render_inputs
+from creative_contract import CreativeContractError, render_inputs, compile_creative_reel
+from professional import VideoPlanError
 from feature4_edit_execution import execute_approved_edit, edit_decision_fingerprint
 from feature4_review_bridge import build_feature7_review_view
 from test_feature4_intent_compiler import pair, OTHER
@@ -88,6 +91,59 @@ class Feature7NativeF4BridgeTests(unittest.TestCase):
             mutate(d,s,e)
             with self.assertRaises(CreativeContractError):
                 execute_approved_edit(d,s,e)
+
+    @unittest.skipUnless(all(shutil.which(x) for x in ("ffmpeg","ffprobe")),
+                         "Requires actual CPU video codecs")
+    def test_real_local_composition_preserves_audio_and_rejects_short_source(self):
+        draft, trusted = video_pair()
+        draft["music_asset_id"]=None
+        trusted["brand"].pop("logo_asset_id")
+        view=build_feature7_review_view(draft,trusted)
+        p=sample()
+        p.update(shop_id=trusted["shop_id"],campaign_id=trusted["campaign_id"],
+                 draft=view["draft"])
+        p["grants"]=[p["grants"][0]]
+        p["grants"][0].update(shop_id=p["shop_id"],asset_id="motionwalk")
+        p["footage"][0].update(asset_id="motionwalk",broll_candidates=[])
+        run=subprocess.run(["node","--input-type=module","-e",JS],
+            input=json.dumps({"input":p,"canonical":view["canonical_draft_sha256"]}),
+            cwd=ROOT,text=True,capture_output=True,timeout=15)
+        self.assertEqual(run.returncode,0,run.stderr)
+        handoff=json.loads(run.stdout)["handoff"]
+        edits=handoff["approved_edits"]
+        trusted["edit_plan"]=handoff["snapshot_edit_plan"]
+        trusted["edit_decision_sha256"]=edit_decision_fingerprint(edits)
+        result=execute_approved_edit(draft,trusted,edits)
+        with tempfile.TemporaryDirectory(prefix="f7-f4-real-composition-") as folder:
+            base=Path(folder)
+            source_root=base/"private"
+            source_root.mkdir()
+            media_path=source_root/result["manifest"]["assets"]["motionwalk"]["path"]
+            def generate(seconds):
+                subprocess.run(["ffmpeg","-nostdin","-v","error","-y",
+                    "-f","lavfi","-i","color=c=purple:s=160x288:r=10",
+                    "-f","lavfi","-i","sine=frequency=440:sample_rate=16000",
+                    "-t",str(seconds),"-c:v","libx264","-preset","ultrafast",
+                    "-threads","1","-c:a","aac","-pix_fmt","yuv420p",str(media_path)],
+                    check=True,capture_output=True,timeout=30)
+            generate(20)
+            digest=hashlib.sha256(media_path.read_bytes()).hexdigest()
+            package=compile_creative_reel(result["request"],result["manifest"],
+                                          source_root,base/"composition")
+            html=(package/"index.html").read_text(encoding="utf-8")
+            self.assertIn('data-has-audio="true"',html)
+            trim=edits["scenes"][0]["trim_start"]
+            lowered=render_inputs(result["request"],result["manifest"])
+            self.assertEqual(lowered.plan["scenes"][0]["trim_start"],trim)
+            self.assertIn('data-media-start="'+str(trim)+'"',html)
+            staged=list((package/"assets").glob("*.mp4"))
+            self.assertEqual(len(staged),1)
+            self.assertEqual(hashlib.sha256(staged[0].read_bytes()).hexdigest(),digest)
+            self.assertEqual(hashlib.sha256(media_path.read_bytes()).hexdigest(),digest)
+            generate(2)
+            with self.assertRaisesRegex(VideoPlanError,"trim exceeds source duration"):
+                compile_creative_reel(result["request"],result["manifest"],
+                                      source_root,base/"too-short")
 
     def test_bridge_denies_non_retailer_and_foreign_sources(self):
         for mutate in (
