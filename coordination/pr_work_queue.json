@@ -413,21 +413,19 @@
       "pr": 1199,
       "title": "test(Feature3): consolidated A–D workstream acceptance",
       "feature": "F3",
-      "head_sha": "a299580185801d3aeff18fb09f9ee614c032e12f",
+      "head_sha": "8e0a0d68bf737d28dc9672d03ee17a65bfc54297",
       "base_branch": "main",
       "work_owner": "schedule-f3",
       "priority": "P0",
-      "phase": "in-progress",
-      "claim": {
-        "owner": "manual-integration-chat-feature3-batch2",
-        "head_sha": "a299580185801d3aeff18fb09f9ee614c032e12f",
-        "claimed_at": "2026-11-29T09:13:09.606Z",
-        "expires_at": "2026-11-29T10:43:09.606Z"
-      },
+      "phase": "test",
+      "claim": null,
       "checkpoint": {
         "owner": "manual-integration-chat-feature3-batch2",
-        "head_sha": "a299580185801d3aeff18fb09f9ee614c032e12f",
-        "next_action": "A failed due missing DejaVu fonts inside Playwright image. Move exact Python tests to verified Ubuntu host; preserve real Chromium browser on matching image, both mandatory for A. No tests removed."
+        "head_sha": "8e0a0d68bf737d28dc9672d03ee17a65bfc54297",
+        "recorded_at": "2026-11-29T09:14:20.177Z",
+        "ci_reported": "First run B/C/D PASS; A Python failed on missing DejaVu in browser image. Corrected runner placement, all test files unchanged. New exact-head CI pending.",
+        "next_action": "Verify all A prerequisite/browser + B/C/D jobs, inspect skips, integrate #1186 before final integrated acceptance.",
+        "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1199"
     }
