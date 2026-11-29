@@ -1,6 +1,7 @@
 """Single protected retained pair sign-in for Task 3 partial live acceptance.
 
-Never submits a valid write, creates accounts, deploys or claims full acceptance.
+Explicit saved-write consent permits no-op PATCH of existing synthetic days.
+No campaign POST, account creation, deployment or full acceptance claim.
 """
 import os
 import re
@@ -12,11 +13,12 @@ import f4_reusable_dev_fixtures as fixtures
 import p0249_retained_y1_campaign_parity as parity
 import p0249_y1_api_denials as denials
 from p0249_y1_denial_media_runner import verify_media
+import p0249_saved_write_ledger as saved_writes
 
 CONFIRM = "YES-P0249-DEV-TASK3-TASK4"
 
 
-def verify_checks(subjects, report):
+def verify_checks(subjects, report, key=None, allow_patch=False):
     denials.validate_subjects(subjects)
     checks = (
         ("SIGNED_AUTH", lambda: parity.verify_auth_before_campaigns(subjects, report),
@@ -28,6 +30,10 @@ def verify_checks(subjects, report):
         ("SAVED_CAMPAIGNS", lambda: parity.verify_pair(subjects),
          {"own": 4, "foreign_denied": 4, "invalid_denied": 8}),
     )
+    if key is not None:
+        checks += (("SAVED_WRITE_LEDGER", lambda: saved_writes.verify(subjects, key, allow_patch=allow_patch),
+                    {"reservation_outbox": 2, "own_patch": 2 if allow_patch else 0,
+                     "foreign_patch_denied": 2 if allow_patch else 0}),)
     failed = []
     for label, check, expected in checks:
         try:
@@ -67,7 +73,8 @@ def run(env, report=lambda _: None):
             # Existing request inspection reuses the persisted start date.
             subjects.append((bearer, fixtures.expected_shop(slot, name, uid),
                              slot, date.today().isoformat()))
-        verify_checks(subjects, report)
+        verify_checks(subjects, report, key=key, allow_patch=(
+            env.get("RGAI_P0249_SAVED_WRITE_CONFIRM") == "YES-P0249-DEV-VERIFY-SAVED-WRITES"))
     finally:
         primary_failed = sys.exc_info()[0] is not None
         cleanup_failed = False

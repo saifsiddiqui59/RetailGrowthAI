@@ -75,3 +75,15 @@ reviewed reconciliation of owned markers. No automated repeat handoff.
 An explicit live runtime timeout override beyond the drain bound blocks. Absence of an override is not independent proof of the original deployed host.json; the longer window is a conservative safeguard rather than complete live drain acceptance. No host timeout is changed.
 The stage artifact expires after one day; missing artifact or blob access
 blocks before any write. The workflow still fails full Task 3/4 acceptance.
+
+## Saved-write and planning reservation/outbox acceptance
+Exact retained saved drafts are now checked against signed and service-only
+quota reservations, current subscription period, SENT outbox, cleared fenced
+claim, no matching poison and reciprocal foreign ledger denial. Explicit
+VERIFY-SAVED-WRITES consent also performs a no-op PATCH on each own saved
+day after both foreign PATCH denials, then verifies the same campaign and
+unchanged ledger. No duplicate campaign POST, membership mutation, rendering,
+paid calls or source-based hosted claim. The full gate remains blocked pending
+real POST receipt, revoked membership, signed rendered output, remaining workers
+and CPU handoff. Prior exact-head #46248319410 and artifact #46248319403 passed;
+new source requires fresh exact-head CI.
