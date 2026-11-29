@@ -200,19 +200,14 @@
       "work_owner": "manual-feature7-20261129",
       "priority": "P0",
       "phase": "postmerge",
-      "claim": {
-        "owner": "manual-integration-chat-feature7",
-        "head_sha": "f9b7857fea9e4eb68f8108a65f5ad063bac7aef8",
-        "claimed_at": "2026-11-29T13:26:12.079Z",
-        "expires_at": "2026-11-29T14:56:12.079Z"
-      },
+      "claim": null,
       "checkpoint": {
-        "recorded_at": "2026-11-29T13:27:18.191Z",
+        "recorded_at": "2026-11-29T13:32:38.566Z",
         "owner": "manual-integration-chat-feature7",
         "head_sha": "f9b7857fea9e4eb68f8108a65f5ad063bac7aef8",
-        "ci_reported": "Exact PR 4/4 and actual native moving cutaway PASS; merged; exact-main #46267507490",
+        "ci_reported": "Exact PR 4/4 and native PASS; exact main #46267507490 4/4 PASS",
         "self_review_comment_id": 7256537733,
-        "next_action": "Verify exact fresh main 4/4; proceed with independent inset, reviewer integration and actual ASR gates.",
+        "next_action": "Source integration verified; hosted review and actual ASR remain open.",
         "evidence_status": "worker-reported-unverified",
         "merge_sha": "77d8c5d31a456bac9b2e784d8b0961bdb9c88a62"
       },
@@ -279,6 +274,26 @@
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1218"
+    },
+    {
+      "pr": 1219,
+      "title": "feat(Feature7): private CPU inset video preview with original audio",
+      "feature": "F7",
+      "head_sha": "4b5f3e0973327e8ab2f015285887201176f85ae0",
+      "base_branch": "main",
+      "work_owner": "manual-feature7-20261129",
+      "priority": "P0",
+      "phase": "test",
+      "claim": null,
+      "checkpoint": {
+        "recorded_at": "2026-11-29T13:32:38.566Z",
+        "owner": "manual-feature7-20261129",
+        "head_sha": "4b5f3e0973327e8ab2f015285887201176f85ae0",
+        "ci_reported": "#46267977399 in_progress",
+        "next_action": "Verify actual 1080p moving inset pixels and original audio, revocation and 4/4 mandatory CI. No hosted acceptance or shared F4 contract changes.",
+        "evidence_status": "worker-reported-unverified"
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1219"
     }
   ],
   "last_inventory_checked_at": "2026-11-29T11:57:34Z"
