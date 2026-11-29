@@ -257,11 +257,16 @@
       "work_owner": "manual-f2-f4-integration-20261129",
       "priority": "P0",
       "phase": "test",
-      "claim": null,
+      "claim": {
+        "owner": "manual-f2-f4-integration-20261129",
+        "head_sha": "46f18d55f7f2d15c4a4402e198ef9b06cd1d9cb6",
+        "claimed_at": "2026-11-29T08:43:00Z",
+        "expires_at": "2026-11-29T10:13:00Z"
+      },
       "checkpoint": {
         "owner": "manual-f2-f4-integration-20261129",
-        "ci": "Previous head #46242842816 Python/FFmpeg/Supabase pass; frontend cancelled on superseding push. New exact-head #46243271681 pending.",
-        "next_action": "Signed Y1 POST transport, bounded read-only polling, 8 signed acceptance probes and 17 offline cases added. Verify exact-head CI and serialize merge; protected caller and actual exclusive zero-cost planner activation remain required.",
+        "ci": "Exact-head #46243271681 all four jobs PASS",
+        "next_action": "Consolidate Task 5 into one manual protected workflow; no activation or Y1 release changes.",
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1193"
