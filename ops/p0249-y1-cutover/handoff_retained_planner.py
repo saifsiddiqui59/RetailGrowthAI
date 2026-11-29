@@ -107,9 +107,13 @@ def verify_active_sources(package):
     expected = {MEMBER: strip_only_long_render_trigger(ORIGINAL.read_bytes()),
                 "host.json": SHORT_HOST.read_bytes()}
     for filename in ("planning_worker.py", "admin_store.py", "http_api.py",
-                     "security.py", "tenant_store.py", "queue_adapter.py"):
+                     "security.py", "tenant_store.py", "queue_adapter.py",
+                     "feature2_ai_budget_store.py"):
         key = "azure-functions/campaign-api/" + filename
         expected[key] = (ROOT / key).read_bytes()
+    # Bind cost guard and provider implementation, not only the worker entry.
+    for filename in ("providers.py", "feature2_llm.py"):
+        expected["ai_agents/" + filename] = (ROOT / "ai-agents" / "src" / "ai_agents" / filename).read_bytes()
     with ZipFile(package) as z:
         for name, data in expected.items():
             require(z.namelist().count(name) == 1
