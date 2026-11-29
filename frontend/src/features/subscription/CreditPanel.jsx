@@ -68,7 +68,7 @@ export default function CreditPanel({client, shopId, admin=false}) {
   let estimate=null
   try { if(summary) estimate=creditEstimate(summary.rates,quoteOperation,quoteOperation==='premium_motion_second'?Number(seconds):1) } catch { /* No estimated cost on invalid input. */ }
   return <section aria-label="AI credit pilot" className="panel">
-    <button type="button" className="subtle-button" onClick={()=>setOpen(v=>!v)} aria-expanded={open}>{open?'Hide AI credits':'View AI credits'}</button>
+    <button type="button" className="subtle-button" disabled={saving} onClick={()=>setOpen(v=>!v)} aria-expanded={open}>{open?'Hide AI credits':'View AI credits'}</button>
     {open&&<>
       <h3>AI credits · pilot</h3>
       <button type="button" disabled={pending||saving} onClick={()=>setVersion(v=>v+1)}>Refresh credit information</button>
@@ -95,6 +95,7 @@ export default function CreditPanel({client, shopId, admin=false}) {
             <label>Manual credit grant <input type="number" min="1" max="100000" value={amount} onChange={e=>setAmount(e.target.value)} disabled={saving}/></label>
             <button type="button" onClick={submitGrant} disabled={saving||!amount||reason.trim().length<10}>Grant credits</button>
           </>}
+          <p>Rate changes affect future reservations globally, not existing holds.</p>
           <label>Rate operation <select value={operation} onChange={e=>{setOperation(e.target.value);setRate('')}} disabled={saving}>
             <option value="">Choose operation</option>{Object.keys(summary.rates).map(k=><option key={k} value={k}>{k}</option>)}
           </select></label>
