@@ -193,15 +193,17 @@
       "base_branch": "main",
       "work_owner": "schedule-f3",
       "priority": "P0",
-      "phase": "ready-for-review",
-      "claim": null,
-      "checkpoint": {
-        "recorded_at": "2026-11-29T08:33:14.585Z",
-        "owner": "manual-integration-chat-feature3",
+      "phase": "in-progress",
+      "claim": {
+        "owner": "manual-integration-chat-feature3-batch2",
         "head_sha": "b97eb596dae03d665a3c640fc2cd48aa206d5885",
-        "ci_reported": "Exact-head #46242794813 and #46242799350 all four jobs PASS",
-        "next_action": "Source review and serialized main integration; protected signed two-shop runtime acceptance remains pending.",
-        "evidence_status": "worker-reported-unverified"
+        "claimed_at": "2026-11-29T08:49:41.859Z",
+        "expires_at": "2026-11-29T10:19:41.859Z"
+      },
+      "checkpoint": {
+        "owner": "manual-integration-chat-feature3-batch2",
+        "head_sha": "b97eb596dae03d665a3c640fc2cd48aa206d5885",
+        "next_action": "Close batch-preview freshness gap: earlier accepted product can change during later downloads; recheck signed metadata for every accepted candidate before exposing pixels."
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1182"
     },
