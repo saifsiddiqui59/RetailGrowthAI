@@ -325,23 +325,25 @@ end $$;
 create function public.retail_credit_admin_summary(p_shop uuid)
 returns jsonb language plpgsql stable security definer set search_path=''
 as $$ begin perform retail_private.assert_platform_admin(); return retail_private.credit_summary(p_shop); end $$;
-create function public.retail_credit_admin_grant(p_shop uuid,p_request uuid,p_amount integer,p_reason text)
+create function public.retail_credit_admin_grant(p_shop uuid,p_request uuid,p_amount integer,p_reason text,p_expected_period_start timestamptz)
 returns boolean language plpgsql security definer set search_path=''
 as $$
 declare s public.shop_subscriptions%rowtype; g retail_private.credit_grants%rowtype;
 begin
   perform retail_private.assert_platform_admin();
-  if p_request is null or p_amount is null or p_amount not between 1 and 100000
+  if p_expected_period_start is null or p_request is null or p_amount is null or p_amount not between 1 and 100000
     or p_reason is null or length(trim(p_reason)) not between 10 and 300 then
     raise exception 'Invalid grant' using errcode='22023'; end if;
   select * into s from public.shop_subscriptions where shop_id=p_shop for update;
   if not found then raise exception 'Unknown subscription' using errcode='42501'; end if;
   select * into g from retail_private.credit_grants where shop_id=p_shop and request_id=p_request;
   if found then
-    if g.amount<>p_amount or g.reason<>trim(p_reason) or g.actor_id<>auth.uid() then
+    if g.amount<>p_amount or g.reason<>trim(p_reason) or g.actor_id<>auth.uid() or g.period_start<>p_expected_period_start then
       raise exception 'Credit grant conflict' using errcode='23505'; end if;
     return true;
   end if;
+  if s.period_start is distinct from p_expected_period_start then
+    raise exception 'Credit grant period changed; reconcile original request' using errcode='23505'; end if;
   if not exists(select 1 from retail_private.credit_controls where shop_id=p_shop and enabled)
     or s.status not in ('TRIAL','ACTIVE') or now()<s.valid_from or now()>=s.valid_until
     or now()<s.period_start or now()>=s.period_end then
@@ -372,9 +374,9 @@ begin
   return true;
 end $$;
 revoke all on function public.retail_credit_owner_summary(uuid),public.retail_credit_admin_summary(uuid),
- public.retail_credit_admin_grant(uuid,uuid,integer,text),public.retail_credit_admin_set_rate(text,integer,integer,text)
+ public.retail_credit_admin_grant(uuid,uuid,integer,text,timestamptz),public.retail_credit_admin_set_rate(text,integer,integer,text)
  from public,anon;
 grant execute on function public.retail_credit_owner_summary(uuid),public.retail_credit_admin_summary(uuid),
- public.retail_credit_admin_grant(uuid,uuid,integer,text),public.retail_credit_admin_set_rate(text,integer,integer,text)
+ public.retail_credit_admin_grant(uuid,uuid,integer,text,timestamptz),public.retail_credit_admin_set_rate(text,integer,integer,text)
  to authenticated;
 commit;

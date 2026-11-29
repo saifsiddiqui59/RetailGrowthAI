@@ -55,7 +55,7 @@ function deriveWarnings(summary, failed) {
 
 
 export default function PlatformAdmin() {
-  const { client } = useRetailAuth()
+  const { client, user } = useRetailAuth()
   const [summary, setSummary] = useState(EMPTY)
   const [shops, setShops] = useState([])
   const [total, setTotal] = useState(null)
@@ -322,7 +322,7 @@ export default function PlatformAdmin() {
     </Card>
     {editing && <Card className="panel platform-edit" aria-label="Admin subscription editor">
       <h2>Manage {editing.name}</h2>
-      <CreditPanel key={editing.shop_id} client={client} shopId={editing.shop_id} admin />
+      <CreditPanel key={editing.shop_id+':'+user?.id} client={client} shopId={editing.shop_id} actorId={user?.id} admin />
       <p>Changes are applied only after explicit confirmation and are logged with the acting user and reason. Changing a plan starts a new usage period; historic usage is preserved.</p>
       <form onSubmit={save}>
         <label>Subscription tier

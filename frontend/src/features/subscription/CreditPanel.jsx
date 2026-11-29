@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { creditEstimate } from './credit-estimate.mjs'
+import { grantJournalKey, readPendingGrant, submitJournaledGrant, reasonDigest } from './credit-grant-journal.mjs'
 
 export function validateCreditSummary(value, shopId) {
   if (!value || value.shop_id !== shopId || typeof value.enabled !== 'boolean' ||
@@ -15,7 +16,7 @@ export function validateCreditSummary(value, shopId) {
   return value
 }
 
-export default function CreditPanel({client, shopId, admin=false}) {
+export default function CreditPanel({client, shopId, admin=false, actorId}) {
   const [open,setOpen]=useState(false)
   const [summary,setSummary]=useState(null)
   const [error,setError]=useState('')
@@ -30,6 +31,15 @@ export default function CreditPanel({client, shopId, admin=false}) {
   const [saving,setSaving]=useState(false)
   const grant=useRef(null)
   const busy=useRef(false)
+  const [journalBlocked,setJournalBlocked]=useState(false)
+  useEffect(()=>{
+    if(!open||!admin)return
+    try{
+      const saved=readPendingGrant(localStorage,grantJournalKey(actorId,shopId))
+      grant.current=saved;setJournalBlocked(false)
+      if(saved){setAmount(String(saved.amount));setReason('')}
+    }catch{setJournalBlocked(true)}
+  },[open,admin,actorId,shopId])
   useEffect(()=>{
     let live=true
     if(!open) return ()=>{live=false}
@@ -41,18 +51,23 @@ export default function CreditPanel({client, shopId, admin=false}) {
     return ()=>{live=false}
   },[client,shopId,admin,open,version])
   async function submitGrant(){
-    if(busy.current || !admin || !summary?.enabled || !summary.active) return
+    if(busy.current || !admin || (!grant.current && (!summary?.enabled || !summary.active))) return
     const n=Number(amount), why=reason.trim()
     if(!Number.isSafeInteger(n)||n<1||n>100000||why.length<10||why.length>300)return
-    if(grant.current && (grant.current.amount!==n || grant.current.reason!==why)){
-      setError('A grant outcome is uncertain. Retry the identical grant or reconcile with the server first.');return
-    }
-    grant.current ||= {id:crypto.randomUUID(),amount:n,reason:why}
+    if(journalBlocked)return
     busy.current=true;setSaving(true);setError('')
     try{
-      if(await client.grantShopCredits(shopId,grant.current.id,n,why)!==true)throw Error('No confirmation')
-      grant.current=null;setAmount('');setReason('');setVersion(v=>v+1)
-    }catch{setError('Grant not confirmed. Keep this request reference: '+grant.current?.id+'. Retry the identical request only; do not create a new grant.')}
+      await submitJournaledGrant({storage:localStorage,locks:navigator.locks,
+        key:grantJournalKey(actorId,shopId),amount:n,reason:why,period:summary.period_start,
+        digest:reasonDigest,uuid:()=>crypto.randomUUID(),
+        onPending:v=>{grant.current=v},
+        send:(v,reason)=>client.grantShopCredits(shopId,v.id,v.amount,reason,v.period)})
+      setAmount('');setReason('');setVersion(v=>v+1)
+    }catch(e){
+      if(e?.message?.startsWith('A grant outcome is uncertain'))setError(e.message)
+      else if(grant.current)setError('Grant not confirmed. Keep this request reference: '+grant.current.id+'. Retry the identical request only; do not create a new grant.')
+      else setError('Grant not sent or not confirmed. Safe browser journal unavailable; reconcile before another grant.')
+    }
     finally{busy.current=false;setSaving(false)}
   }
   async function submitRate(){
@@ -91,9 +106,11 @@ export default function CreditPanel({client, shopId, admin=false}) {
         <h4>Recent additional grants</h4><ul>{summary.grants.map((g,i)=><li key={i}>{g.amount} credits · {g.created_at}{admin&&g.request_id?' · '+g.request_id:''}</li>)}</ul>
         {admin&&<>
           <label>Credit audit reason <input value={reason} maxLength={300} onChange={e=>setReason(e.target.value)} disabled={saving}/></label>
-          {summary.enabled&&summary.active&&<>
+          {journalBlocked&&<p role="alert">Safe grant recovery is unavailable. Manual grants are disabled.</p>}
+          {grant.current&&<p role="status">Unresolved grant {grant.current.id}. Re-enter the original audit reason and retry the identical request.</p>}
+          {(grant.current||summary.enabled&&summary.active)&&<>
             <label>Manual credit grant <input type="number" min="1" max="100000" value={amount} onChange={e=>setAmount(e.target.value)} disabled={saving}/></label>
-            <button type="button" onClick={submitGrant} disabled={saving||!amount||reason.trim().length<10}>Grant credits</button>
+            <button type="button" onClick={submitGrant} disabled={saving||journalBlocked||!amount||reason.trim().length<10}>Grant credits</button>
           </>}
           <p>Rate changes affect future reservations globally, not existing holds.</p>
           <label>Rate operation <select value={operation} onChange={e=>{setOperation(e.target.value);setRate('')}} disabled={saving}>

@@ -36,7 +36,7 @@ begin
  exception when insufficient_privilege then null; end;
  begin
    perform public.retail_credit_admin_grant('fc000000-0000-4000-8000-000000000011',
-    'fc000000-0000-4000-8000-000000000088',50,'Unauthorised grant attempt');
+    'fc000000-0000-4000-8000-000000000088',50,'Unauthorised grant attempt',now());
    raise exception 'browser granted credits';
  exception when insufficient_privilege then null; end;
 end $$;
@@ -134,12 +134,12 @@ do $$
 declare s constant uuid:='fc000000-0000-4000-8000-000000000011';
  k constant uuid:='fc000000-0000-4000-8000-000000000081'; v jsonb;
 begin
- if public.retail_credit_admin_grant(s,k,20,'Verified pilot manual credit') is distinct from true then raise exception 'admin grant failed'; end if;
- if public.retail_credit_admin_grant(s,k,20,'Verified pilot manual credit') is distinct from true then raise exception 'admin grant replay failed'; end if;
+ if public.retail_credit_admin_grant(s,k,20,'Verified pilot manual credit',now()-interval '1 hour') is distinct from true then raise exception 'admin grant failed'; end if;
+ if public.retail_credit_admin_grant(s,k,20,'Verified pilot manual credit',now()-interval '1 hour') is distinct from true then raise exception 'admin grant replay failed'; end if;
  v:=public.retail_credit_admin_summary(s);
  if (v->>'balance')::integer is distinct from 110 then raise exception 'grant duplicated: %',v; end if;
  begin
-  perform public.retail_credit_admin_grant(s,k,21,'Verified pilot manual credit');
+  perform public.retail_credit_admin_grant(s,k,21,'Verified pilot manual credit',now()-interval '1 hour');
   raise exception 'changed grant replay accepted';
  exception when unique_violation then null; end;
  if public.retail_credit_admin_set_rate('campaign',10,11,'Verified pilot rate correction') is distinct from true then raise exception 'rate failed'; end if;
@@ -163,6 +163,20 @@ reset role;
 -- Move subscription to a distinct current period. Refund remains in old wallet.
 update public.shop_subscriptions set period_start=now()
  where shop_id='fc000000-0000-4000-8000-000000000011';
+set local role authenticated;
+select set_config('request.jwt.claim.role','authenticated',true);
+select set_config('request.jwt.claim.sub','fc000000-0000-4000-8000-000000000002',true);
+do $$
+declare s constant uuid:='fc000000-0000-4000-8000-000000000011';
+begin
+ if public.retail_credit_admin_grant(s,'fc000000-0000-4000-8000-000000000081',20,'Verified pilot manual credit',now()-interval '1 hour') is distinct from true then
+  raise exception 'old committed grant replay failed'; end if;
+ begin
+  perform public.retail_credit_admin_grant(s,'fc000000-0000-4000-8000-000000000094',20,'Uncommitted old period grant',now()-interval '1 hour');
+  raise exception 'stale new grant credited renewed wallet';
+ exception when unique_violation then null; end;
+end $$;
+reset role;
 set local role service_role;
 do $$ begin
  if public.retail_credit_finish('fc000000-0000-4000-8000-000000000011','campaign',

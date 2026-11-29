@@ -277,9 +277,10 @@ export function createRetailClient({
     if (!UUID_V4.test(shopId || '')) throw new Error('Invalid business')
     return creditRpc(admin ? 'retail_credit_admin_summary' : 'retail_credit_owner_summary', { p_shop: shopId })
   }
-  async function grantShopCredits(shopId, requestId, amount, reason) {
+  async function grantShopCredits(shopId, requestId, amount, reason, periodStart) {
     if (!UUID_V4.test(shopId || '') || !UUID_V4.test(requestId || '') || !Number.isSafeInteger(amount) || amount < 1 || amount > 100000 || typeof reason !== 'string' || reason.trim().length < 10 || reason.trim().length > 300) throw new Error('Invalid credit grant')
-    return creditRpc('retail_credit_admin_grant', { p_shop: shopId, p_request: requestId, p_amount: amount, p_reason: reason.trim() })
+    if(typeof periodStart!=='string'||!Number.isFinite(Date.parse(periodStart)))throw new Error('Invalid grant period')
+    return creditRpc('retail_credit_admin_grant', { p_shop: shopId, p_request: requestId, p_amount: amount, p_reason: reason.trim(), p_expected_period_start: periodStart })
   }
   async function setCreditRate(operation, expected, credits, reason) {
     if (typeof operation !== 'string' || !/^[a-z_]{1,40}$/.test(operation) || !Number.isSafeInteger(expected) || !Number.isSafeInteger(credits) || credits < 1 || credits > 100000 || typeof reason !== 'string' || reason.trim().length < 10 || reason.trim().length > 300) throw new Error('Invalid rate')
