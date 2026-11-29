@@ -12,13 +12,14 @@ from tenant_store import StorageUnavailable, canonical_uuid
 from uuid import UUID
 
 
-def _dispatch_id(value):
-    # Do not coerce a hostile or noncanonical value into a queue routing ID.
+def _dispatch_id(value, *, versions=(4,)):
+    # Job and lease tokens are generated UUID4. Shop IDs can also be
+    # deterministic UUID5 (retained DEV shops); never coerce an ID.
     if type(value) is not str or len(value) != 36:
-        raise ValueError("Canonical dispatch UUID4 required")
+        raise ValueError("Canonical dispatch UUID required")
     parsed = UUID(canonical_uuid(value))
-    if parsed.version != 4 or str(parsed) != value:
-        raise ValueError("Canonical dispatch UUID4 required")
+    if parsed.version not in versions or str(parsed) != value:
+        raise ValueError("Canonical dispatch UUID required")
     return value
 
 
@@ -42,7 +43,7 @@ class Feature3GPUOutboxService:
                 raise StorageUnavailable("Untrusted GPU outbox lease")
             try:
                 job = _dispatch_id(record["job_id"])
-                shop = _dispatch_id(record["shop_id"])
+                shop = _dispatch_id(record["shop_id"], versions=(4, 5))
                 token = _dispatch_id(record["dispatch_token"])
             except (ValueError, TypeError, AttributeError) as exc:
                 raise StorageUnavailable("Invalid queued GPU claim ID") from exc

@@ -3,7 +3,7 @@ from pathlib import Path
 import sys
 import unittest
 from unittest.mock import Mock
-from uuid import uuid4
+from uuid import uuid4, uuid5, NAMESPACE_URL
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "azure-functions/campaign-api"))
 from feature3_gpu_outbox_service import Feature3GPUOutboxService
@@ -82,6 +82,20 @@ class GPUOutboxTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.store.confirm_dispatch(invalid,self.token,True)
             self.store.db.request.assert_not_called()
+
+    def test_retained_uuid5_shop_is_accepted_without_weakening_job_or_lease(self):
+        retained = str(uuid5(NAMESPACE_URL, "retailgrowthai-f4-two-shop-v1:fixture"))
+        packet = {**self.packet, "shop_id": retained}
+        self.store.db.request.return_value = [packet]
+        self.assertEqual(self.store.claim_dispatch(1)[0]["shop_id"], retained)
+        for field in ("job_id", "dispatch_token"):
+            self.store.db.request.return_value = [{**packet, field: retained}]
+            with self.assertRaises(StorageUnavailable):
+                self.store.claim_dispatch(1)
+        for invalid in (retained.upper(), "00000000-0000-0000-0000-000000000000"):
+            self.store.db.request.return_value = [{**packet, "shop_id": invalid}]
+            with self.assertRaises(StorageUnavailable):
+                self.store.claim_dispatch(1)
 
     def test_queue_ack_is_separate_from_paid_worker_claim(self):
         self.store.db.request.return_value = True
