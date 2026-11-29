@@ -80,13 +80,13 @@
       "base_branch": "main",
       "work_owner": "manual-integration-chat-f2-f4-saved-pair",
       "priority": "P0",
-      "phase": "test",
+      "phase": "review",
       "checkpoint": {
         "owner": "manual-integration-chat-f2-f4-saved-pair",
         "head_sha": "66e545d05b5894d9caacfbdc73adc815a12b48a5",
         "commits": 3,
-        "ci": "Exact-head #46236406345 3/4 mandatory jobs passed; Frontend build + contract tests pending",
-        "next_action": "Merge only after all exact-head CI passes and main/other claims rechecked. Local V3 ten code/test blobs match; source self-review comment #7252274092. Hosted writes not yet authorized or run.",
+        "ci": "Exact head #46236406345 all 4 mandatory jobs PASS; frontend log 412/412 incl 13 transferred tests, Python log 18 new tests all ok",
+        "next_action": "Main moved to 3ede8f1e via concurrent #1171, paths disjoint from #1172. Wait for fresh main #46236640797 4/4 and no active pinned release; recheck compatible merge and claims before main merge. No change to local candidate.",
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1172"
