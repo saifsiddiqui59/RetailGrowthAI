@@ -473,8 +473,13 @@
       "base_branch": "main",
       "work_owner": "schedule-f3",
       "priority": "P0",
-      "phase": "test",
-      "claim": null,
+      "phase": "review",
+      "claim": {
+        "owner": "manual-integration-chat-feature3-batch3",
+        "head_sha": "2a9102c9b318153480a1df463c969c30250f5797",
+        "claimed_at": "2026-11-29T09:46:00Z",
+        "expires_at": "2026-11-29T11:16:00Z"
+      },
       "checkpoint": {
         "owner": "manual-integration-chat-feature3-batch3",
         "head_sha": "2a9102c9b318153480a1df463c969c30250f5797",
