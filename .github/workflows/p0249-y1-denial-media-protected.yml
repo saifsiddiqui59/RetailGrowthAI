@@ -1,5 +1,11 @@
 name: "RetailGrowthAI #249 protected Y1 API denial and retained media"
 on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/p0249-y1-denial-media-protected.yml'
+      - 'ops/p0249-y1-cutover/public_download_denials.py'
+      - 'tests/infra/test_p0249_public_download_denials.py'
   workflow_dispatch:
     inputs:
       confirm:
@@ -17,6 +23,22 @@ concurrency:
   group: rgai-dev-live-canary
   cancel-in-progress: false
 jobs:
+  public-download-denials:
+    if: >-
+      github.repository == 'saifsiddiqui59/RetailGrowthAI' &&
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'test/p0249-protected-y1-denials-media-20261129'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Test fixed public GET probe contract
+        run: python3 -m unittest discover -s tests/infra -p 'test_p0249_public_download_denials.py' -v
+      - name: Live Y1 missing JWT download denials (no credentials)
+        run: python3 -u ops/p0249-y1-cutover/public_download_denials.py
   verify:
     if: >-
       github.repository == 'saifsiddiqui59/RetailGrowthAI' &&

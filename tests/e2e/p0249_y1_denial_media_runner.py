@@ -32,7 +32,7 @@ def verify_media(subjects):
     return {"owned": 2, "foreign_denied": 2}
 
 
-def run(env):
+def run(env, report=lambda _: None):
     fixtures.require(env.get("RGAI_P0249_DENIAL_MEDIA_CONFIRM") == CONFIRM,
                      "EXACT_DENIAL_MEDIA_CONFIRM_REQUIRED")
     sha = env.get("GITHUB_SHA", "")
@@ -47,6 +47,7 @@ def run(env):
     for _, email, _ in fixtures.ACCOUNTS:
         uid = existing[email]
         fixtures.verify_account(fixtures.admin(key, "/" + uid), email, uid)
+    report("P0249_DENIAL_MEDIA_STAGE=INVENTORY:PASS")
     subjects = []
     sessions = []
     try:
@@ -59,14 +60,17 @@ def run(env):
             bearer = fixtures.sign_in(email, password, uid)
             sessions.append(bearer)
             subjects.append((bearer, fixtures.expected_shop(slot, name, uid), slot, None))
+        report("P0249_DENIAL_MEDIA_STAGE=SIGN_IN_PAIR:PASS")
         # The denial checker preflights both ordinary signed OWNER memberships
         # and reciprocal shop denial before making any Y1 request.
         api = denials.verify_denials(subjects)
         fixtures.require(api == {"signed_missing_private": 8, "invalid_write_denied": 8},
                          "INCOMPLETE_Y1_DENIAL_PROOF")
+        report("P0249_DENIAL_MEDIA_STAGE=Y1_API_DENIALS:PASS")
         storage = verify_media(subjects)
         fixtures.require(storage == {"owned": 2, "foreign_denied": 2},
                          "INCOMPLETE_MEDIA_PROOF")
+        report("P0249_DENIAL_MEDIA_STAGE=PRIVATE_STORAGE:PASS")
     finally:
         primary_failed = sys.exc_info()[0] is not None
         cleanup_failed = False
@@ -76,6 +80,7 @@ def run(env):
                                    expected=(200, 204))
             except Exception:
                 cleanup_failed = True
+                report("P0249_DENIAL_MEDIA_STAGE=LOGOUT:FAIL")
         if cleanup_failed and not primary_failed:
             raise RuntimeError("FIXTURE_SESSION_LOGOUT_FAILED")
     return {"api": api, "storage": storage}
@@ -83,7 +88,7 @@ def run(env):
 
 if __name__ == "__main__":
     try:
-        run(os.environ)
+        run(os.environ, report=lambda line: print(line, flush=True))
         print("P0249_Y1_INVALID_WRITE_DENIALS=PASS_8", flush=True)
         print("P0249_Y1_SIGNED_PRIVATE_ABSENCE=PASS_8", flush=True)
         print("P0249_DEV_SIGNED_PRIVATE_PNG_STORAGE=PASS_2_OWN_2_FOREIGN_DENIED", flush=True)
