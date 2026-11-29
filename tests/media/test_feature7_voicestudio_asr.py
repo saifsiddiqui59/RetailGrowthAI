@@ -113,6 +113,44 @@ class TestVoiceStudioSpeechReview(unittest.TestCase):
             with self.subTest(words=words),self.assertRaises(VoiceStudioTranscriptionDenied):
                 self.call()
 
+    def test_no_egress_for_trailing_wav_bytes(self):
+        changed=self.original+b"unregistered bytes"
+        with self.assertRaises(VoiceStudioTranscriptionDenied):
+            self.call(original_wav=changed,source_sha256=sha256(changed).hexdigest())
+        self.assertEqual(self.calls,[])
+
+    def test_unsafe_asr_text_and_rounded_clocks_denied(self):
+        from copy import deepcopy
+        original=deepcopy(self.payload)
+        for word in ["bad\u202e","bad\u0085","bad\ufeff","bad\\u202e","bad\ud800"]:
+            self.payload=deepcopy(original)
+            self.payload["words"][0]["word"]=word
+            with self.subTest(word=repr(word)),self.assertRaises(VoiceStudioTranscriptionDenied):
+                self.call(transport=lambda req,timeout:Reply(json.dumps(self.payload).encode()))
+        for start,end in [(0.1001,0.1002),(1.99,2.01)]:
+            self.payload=deepcopy(original)
+            self.payload["words"]=[{"start":start,"end":end,"word":"hello"}]
+            with self.subTest(start=start,end=end),self.assertRaises(VoiceStudioTranscriptionDenied):
+                self.call()
+        self.payload=deepcopy(original)
+        self.payload["text"]="bad\u202e"
+        with self.assertRaises(VoiceStudioTranscriptionDenied):
+            self.call()
+        self.payload=deepcopy(original)
+        self.payload["language"]="unknown"
+        with self.assertRaises(VoiceStudioTranscriptionDenied):
+            self.call(language=None)
+
+    def test_default_private_transport_disables_environment_proxy(self):
+        from unittest.mock import patch
+        from urllib.request import ProxyHandler
+        with patch("voicestudio_transcription.build_opener") as factory:
+            factory.return_value.open=self.sender
+            self.call(transport=None)
+            handlers=factory.call_args.args
+            self.assertTrue(any(isinstance(h,ProxyHandler) and h.proxies=={}
+                                for h in handlers))
+
     def test_upstream_status_url_and_mime_are_verified(self):
         for conf in [{"status":202},{"url":"https://evil.test/"},{"mime":"text/html"}]:
             def sender(req,timeout):
