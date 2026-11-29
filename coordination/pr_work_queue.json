@@ -13,10 +13,10 @@
     "main_merge": "manual-integration only"
   },
   "summary": {
-    "open_prs": 6,
+    "open_prs": 7,
     "by_feature": {
       "unclassified": 2,
-      "issue249": 4
+      "issue249": 5
     }
   },
   "entries": [
@@ -121,6 +121,24 @@
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1183"
+    },
+    {
+      "pr": 1184,
+      "title": "test(#249): verify exact planner queue counts and fixture flags before activation",
+      "feature": "issue249",
+      "head_sha": "c5ce0574d1487b9aeda3c010055c28bb4b4ebb4a",
+      "base_branch": "main",
+      "work_owner": "manual-issue249-worker-handoff-planner-20261129",
+      "priority": "P0",
+      "phase": "test",
+      "checkpoint": {
+        "owner": "manual-issue249-worker-handoff-planner-20261129",
+        "head_sha": "c5ce0574d1487b9aeda3c010055c28bb4b4ebb4a",
+        "ci": "Six new offline queue metadata tests; mandatory exact-head CI #46240304654 in_progress; #46240304651 in_progress",
+        "next_action": "Verify source-only CI and reviewed main integration, then existing protected manual ownership workflow with exact SHA; do not dispatch historic broad Flex worker activation. Fresh DB snapshot zero planning jobs, leases and claims; queue metadata and actual listener drain remain unverified. No activation until protected source/ownership/rollback gates pass.",
+        "feature_done": false
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1184"
     }
   ],
   "last_inventory_checked_at": "2026-11-29T05:56:13Z"
