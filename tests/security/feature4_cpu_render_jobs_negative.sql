@@ -1,11 +1,31 @@
 -- Real PostgreSQL rollback test for the F2/F4 source-only render job candidate.
 -- Runs ONLY in disposable Supabase CI; never hosted DEV/PROD.
 \set ON_ERROR_STOP on
+-- A complete, previously staged disposable schema is acceptable; partial
+-- schema is not. All actual RLS/worker/credit assertions still execute.
+select to_regclass('public.feature4_cpu_render_jobs') is null as feature4_jobs_missing \gset
+\if :feature4_jobs_missing
 \i supabase/candidates/feature4_cpu_render_jobs_20261121.sql
 \i supabase/candidates/feature4_cpu_worker_claim_20261122.sql
 \i supabase/candidates/feature4_cpu_worker_outbox_20261122.sql
 \i supabase/candidates/feature4_cpu_worker_finish_20261122.sql
 \i supabase/candidates/feature4_cpu_worker_poison_20261122.sql
+\endif
+do $$ begin
+ if to_regclass('public.feature4_cpu_render_jobs') is null
+ or to_regclass('retail_private.feature4_cpu_outbox') is null
+ or to_regclass('retail_private.feature4_cpu_poison_receipts') is null
+ or to_regprocedure('public.feature4_submit_cpu_render(uuid,text)') is null
+ or to_regprocedure('public.feature4_claim_cpu_render(uuid)') is null
+ or to_regprocedure('public.feature4_cpu_claim_current(uuid,uuid)') is null
+ or to_regprocedure('public.feature4_complete_cpu_render(uuid,uuid,text,text)') is null
+ or to_regprocedure('public.feature4_fail_cpu_render(uuid,uuid,text,boolean)') is null
+ or to_regprocedure('public.feature4_claim_cpu_outbox(integer)') is null
+ or to_regprocedure('public.feature4_confirm_cpu_outbox(uuid,uuid,boolean)') is null
+ or to_regprocedure('public.feature4_reconcile_cpu_render(integer)') is null
+ or to_regprocedure('public.feature4_record_cpu_poison(text,uuid)') is null
+ then raise exception 'Incomplete F4 worker fixture'; end if;
+end $$;
 select to_regclass('retail_private.credit_controls') is not null as feature1_credit_fixture \gset
 \if :feature1_credit_fixture
 \i supabase/candidates/feature1_attach_feature4_credit_hook_20261129.sql
