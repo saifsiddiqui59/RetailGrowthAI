@@ -495,11 +495,16 @@
       "work_owner": "manual-f2-f4-task6-20261129",
       "priority": "P0",
       "phase": "blocked",
-      "claim": null,
+      "claim": {
+        "owner": "manual-f2-f4-task6-20261129",
+        "head_sha": "aff6f2a1e82a0f5acad41e40eb6fd8b52e92d09a",
+        "claimed_at": "2026-11-29T10:49:42.617Z",
+        "expires_at": "2026-11-29T12:19:42.620Z"
+      },
       "checkpoint": {
         "owner": "manual-f2-f4-task6-20261129",
         "ci": "Exact head #46250368933 4/4 PASS",
-        "next_action": "Source ready; serialized main integration after rechecking mergeability. Execute consolidated Task6 only with actual Task5 success, F4 native CPU active release receipt and Y1 F4 routes/flags; backend precedes live frontend check. No new workflow; hosted completion pending.",
+        "next_action": "Verify actual protected release blob bytes against trusted receipt using existing sealed package verifier; no extra release workflow or deployment.",
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1202"
