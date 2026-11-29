@@ -43,7 +43,7 @@ BACKUP = "RGAI_P0249_PLANNER_HANDOFF_BASELINE"
 STAGE_OWNER = "RGAI_P0249_Y1_46_STAGE_RUN_ID"
 STAGE_BACKUP = "RGAI_P0249_Y1_46_BASELINE_PACKAGE_REF"
 STAGE_PATH = ".github/workflows/p0249-y1-stage-inert-46-protected.yml"
-DRAIN_SECONDS = 1200  # Original Flex host.json = 20 minutes.
+DRAIN_SECONDS = 1800  # Conservative window; original Flex source is 20 minutes.
 TARGET_DRAIN_SECONDS = 540  # Y1 short-worker host.json = 9 minutes.
 
 
@@ -162,7 +162,20 @@ def verify_stage_receipt(env, stage, target):
     print("P0249_PLANNER_STAGE=EXACT_ACTIVE_ZIP_AND_SUCCESSFUL_STAGE_RUN", flush=True)
 
 
+def timeout_override(settings, maximum):
+    values = [v for k, v in settings.items()
+              if k.casefold() == "azurefunctionsjobhost__functiontimeout"]
+    require(len(values) <= 1, "AMBIGUOUS_HOST_TIMEOUT")
+    if values:
+        match = re.fullmatch(r"([0-9]{2}):([0-5][0-9]):([0-5][0-9])", values[0])
+        require(match is not None, "HOST_TIMEOUT_UNVERIFIED")
+        h, m, s = map(int, match.groups())
+        require(0 < h * 3600 + m * 60 + s <= maximum, "HOST_TIMEOUT_OUTSIDE_DRAIN_BOUND")
+
+
 def baseline(old, new, evidence):
+    timeout_override(old, DRAIN_SECONDS)
+    timeout_override(new, TARGET_DRAIN_SECONDS)
     require(not any(k in s for s in (old, new) for k in (OWNER, BACKUP)),
             "PRIOR_HANDOFF_REQUIRES_RECONCILIATION")
     require(all(old.get(k, "false") in ("false", "0") for k in DISABLE)
@@ -238,11 +251,12 @@ def prove_exact(app, expected):
 
 def drain(env, seconds, old_expected, new_expected, sleep=time.sleep):
     # Full previous host execution ceiling, not a flag-only inference.
-    for _ in range(seconds // 60):
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
         prove_exact(FLEX, old_expected)
         prove_exact(Y1, new_expected)
         idle_database(env)
-        sleep(60)
+        sleep(max(0, min(60, deadline - time.monotonic())))
     prove_exact(FLEX, old_expected)
     prove_exact(Y1, new_expected)
     idle_database(env)

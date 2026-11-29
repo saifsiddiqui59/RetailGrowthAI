@@ -34,6 +34,13 @@ class PlannerHandoff(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 m.baseline(old, bad, evidence)
 
+    def test_timeout_override_bounds(self):
+        m.timeout_override({}, 1800)
+        m.timeout_override({"AzureFunctionsJobHost__functionTimeout": "00:30:00"}, 1800)
+        for value in ("-1", "00:31:00", "garbage"):
+            with self.assertRaises(RuntimeError):
+                m.timeout_override({"AzureFunctionsJobHost__functionTimeout": value}, 1800)
+
     def test_no_unapproved_write(self):
         cli = Mock()
         for app, values in ((m.FLEX, {m.MODE[0]: "true"}),

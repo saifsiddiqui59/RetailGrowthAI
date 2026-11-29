@@ -63,7 +63,7 @@ poster parity or completed Task 3. It downloads the exact protected stage
 receipt and compares actual active private ZIP bytes to its digest, verifies
 the current reviewed planner/API source members and exact 9-minute host,
 the two retained shops and idle durable queues/jobs, disables only the two
-old planning listeners, waits the original 1200-second execution ceiling,
+old planning listeners, waits a conservative 1800-second drain window,
 then enables only the corresponding Y1 pair and deterministic DEV flags.
 Paid Foundry configuration blocks activation. Flex retains the other seven
 workers. This is a partial handoff, not full Task 4; no valid campaign POST
@@ -72,5 +72,6 @@ with its separate single-submission acceptance, provided readiness remains
 current. Conditional rollback first pauses the target and waits its 540s
 ceiling; any new work, uncertainty, cancellation or setting drift requires
 reviewed reconciliation of owned markers. No automated repeat handoff.
+An explicit live runtime timeout override beyond the drain bound blocks. Absence of an override is not independent proof of the original deployed host.json; the longer window is a conservative safeguard rather than complete live drain acceptance. No host timeout is changed.
 The stage artifact expires after one day; missing artifact or blob access
 blocks before any write. The workflow still fails full Task 3/4 acceptance.
