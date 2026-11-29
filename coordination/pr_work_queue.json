@@ -324,6 +324,30 @@
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1220"
+    },
+    {
+      "pr": 1221,
+      "title": "fix(#249): reconcile verified inert stage refresh and prior-owner rollback",
+      "feature": "issue249",
+      "head_sha": "5d648b5462dda61f26a8cfc77d3d2d5fa62855da",
+      "base_branch": "main",
+      "work_owner": "manual-issue249",
+      "priority": "P0",
+      "phase": "in-progress",
+      "claim": {
+        "owner": "manual-integration-chat-y1",
+        "head_sha": "5d648b5462dda61f26a8cfc77d3d2d5fa62855da",
+        "claimed_at": "2026-11-29T14:45:00Z",
+        "expires_at": "2026-11-29T16:15:00Z"
+      },
+      "checkpoint": {
+        "owner": "manual-integration-chat-y1",
+        "head_sha": "5d648b5462dda61f26a8cfc77d3d2d5fa62855da",
+        "ci_reported": "Exact #46274221204 4/4 and #46274221225 artifact PASS",
+        "next_action": "source-only review and main merge",
+        "evidence_status": "worker-reported-unverified"
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1221"
     }
   ],
   "last_inventory_checked_at": "2026-11-29T11:57:34Z"
