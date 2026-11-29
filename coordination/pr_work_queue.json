@@ -13,9 +13,9 @@
     "main_merge": "manual-integration only"
   },
   "summary": {
-    "open_prs": 19,
+    "open_prs": 20,
     "by_feature": {
-      "issue249": 8,
+      "issue249": 9,
       "F3": 6,
       "shared": 1,
       "F2-F4": 1,
@@ -386,6 +386,24 @@
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1192"
+    },
+    {
+      "pr": 1194,
+      "title": "fix(#249): isolate hosted Y1 denial failure and independent storage proof",
+      "feature": "issue249",
+      "head_sha": "8c34b47ed87292a834c699970cd79784c7eaa196",
+      "base_branch": "main",
+      "work_owner": "manual-issue249-y1-api-denials-20261129",
+      "priority": "P0",
+      "phase": "test",
+      "claim": null,
+      "checkpoint": {
+        "owner": "manual-issue249-y1-api-denials-20261129",
+        "ci": "Diagnostic correction; bounded retry launcher being added",
+        "next_action": "Exact CI then one protected retry; do not alter environment",
+        "feature_done": false
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1194"
     }
   ],
   "last_inventory_checked_at": "2026-11-29T08:30:35.632Z"
