@@ -42,3 +42,68 @@ class WorkerInventoryTests(unittest.TestCase):
         self.assertFalse(result["drain_proven"])
         self.assertFalse(result["duplicate_potential_consumers"])
         self.assertNotIn("PRIVATE_SYNTHETIC", str(result))
+
+
+class PlannerQueueMetadataTests(unittest.TestCase):
+    sub = "00000000-0000-4000-8000-000000000001"
+    storage = "DefaultEndpointsProtocol=https;AccountName=" + m.STORAGE + ";AccountKey=synthetic-key==;EndpointSuffix=core.windows.net"
+    def response(self, queue, count):
+        return {"id": m.queue_resource_id(self.sub, queue), "name": queue,
+                "properties": {"approximateMessageCount": count}}
+    def test_exact_storage_rejects_foreign_endpoint_duplicate_key_and_sas(self):
+        self.assertTrue(m.exact_storage_connection(self.storage))
+        for value in (self.storage.replace(m.STORAGE, "foreign"),
+                      self.storage + ";QueueEndpoint=https://foreign.invalid",
+                      self.storage + ";accountname=" + m.STORAGE,
+                      self.storage + ";SharedAccessSignature=synthetic",
+                      self.storage.replace("https", "http")):
+            self.assertFalse(m.exact_storage_connection(value))
+    def test_storage_mismatch_never_reads_queues(self):
+        result = m.planner_queue_inventory(self.sub, {"RETAIL_STORAGE":self.storage},
+            {"RETAIL_STORAGE":self.storage+"different"}, lambda *_:self.fail("unexpected queue read"))
+        self.assertFalse(result["shared_exact_planning_storage"])
+        self.assertFalse(result["planning_queues_zero_snapshot"])
+        self.assertFalse(result["planner_activation_authorized"])
+    def test_exact_counts_and_flags_are_diagnostic_only(self):
+        settings = {"RETAIL_STORAGE":self.storage, "RETAIL_ENABLE_MOCK_CAMPAIGNS":"true",
+                    "RETAIL_ENABLE_DEV_RETAINED_FIXTURE_PLANNER":"true"}
+        calls = []
+        def reader(sub,queue):
+            calls.append((sub,queue))
+            return 0
+        result = m.planner_queue_inventory(self.sub, settings, settings, reader)
+        self.assertEqual(calls, [(self.sub,q) for q in m.PLANNING_QUEUES])
+        self.assertTrue(result["planning_queues_zero_snapshot"])
+        self.assertTrue(result["y1_retained_planner_flags_set"])
+        self.assertFalse(result["planner_activation_authorized"])
+        self.assertNotIn("synthetic-key",str(result))
+        for count in (2, None, False, -1, "0"):
+            self.assertFalse(m.planner_queue_inventory(self.sub,settings,settings,
+                lambda *_:count)["planning_queues_zero_snapshot"])
+    def test_response_requires_exact_resource_and_nonnegative_integer(self):
+        q = m.PLANNING_QUEUES[0]
+        self.assertEqual(m.exact_queue_count(self.response(q,0),self.sub,q),0)
+        for count in (None, False, "0", -1, 2147483648):
+            with self.assertRaises(RuntimeError):
+                m.exact_queue_count(self.response(q,count),self.sub,q)
+        with self.assertRaises(RuntimeError):
+            m.exact_queue_count(self.response(m.PLANNING_QUEUES[1],0),self.sub,q)
+    def test_only_exact_arm_get_no_credentials(self):
+        import json
+        from types import SimpleNamespace
+        q=m.PLANNING_QUEUES[0]
+        def runner(args, **kwargs):
+            self.assertEqual(args,("az","rest","--method","get","--url",
+                "https://management.azure.com"+m.queue_resource_id(self.sub,q)+"?api-version=2025-08-01","--output","json"))
+            self.assertTrue(kwargs["capture_output"])
+            return SimpleNamespace(returncode=0,stdout=json.dumps(self.response(q,3)))
+        self.assertEqual(m.read_queue_metadata(self.sub,q,runner),3)
+        with self.assertRaises(RuntimeError):
+            m.read_queue_metadata(self.sub,"foreign",lambda *_:self.fail("unexpected read"))
+        def denied(*args,**kwargs):
+            raise RuntimeError("sensitive upstream diagnostic")
+        with self.assertRaisesRegex(RuntimeError,"^PLANNER_QUEUE_METADATA_UNAVAILABLE$"):
+            m.read_queue_metadata(self.sub,q,denied)
+    def test_duplicate_flag_cannot_pass(self):
+        key="RETAIL_ENABLE_MOCK_CAMPAIGNS"
+        self.assertFalse(m.planner_flag({key:"true",key.lower():"false"},key))
