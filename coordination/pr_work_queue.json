@@ -308,7 +308,7 @@
       "base_branch": "main",
       "work_owner": "manual-feature7-20261129",
       "priority": "P0",
-      "phase": "review",
+      "phase": "merging",
       "claim": {
         "owner": "manual-integration-chat-feature7",
         "head_sha": "85e43dcbf39b94840ad8cda33a377aa331bd9000",
@@ -316,11 +316,12 @@
         "expires_at": "2026-11-29T23:11:22.286Z"
       },
       "checkpoint": {
-        "recorded_at": "2026-11-29T21:22:47.560Z",
-        "owner": "manual-feature7-20261129",
+        "recorded_at": "2026-11-29T21:41:58.578Z",
+        "owner": "manual-integration-chat-feature7",
         "head_sha": "85e43dcbf39b94840ad8cda33a377aa331bd9000",
-        "ci_reported": "#46286036855 3/4, frontend React fixture readiness timeout; corrected actual Vite bootstrap and preserved all assertions. #46311800496 in_progress",
-        "next_action": "Verify exact corrected CI, inspect explicit import error if failure persists, then merge with fresh main checks. No hosted changes.",
+        "ci_reported": "Exact #46311800496 4/4, 134 browser passed, 1118 media passed/11 skipped; main #46299554710 4/4",
+        "self_review_comment_id": 7263076165,
+        "next_action": "Serialized source merge then exact main verification",
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1220"
