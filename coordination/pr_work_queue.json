@@ -199,7 +199,7 @@
       "base_branch": "main",
       "work_owner": "manual-feature7-20261129",
       "priority": "P0",
-      "phase": "review",
+      "phase": "merging",
       "claim": {
         "owner": "manual-integration-chat-feature7",
         "head_sha": "f9b7857fea9e4eb68f8108a65f5ad063bac7aef8",
@@ -207,11 +207,12 @@
         "expires_at": "2026-11-29T14:56:12.079Z"
       },
       "checkpoint": {
-        "recorded_at": "2026-11-29T13:14:57.418Z",
-        "owner": "manual-feature7-20261129",
+        "recorded_at": "2026-11-29T13:26:46.518Z",
+        "owner": "manual-integration-chat-feature7",
         "head_sha": "f9b7857fea9e4eb68f8108a65f5ad063bac7aef8",
-        "ci_reported": "Three previous heads 4/4 PASS; new video-cutaway source + actual native acceptance batch requires exact CI. RetailGrowthAI Part 1 CI #46266419457 queued; RetailGrowthAI Part 1 CI #46266414700 in_progress; RetailGrowthAI F7 synthetic native CPU acceptance #46266415005 in_progress",
-        "next_action": "Check actual native moving-video frames, muted competing tone, caption pixels, existing private audio derivation and four mandatory jobs. Correct any real failure. No new PRs or Y1 changes.",
+        "ci_reported": "Exact #46266419457 4/4 and native moving video #46266415005 PASS; current main #46265658317 4/4",
+        "self_review_comment_id": 7256537733,
+        "next_action": "Serialized source merge then exact main verification",
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1210"
