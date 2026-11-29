@@ -60,6 +60,11 @@ begin
   if ids is distinct from expected_ids then
     raise exception 'VTON pin does not match versioned design sources' using errcode='42501';
   end if;
+  if (select count(*) from public.media_assets a where a.shop_id=p_shop_id
+       and a.id=any(expected_ids) and a.storage_bucket='retailgrowth-media'
+       and a.object_path like p_shop_id::text||'/%')<>2 then
+    raise exception 'VTON pin source is not registered private shop media' using errcode='42501';
+  end if;
   insert into retail_private.feature3_vton_job_pins(shop_id,job_id,manifest)
     values(p_shop_id,(r->>'job_id')::uuid,p_manifest);
   return r;
