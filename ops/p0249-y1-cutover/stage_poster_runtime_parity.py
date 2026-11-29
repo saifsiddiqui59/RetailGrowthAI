@@ -60,13 +60,17 @@ def missing_flags(old, new, worker):
         raise RuntimeError("EXPLICIT_Y1_FLAG_DRIFT")
     if worker.get("shared_exact_planning_storage") is not True or worker.get("duplicate_potential_consumers") != []:
         raise RuntimeError("QUEUE_SCOPE_OR_OWNERSHIP_UNVERIFIED")
-    # In this phase Flex remains the only potential poster queue/timer owner.
-    # Do not enable producer APIs if ownership was already transferred.
-    for name in ("render_campaign_poster", "dispatch_pending_posters"):
-        if (worker.get("flex_worker_flags", {}).get(name) != "INDEXED_POTENTIAL_CONSUMER"
-                or worker.get("y1_worker_flags", {}).get(name) not in
-                ("NOT_INDEXED", "INDEXED_DISABLED_SETTING")):
-            raise RuntimeError("POSTER_OWNER_NOT_EXCLUSIVE_FLEX")
+    # Both poster functions must be on the same exclusive side. A completed
+    # transfer permits read-only verification only when all Y1 flags already
+    # match. Never copy producer flags after ownership moves.
+    pair = ("render_campaign_poster", "dispatch_pending_posters")
+    a, b = worker.get("flex_worker_flags", {}), worker.get("y1_worker_flags", {})
+    flex_only = all(a.get(n) == "INDEXED_POTENTIAL_CONSUMER" and
+                    b.get(n) in ("NOT_INDEXED", "INDEXED_DISABLED_SETTING") for n in pair)
+    y1_only = all(a.get(n) == "INDEXED_DISABLED_SETTING" and
+                  b.get(n) == "INDEXED_POTENTIAL_CONSUMER" for n in pair)
+    if not flex_only and not (y1_only and all(new.get(f) == "true" for f in FLAGS)):
+        raise RuntimeError("POSTER_OWNER_NOT_EXCLUSIVE_OR_FLAGS_MISSING")
     if OWNER in new and (not re.fullmatch(r"[1-9][0-9]{1,19}", new[OWNER])
                          or any(new.get(f) != "true" for f in FLAGS)):
         raise RuntimeError("PRIOR_PARITY_STAGE_OWNER_REQUIRES_RECONCILIATION")
@@ -149,7 +153,7 @@ if __name__ == "__main__":
         run(os.environ)
     except Exception as exc:
         allowed = {"FLEX_POSTER_NOT_ENABLED", "EXPLICIT_Y1_FLAG_DRIFT",
-                   "QUEUE_SCOPE_OR_OWNERSHIP_UNVERIFIED", "POSTER_OWNER_NOT_EXCLUSIVE_FLEX",
+                   "QUEUE_SCOPE_OR_OWNERSHIP_UNVERIFIED", "POSTER_OWNER_NOT_EXCLUSIVE_OR_FLAGS_MISSING",
                    "PRIOR_PARITY_STAGE_OWNER_REQUIRES_RECONCILIATION",
                    "EXPLICIT_PARITY_STAGE_REQUIRED"}
         reason = str(exc) if str(exc) in allowed else "FAILED_OR_BLOCKED"

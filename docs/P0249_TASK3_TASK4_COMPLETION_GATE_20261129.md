@@ -112,3 +112,9 @@ This reports configuration only, never execution, secret-value equality or
 drain. A separate protected activation/rollback and live render receipt must
 establish active image provenance, actual queue/lease/poison safety and MP4
 codec acceptance. No resource creation, key retrieval, paid call or GPU.
+
+Corrected a circular completion prerequisite: the poster parity preflight now
+also accepts read-only verification after both poster workers exclusively move
+to Y1, but only when both Y1 producer flags already match. It still refuses
+missing flags after ownership transfer, split ownership or duplicate consumers.
+No new mutation path is authorized by post-handoff readback.

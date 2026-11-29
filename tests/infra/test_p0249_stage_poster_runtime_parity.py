@@ -46,3 +46,17 @@ class PosterParity(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             m.mutate("set", ["RETAIL_FEATURE3_GPU_ENABLED"], "123", cli)
         self.assertEqual(cli.call_count, 1)
+
+    def test_post_handoff_read_only_parity(self):
+        old = dict.fromkeys(m.FLAGS, "true")
+        evidence = workers()
+        for name in evidence["flex_worker_flags"]:
+            evidence["flex_worker_flags"][name] = "INDEXED_DISABLED_SETTING"
+            evidence["y1_worker_flags"][name] = "INDEXED_POTENTIAL_CONSUMER"
+        self.assertEqual(m.missing_flags(old, old, evidence), ())
+        with self.assertRaises(RuntimeError):
+            m.missing_flags(old, {}, evidence)
+        evidence["flex_worker_flags"]["render_campaign_poster"] = "INDEXED_POTENTIAL_CONSUMER"
+        evidence["y1_worker_flags"]["render_campaign_poster"] = "INDEXED_DISABLED_SETTING"
+        with self.assertRaises(RuntimeError):
+            m.missing_flags(old, old, evidence)
