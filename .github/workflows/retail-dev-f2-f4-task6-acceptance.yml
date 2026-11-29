@@ -18,6 +18,10 @@ on:
         description: Successful consolidated Task 5 protected run (not PR CI).
         required: true
         type: string
+      f4_worker_release_run_id:
+        description: Existing protected F4 native CPU release with active-package receipt; not full Y1 acceptance.
+        required: true
+        type: string
 permissions:
   contents: read
   actions: read
@@ -39,6 +43,7 @@ jobs:
       RGAI_TASK6_MODE: ${{ inputs.mode }}
       RGAI_REVIEWED_MAIN_SHA: ${{ inputs.reviewed_main_sha }}
       RGAI_TASK5_RUN_ID: ${{ inputs.task5_run_id }}
+      RGAI_TASK6_CPU_RUN_ID: ${{ inputs.f4_worker_release_run_id }}
       PYTHONPATH: ${{ github.workspace }}/ai-agents/src:${{ github.workspace }}/tests/e2e:${{ github.workspace }}/ops/p0249-y1-cutover
     steps:
       - uses: actions/checkout@v7
@@ -64,12 +69,32 @@ jobs:
           test "$(gh api repos/saifsiddiqui59/RetailGrowthAI/git/ref/heads/main --jq .object.sha)" = "$GITHUB_SHA"
           [[ "$RGAI_TASK5_RUN_ID" =~ ^[1-9][0-9]{0,19}$ ]]
           gh api "repos/saifsiddiqui59/RetailGrowthAI/actions/runs/$RGAI_TASK5_RUN_ID" > "$RUNNER_TEMP/task5-run.json"
+          [[ "$RGAI_TASK6_CPU_RUN_ID" =~ ^[1-9][0-9]{0,19}$ ]]
+          gh api "repos/saifsiddiqui59/RetailGrowthAI/actions/runs/$RGAI_TASK6_CPU_RUN_ID" > "$RUNNER_TEMP/task6-cpu-run.json"
           RGAI_TASK5_RUN_JSON="$RUNNER_TEMP/task5-run.json" python3 - <<'PY'
           import json, os
           from f4_task6_protected_acceptance import guard, validate_task5
           guard(os.environ)
           with open(os.environ["RGAI_TASK5_RUN_JSON"]) as f:
               validate_task5(json.load(f), os.environ["RGAI_TASK5_RUN_ID"])
+          PY
+      - name: Obtain exact protected CPU release receipt before credentials
+        uses: actions/download-artifact@v4
+        with:
+          name: f4-active-cpu-release-receipt-${{ inputs.f4_worker_release_run_id }}
+          run-id: ${{ inputs.f4_worker_release_run_id }}
+          github-token: ${{ github.token }}
+          repository: saifsiddiqui59/RetailGrowthAI
+          path: ${{ runner.temp }}/task6-cpu-release
+      - name: Validate active CPU release provenance
+        env:
+          RGAI_TASK6_CPU_RUN_JSON: ${{ runner.temp }}/task6-cpu-run.json
+          RGAI_TASK6_CPU_RECEIPT: ${{ runner.temp }}/task6-cpu-release/active-cpu-release.json
+        run: |
+          python3 - <<'PY'
+          import os
+          from f4_task6_protected_acceptance import worker_receipt
+          worker_receipt(os.environ)
           PY
       - name: Existing source regressions and new consolidated gate tests
         run: |
@@ -94,4 +119,6 @@ jobs:
           RGAI_DEV_SERVICE_KEY: ${{ secrets.RETAIL_SUPABASE_SERVICE_ROLE_KEY }}
           RGAI_DEV_PUBLISHABLE_KEY: sb_publishable_tEqNinZfiLzrAyF4E1pAeQ_vZRvJYjq
           RGAI_TASK5_RUN_JSON: ${{ runner.temp }}/task5-run.json
+          RGAI_TASK6_CPU_RUN_JSON: ${{ runner.temp }}/task6-cpu-run.json
+          RGAI_TASK6_CPU_RECEIPT: ${{ runner.temp }}/task6-cpu-release/active-cpu-release.json
         run: python3 -u tests/e2e/f4_task6_protected_acceptance.py
