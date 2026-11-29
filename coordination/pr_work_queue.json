@@ -226,8 +226,8 @@
         "head_sha": "85397ca8895052115ad0232a3b4d4e0495c96124",
         "feature_done": false,
         "evidence_status": "worker-reported-unverified",
-        "ci_reported": "Prior #46261949522 4/4 passed; consolidated reconciliation and GPU SQL fixture batch fresh CI pending",
-        "next_action": "Validate exact-head consolidated CI. Repair any actual failure in a single batch. Do not invent further work or rerun green checks; F5/F7 accepted hosted contracts are external dependencies. Keep credit pilot OFF and no duplicate PR."
+        "ci_reported": "Exact head mandatory #46262714969 4/4 passed; F3 and Y1 supplemental passed; F2-F4 supplemental native CPU still running at last check",
+        "next_action": "F5 #1206 and F7 #1210 handoffs recorded; integrate accepted durable admission and terminal contracts in #1212 when available. Do not create speculative commits or rerun green CI. No activation."
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1212"
     },
