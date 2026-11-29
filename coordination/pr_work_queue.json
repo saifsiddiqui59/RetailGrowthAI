@@ -262,16 +262,16 @@
       "base_branch": "main",
       "work_owner": "manual-issue249",
       "priority": "P0",
-      "phase": "test",
-      "claim": null,
-      "checkpoint": {
+      "phase": "in-progress",
+      "claim": {
         "owner": "manual-integration-chat-y1",
         "head_sha": "77fb534ee9b4b71ddf203e0bc2bc08aa313c063e",
-        "commits_reported": 5,
-        "tests_reported": "Added 3 targeted synthetic regression cases; not yet executed on final head",
-        "ci_reported": "Exact #46267409857 and artifact #46267409885 pending",
-        "next_action": "Verify exact-head CI and artifact; then implement guarded existing-provider staging after authoritative pricing and budget capability verification. No activation while guard unresolved.",
-        "evidence_status": "worker-reported-unverified"
+        "claimed_at": "2026-11-29T13:30:00Z",
+        "expires_at": "2026-11-29T15:00:00Z"
+      },
+      "checkpoint": {
+        "head_sha": "77fb534ee9b4b71ddf203e0bc2bc08aa313c063e",
+        "next_action": "Reconcile non-overlapping main changes, stage provider-only plan without enabling paid inference; verify exact CI."
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1218"
     },
