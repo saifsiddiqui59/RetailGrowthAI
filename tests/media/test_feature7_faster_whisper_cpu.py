@@ -155,6 +155,55 @@ class OfflineFasterWhisperCpuTests(unittest.TestCase):
         with self.assertRaises(mod.LocalFasterWhisperError):
             mod.validate_local_model(str(self.model),str(self.manifest))
 
+    def test_complete_model_inventory_rejects_unlisted_unknown_or_duplicate_files(self):
+        data=json.loads(self.manifest.read_text())
+        extra=self.model/"preprocessor_config.json"
+        extra.write_bytes(b"{}")
+        with self.assertRaisesRegex(mod.LocalFasterWhisperError,"Unmanifested"):
+            mod.validate_local_model(str(self.model),str(self.manifest))
+        data["files"][extra.name]=hashlib.sha256(extra.read_bytes()).hexdigest()
+        self.manifest.write_text(json.dumps(data))
+        first=mod.validate_local_model(str(self.model),str(self.manifest))
+        self.assertEqual(len(first["model_inventory_sha256"]),64)
+        self.assertEqual(first["model_manifest_sha256"],
+                         hashlib.sha256(self.manifest.read_bytes()).hexdigest())
+        self.manifest.write_text(json.dumps(data).replace('"files":','"files": {}, "files":',1))
+        with self.assertRaisesRegex(mod.LocalFasterWhisperError,"Duplicate"):
+            mod.validate_local_model(str(self.model),str(self.manifest))
+        unknown=self.model/"unreviewed.py"
+        unknown.write_bytes(b"untrusted")
+        data["files"][unknown.name]=hashlib.sha256(unknown.read_bytes()).hexdigest()
+        self.manifest.write_text(json.dumps(data))
+        with self.assertRaises(mod.LocalFasterWhisperError):
+            mod.validate_local_model(str(self.model),str(self.manifest))
+
+    def test_tokenizer_and_manifest_replacement_during_inference_rejected(self):
+        manifest=self.manifest
+        tokenizer=self.model/"tokenizer.json"
+        class ChangedModel:
+            def __init__(self,*args,**kwargs): pass
+            def transcribe(self,*args,**kwargs):
+                tokenizer.write_bytes(b'{"changed":true}')
+                data=json.loads(manifest.read_text())
+                data["files"]["tokenizer.json"]=hashlib.sha256(tokenizer.read_bytes()).hexdigest()
+                manifest.write_text(json.dumps(data))
+                return iter([Segment([Word("sale",0.5,0.9)])]),types.SimpleNamespace(language="en")
+        with patch.dict(sys.modules,{"faster_whisper":types.SimpleNamespace(
+            WhisperModel=ChangedModel)}):
+            with self.assertRaisesRegex(mod.LocalFasterWhisperError,"checkpoint changed"):
+                mod.infer_audio(**self.arguments())
+        self.assertFalse(self.output.exists())
+
+    def test_explicit_paid_gpu_and_network_flags_fail_before_decoder(self):
+        for flag in ("FEATURE7_GPU_ENABLED","FEATURE7_ALLOW_PAID_INFERENCE",
+                     "FEATURE7_NETWORK_MODELS","FEATURE7_ENABLE_REMOTE_PROVIDER"):
+            with self.subTest(flag=flag),patch.dict(os.environ,{flag:"1"}):
+                with self.assertRaisesRegex(mod.LocalFasterWhisperError,"Offline/CPU-only"):
+                    mod.infer_audio(**self.arguments())
+        with self.assertRaisesRegex(mod.LocalFasterWhisperError,"concurrency"):
+            mod.infer_audio(**self.arguments(threads=True))
+        self.assertFalse(self.output.exists())
+
     def test_model_fail_closed_without_real_installed_dependency(self):
         # Env-dependent: invoke module's actual import, not pretending accuracy.
         with patch.dict(sys.modules,{"faster_whisper":None}):
