@@ -159,6 +159,7 @@ def build_private_png_reader_factory(*, supabase_origin, publishable_key,
             tenant_store=VerifiedGeneratedAssetTenant(store),
             verify_user_jwt=verifier,
             current_output_rights=rights,
+            current_output_rights_snapshot=rights.snapshot,
         )
         # Constructor hooks may read or mutate the injected store. Refuse to
         # hand out a scoped reader if project identity changed during setup.

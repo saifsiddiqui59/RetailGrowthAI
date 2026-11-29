@@ -8,3 +8,7 @@ This patch does not bind a live authoritative rights provider, activate either p
 
 ## Authoritative digest/revision follow-up
 The real current-rights adapter now exposes a validated immutable SHA/revision pair while retaining its boolean API for existing callers. The private reader rejects a rights digest that differs from the registered SHA-named object before Storage, and rejects a changed revision during the second rights read. Real-reader/HTTP synthetic regressions cover the unpinned runtime success, wrong digest and revision drift; no hosted activation or independent rights authority is claimed. Exact updated-head CI required.
+
+### Package-closure compatibility correction
+
+Inject the authoritative snapshot callback explicitly from the source-only runtime and rights binding; the packaged reader must not import excluded source-only modules. Its legacy `_current` triple remains unchanged for isolated callers; `read` opts into a four-field digest/revision snapshot and checks both ends. Malformed snapshot callbacks or receipts fail closed. No package allowlist expansion, hosted activation, or rights grant.
