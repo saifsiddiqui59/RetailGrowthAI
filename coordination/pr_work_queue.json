@@ -13,12 +13,13 @@
     "main_merge": "manual-integration only"
   },
   "summary": {
-    "open_prs": 16,
+    "open_prs": 19,
     "by_feature": {
       "issue249": 8,
       "F3": 6,
       "shared": 1,
-      "F2-F4": 1
+      "F2-F4": 1,
+      "F7": 3
     }
   },
   "entries": [
@@ -336,6 +337,60 @@
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1193"
+    },
+    {
+      "pr": 1188,
+      "title": "fix(Feature7): preserve Indic word boundaries in retake and B-roll suggestions",
+      "feature": "F7",
+      "head_sha": "2bfdd6acadd35e0827a12d016c9f1f2253146d5f",
+      "base_branch": "main",
+      "work_owner": "manual-feature7-20261129",
+      "priority": "P0",
+      "phase": "review",
+      "claim": null,
+      "checkpoint": {
+        "owner": "manual-feature7-20261129",
+        "ci": "Exact-head #46241876855 completed SUCCESS 4/4; each job verified",
+        "next_action": "Single manual main writer: recheck base, review and merge eligibility; fresh main CI before source acceptance",
+        "feature_done": false
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1188"
+    },
+    {
+      "pr": 1189,
+      "title": "fix(Feature7): fence private MP4 preflight and linked directories",
+      "feature": "F7",
+      "head_sha": "20dda81f07772479bcb8440f23052ad5c0c96455",
+      "base_branch": "main",
+      "work_owner": "manual-feature7-20261129",
+      "priority": "P0",
+      "phase": "review",
+      "claim": null,
+      "checkpoint": {
+        "owner": "manual-feature7-20261129",
+        "ci": "Exact-head #46242123861 completed SUCCESS 4/4; each job verified",
+        "next_action": "Single manual main writer: recheck base, review and merge eligibility; fresh main CI before source acceptance",
+        "feature_done": false
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1189"
+    },
+    {
+      "pr": 1192,
+      "title": "fix(Feature7): bound CPU speech scoring and Feature4 review captions",
+      "feature": "F7",
+      "head_sha": "c564e8f6b0ad4a6eeb9cf84c0f168b8ee2feea47",
+      "base_branch": "main",
+      "work_owner": "manual-feature7-20261129",
+      "priority": "P0",
+      "phase": "review",
+      "claim": null,
+      "checkpoint": {
+        "owner": "manual-feature7-20261129",
+        "ci": "Exact-head #46242774744 completed SUCCESS 4/4; each job verified",
+        "next_action": "Single manual main writer: recheck base, review and merge eligibility; fresh main CI before source acceptance",
+        "feature_done": false
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1192"
     }
   ],
   "last_inventory_checked_at": "2026-11-29T08:30:35.632Z"
