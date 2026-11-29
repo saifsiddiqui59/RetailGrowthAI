@@ -1,8 +1,7 @@
 """Single protected Task 5 DEV campaign acceptance. No Azure mutations.
 
-The handoff receipt must come from the reviewed, successful protected Y1
-worker release, not an inventory or caller-supplied boolean. The release
-workflow and receipt producer are owned by Issue #249, not by this module.
+Use the actual protected #249 planner job, its existing inert-stage artifact,
+and current live ownership. No dependency on unrelated full Task 3/4 success.
 """
 import ast
 import hashlib
@@ -24,27 +23,27 @@ import f4_reusable_dev_fixtures as fixtures
 import f4_reusable_dev_campaign_submit as submit
 
 REPO = "saifsiddiqui59/RetailGrowthAI"
-HANDOFF_PATH = ".github/workflows/p0249-dev-y1-short-workers-protected.yml"
+HANDOFF_PATH = ".github/workflows/p0249-task3-task4-completion.yml"
 CONFIRM = "YES-RETAILGROWTHAI-DEV-F2-F4-TASK5"
 MODES = ("VERIFY_EXISTING", "SUBMIT_ABSENT_ONCE")
-PLANNER_WORKERS = ("plan_campaign", "planning_poison", "recover_stale_jobs")
-RECEIPT_FLAGS = ("old_planner_drained", "exclusive_y1_planner",
-                 "fixture_mode_verified", "producer_pause_and_reconciled",
-                 "active_package_verified")
+PLANNER_WORKERS = ("plan_campaign", "planning_poison")
+RECOVERY_WORKER = "recover_stale_jobs"
+HANDOFF_STEP = "Activate only the two planning listeners after protected drain"
 MAX_ZIP = 300 * 1024 * 1024
 ROOT = Path(__file__).resolve().parents[2]
 require = fixtures.require
 
 
-def validate_handoff(run, receipt, run_id, now=None):
-    """Require the exact reviewed protected workflow and its same-run receipt."""
-    require(isinstance(run, dict) and isinstance(receipt, dict) and
+def validate_handoff(run, jobs, run_id, now=None):
+    """The protected planner job may succeed while unrelated Y1 jobs fail."""
+    require(isinstance(run, dict) and isinstance(jobs, dict) and
             re.fullmatch(r"[1-9][0-9]{0,19}", run_id or "") is not None,
             "HANDOFF_RECEIPT_REQUIRED")
     sha = run.get("head_sha")
     require(str(run.get("id")) == run_id and run.get("path") == HANDOFF_PATH and
             run.get("event") == "workflow_dispatch" and run.get("head_branch") == "main" and
-            run.get("status") == "completed" and run.get("conclusion") == "success" and
+            run.get("status") == "completed" and run.get("conclusion") in ("success", "failure") and
+            run.get("run_attempt") == 1 and
             (run.get("head_repository") or {}).get("full_name") == REPO and
             (run.get("repository") or {}).get("full_name") == REPO and
             isinstance(sha, str) and re.fullmatch(r"[0-9a-f]{40}", sha),
@@ -55,16 +54,24 @@ def validate_handoff(run, receipt, run_id, now=None):
     except (KeyError, TypeError, ValueError, AttributeError):
         raise RuntimeError("HANDOFF_AGE_UNVERIFIED") from None
     require(0 <= age <= 86400, "HANDOFF_RECEIPT_STALE")
-    require(set(receipt) == {"schema_version", "run_id", "source_sha",
-                            "package_sha256", "target", *RECEIPT_FLAGS} and
-            type(receipt["schema_version"]) is int and receipt["schema_version"] == 1 and receipt["run_id"] == run_id and
-            receipt["source_sha"] == sha and
-            receipt["target"] == "rgai-dev-y1-p0249-d4e5ddbd" and
-            isinstance(receipt["package_sha256"], str) and
-            re.fullmatch(r"[0-9a-f]{64}", receipt["package_sha256"]) and
-            all(receipt[k] is True for k in RECEIPT_FLAGS),
-            "PROTECTED_HANDOFF_RECEIPT_MISMATCH")
-    return receipt["package_sha256"]
+    rows = jobs.get("jobs")
+    require(isinstance(rows, list) and jobs.get("total_count") == len(rows) and
+            0 < len(rows) <= 30 and all(isinstance(j, dict) for j in rows),
+            "HANDOFF_JOB_INVENTORY_UNVERIFIED")
+    for name in ("preflight", "planner"):
+        matched = [j for j in rows if j.get("name") == name]
+        require(len(matched) == 1, "HANDOFF_JOB_MISSING_OR_AMBIGUOUS")
+        job = matched[0]
+        require(str(job.get("run_id")) == run_id and job.get("head_sha") == sha and
+                job.get("run_attempt") == 1 and job.get("status") == "completed" and
+                job.get("conclusion") == "success", "PROTECTED_HANDOFF_JOB_FAILED")
+        if name == "planner":
+            steps = job.get("steps")
+            require(isinstance(steps, list), "HANDOFF_STEP_UNVERIFIED")
+            proof = [s for s in steps if s.get("name") == HANDOFF_STEP]
+            require(len(proof) == 1 and proof[0].get("status") == "completed" and
+                    proof[0].get("conclusion") == "success", "HANDOFF_STEP_UNVERIFIED")
+    return sha
 
 
 def read_json(path):
@@ -90,6 +97,12 @@ def check_inventory(proof, *, initial):
                 ("INDEXED_DISABLED_SETTING", "NOT_INDEXED") and
                 proof.get("y1_worker_flags", {}).get(name) ==
                 "INDEXED_POTENTIAL_CONSUMER", "PLANNER_OWNERSHIP_NOT_READY")
+    # In the actual partial handoff the durable-outbox recovery timer stays
+    # on Flex; it must remain exclusive, or a 202 can strand the campaign.
+    old = proof.get("flex_worker_flags", {}).get(RECOVERY_WORKER)
+    new = proof.get("y1_worker_flags", {}).get(RECOVERY_WORKER)
+    require(old == "INDEXED_POTENTIAL_CONSUMER" and new == "INDEXED_DISABLED_SETTING",
+            "RECOVERY_TIMER_OWNERSHIP_NOT_READY")
     counts = proof.get("planning_queue_approximate_counts", {})
     require(type(counts.get("retail-campaign-planning")) is int and
             counts["retail-campaign-planning"] >= 0 and
@@ -170,35 +183,45 @@ def verify_active_zip(uri, expected_digest):
         raise RuntimeError("ACTIVE_PLANNER_PACKAGE_UNVERIFIED") from None
 
 
-def readiness(digest, *, env):
-    # Import at runtime so the ordinary offline source tests never use Azure.
+def readiness(*, env):
+    # Reuse the actual #1198 protected stage verifier, including exact stage
+    # run provenance, active ZIP digest and source comparisons. Import only
+    # in the live path: offline tests need no Azure or #1198 branch checkout.
     import inspect_worker_ownership as ownership
-    import inspect_azure_connections_readonly as azure
-    from retirement_gate import RG, Y1, SUPABASE
-    def settings():
-        values = azure.safe_setting_map(azure.read_azure(
-            "functionapp", "config", "appsettings", "list", "-g", RG, "-n", Y1))
-        require(values.get("RETAIL_SUPABASE_URL") == SUPABASE,
-                "LIVE_DEV_SUPABASE_SCOPE_MISMATCH")
-        return values
+    import handoff_retained_planner as handoff
+    from retirement_gate import RG, FLEX, Y1, SUPABASE
+
+    run_id = env["RGAI_TASK5_HANDOFF_RUN_ID"]
+    stage = env["RGAI_TASK5_STAGE_RUN_ID"]
+    require(re.fullmatch(r"[1-9][0-9]{0,19}", stage) is not None,
+            "EXACT_STAGE_RUN_REQUIRED")
+    def live():
+        values = handoff.settings(Y1)
+        old = handoff.settings(FLEX)
+        require(values.get("RETAIL_SUPABASE_URL") == SUPABASE and
+                old.get("RETAIL_SUPABASE_URL") == SUPABASE and
+                values.get("RETAIL_SUPABASE_PUBLISHABLE_KEY") == fixtures.helper.PUBLIC and
+                values.get(handoff.OWNER) == old.get(handoff.OWNER) == run_id and
+                values.get(handoff.STAGE_OWNER) == stage and
+                bool(values.get(handoff.BACKUP)) and bool(old.get(handoff.BACKUP)) and
+                not any(values.get(k) for k in handoff.FOUNDRY) and
+                values.get("RETAIL_FEATURE2_REAL_AI_ENABLED", "false") == "false",
+                "LIVE_HANDOFF_MARKERS_OR_ZERO_PAID_SCOPE_UNVERIFIED")
+        return values, old
+
     check_inventory(ownership.inventory(env), initial=False)
-    first = settings()
-    uri = first.get("WEBSITE_RUN_FROM_PACKAGE")
-    verify_active_zip(uri, digest)
-    require(settings().get("WEBSITE_RUN_FROM_PACKAGE") == uri,
-            "ACTIVE_PACKAGE_POINTER_CHANGED")
+    baseline = live()
+    handoff.verify_stage_receipt(env, stage, baseline[0])
+    require(live() == baseline, "ACTIVE_HANDOFF_SETTINGS_CHANGED")
     used = set()
     def grant(slot, shop, payload):
         require(env.get("RGAI_TASK5_MODE") == "SUBMIT_ABSENT_ONCE" and
                 slot in ("a", "b") and slot not in used and
                 payload.get("shop_id") == shop["id"], "NEW_CAMPAIGN_GRANT_REQUIRED")
         check_inventory(ownership.inventory(env), initial=not used)
-        require(settings().get("WEBSITE_RUN_FROM_PACKAGE") == uri,
-                "ACTIVE_PACKAGE_POINTER_CHANGED")
-        # A stable URI alone cannot exclude an overwritten blob.
-        verify_active_zip(uri, digest)
-        require(settings().get("WEBSITE_RUN_FROM_PACKAGE") == uri,
-                "ACTIVE_PACKAGE_POINTER_CHANGED")
+        require(live() == baseline, "ACTIVE_HANDOFF_SETTINGS_CHANGED")
+        handoff.verify_stage_receipt(env, stage, baseline[0])
+        require(live() == baseline, "ACTIVE_HANDOFF_SETTINGS_CHANGED")
         check_inventory(ownership.inventory(env), initial=not used)
         used.add(slot)
     return grant
@@ -212,10 +235,10 @@ def run(env, *, report=lambda _: None):
     require(re.fullmatch(r"[0-9a-f]{40}", sha) and
             sha == env.get("RGAI_REVIEWED_MAIN_SHA"), "EXACT_REVIEWED_SOURCE_REQUIRED")
     key = fixtures.preflight({**env, "RGAI_REUSABLE_FIXTURES_CONFIRM": fixtures.CONFIRM})
-    digest = validate_handoff(read_json(env["RGAI_TASK5_HANDOFF_RUN_JSON"]),
-                              read_json(env["RGAI_TASK5_HANDOFF_RECEIPT"]),
-                              env["RGAI_TASK5_HANDOFF_RUN_ID"])
-    grant = readiness(digest, env=env)
+    validate_handoff(read_json(env["RGAI_TASK5_HANDOFF_RUN_JSON"]),
+                     read_json(env["RGAI_TASK5_HANDOFF_JOBS_JSON"]),
+                     env["RGAI_TASK5_HANDOFF_RUN_ID"])
+    grant = readiness(env=env)
     report("F2F4_TASK5_STAGE=ACTIVE_PLANNER:PASS")
     existing = fixtures.inventory(key)
     require(set(existing) == {email for _, email, _ in fixtures.ACCOUNTS} and
