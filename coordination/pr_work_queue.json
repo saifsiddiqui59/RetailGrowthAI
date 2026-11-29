@@ -13,10 +13,10 @@
     "main_merge": "manual-integration only"
   },
   "summary": {
-    "open_prs": 3,
+    "open_prs": 4,
     "by_feature": {
       "unclassified": 2,
-      "issue249": 1
+      "issue249": 2
     }
   },
   "entries": [
@@ -62,14 +62,31 @@
       "base_branch": "main",
       "work_owner": "manual-issue249-worker-package-20261129",
       "priority": "P0",
-      "phase": "test",
+      "phase": "postmerge",
       "checkpoint": {
         "owner": "manual-issue249-worker-package-20261129",
-        "ci": "Prior #46236707433 4/4 and #46236707430 real SDK and local ZIP proof passed; new exact head pending after disjoint main reconciliation.",
-        "next_action": "Exact CI and artifact verification, then source-only merge. Live inventory and worker activation separate.",
+        "ci": "Merged 7c8c3706 after exact #46237171197 4/4 and #46237171243 local ZIP real SDK PASS; postmerge pending",
+        "next_action": "Fresh main CI; actual #46237445568 ownership inventory passed, all nine on Flex/zero Y1; no drain or activation.",
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1173"
+    },
+    {
+      "pr": 1174,
+      "title": "fix(#249): separate live auth receipts and diagnose signed probe failures",
+      "feature": "issue249",
+      "head_sha": "164aff93d27bbef1600466113a5e64f38f06bb9d",
+      "base_branch": "main",
+      "work_owner": "manual-issue249-retained-parity-20261129",
+      "priority": "P0",
+      "phase": "test",
+      "checkpoint": {
+        "owner": "manual-issue249-retained-parity-20261129",
+        "ci": "Pending exact CI",
+        "next_action": "Review and test sanitized diagnosis and distinguish unit/live receipts; no live retry before merge.",
+        "feature_done": false
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1174"
     }
   ],
   "last_inventory_checked_at": "2026-11-29T05:56:13Z"
