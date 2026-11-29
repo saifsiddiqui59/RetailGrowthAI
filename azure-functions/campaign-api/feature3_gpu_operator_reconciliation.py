@@ -159,24 +159,23 @@ class Feature3GPUOperatorReconciliation:
                     not isinstance(evidence.get("image_sha256"),str) or
                     not _SHA.fullmatch(evidence["image_sha256"])):
                 raise Feature3ReconciliationUnknown("Private output evidence not authoritative")
-            # SQL reads are not a transaction across an HTTPS Storage GET.
-            # Check BOTH job AND ledger again after the independent PNG byte
-            # and output-evidence verifier completes. Changed/uncertain ACKs
-            # are operator-only unknown, not authorization to charge/replay.
-            try:
-                if (_row(self.db.request("feature3_gpu_jobs",query=job_query))!=j or
-                        _row(self.db.request(
-                            "shop_ai_spend_reservations",query=reservation_query))!=r):
-                    raise Feature3ReconciliationUnknown(
-                        "Job or reservation changed during private verification")
-            except Feature3ReconciliationUnknown:
-                raise
-            except Exception:
-                raise Feature3ReconciliationUnknown(
-                    "Current job or reservation read unavailable") from None
             # Observed means immutable SQL receipt and private proof; still
             # not a decision on licensing, human quality or publication.
             classification="TERMINAL_SUCCESS_EVIDENCE_OBSERVED"
+        # Separate job and reservation reads are not an atomic snapshot.
+        # Check both again in every state, including QUEUED/RUNNING/FAILED.
+        # Changed or uncertain ACKs remain operator-only unknown.
+        try:
+            if (_row(self.db.request("feature3_gpu_jobs",query=job_query))!=j or
+                    _row(self.db.request(
+                        "shop_ai_spend_reservations",query=reservation_query))!=r):
+                raise Feature3ReconciliationUnknown(
+                    "Job or reservation changed during private verification")
+        except Feature3ReconciliationUnknown:
+            raise
+        except Exception:
+            raise Feature3ReconciliationUnknown(
+                "Current job or reservation read unavailable") from None
         return {
             "shop_id":shop,"job_id":job,
             "classification":classification,

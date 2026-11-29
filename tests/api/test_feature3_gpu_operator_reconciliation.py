@@ -55,8 +55,28 @@ class ReconciliationTests(unittest.TestCase):
             self.assertIs(receipt[k],False)
         self.assertTrue(receipt["operator_review_required"])
         self.assertEqual(receipt["charged_now_usd"],"0.00")
-        expected=4 if receipt["classification"]=="TERMINAL_SUCCESS_EVIDENCE_OBSERVED" else 2
+        expected=4
         self.assertEqual([x[2] for x in self.db.calls],["GET"]*expected)
+
+    def test_nonterminal_or_failed_receipt_cannot_mix_changed_job_and_ledger(self):
+        for status in ("QUEUED","RUNNING","FAILED"):
+            with self.subTest(status=status):
+                self.setUp()
+                if status=="QUEUED":
+                    self.db.jobrow.update(status=status,attempts=0,claim_token=None,lease_until=None)
+                elif status=="FAILED":
+                    self.db.jobrow.update(status=status,claim_token=None,lease_until=None)
+                    self.db.spending.update(state="SETTLED",actual_usd="0.011000")
+                original=self.db.request
+                def moving(table,**kwargs):
+                    result=original(table,**kwargs)
+                    if table=="shop_ai_spend_reservations":
+                        self.db.jobrow["reservation_id"]=str(uuid4())
+                    return result
+                self.db.request=moving
+                with self.assertRaisesRegex(Feature3ReconciliationUnknown,"changed"):
+                    self.inspect()
+                self.assertEqual(self.db.private_reads,[])
 
     def test_stale_running_is_held_without_charge_refund_delete(self):
         result=self.inspect()

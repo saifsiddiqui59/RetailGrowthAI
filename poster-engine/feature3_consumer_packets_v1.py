@@ -146,8 +146,12 @@ def assemble_consumer_packets(*, expected_manifests, current_readers,
         return {k: v for k, v in bundle.items() if k not in ("purpose", "reference_fingerprint")}
     if any(common(bundle) != common(creative) for bundle in current.values()):
         _denied()
-    brief = read_approved_brief(creative["shop_id"], brief_id)
+    # Snapshot the requested identity, not merely a different approved brief
+    # returned by a buggy backend for the same shop and source fingerprint.
+    brief = deepcopy(read_approved_brief(creative["shop_id"], brief_id))
     _validate_brief(brief, creative)
+    if brief["brief_id"] != brief_id:
+        _denied()
     s = creative["sources"]
     source = {
         "shop_id": creative["shop_id"],
@@ -169,6 +173,21 @@ def assemble_consumer_packets(*, expected_manifests, current_readers,
     footage = None
     if footage_asset_id is not None:
         footage = _read_footage(shop_id=creative["shop_id"], asset_id=footage_asset_id, read_footage=read_footage)
+    # Recheck authorization after every external metadata/footage callback.
+    # A rights revocation or brief edit during assembly must not leave a
+    # stale approved reference packet. This is not a transaction or lease.
+    after = {purpose: _refresh(current[purpose], current_readers, purpose)
+             for purpose in _PURPOSES}
+    if after != current:
+        _denied()
+    latest_brief = deepcopy(read_approved_brief(creative["shop_id"], brief_id))
+    _validate_brief(latest_brief, creative)
+    if latest_brief != brief:
+        _denied()
+    if footage_asset_id is not None and _read_footage(
+            shop_id=creative["shop_id"], asset_id=footage_asset_id,
+            read_footage=read_footage) != footage:
+        _denied()
     return {
         "schema": "retailgrowth.feature3-offline-consumer-packets.v1",
         "shop_id": creative["shop_id"], "brief_id": brief_id,

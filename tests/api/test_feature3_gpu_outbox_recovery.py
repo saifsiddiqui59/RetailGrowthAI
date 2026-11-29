@@ -63,6 +63,26 @@ class GPUOutboxTests(unittest.TestCase):
         self.assertNotEqual(rows[0]["dispatch_token"], rows[1]["dispatch_token"])
         self.assertTrue(all(row["gpu_started"] is False for row in rows))
 
+    def test_reject_non_v4_and_coercible_dispatch_ids_before_ack(self):
+        class Forged:
+            def __str__(self):
+                return self.good
+            def __eq__(self, _):
+                return True
+        forged=Forged()
+        forged.good=self.job
+        for invalid in ("00000000-0000-0000-0000-000000000000",
+                        self.job.upper(), forged):
+            self.store.db.request.reset_mock(return_value=True)
+            self.store.db.request.return_value=[{**self.packet,"job_id":invalid}]
+            with self.assertRaises(StorageUnavailable):
+                self.store.claim_dispatch(1)
+            self.assertEqual(self.store.db.request.call_count,1)
+            self.store.db.request.reset_mock(return_value=True)
+            with self.assertRaises(ValueError):
+                self.store.confirm_dispatch(invalid,self.token,True)
+            self.store.db.request.assert_not_called()
+
     def test_queue_ack_is_separate_from_paid_worker_claim(self):
         self.store.db.request.return_value = True
         self.assertTrue(self.store.confirm_dispatch(self.job,self.token,True))
