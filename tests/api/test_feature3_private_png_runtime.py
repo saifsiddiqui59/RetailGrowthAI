@@ -1,6 +1,8 @@
 """F3-08 synthetic-only server composition tests; no hosted auth claims."""
 import sys
 import unittest
+from hashlib import sha256
+from io import BytesIO
 from pathlib import Path
 from uuid import uuid4
 
@@ -130,15 +132,23 @@ class RuntimeCompositionTests(unittest.TestCase):
                 pass
             def read(self, **kwargs):
                 calls.append("backend")
-                return (bytes((137, 80, 78, 71, 13, 10, 26, 10)) + b"synthetic-fixture" * 8)
+                return receipt
 
-        shop, job = str(uuid4()), str(uuid4())
+        shop, job, asset = [str(uuid4()) for _ in range(3)]
+        from PIL import Image
+        stream = BytesIO()
+        Image.new("RGB", (320, 400), "#245a7a").save(stream, format="PNG")
+        raw = stream.getvalue()
+        receipt = dict(shop_id=shop, job_id=job, media_asset_id=asset,
+                       image_sha256=sha256(raw).hexdigest(), mime_type="image/png",
+                       image_bytes=raw, private=True, signed_url_issued=False,
+                       approved_model=False, publish_approved=False)
         with patch("feature3_private_png_runtime.Feature3RevocablePNGReader",
                    CountingReader):
             scoped = self.build()(shop, job)
             self.assertEqual(
                 scoped.read(user_token="synthetic-test-token-123",
-                            shop_id=shop, job_id=job), (bytes((137, 80, 78, 71, 13, 10, 26, 10)) + b"synthetic-fixture" * 8))
+                            shop_id=shop, job_id=job), receipt)
         self.assertEqual(calls, ["backend"])
 
     def test_cross_project_real_verifier_is_rejected_before_reader_io(self):
@@ -556,6 +566,96 @@ class RuntimeCompositionTests(unittest.TestCase):
         scoped = factory(shop, job)
         self.assertTrue(callable(scoped.read))
 
+
+
+    def test_real_runtime_reader_composes_minimal_rls_receipt_and_http(self):
+        """Actual reader + actual HTTP adapter, synthetic JWT/RLS/Storage only."""
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from PIL import Image
+        from feature3_private_png_http import private_png_http
+
+        shop, job, asset, actor = [str(uuid4()) for _ in range(4)]
+        token = "synthetic-test-token-123"
+        stream = BytesIO()
+        Image.new("RGB", (320, 400), "#245a7a").save(stream, format="PNG")
+        raw = stream.getvalue()
+        digest = sha256(raw).hexdigest()
+        path = f"{shop}/feature3/gpu/{job}/{digest}.png"
+        calls = []
+
+        class Store(SyntheticStore):
+            def member(self, user_token, user, sid):
+                return user_token == token and user == actor and sid == shop
+
+            def feature3_gpu_job(self, user_token, sid, jid):
+                return dict(id=job, shop_id=shop, status="SUCCEEDED",
+                            output_asset_id=asset) if (user_token, sid, jid) == (token, shop, job) else None
+
+            def feature3_generated_asset(self, user_token, sid, jid, aid):
+                if (user_token, sid, jid, aid) == (token, shop, job, asset):
+                    return dict(object_path=path, mime_type="image/png")
+                return None
+
+        class Response:
+            headers = {"Content-Type": "image/png", "Content-Length": str(len(raw))}
+            def __init__(self, url): self.url = url
+            def __enter__(self): return self
+            def __exit__(self, *_): return False
+            def geturl(self): return self.url
+            def getcode(self): return 200
+            def read(self, size): return raw[:size]
+
+        def transport(request, timeout):
+            self.assertEqual(request.get_header("Authorization"), "Bearer " + token)
+            self.assertEqual(request.get_header("Apikey"), KEY)
+            self.assertEqual(request.full_url, ORIGIN + "/storage/v1/object/authenticated/retailgrowth-media/" + path)
+            calls.append("storage")
+            return Response(request.full_url)
+
+        def rights(sid, jid, aid):
+            calls.append("rights")
+            return dict(shop_id=sid, job_id=jid, asset_id=aid,
+                        output_sha256=digest, rights_revision=1,
+                        output_registered=True, source_rights_current=True,
+                        customer_approval_current=True, rights_revoked=False,
+                        job_succeeded=True, private_storage=True)
+
+        with patch("feature3_private_png_reader.build_opener", return_value=SimpleNamespace(open=transport)):
+            factory = self.build(tenant_store=Store(), jwt_verifier=lambda t: actor,
+                                 authoritative_rights_read=rights,
+                                 expected_output_sha256=digest)
+            result = private_png_http(authorization="Bearer " + token,
+                                      shop_id=shop, job_id=job, reader_factory=factory)
+        self.assertEqual(result.status, 200)
+        self.assertEqual(result.body, raw)
+        self.assertEqual(result.headers["X-Feature3-Image-Sha256"], digest)
+        self.assertEqual(result.headers["X-Feature3-Media-Asset-Id"], asset)
+        self.assertEqual(calls, ["rights", "storage", "rights"])
+
+    def test_runtime_rejects_raw_or_forged_receipts(self):
+        from unittest.mock import patch
+        shop, job, asset = [str(uuid4()) for _ in range(3)]
+        raw = b"fixture" * 20
+        valid = dict(shop_id=shop, job_id=job, media_asset_id=asset,
+                     image_sha256=sha256(raw).hexdigest(), mime_type="image/png",
+                     image_bytes=raw, private=True, signed_url_issued=False,
+                     approved_model=False, publish_approved=False)
+        class Reader:
+            def __init__(self, **kwargs): pass
+            def read(self, **kwargs): return returned
+
+        for returned in (raw, {**valid, "shop_id": str(uuid4())},
+                         {**valid, "media_asset_id": "not-a-uuid"},
+                         {**valid, "image_bytes": bytearray(raw)},
+                         {**valid, "image_sha256": "a"*64},
+                         {**valid, "publish_approved": True},
+                         {**valid, "url": "https://invalid.test"}):
+            with self.subTest(kind=type(returned).__name__):
+                with patch("feature3_private_png_runtime.Feature3RevocablePNGReader", Reader):
+                    reader = self.build()(shop, job)
+                    with self.assertRaises(PrivateGeneratedDownloadDenied):
+                        reader.read(user_token="synthetic-test-token-123", shop_id=shop, job_id=job)
 
 if __name__ == "__main__":
     unittest.main()

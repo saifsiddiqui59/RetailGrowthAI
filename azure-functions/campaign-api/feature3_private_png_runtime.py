@@ -7,6 +7,7 @@ claims are accepted as dependencies. Hosted integration remains gated.
 from __future__ import annotations
 
 from uuid import UUID
+from hashlib import sha256
 from base64 import urlsafe_b64decode, urlsafe_b64encode
 from binascii import Error as Base64Error
 import json
@@ -16,6 +17,7 @@ from feature3_current_output_rights import Feature3CurrentOutputRights
 from feature3_private_png_reader import Feature3RevocablePNGReader
 from security import SupabaseJWTVerifier
 from tenant_store import TenantStore
+from feature3_private_png_tenant import VerifiedGeneratedAssetTenant
 
 # Match the authenticated Storage reader's bounded private PNG contract.
 _MAX_PRIVATE_PNG_BYTES = 25 * 1024 * 1024
@@ -154,7 +156,7 @@ def build_private_png_reader_factory(*, supabase_origin, publishable_key,
         if not project_matches():
             raise ValueError("Tenant store project changed after composition")
         reader = Feature3RevocablePNGReader(
-            tenant_store=store,
+            tenant_store=VerifiedGeneratedAssetTenant(store),
             verify_user_jwt=verifier,
             current_output_rights=rights,
         )
@@ -281,14 +283,38 @@ def build_private_png_reader_factory(*, supabase_origin, publishable_key,
                         "Private generated output unavailable")
                 result = reader.read(user_token=user_token,
                                      shop_id=bound_shop, job_id=bound_job)
-                # Never hand a response-like object, generator, mutable buffer,
-                # or custom bytes subclass to the HTTP adapter. The private
-                # reader contract returns immutable PNG bytes only; otherwise
-                # a lazy body could execute after the final rights check.
-                if (type(result) is not bytes or
-                        not 100 <= len(result) <= _MAX_PRIVATE_PNG_BYTES):
+                # The actual reader returns a structured receipt, not raw
+                # bytes. Preserve the exact scope, immutable bytes and flags
+                # required by the existing private binary HTTP adapter.
+                fields = {"shop_id", "job_id", "media_asset_id", "image_sha256",
+                          "mime_type", "image_bytes", "private", "signed_url_issued",
+                          "approved_model", "publish_approved"}
+                if (type(result) is not dict or
+                        any(type(key) is not str for key in result) or
+                        set(result) != fields):
                     raise PrivateGeneratedDownloadDenied(
                         "Private generated output unavailable")
+                result = dict(result)
+                raw, digest = result["image_bytes"], result["image_sha256"]
+                asset = result["media_asset_id"]
+                if (type(result["shop_id"]) is not str or result["shop_id"] != bound_shop or
+                        type(result["job_id"]) is not str or result["job_id"] != bound_job or
+                        type(asset) is not str or len(asset) != 36 or
+                        type(result["mime_type"]) is not str or result["mime_type"] != "image/png" or
+                        result["private"] is not True or result["signed_url_issued"] is not False or
+                        result["approved_model"] is not False or result["publish_approved"] is not False or
+                        type(raw) is not bytes or not 100 <= len(raw) <= _MAX_PRIVATE_PNG_BYTES or
+                        type(digest) is not str or re.fullmatch(r"[0-9a-f]{64}", digest) is None or
+                        sha256(raw).hexdigest() != digest):
+                    raise PrivateGeneratedDownloadDenied(
+                        "Private generated output unavailable")
+                try:
+                    parsed_asset = UUID(asset)
+                    if parsed_asset.version != 4 or str(parsed_asset) != asset:
+                        raise ValueError("Invalid asset scope")
+                except (ValueError, TypeError, AttributeError):
+                    raise PrivateGeneratedDownloadDenied(
+                        "Private generated output unavailable") from None
                 # Deny bytes if the backend changed project during JWT/RLS/IO.
                 if not project_matches():
                     raise PrivateGeneratedDownloadDenied(
