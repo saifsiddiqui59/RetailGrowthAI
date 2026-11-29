@@ -33,6 +33,22 @@ class Feature7HumanReferenceWERTests(unittest.TestCase):
         self.assertEqual(word_error_rate("नमस्ते भारत", "नमस्ते भारत")[
             "word_error_rate"],0)
 
+    def test_silence_is_counted_as_full_deletion(self):
+        for hypothesis in ("", "   ", "..."):
+            with self.subTest(hypothesis=hypothesis):
+                result=word_error_rate("नमस्ते भारत",hypothesis)
+                self.assertEqual(result["recognized_word_count"],0)
+                self.assertEqual(result["word_edit_distance"],2)
+                self.assertEqual(result["word_error_rate"],1.0)
+
+    def test_benchmark_rejects_unbounded_token_matrix(self):
+        with self.assertRaises(LocalFasterWhisperError):
+            word_error_rate("word "*3001,"word")
+        with self.assertRaises(LocalFasterWhisperError):
+            word_error_rate("word","word "*3001)
+        with self.assertRaises(LocalFasterWhisperError):
+            word_error_rate("word",None)
+
     def test_missing_reference_and_wrong_file_hash_denied(self):
         with self.assertRaises(LocalFasterWhisperError):
             word_error_rate("","a guessed sentence")
