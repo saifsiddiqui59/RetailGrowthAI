@@ -447,17 +447,39 @@
       "base_branch": "main",
       "work_owner": "schedule-f3",
       "priority": "P0",
+      "phase": "review",
+      "claim": {
+        "owner": "manual-integration-chat-feature3-batch2",
+        "head_sha": "b095674a6ab2f5435563da144b42ac126bee3060",
+        "claimed_at": "2026-11-29T09:32:47.504Z",
+        "expires_at": "2026-11-29T11:02:47.504Z"
+      },
+      "checkpoint": {
+        "owner": "manual-integration-chat-feature3-batch2",
+        "head_sha": "b095674a6ab2f5435563da144b42ac126bee3060",
+        "ci_reported": "Strict consolidated 6/6 green; A/D zero-skip; mandatory exact head 4/4 and latest main 4/4",
+        "next_action": "Source-only workflow self-review and serialized merge. Final integrated workflow rerun after additional #1200 source."
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1199"
+    },
+    {
+      "pr": 1200,
+      "title": "fix(Feature3): retained private media, queue compatibility and GPU runtime proof",
+      "feature": "F3",
+      "head_sha": "6b477e5c481d04ad1c3a082d05e5e5461784a2ab",
+      "base_branch": "main",
+      "work_owner": "schedule-f3",
+      "priority": "P0",
       "phase": "test",
       "claim": null,
       "checkpoint": {
         "owner": "manual-integration-chat-feature3-batch2",
-        "head_sha": "b095674a6ab2f5435563da144b42ac126bee3060",
-        "recorded_at": "2026-11-29T09:23:34.427Z",
-        "ci_reported": "Prior consolidated run green but A/D skipped 3 FFmpeg-dependent tests; patched A/D with pinned FFmpeg and no-skip JUnit gate; all test files retained.",
-        "next_action": "Verify exact-head integrated consolidated and mandatory CI, then merge and verify source closure; hosted A-D/E still open.",
-        "evidence_status": "worker-reported-unverified"
+        "head_sha": "6b477e5c481d04ad1c3a082d05e5e5461784a2ab",
+        "recorded_at": "2026-11-29T09:32:47.504Z",
+        "ci_reported": "New exact-head CI pending",
+        "next_action": "Review B/C/E source fixes and regression coverage; GPU remains OFF."
       },
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1199"
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1200"
     }
   ],
   "last_inventory_checked_at": "2026-11-29T08:30:35.632Z"
