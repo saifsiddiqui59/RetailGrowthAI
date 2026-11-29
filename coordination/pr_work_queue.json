@@ -192,7 +192,7 @@
       "base_branch": "main",
       "work_owner": "schedule-f3",
       "priority": "P0",
-      "phase": "review",
+      "phase": "postmerge",
       "claim": {
         "owner": "manual-integration-chat-feature3-batch2",
         "head_sha": "67bf7d0eae4969af555b0a444668f25404c3dd0e",
@@ -202,8 +202,11 @@
       "checkpoint": {
         "owner": "manual-integration-chat-feature3-batch2",
         "head_sha": "67bf7d0eae4969af555b0a444668f25404c3dd0e",
-        "ci_reported": "Exact-head #46244510650 four mandatory jobs pass",
-        "next_action": "Merge reviewed source; consolidated acceptance will use retained pair offline helper."
+        "recorded_at": "2026-11-29T09:02:59.794Z",
+        "merge_sha": "2c9313232b93d130124cd049e914e69918aa2d7c",
+        "ci_reported": "Exact-head #46244510650 4/4 PASS; merged; fresh main CI pending",
+        "next_action": "Verify exact merge CI and protected retained pair acceptance",
+        "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1182"
     },
@@ -404,6 +407,26 @@
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1197"
+    },
+    {
+      "pr": 1199,
+      "title": "test(Feature3): consolidated A–D workstream acceptance",
+      "feature": "F3",
+      "head_sha": "a299580185801d3aeff18fb09f9ee614c032e12f",
+      "base_branch": "main",
+      "work_owner": "schedule-f3",
+      "priority": "P0",
+      "phase": "test",
+      "claim": null,
+      "checkpoint": {
+        "owner": "manual-integration-chat-feature3-batch2",
+        "head_sha": "a299580185801d3aeff18fb09f9ee614c032e12f",
+        "recorded_at": "2026-11-29T09:02:59.794Z",
+        "ci_reported": "New workflow and mandatory CI pending",
+        "next_action": "Verify each named source job and mandatory CI, integrate #1186, run consolidated on main; hosted gate separate",
+        "evidence_status": "worker-reported-unverified"
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1199"
     }
   ],
   "last_inventory_checked_at": "2026-11-29T08:30:35.632Z"
