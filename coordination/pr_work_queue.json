@@ -66,9 +66,8 @@
       "checkpoint": {
         "owner": "manual-integration-chat-f2-f4-saved-pair",
         "head_sha": "2bd3e5164d341490b33752461509770941d57cf6",
-        "commits": 1,
-        "ci": "#46233594862 in_progress",
-        "next_action": "Exact-head CI then normal protected read-only blob diagnostic; no active or rollback proof yet",
+        "ci": "Exact-head #46233594862 all 4 mandatory jobs PASS",
+        "next_action": "Source review ready; preserve active #249 Y1 release pinned main #46234022837. After terminal release and any rollback, serialize #1170 and inspect actual candidate package read. No hosted acceptance yet.",
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1170"
