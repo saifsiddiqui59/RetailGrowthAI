@@ -13,11 +13,12 @@
     "main_merge": "manual-integration only"
   },
   "summary": {
-    "open_prs": 15,
+    "open_prs": 16,
     "by_feature": {
       "issue249": 8,
       "F3": 6,
-      "shared": 1
+      "shared": 1,
+      "F2-F4": 1
     }
   },
   "entries": [
@@ -305,6 +306,24 @@
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1191"
+    },
+    {
+      "pr": 1193,
+      "title": "test(F2-F4): reconcile retained campaign submission once per shop",
+      "feature": "F2-F4",
+      "head_sha": "3286f07c61e2e35af4faea8c678ad582711fa2c6",
+      "base_branch": "main",
+      "work_owner": "manual-f2-f4-integration-20261129",
+      "priority": "P0",
+      "phase": "test",
+      "claim": null,
+      "checkpoint": {
+        "owner": "manual-f2-f4-integration-20261129",
+        "ci": "Exact-head #46242842816 queued; prior #1168 postmerge #46227227463 4/4 verified.",
+        "next_action": "Verify full exact-head CI; source review and serialized merge only after active Y1 exact-SHA release is clear. Protected runner still needs exclusive planner and fixture flags, one-shot grant, pinned transport and saved-pair acceptance; no hosted task closure.",
+        "feature_done": false
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1193"
     }
   ],
   "last_inventory_checked_at": "2026-11-29T07:56:59Z"
