@@ -134,6 +134,43 @@ class FashionKurtiReferenceTests(unittest.TestCase):
         args.update(overrides)
         return prepare_fashion_references(**args)
 
+
+    def test_vton_role_binding_preserves_durable_order_and_denies_stale_inputs(self):
+        from ai_providers_v2 import InferenceJob, ProviderBlocked
+        from feature3_vton_role_binding import bind_reviewed_try_on_inputs
+        bundle=self.prepare(model_asset_id=self.model_asset,model_id=self.model_id)
+        ids=tuple(sorted((self.garment,self.model_asset)))
+        job=InferenceJob(self.shop,self.job,"virtual_try_on",ids,category="tops")
+        inputs={aid:self.blobs[aid] for aid in ids}
+        calls=[]
+        def lease(shop,jid,attempt,source_ids,fingerprint):
+            calls.append((shop,jid,attempt,source_ids,fingerprint))
+            return (shop,jid,attempt,source_ids,fingerprint)==(
+                self.shop,self.job,1,ids,bundle["reference_fingerprint"])
+        args=dict(job=job,inputs=inputs,expected_manifest=bundle,
+                  current_readers=self.readers(),verify_current_paid_claim=lease)
+        bound,raw=bind_reviewed_try_on_inputs(**args)
+        self.assertEqual(bound.source_asset_ids,(self.garment,self.model_asset))
+        self.assertEqual(job.source_asset_ids,ids)
+        self.assertEqual(raw[self.garment],self.images["garment"])
+        self.assertEqual(raw[self.model_asset],self.images["model"])
+        self.assertGreater(len(calls),1)
+        with self.assertRaises(ProviderBlocked):
+            bind_reviewed_try_on_inputs(**{**args,"inputs":{**inputs,self.garment:b"wrong"}})
+        with self.assertRaises(ProviderBlocked):
+            bind_reviewed_try_on_inputs(**{**args,"verify_current_paid_claim":lambda *_:False})
+        from dataclasses import replace
+        with self.assertRaises(ProviderBlocked):
+            bind_reviewed_try_on_inputs(**{**args,"job":replace(job,category="one-pieces")})
+        self.model_data["approved_uses"]=["poster","video_reference"]
+        with self.assertRaisesRegex(ProviderBlocked,"try-on use"):
+            bind_reviewed_try_on_inputs(**args)
+
+    def test_dress_vton_category_is_one_piece(self):
+        self.info["garment_type"]="dress"
+        bundle=self.prepare(model_asset_id=self.model_asset,model_id=self.model_id)
+        self.assertEqual(plan_virtual_try_on(manifest=bundle)["category"],"one-pieces")
+
     def test_real_png_bytes_and_garment_exact_source_as_first_frame(self):
         bundle=self.prepare()
         self.assertNotEqual(self.upload_object,self.garment)
