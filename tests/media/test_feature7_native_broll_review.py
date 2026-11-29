@@ -25,6 +25,19 @@ class FullscreenBrollReviewTests(unittest.TestCase):
         self.assertNotIn("voiceover_asset_id",review["proposed_draft"])
         self.assertEqual((d,s,p),before)
 
+    def test_video_cutaway_uses_muted_native_video_and_original_audio(self):
+        d,s,p=fixture(video_cutaway=True)
+        bound,review,current=prepared(d,s,p)
+        plan=render_inputs(bound["request"],bound["manifest"]).plan
+        self.assertEqual(bound["request"]["scenes"][1]["asset_type"],"video")
+        self.assertEqual(plan["scenes"][1]["trim_start"],0)
+        self.assertTrue(all(x["mute_source"] for x in plan["scenes"]))
+        self.assertEqual(plan["voiceover_asset_id"],"originaldialogue")
+        self.assertFalse(review["renderable"])
+        s["assets"]["photokurti"]["approved"]=False
+        with self.assertRaises(CreativeContractError):
+            build_fullscreen_broll_review(d,s,p)
+
     def test_wrong_rights_stale_view_and_bad_clocks_are_denied(self):
         original=fixture()
         for mutate in (
