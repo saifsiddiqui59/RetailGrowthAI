@@ -17,6 +17,22 @@ async function token(page){
   require(typeof t==='string'&&t.length<8192&&t.split('.').length===3,'SIGNED_SESSION_REQUIRED')
   return t
 }
+function apiToken(s){
+  require(typeof s.apiToken==='string'&&s.apiToken.length<8192&&
+    /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(s.apiToken),'SIGNED_SESSION_REQUIRED')
+  return s.apiToken
+}
+async function browserSignIn(s){
+  const page=s.page
+  await page.goto(SWA+'/account',{waitUntil:'domcontentloaded',timeout:30000})
+  require(new URL(page.url()).origin===SWA,'WRONG_FRONTEND')
+  await page.getByRole('heading',{name:'Sign in'}).waitFor({timeout:30000})
+  await page.getByLabel('Email').fill(s.email)
+  await page.getByLabel('Password').fill(s.password)
+  await page.getByRole('button',{name:'Sign in',exact:true}).click()
+  await page.getByText('Signed in as '+s.email,{exact:true}).waitFor({timeout:30000})
+  await token(page)
+}
 function readiness(){
   const result=spawnSync('python3',['tests/e2e/f4_task6_protected_acceptance.py','--readiness-only'],
     {encoding:'utf8',timeout:600000,maxBuffer:65536,windowsHide:true})
@@ -30,7 +46,7 @@ async function claimRender(s,reviewHash){
     'PERMIT_SCOPE_INVALID')
   const raw=Buffer.from(s.permitPng,'hex')
   require(raw.length>100&&raw.length<100000&&raw.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex')),'PERMIT_MARKER_INVALID')
-  const auth={apikey:KEY,Authorization:'Bearer '+await token(s.page)}
+  const auth={apikey:KEY,Authorization:'Bearer '+apiToken(s)}
   const base=DB+'/storage/v1/object/'
   try{
     const put=await fetch(base+'retailgrowth-media/'+s.permitPath,{method:'POST',
@@ -57,7 +73,7 @@ async function main(){
   require(readiness(),'LIVE_F4_READINESS_REQUIRED')
   const inputs=JSON.parse(readFileSync(0,'utf8'))
   require(Array.isArray(inputs)&&inputs.length===2&&new Set(inputs.map(x=>x.slot)).size===2&&
-    inputs.every(s=>ACCOUNTS[s.slot]===s.email&&typeof s.password==='string'&&s.password.length>=30&&
+    inputs.every(s=>ACCOUNTS[s.slot]===s.email&&typeof s.password==='string'&&s.password.length>=30&&apiToken(s)&&
       ['shopId','ownerId','campaignId','dayId','planId'].every(k=>UUID.test(s[k]))),'TWO_RETAINED_INPUTS_REQUIRED')
   const browser=await chromium.launch({headless:true})
   const subjects=[]
@@ -74,16 +90,11 @@ async function main(){
         }catch{}
         return route.abort()
       })
-      await page.goto(SWA+'/account',{waitUntil:'domcontentloaded',timeout:30000})
-      require(new URL(page.url()).origin===SWA,'WRONG_FRONTEND')
-      await page.getByRole('heading',{name:'Sign in'}).waitFor({timeout:30000})
-      await page.getByLabel('Email').fill(s.email)
-      await page.getByLabel('Password').fill(s.password)
-      await page.getByRole('button',{name:'Sign in',exact:true}).click()
-      await page.getByText('Signed in as '+s.email,{exact:true}).waitFor({timeout:30000})
-      await token(page)
     }
-    const services=await createRetainedRenderServices({apiOrigin:Y1,publishableKey:KEY})
+    // API acceptance uses the actual signed ordinary sessions from the Python
+    // retained-owner preflight. No JWT is injected into browser storage.
+    const services=await createRetainedRenderServices({apiOrigin:Y1,publishableKey:KEY,
+      signedSessionForSubject:apiToken})
     const preview=services.verifyPreviews
     const foreign=services.denyForeign
     async function denied(method,path,jwt,body,codes){
@@ -97,7 +108,7 @@ async function main(){
     }
     services.denyForeign=async(s,other,jobId)=>{
       require(await foreign(s,other,jobId)===true,'FOREIGN_RENDER_NOT_DENIED')
-      const jwt=await token(s.page)
+      const jwt=apiToken(s)
       const approved=await services.readPlan(other)
       // Valid, foreign IDs and current exact digests, but NEVER the
       // foreign actor's credential. Both operations must be rejected.
@@ -117,6 +128,16 @@ async function main(){
       // The pair helper has already verified both actual private MP4s
       // and reciprocal foreign API denial. Report this before UI cutover.
       console.log('F2F4_TASK6_STAGE=TWO_PRIVATE_MP4_AND_FOREIGN_DENIAL')
+      // Emit only scoped identifiers to the private parent pipe, not logs.
+      // The parent can verify persisted jobs and usage even if the separate
+      // browser sign-in or Y1 cutover check fails.
+      console.log('TASK6_PRIVATE_RESULT='+JSON.stringify(Object.fromEntries(items.map(s=>
+        [s.slot,{campaign_id:s.campaignId,plan_id:s.planId,job_id:s.jobId,status:'SUCCEEDED'}]))))
+      const browserServices=await createRetainedRenderServices({apiOrigin:Y1,publishableKey:KEY})
+      for(const s of items){
+        await browserSignIn(s)
+        require(await browserServices.verifyOwner(s)===true,'BROWSER_OWNER_NOT_VERIFIED')
+      }
       const observed=new Map(items.map(s=>[s.slot,new Set()]))
       const listeners=items.map(s=>{
         const handler=response=>{
@@ -139,16 +160,13 @@ async function main(){
       return result
     }
     const byShop=new Map(subjects.map(s=>[s.shopId,s]))
-    const results=await executeApprovedRenderPair(subjects,{apiOrigin:Y1,
+    await executeApprovedRenderPair(subjects,{apiOrigin:Y1,
       consent:'I_APPROVE_SYNTHETIC_FEATURE4_DEV_RENDER_TEST',
       verifyLiveReadiness:async origin=>origin===Y1&&readiness(),
       claimRender:async(shop,plan,hash)=>{
         const s=byShop.get(shop);require(s?.planId===plan,'PERMIT_SCOPE_INVALID')
         return claimRender(s,hash)
       },services,timeoutMs:1800000})
-    // This receipt is captured only in the parent process's private pipe;
-    // the parent prints fixed stage markers and never forwards identifiers.
-    console.log('TASK6_PRIVATE_RESULT='+JSON.stringify(results))
   }catch(e){primary=true;throw e}
   finally{
     for(const s of subjects){
