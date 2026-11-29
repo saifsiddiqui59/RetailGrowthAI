@@ -11,6 +11,9 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 import re
+import json
+from hashlib import sha256
+from copy import deepcopy
 
 from admin_store import AdminStore
 from tenant_store import StorageUnavailable, canonical_uuid
@@ -33,6 +36,39 @@ def _money(value, *, positive=False):
     return str(amount)
 
 
+def _vton_manifest(manifest, shop):
+    """Verify the server-prepared immutable metadata, not a rights grant."""
+    if (type(manifest) is not dict or set(manifest) != {
+            "schema", "shop_id", "purpose", "garment", "garment_approval_revision",
+            "sources", "model", "try_on_review", "preservation", "output_approved",
+            "gpu_authorized", "reference_fingerprint"}
+            or manifest.get("schema") != "retailgrowth.fashion-reference-bundle.v1"
+            or manifest.get("shop_id") != shop or manifest.get("purpose") != "image_to_video"
+            or manifest.get("try_on_review") is not None
+            or manifest.get("output_approved") is not False
+            or manifest.get("gpu_authorized") is not False
+            or type(manifest.get("model")) is not dict
+            or type(manifest.get("garment")) is not dict):
+        raise ValueError("invalid original VTON reference")
+    sources = manifest.get("sources")
+    if (type(sources) is not dict or set(sources) != {"garment", "model", "first_frame"}
+            or type(sources["garment"]) is not dict or type(sources["model"]) is not dict
+            or sources["first_frame"] != sources["garment"]):
+        raise ValueError("invalid VTON source roles")
+    ids = tuple(sorted(canonical_uuid(sources[role].get("source_asset_id"))
+                       for role in ("garment", "model")))
+    if len(set(ids)) != 2:
+        raise ValueError("distinct VTON source roles required")
+    fingerprint = manifest.get("reference_fingerprint")
+    try:
+        payload = json.dumps({k:v for k,v in manifest.items() if k!="reference_fingerprint"},
+                             sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+    except (TypeError, ValueError) as exc:
+        raise ValueError("invalid VTON metadata") from exc
+    if len(payload)>65536 or type(fingerprint) is not str or sha256(payload).hexdigest()!=fingerprint:
+        raise ValueError("VTON reference fingerprint mismatch")
+    return ids
+
 def _one(rows, description):
     if not isinstance(rows, list) or len(rows) != 1 or not isinstance(rows[0], dict):
         raise StorageUnavailable(description)
@@ -46,7 +82,7 @@ class Feature3GPUServiceStore:
         self.db = AdminStore(origin, service_role_key, transport=transport)
 
     def reserve(self, *, shop_id, actor_id, design_id, revision,
-                design_sha256, request_id, upper_cost_usd):
+                design_sha256, request_id, upper_cost_usd, trusted_vton_manifest=None):
         sid, actor, did, rid = map(
             canonical_uuid, (shop_id, actor_id, design_id, request_id)
         )
@@ -56,11 +92,20 @@ class Feature3GPUServiceStore:
         ):
             raise ValueError("invalid versioned design receipt")
         amount = _money(upper_cost_usd, positive=True)
-        receipt = self.db.request("rpc/feature3_reserve_gpu_job", method="POST", data={
+        data = {
             "p_shop_id": sid, "p_actor_id": actor, "p_design_id": did,
             "p_expected_revision": revision, "p_expected_sha256": design_sha256,
             "p_request_id": rid, "p_upper_cost_usd": amount,
-        })
+        }
+        rpc = "rpc/feature3_reserve_gpu_job"
+        if trusted_vton_manifest is not None:
+            # Backend only: must originate from trusted prepare_fashion_references,
+            # not client JSON. SQL pins it in the same reservation transaction.
+            manifest = deepcopy(trusted_vton_manifest)
+            _vton_manifest(manifest, sid)
+            data["p_manifest"] = manifest
+            rpc = "rpc/feature3_reserve_vton_job"
+        receipt = self.db.request(rpc, method="POST", data=data)
         # The SQL has already committed an authoritative reservation+outbox.
         # A missing/ambiguous acknowledgment is NOT permission to reserve again.
         if (type(receipt) is not dict or set(receipt) != {
@@ -84,6 +129,36 @@ class Feature3GPUServiceStore:
             "shop_id": sid, "job_id": jid, "reservation_id": reservation,
             "reserved_usd": confirmed, "status": "QUEUED", "gpu_started": False,
         }
+
+    def try_on_reference_reader(self, current_readers):
+        """Compose the #1205 worker callback from private SQL and trusted readers.
+
+        Missing candidate RPC or expired claim fails closed; no reconstruction
+        from a current selection, no default grant and no automatic retry.
+        """
+        fields = {"read_asset", "authorize_asset", "read_private_bytes",
+                  "read_garment_metadata", "read_model", "read_review"}
+        if (type(current_readers) is not dict or set(current_readers)!=fields
+                or not all(callable(fn) for fn in current_readers.values())):
+            raise ValueError("trusted private VTON readers required")
+        readers = dict(current_readers)
+        def read(shop_id, job_id, claim_token):
+            sid, jid, token = map(canonical_uuid, (shop_id, job_id, claim_token))
+            receipt = self.db.request("rpc/feature3_read_vton_pin", method="POST",
+                data={"p_shop_id":sid,"p_job_id":jid,"p_claim_token":token})
+            if (type(receipt) is not dict or set(receipt)!={
+                    "shop_id","job_id","claim_token","attempt","manifest"}
+                    or receipt["shop_id"]!=sid or receipt["job_id"]!=jid
+                    or receipt["claim_token"]!=token or type(receipt["attempt"]) is not int
+                    or receipt["attempt"]!=1):
+                raise StorageUnavailable("current private VTON pin unavailable")
+            manifest = deepcopy(receipt["manifest"])
+            try:
+                _vton_manifest(manifest, sid)
+            except (ValueError, TypeError, KeyError, AttributeError):
+                raise StorageUnavailable("invalid immutable VTON pin") from None
+            return manifest, dict(readers)
+        return read
 
     def claim(self, job_id, claim_token):
         jid, token = canonical_uuid(job_id), canonical_uuid(claim_token)
