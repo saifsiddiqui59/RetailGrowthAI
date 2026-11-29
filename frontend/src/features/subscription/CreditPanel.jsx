@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { creditEstimate } from './credit-estimate.mjs'
+import CreditReconciliation from './CreditReconciliation.jsx'
 import { grantJournalKey, readPendingGrant, submitJournaledGrant, reasonDigest } from './credit-grant-journal.mjs'
 
 export function validateCreditSummary(value, shopId) {
@@ -112,6 +113,7 @@ export default function CreditPanel({client, shopId, admin=false, actorId}) {
             <label>Manual credit grant <input type="number" min="1" max="100000" value={amount} onChange={e=>setAmount(e.target.value)} disabled={saving}/></label>
             <button type="button" onClick={submitGrant} disabled={saving||journalBlocked||!amount||reason.trim().length<10}>Grant credits</button>
           </>}
+          <CreditReconciliation key={shopId+':'+summary.period_start} client={client} shopId={shopId} periodStart={summary.period_start}/>
           <p>Rate changes affect future reservations globally, not existing holds.</p>
           <label>Rate operation <select value={operation} onChange={e=>{setOperation(e.target.value);setRate('')}} disabled={saving}>
             <option value="">Choose operation</option>{Object.keys(summary.rates).map(k=><option key={k} value={k}>{k}</option>)}

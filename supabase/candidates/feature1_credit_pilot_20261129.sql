@@ -406,4 +406,48 @@ end $$;
 revoke all on function public.retail_credit_estimate(uuid,text) from public,anon;
 grant execute on function public.retail_credit_estimate(uuid,text) to authenticated;
 
+-- Read-only support reconciliation, including historical periods. Neither
+-- missing receipt nor a pending reservation authorizes a retry or refund.
+create function public.retail_credit_admin_grant_receipt(p_shop uuid,p_request uuid)
+returns jsonb language plpgsql stable security definer set search_path=''
+as $$
+declare g retail_private.credit_grants%rowtype;
+begin
+ perform retail_private.assert_platform_admin();
+ if p_shop is null or p_request is null then
+   raise exception 'Invalid grant receipt scope' using errcode='22023'; end if;
+ select * into g from retail_private.credit_grants where shop_id=p_shop and request_id=p_request;
+ if not found then return jsonb_build_object('shop_id',p_shop,'request_id',p_request,'found',false); end if;
+ return jsonb_build_object('shop_id',g.shop_id,'request_id',g.request_id,'found',true,
+  'period_start',g.period_start,'amount',g.amount,'created_at',g.created_at);
+end $$;
+create function public.retail_credit_admin_period_audit(p_shop uuid,p_period_start timestamptz)
+returns jsonb language plpgsql stable security definer set search_path=''
+as $$
+declare w retail_private.credit_wallets%rowtype; grants_total bigint;
+ held bigint; charged bigint; refunded bigint; expected bigint; holds bigint;
+begin
+ perform retail_private.assert_platform_admin();
+ if p_shop is null or p_period_start is null then
+   raise exception 'Invalid period audit scope' using errcode='22023'; end if;
+ select * into w from retail_private.credit_wallets where shop_id=p_shop and period_start=p_period_start;
+ if not found then return jsonb_build_object('shop_id',p_shop,'period_start',p_period_start,'found',false); end if;
+ select coalesce(sum(amount),0) into grants_total from retail_private.credit_grants
+ where shop_id=p_shop and period_start=p_period_start;
+ select coalesce(sum(amount) filter(where state='RESERVED'),0),
+        coalesce(sum(amount) filter(where state='CHARGED'),0),
+        coalesce(sum(amount) filter(where state='REFUNDED'),0),
+        count(*) filter(where state='RESERVED')
+ into held,charged,refunded,holds from retail_private.credit_reservations
+ where shop_id=p_shop and period_start=p_period_start;
+ expected:=w.allowance+grants_total-held-charged;
+ return jsonb_build_object('shop_id',p_shop,'period_start',p_period_start,'found',true,
+  'allowance',w.allowance,'grants',grants_total,'held',held,'charged',charged,'refunded',refunded,
+  'pending_count',holds,'balance',w.balance,'expected_balance',expected,'consistent',w.balance=expected);
+end $$;
+revoke all on function public.retail_credit_admin_grant_receipt(uuid,uuid),
+ public.retail_credit_admin_period_audit(uuid,timestamptz) from public,anon;
+grant execute on function public.retail_credit_admin_grant_receipt(uuid,uuid),
+ public.retail_credit_admin_period_audit(uuid,timestamptz) to authenticated;
+
 commit;

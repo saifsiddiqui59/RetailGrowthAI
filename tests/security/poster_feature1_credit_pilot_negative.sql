@@ -45,6 +45,14 @@ begin
     'fc000000-0000-4000-8000-000000000088',50,'Unauthorised grant attempt',now());
    raise exception 'browser granted credits';
  exception when insufficient_privilege then null; end;
+ begin
+  perform public.retail_credit_admin_grant_receipt('fc000000-0000-4000-8000-000000000011','fc000000-0000-4000-8000-000000000088');
+  raise exception 'non-admin grant receipt allowed';
+ exception when insufficient_privilege then null; end;
+ begin
+  perform public.retail_credit_admin_period_audit('fc000000-0000-4000-8000-000000000011',now());
+  raise exception 'non-admin audit allowed';
+ exception when insufficient_privilege then null; end;
 end $$;
 reset role;
 update public.shop_subscriptions set valid_from=now()-interval '1 day',period_start=now()-interval '1 hour'
@@ -205,6 +213,27 @@ do $$ begin
  if (select balance from retail_private.credit_wallets where shop_id='fc000000-0000-4000-8000-000000000011'
  and period_start=now()) is distinct from 89::bigint then raise exception 'renewal allowance incorrect'; end if;
 end $$;
+
+set local role authenticated;
+select set_config('request.jwt.claim.role','authenticated',true);
+select set_config('request.jwt.claim.sub','fc000000-0000-4000-8000-000000000002',true);
+do $$
+declare s constant uuid:='fc000000-0000-4000-8000-000000000011'; v jsonb;
+begin
+ v:=public.retail_credit_admin_grant_receipt(s,'fc000000-0000-4000-8000-000000000081');
+ if v->>'found' is distinct from 'true' or (v->>'amount')::integer is distinct from 20 or (v->>'period_start')::timestamptz is distinct from now()-interval '1 hour' then
+  raise exception 'historical grant receipt incorrect: %',v; end if;
+ v:=public.retail_credit_admin_grant_receipt(s,'fc000000-0000-4000-8000-000000000094');
+ if v->>'found' is distinct from 'false' then raise exception 'uncommitted grant receipt invented'; end if;
+ v:=public.retail_credit_admin_period_audit(s,now()-interval '1 hour');
+ if v->>'consistent' is distinct from 'true' or (v->>'balance')::bigint is distinct from 110
+    or (v->>'charged')::bigint is distinct from 10 or (v->>'held')::bigint is distinct from 0
+    or (v->>'refunded')::bigint is distinct from 23 then raise exception 'historic wallet reconciliation failed: %',v; end if;
+ v:=public.retail_credit_admin_period_audit(s,now());
+ if v->>'consistent' is distinct from 'true' or (v->>'balance')::bigint is distinct from 89
+    or (v->>'held')::bigint is distinct from 11 or (v->>'pending_count')::bigint is distinct from 1 then raise exception 'renewed wallet reconciliation failed: %',v; end if;
+end $$;
+reset role;
 
 rollback;
 \echo 'PASS feature1 credit pilot disabled default, reservation, replay, refund, terminal conflict and tenant checks'

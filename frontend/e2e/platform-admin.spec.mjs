@@ -534,3 +534,26 @@ test('credit owner panel rejects a foreign summary and has no admin controls',as
   await expect(panel.getByRole('alert')).toContainText('AI credit information is unavailable')
   await expect(panel.getByText('40 available credits')).toHaveCount(0)
 })
+
+test('credit support reconciliation uses read-only exact receipt and period requests',async({page})=>{
+ await loginAs(page,'ROOT')
+ const id='f1000000-0000-4000-8000-000000000081',period='2026-01-01T00:00:00Z'
+ await page.route(SUPABASE+'/rest/v1/rpc/retail_credit_admin_summary',route=>fulfill(route,creditFixture()))
+ await page.route(SUPABASE+'/rest/v1/rpc/retail_credit_admin_grant_receipt',route=>{
+  expect(route.request().postDataJSON()).toEqual({p_shop:SHOP,p_request:id})
+  return fulfill(route,{shop_id:SHOP,request_id:id,found:true,period_start:period,created_at:period,amount:20})
+ })
+ await page.route(SUPABASE+'/rest/v1/rpc/retail_credit_admin_period_audit',route=>{
+  expect(route.request().postDataJSON()).toEqual({p_shop:SHOP,p_period_start:period})
+  return fulfill(route,{shop_id:SHOP,period_start:period,found:true,allowance:100,grants:20,held:50,charged:30,refunded:0,pending_count:1,balance:40,expected_balance:40,consistent:true})
+ })
+ await page.goto('/platform-admin')
+ await page.getByRole('table').getByRole('button',{name:'Manage plan'}).click()
+ await page.getByRole('button',{name:'View AI credits'}).click()
+ const support=page.getByRole('region',{name:'Credit reconciliation'})
+ await support.getByLabel('Grant request reference').fill(id)
+ await support.getByRole('button',{name:'Find grant receipt'}).click()
+ await expect(support.getByText(/Recorded grant: 20 credits/)).toBeVisible()
+ await support.getByRole('button',{name:'Reconcile current credit period'}).click()
+ await expect(support.getByText(/Wallet totals reconcile/)).toBeVisible()
+})

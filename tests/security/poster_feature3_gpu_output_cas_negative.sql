@@ -1,6 +1,10 @@
 -- Disposable PostgreSQL only, transactional synthetic STORAGE METADATA.
 -- No actual object bytes, commercial photos, cloud GPU or hosted SQL touched.
 \set ON_ERROR_STOP on
+select to_regclass('retail_private.credit_controls') is null as credit_candidate_missing \gset
+\if :credit_candidate_missing
+\ir ../../supabase/candidates/feature1_credit_pilot_20261129.sql
+\endif
 begin;
 do $safety$
 declare p record;
@@ -71,6 +75,8 @@ set status='TRIAL', valid_from=now()-interval '1 hour',
     period_start=now()-interval '1 day',
     period_end=now()+interval '1 day'
 where shop_id='e3000000-0000-4000-8000-000000000011';
+insert into retail_private.credit_controls(shop_id,enabled)
+values('e3000000-0000-4000-8000-000000000011',true);
 insert into public.shop_ai_spend_reservations
  (id,shop_id,request_id,actor_id,operation,period_start,reserved_usd)
 values('e3000000-0000-4000-8000-000000000031',
@@ -87,7 +93,10 @@ values('e3000000-0000-4000-8000-000000000033',
 'e3000000-0000-4000-8000-000000000023',1,repeat('a',64),
 'e3000000-0000-4000-8000-000000000032',
 'e3000000-0000-4000-8000-000000000031',
-'RUNNING',1,'e3000000-0000-4000-8000-000000000034',now()+interval '15 minutes');
+'QUEUED',0,null,null);
+update public.feature3_gpu_jobs set status='RUNNING',attempts=1,
+ claim_token='e3000000-0000-4000-8000-000000000034',lease_until=now()+interval '15 minutes'
+ where id='e3000000-0000-4000-8000-000000000033';
 insert into public.media_assets(id,shop_id,created_by,object_path,mime_type,source,license_name,attribution)
 values('e3000000-0000-4000-8000-000000000041',
 'e3000000-0000-4000-8000-000000000011',
@@ -148,5 +157,10 @@ begin
  end if;
 end $checks$;
 reset role;
+do $$ begin
+ if (select balance from retail_private.credit_wallets where shop_id='e3000000-0000-4000-8000-000000000011') is distinct from 85::bigint
+ or (select count(*) from retail_private.credit_reservations where shop_id='e3000000-0000-4000-8000-000000000011' and operation='image_generation' and state='CHARGED' and amount=15)<>1
+ then raise exception 'GPU private output did not settle exactly one customer credit reservation'; end if;
+end $$;
 rollback;
 \echo 'PASS: Feature3 private output one-time SQL CAS, lease/foreign/SHA denied, RLS + reserved Storage namespace'
