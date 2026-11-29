@@ -611,14 +611,19 @@
       "base_branch": "main",
       "work_owner": "manual-feature7-20261129",
       "priority": "P0",
-      "phase": "test",
-      "claim": null,
+      "phase": "coding",
+      "claim": {
+        "owner": "manual-feature7-20261129",
+        "head_sha": "e30a5d5e73291cd8f5f9291baf49d47c49ef4d7f",
+        "claimed_at": "2026-11-29T11:06:08.494Z",
+        "expires_at": "2026-11-29T12:36:08.494Z"
+      },
       "checkpoint": {
         "recorded_at": "2026-11-29T10:54:08.334Z",
         "owner": "manual-feature7-20261129",
         "head_sha": "e30a5d5e73291cd8f5f9291baf49d47c49ef4d7f",
         "ci_reported": "#46254542754 in_progress",
-        "next_action": "Verify private source-derived WAV and real extraction/negative tests; hosted registration and signed delivery pending.",
+        "next_action": "Reconcile three unchanged F7 blobs with current main; exact new-head CI. Prior head 4/4. #1209 exact main canceled frontend, rerun only canceled job.",
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1210"
