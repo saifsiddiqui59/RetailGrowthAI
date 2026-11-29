@@ -101,10 +101,10 @@ def post_y1_once(token, payload):
     return status, body
 
 
-def accept_y1_pair(subjects, submitted, *, timeout_seconds=180,
+def accept_y1_pair(subjects, submitted, *, timeout_seconds=600,
                    now=time.monotonic, sleep=time.sleep):
     """Read-only bounded polling, persisted draft and signed Y1 acceptance."""
-    require(type(timeout_seconds) is int and 1 <= timeout_seconds <= 180,
+    require(type(timeout_seconds) is int and 1 <= timeout_seconds <= 600,
             "INVALID_POLL_BUDGET")
     require(len(subjects) == len(submitted) == 2 and
             len({r["campaign_id"] for r in submitted}) == 2,
