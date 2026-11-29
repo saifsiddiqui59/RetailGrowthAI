@@ -170,7 +170,7 @@
       "base_branch": "main",
       "work_owner": "schedule-f3",
       "priority": "P0",
-      "phase": "in-progress",
+      "phase": "postmerge",
       "claim": {
         "owner": "manual-integration-chat-feature3-batch2",
         "head_sha": "1811d5f61cecb96b6348a6c45354aa958dea1838",
@@ -178,9 +178,13 @@
         "expires_at": "2026-11-29T10:11:27.597Z"
       },
       "checkpoint": {
+        "recorded_at": "2026-11-29T08:42:03.732Z",
         "owner": "manual-integration-chat-feature3-batch2",
         "head_sha": "1811d5f61cecb96b6348a6c45354aa958dea1838",
-        "next_action": "Solo source review verified; serialize next merge only against green current main."
+        "merge_sha": "7bd0ea35abbcd1d0163b38fa856c91d748c004cb",
+        "ci_reported": "Exact-head 4/4, source-only merged; fresh main CI pending",
+        "evidence_status": "worker-reported-unverified",
+        "next_action": "Verify exact merge SHA CI before integration acceptance; hosted signed API remains pending."
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1181"
     },
