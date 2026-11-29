@@ -55,23 +55,23 @@
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1076"
     },
     {
-      "pr": 1169,
-      "title": "test(F2→F4): protected read-only planner and CPU runtime inventory",
+      "pr": 1170,
+      "title": "test(F2→F4): hash original Flex deployment blob restore candidate",
       "feature": "feature4",
-      "head_sha": "b1092db089bf5d11332c33c8c9227e0dfa8d4b0d",
+      "head_sha": "2bd3e5164d341490b33752461509770941d57cf6",
       "base_branch": "main",
       "work_owner": "manual-integration-chat-f2-f4-saved-pair",
       "priority": "P0",
       "phase": "review",
       "checkpoint": {
         "owner": "manual-integration-chat-f2-f4-saved-pair",
-        "head_sha": "b1092db089bf5d11332c33c8c9227e0dfa8d4b0d",
-        "ci": "Exact-head #46232972060 4/4; merged b8fe51a6; postmerge #46233298908 running",
-        "next_action": "Protected existing live read-only workflow #46233298862 queued; inspect redacted planner and CPU inventory, do not submit jobs until package/flags/ownership verified",
+        "head_sha": "2bd3e5164d341490b33752461509770941d57cf6",
+        "commits": 1,
+        "ci": "#46233594862 in_progress",
+        "next_action": "Exact-head CI then normal protected read-only blob diagnostic; no active or rollback proof yet",
         "feature_done": false
       },
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1169",
-      "claim": null
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1170"
     }
   ],
   "last_inventory_checked_at": "2026-11-29T05:56:13Z"
