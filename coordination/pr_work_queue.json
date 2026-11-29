@@ -319,18 +319,14 @@
       "work_owner": "manual-feature7-20261129",
       "priority": "P0",
       "phase": "review",
-      "claim": {
-        "owner": "manual-feature7-20261129",
-        "head_sha": "4e628085934791c6a16b0e9dee8a93bea2b861a7",
-        "claimed_at": "2026-11-29T09:09:55.907Z",
-        "expires_at": "2026-11-29T10:39:55.907Z"
-      },
+      "claim": null,
       "checkpoint": {
-        "recorded_at": "2026-11-29T09:04:17.964Z",
+        "recorded_at": "2026-11-29T09:10:00.800Z",
         "owner": "manual-feature7-20261129",
         "head_sha": "4e628085934791c6a16b0e9dee8a93bea2b861a7",
-        "ci_reported": "Prior head 4/4; new immutable WAV/reference benchmark regression tests pending on 46245557366",
-        "next_action": "Verify exact-head mandatory jobs and provenance denial tests; no real model acceptance.",
+        "ci_reported": "Exact head #46245557366 4/4 PASS, mutation/decoder digest regression passed; 1076 media tests, 11 skipped",
+        "self_review_comment_id": 7253580213,
+        "next_action": "Single manual main writer: merge after current main verification; actual licensed CPU ASR stays open.",
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1192"
