@@ -333,18 +333,13 @@
       "base_branch": "main",
       "work_owner": "manual-issue249",
       "priority": "P0",
-      "phase": "in-progress",
-      "claim": {
-        "owner": "manual-integration-chat-y1",
-        "head_sha": "5d648b5462dda61f26a8cfc77d3d2d5fa62855da",
-        "claimed_at": "2026-11-29T14:45:00Z",
-        "expires_at": "2026-11-29T16:15:00Z"
-      },
+      "phase": "needs-triage",
+      "claim": null,
       "checkpoint": {
         "owner": "manual-integration-chat-y1",
         "head_sha": "5d648b5462dda61f26a8cfc77d3d2d5fa62855da",
-        "ci_reported": "Exact #46274221204 4/4 and #46274221225 artifact PASS",
-        "next_action": "source-only review and main merge",
+        "ci_reported": "Exact #46274221204 4/4 and #46274221225 artifact PASS; merged 4d04b1497c77d44089181a24f539cca4a5e68684",
+        "next_action": "Verify fresh main 4/4 then existing protected inert staging using exact SHA; validate live owner. No task acceptance yet.",
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1221"
