@@ -13,13 +13,13 @@
     "main_merge": "manual-integration only"
   },
   "summary": {
-    "open_prs": 13,
+    "open_prs": 12,
     "by_feature": {
       "F2-F4": 2,
       "F3": 1,
       "F5": 1,
       "F7": 2,
-      "issue249": 5,
+      "issue249": 4,
       "shared": 2
     }
   },
@@ -250,28 +250,6 @@
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1214"
-    },
-    {
-      "pr": 1217,
-      "title": "fix(#249): diagnose planner provider mismatch safely",
-      "feature": "issue249",
-      "head_sha": "43a95fa4faa1c8eb49b4cca614d90371e0fb9f66",
-      "base_branch": "main",
-      "work_owner": "manual-issue249",
-      "priority": "P0",
-      "phase": "in-progress",
-      "claim": {
-        "owner": "manual-integration-chat-y1-release",
-        "head_sha": "43a95fa4faa1c8eb49b4cca614d90371e0fb9f66",
-        "claimed_at": "2026-11-29T12:41:56.167Z",
-        "expires_at": "2026-11-29T14:11:56.167Z"
-      },
-      "checkpoint": {
-        "owner": "manual-integration-chat-y1-release",
-        "ci": "#46263737734 in_progress; #46263737718 pending",
-        "next_action": "Merge exact consolidated diagnostics after CI; exact title triggers protected read-only profile once."
-      },
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1217"
     }
   ],
   "last_inventory_checked_at": "2026-11-29T11:57:34Z"
