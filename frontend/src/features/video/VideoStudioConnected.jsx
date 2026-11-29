@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRetailAuth } from '../../auth/AuthProvider.jsx'
 import VideoStudio from './VideoStudio.jsx'
+import Feature7ReviewerMount from './Feature7ReviewerMount.jsx'
 import { canonicalVideoId, createVideoTransport, privateMediaPreviewUrl } from './video-transport.mjs'
 
 // Feature #4-owned authenticated bridge, NOT a mounted application route.
@@ -11,6 +12,8 @@ import { canonicalVideoId, createVideoTransport, privateMediaPreviewUrl } from '
 export default function VideoStudioConnected({
   shopId, campaignId, approvalId, mediaAssets = [], musicAssets = [],
   enabled = false, routes = null, pollMs = 3500, creativeDirection = null,
+  feature7ReviewEnabled = false, feature7Review = null, feature7ReviewAdapter = null,
+  feature7ReviewerRole = null,
 }) {
   const { client, user, configured, recoveryMode } = useRetailAuth()
   const [job, setJob] = useState(null)
@@ -162,6 +165,10 @@ export default function VideoStudioConnected({
         onRender={api ? submit : null} renderStatus={job}
         signedVideoUrl={ready ? signedUrl : null}
         onPrivateDownload={ready ? download : null} />
+      {feature7ReviewEnabled === true && routeReady && feature7Review && feature7ReviewAdapter &&
+        <Feature7ReviewerMount key={shopKey} shopId={shopId} campaignId={campaignId}
+          userId={user.id} role={feature7ReviewerRole} review={feature7Review}
+          adapter={feature7ReviewAdapter} enabled={true} />}
     </div>
   )
 }
