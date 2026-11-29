@@ -535,23 +535,18 @@
       "pr": 1205,
       "title": "feat(Feature3): wire VTON role binding into prepaid worker boundary",
       "feature": "F3",
-      "head_sha": "53a977ac66f0e494059481c211768b8026fb5d56",
+      "head_sha": "cc99c2f604dfafec9f7b0bae828559e46d0106fb",
       "base_branch": "main",
       "work_owner": "schedule-f3",
       "priority": "P0",
-      "phase": "review",
-      "claim": {
-        "owner": "manual-integration-chat-feature3-batch4",
-        "head_sha": "53a977ac66f0e494059481c211768b8026fb5d56",
-        "claimed_at": "2026-11-29T10:05:00Z",
-        "expires_at": "2026-11-29T11:35:00Z"
-      },
+      "phase": "test",
+      "claim": null,
       "checkpoint": {
-        "owner": "manual-integration-chat-feature3-batch3",
-        "head_sha": "53a977ac66f0e494059481c211768b8026fb5d56",
-        "recorded_at": "2026-11-29T10:01:59Z",
-        "ci_reported": "New exact-head CI #46250290003 and consolidated #46250290000 running",
-        "next_action": "Review/test prepaid VTON role binding; verify four mandatory CI and six consolidated jobs; merge source only. No GPU or hosted approval.",
+        "owner": "manual-integration-chat-feature3-batch4",
+        "head_sha": "cc99c2f604dfafec9f7b0bae828559e46d0106fb",
+        "recorded_at": "2026-11-29T10:06:00Z",
+        "ci_reported": "Previous head passed 4/4 and consolidated 6/6; final review found uncertain-reservation settlement risk; fixed, new CI [{\"id\":46251298283,\"name\":\"RetailGrowthAI Part 1 CI\",\"status\":\"queued\",\"conclusion\":null},{\"id\":46251298319,\"name\":\"RetailGrowthAI Feature 3 consolidated workstream acceptance\",\"status\":\"queued\",\"conclusion\":null}]",
+        "next_action": "Verify new exact-head and main CI, source-review and merge; hosted reference loader and parser provenance still pending; GPU remains OFF.",
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1205"
