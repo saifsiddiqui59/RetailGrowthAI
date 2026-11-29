@@ -97,7 +97,7 @@ class Feature7NativeF4BridgeTests(unittest.TestCase):
     def test_real_local_composition_preserves_audio_and_rejects_short_source(self):
         draft, trusted = video_pair()
         draft["music_asset_id"]=None
-        trusted["brand"].pop("logo_asset_id")
+        trusted["brand"]["logo_asset_id"]=None
         view=build_feature7_review_view(draft,trusted)
         p=sample()
         p.update(shop_id=trusted["shop_id"],campaign_id=trusted["campaign_id"],
