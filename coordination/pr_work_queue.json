@@ -623,20 +623,24 @@
       "pr": 1212,
       "title": "Feature #1 Phase 2: consolidated AI credits and subscription enhancement",
       "feature": "shared",
-      "head_sha": "4be20e9c72897e6d15d7583d65511868c972b477",
+      "head_sha": "fcf825b6a49d417578681b797639129700a24638",
       "base_branch": "main",
       "work_owner": "manual-integration",
       "priority": "P2",
       "phase": "in-progress",
       "claim": {
         "owner": "manual-integration-chat-f1-credits",
-        "head_sha": "4be20e9c72897e6d15d7583d65511868c972b477",
-        "claimed_at": "2026-11-29T11:36:16.743Z",
-        "expires_at": "2026-11-29T13:06:16.743Z"
+        "head_sha": "fcf825b6a49d417578681b797639129700a24638",
+        "claimed_at": "2026-11-29T11:44:08.328Z",
+        "expires_at": "2026-11-29T13:14:08.328Z"
       },
       "checkpoint": {
-        "head_sha": "4be20e9c72897e6d15d7583d65511868c972b477",
-        "next_action": "Consolidated manual credit integration and regression batch; preserve source-only gates."
+        "owner": "manual-integration-chat-f1-credits",
+        "head_sha": "fcf825b6a49d417578681b797639129700a24638",
+        "evidence_status": "worker-reported-unverified",
+        "tests_reported": "Previous full CI 4/4; new expanded F1 SQL checks passed in #46258386964; F4 fixture setup failed, corrected and re-running.",
+        "ci_reported": "Latest #46258664050 pending",
+        "next_action": "Check latest mandatory CI; fix owned failure if any. F5/F7 hosted admission/settlement contracts still absent; preserve source-only default OFF."
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1212"
     },
