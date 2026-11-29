@@ -254,12 +254,12 @@
       "base_branch": "main",
       "work_owner": "manual-f2-f4-integration-20261129",
       "priority": "P0",
-      "phase": "test",
+      "phase": "blocked",
       "claim": null,
       "checkpoint": {
         "owner": "manual-f2-f4-integration-20261129",
-        "ci": "Consolidated #46244340273 4/4 PASS; package proof hardening new exact-head #46245000730",
-        "next_action": "Verify new exact-head CI and protected workflow review. Inert #1197 linked handoff receipt requirement; no activation or Task 5 live closure.",
+        "ci": "Exact head 14b79795, #46245000730 four mandatory jobs passed.",
+        "next_action": "Owner 2026-11-29: Task 5 BLOCKED_BY_Y1 active planner handoff; no temporary planner, no more diagnostic churn. Merge reviewed source under serialized policy; then single consolidated hosted workflow. Task 6 independently prepare existing end-to-end render acceptance.",
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1193"
