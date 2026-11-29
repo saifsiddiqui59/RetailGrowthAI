@@ -16,8 +16,8 @@
     "open_prs": 4,
     "by_feature": {
       "unclassified": 2,
-      "feature4": 1,
-      "issue249": 1
+      "issue249": 1,
+      "feature4": 1
     }
   },
   "entries": [
@@ -56,30 +56,6 @@
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1076"
     },
     {
-      "pr": 1170,
-      "title": "test(F2→F4): hash original Flex deployment blob restore candidate",
-      "feature": "feature4",
-      "head_sha": "2bd3e5164d341490b33752461509770941d57cf6",
-      "base_branch": "main",
-      "work_owner": "manual-integration-chat-f2-f4-saved-pair",
-      "priority": "P0",
-      "phase": "review",
-      "checkpoint": {
-        "owner": "manual-integration-chat-f2-f4-saved-pair",
-        "head_sha": "2bd3e5164d341490b33752461509770941d57cf6",
-        "ci": "Exact-head #46233594862 all 4 mandatory jobs PASS",
-        "next_action": "Y1 #46234022837 succeeded; original Flex remains planner. Read-only rollback diagnostic source merge only; no production or cloud mutation.",
-        "feature_done": false
-      },
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1170",
-      "claim": {
-        "owner": "manual-integration-chat-f2-f4-saved-pair",
-        "head_sha": "2bd3e5164d341490b33752461509770941d57cf6",
-        "claimed_at": "2026-11-29T06:57:49.645Z",
-        "expires_at": "2026-11-29T08:27:49.645Z"
-      }
-    },
-    {
       "pr": 1171,
       "title": "test(#249): compare retained signed campaign reads on Y1 and Flex",
       "feature": "issue249",
@@ -95,6 +71,25 @@
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1171"
+    },
+    {
+      "pr": 1172,
+      "title": "test(F2→F4): integrate local V3 retained campaign and render runners",
+      "feature": "feature4",
+      "head_sha": "66e545d05b5894d9caacfbdc73adc815a12b48a5",
+      "base_branch": "main",
+      "work_owner": "manual-integration-chat-f2-f4-saved-pair",
+      "priority": "P0",
+      "phase": "test",
+      "checkpoint": {
+        "owner": "manual-integration-chat-f2-f4-saved-pair",
+        "head_sha": "66e545d05b5894d9caacfbdc73adc815a12b48a5",
+        "commits": 3,
+        "ci": "#46236406345 pending",
+        "next_action": "Local V3 ten code/test blob hashes match. Existing CI test discovery added, exact head 4/4 before merge; preserve Y1 and other owner claims. #1170 merged de8617d2 fresh main #46235821463 4/4; protected #46235821458 failed closed at candidate read/hash. Hosted campaign/render pending.",
+        "feature_done": false
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1172"
     }
   ],
   "last_inventory_checked_at": "2026-11-29T05:56:13Z"
