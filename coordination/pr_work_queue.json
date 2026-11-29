@@ -490,21 +490,16 @@
       "pr": 1202,
       "title": "test(F2-F4): consolidate protected Task 6 end-to-end acceptance",
       "feature": "F2-F4",
-      "head_sha": "aff6f2a1e82a0f5acad41e40eb6fd8b52e92d09a",
+      "head_sha": "9ce081d03cf3f8b88aadda4e33f782bce985a6a0",
       "base_branch": "main",
       "work_owner": "manual-f2-f4-task6-20261129",
       "priority": "P0",
-      "phase": "blocked",
-      "claim": {
-        "owner": "manual-f2-f4-task6-20261129",
-        "head_sha": "aff6f2a1e82a0f5acad41e40eb6fd8b52e92d09a",
-        "claimed_at": "2026-11-29T10:49:42.617Z",
-        "expires_at": "2026-11-29T12:19:42.620Z"
-      },
+      "phase": "test",
+      "claim": null,
       "checkpoint": {
         "owner": "manual-f2-f4-task6-20261129",
-        "ci": "Exact head #46250368933 4/4 PASS",
-        "next_action": "Verify actual protected release blob bytes against trusted receipt using existing sealed package verifier; no extra release workflow or deployment.",
+        "ci": "#46254375446 in_progress",
+        "next_action": "Task6 verifies real sealed private native CPU ZIP SHA256, current reviewed source and ETag readback before writes. Await exact CI, serialized merge, successful Task5 hosted acceptance, active CPU release proof and F4 Y1 API/UI. No temporary deployment.",
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1202"
