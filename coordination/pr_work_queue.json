@@ -126,12 +126,12 @@
       "phase": "ready-for-review",
       "claim": null,
       "checkpoint": {
-        "recorded_at": "2026-11-29T08:16:48.034Z",
+        "recorded_at": "2026-11-29T08:30:35.632Z",
         "owner": "manual-integration-chat-feature3",
         "head_sha": "f372613273ef6be3141564d3363c804b7d0ae321",
-        "ci_reported": "Exact-head #46240925426 4/4 PASS",
+        "ci_reported": "46240925426 4/4 PASS",
         "evidence_status": "worker-reported-unverified",
-        "next_action": "Review updated remount guard, serialized main integration; hosted proof remains open."
+        "next_action": "Serialized manual integration after exact-head review and current main 4/4; hosted acceptance remains pending."
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1179"
     },
@@ -143,15 +143,15 @@
       "base_branch": "main",
       "work_owner": "schedule-f3",
       "priority": "P0",
-      "phase": "test",
+      "phase": "ready-for-review",
       "claim": null,
       "checkpoint": {
-        "recorded_at": "2026-11-29T08:16:48.034Z",
+        "recorded_at": "2026-11-29T08:30:35.632Z",
         "owner": "manual-integration-chat-feature3",
         "head_sha": "51b1f4b7f94ef6e79a2e2db8b00cf8a5c54b9e9f",
-        "ci_reported": "Previous head failed packaging and tuple contract; corrective head CI #46241785583 running",
+        "ci_reported": "46241785583 rerun 4/4 PASS; original registry install 404 recovered",
         "evidence_status": "worker-reported-unverified",
-        "next_action": "Verify exact corrected head 4/4; no allowlist change or hosted activation."
+        "next_action": "Serialized manual integration after exact-head review and current main 4/4; hosted acceptance remains pending."
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1180"
     },
@@ -166,12 +166,12 @@
       "phase": "ready-for-review",
       "claim": null,
       "checkpoint": {
-        "recorded_at": "2026-11-29T07:56:59Z",
+        "recorded_at": "2026-11-29T08:30:35.632Z",
         "owner": "manual-integration-chat-feature3",
         "head_sha": "1811d5f61cecb96b6348a6c45354aa958dea1838",
-        "ci_reported": "Exact-head 46239503425 4/4 verified",
+        "ci_reported": "46239503425 4/4 PASS",
         "evidence_status": "worker-reported-unverified",
-        "next_action": "Single main integration writer: review full exact-head diff/latest main, claim, merge with expected SHA, verify fresh main 4/4. Hosted acceptance remains open."
+        "next_action": "Serialized manual integration after exact-head review and current main 4/4; hosted acceptance remains pending."
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1181"
     },
@@ -179,20 +179,19 @@
       "pr": 1182,
       "title": "fix(Feature3): connect registered private campaign product previews",
       "feature": "F3",
-      "head_sha": "d30936aea219fe97594b3add5dd6cec5454955be",
+      "head_sha": "b97eb596dae03d665a3c640fc2cd48aa206d5885",
       "base_branch": "main",
       "work_owner": "schedule-f3",
       "priority": "P0",
-      "phase": "in-progress",
-      "claim": {
-        "owner": "manual-integration-chat-feature3",
-        "head_sha": "d30936aea219fe97594b3add5dd6cec5454955be",
-        "claimed_at": "2026-11-29T08:27:01.314Z",
-        "expires_at": "2026-11-29T09:57:01.314Z"
-      },
+      "phase": "test",
+      "claim": null,
       "checkpoint": {
-        "next_action": "Fix verified retained DEV synthetic source UUID5 path compatibility and add reciprocal two-shop read-only acceptance helper; preserve signed RLS, no hosted mutations.",
-        "head_sha": "d30936aea219fe97594b3add5dd6cec5454955be"
+        "recorded_at": "2026-11-29T08:30:35.632Z",
+        "owner": "manual-integration-chat-feature3",
+        "head_sha": "b97eb596dae03d665a3c640fc2cd48aa206d5885",
+        "ci_reported": "Updated retained UUID5 source + pair verifier; #46242794813 / #46242799350 pending",
+        "evidence_status": "worker-reported-unverified",
+        "next_action": "Verify final CI, then integrate registered private-source preview and pair verifier; actual protected hosted two-shop GET invocation remains pending."
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1182"
     },
@@ -263,12 +262,12 @@
       "phase": "ready-for-review",
       "claim": null,
       "checkpoint": {
-        "recorded_at": "2026-11-29T08:16:48.034Z",
+        "recorded_at": "2026-11-29T08:30:35.632Z",
         "owner": "manual-integration-chat-feature3",
         "head_sha": "c5959e6c8b86e359ae266d4e20727f9205658c7d",
-        "ci_reported": "Exact-head #46240648975 4/4 PASS",
+        "ci_reported": "46240648975 4/4 PASS",
         "evidence_status": "worker-reported-unverified",
-        "next_action": "Review B/C/D batch and serialize integration; no hosted acceptance."
+        "next_action": "Serialized manual integration after exact-head review and current main 4/4; hosted acceptance remains pending."
       }
     },
     {
@@ -297,13 +296,15 @@
       "base_branch": "main",
       "work_owner": "manual-integration",
       "priority": "P0",
-      "phase": "test",
+      "phase": "ready-for-review",
       "claim": null,
       "checkpoint": {
+        "recorded_at": "2026-11-29T08:30:35.632Z",
         "owner": "manual-integration-chat-feature3",
-        "ci": "Pending exact-head #46242386083",
-        "next_action": "Review shared frontend Rollup dependency recovery; full CI required before serialized main merge.",
-        "feature_done": false
+        "head_sha": "84a5629f0f29d7593b7bcd952950a4f0ce60c420",
+        "ci_reported": "46242386083 4/4 PASS; shared dependency review pending",
+        "evidence_status": "worker-reported-unverified",
+        "next_action": "Shared frontend build recovery candidate: exact-head CI passed; affected frontend review and fresh main CI before integration; no lockfile or deploy claim."
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1191"
     },
@@ -326,5 +327,5 @@
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1193"
     }
   ],
-  "last_inventory_checked_at": "2026-11-29T07:56:59Z"
+  "last_inventory_checked_at": "2026-11-29T08:30:35.632Z"
 }
