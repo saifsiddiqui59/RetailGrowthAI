@@ -13,10 +13,10 @@
     "main_merge": "manual-integration only"
   },
   "summary": {
-    "open_prs": 13,
+    "open_prs": 14,
     "by_feature": {
       "F2-F4": 2,
-      "F3": 1,
+      "F3": 2,
       "F5": 1,
       "F7": 2,
       "issue249": 5,
@@ -248,8 +248,8 @@
         "head_sha": "171cc169cf856dff383a748186347ffcffa783e9",
         "merge_sha": "4901e0b6b2bc9ccae10b599373b41e666252f104",
         "recorded_at": "2026-11-29T13:15:00Z",
-        "ci_reported": "Exact head mandatory 4/4 and consolidated 6/6; premerge current main 4/4; merged; fresh main [{\"id\":46267910260,\"n\":\"RetailGrowthAI Part 1 CI\",\"c\":null,\"s\":\"in_progress\"}]",
-        "next_action": "Verify cumulative fresh main 4/4. Official four FLUX shard byte/hash evidence in PR comment 7256580072; complete small-file upstream inventory and protected staged verification; VTON parser, protected SQL rights release and hosted E2E pending. No GPU.",
+        "ci_reported": "Merged 4901e0b6; fresh main #46267910260 4/4 verified. Prior head 4/4 +6/6.",
+        "next_action": "Source readiness integrated; #1224 owns pinned inventory and reservation preparation.",
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1214"
@@ -371,6 +371,26 @@
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1223"
+    },
+    {
+      "pr": 1224,
+      "title": "feat(Feature3): consolidated pinned model inventory and VTON reservation preparation",
+      "feature": "F3",
+      "head_sha": "18469306ddb65082fcac65025f1a36aad23f13de",
+      "base_branch": "main",
+      "work_owner": "schedule-f3",
+      "priority": "P0",
+      "phase": "test",
+      "claim": null,
+      "checkpoint": {
+        "owner": "manual-integration-chat-feature3-release-prep",
+        "head_sha": "18469306ddb65082fcac65025f1a36aad23f13de",
+        "recorded_at": "2026-11-29T21:24:53Z",
+        "ci_reported": "[{\"id\":46312017569,\"n\":\"RetailGrowthAI Feature 3 consolidated workstream acceptance\",\"c\":null,\"s\":\"queued\"},{\"id\":46312017454,\"n\":\"RetailGrowthAI Part 1 CI\",\"c\":null,\"s\":\"in_progress\"}]",
+        "next_action": "Verify exact head mandatory and consolidated CI. Protected model collection/staging, genuine current garment authority, candidate SQL release, parser licensing and two-shop E2E remain; no GPU.",
+        "evidence_status": "worker-reported-unverified"
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1224"
     }
   ],
   "last_inventory_checked_at": "2026-11-29T11:57:34Z"
