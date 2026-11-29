@@ -15,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 from urllib.parse import unquote, urlencode, urlsplit
@@ -232,8 +233,18 @@ def inert_baseline(old, new, evidence):
 
 def baseline(old, new, evidence):
     inert_baseline(old, new, evidence)
-    require(not any(s.get(k) for s in (old, new) for k in FOUNDRY),
+    # DEV fixture handoff does not need or migrate Flex's existing provider.
+    # Reject any target provider (including partially staged settings). The
+    # protected execution separately proves only retained subscriptions can
+    # submit and repeats that proof throughout the old-listener drain.
+    require(not any(k in new for k in (*FOUNDRY, PROVIDER_STAGE_OWNER)),
             "PAID_OR_INVALID_PLANNER_CONFIGURATION")
+    if any(k in old for k in FOUNDRY):
+        require(old.get(FOUNDRY[0]) in (PROVIDER_ORIGIN, PROVIDER_ORIGIN + "/")
+                and old.get(FOUNDRY[1]) == PROVIDER_DEPLOYMENT
+                and isinstance(old.get(FOUNDRY[2]), str)
+                and 8 <= len(old[FOUNDRY[2]]) <= 4096,
+                "EXISTING_DEV_PROVIDER_UNVERIFIED")
 
 
 def provider_stage_plan(old, new, owner):
@@ -312,7 +323,30 @@ def verify_public_prices(fetch=None):
           + ";NO_SPEND_APPROVAL", flush=True)
 
 
-def idle_database(env):
+def assert_fixture_subscription_scope(get, fixture_ids, now=None):
+    """No ordinary current subscription may be affected by this DEV test handoff.
+
+    Read at most three rows: the exact pair is the only accepted result,
+    not a sampled inventory or a caller-supplied Boolean. Do not write or
+    modify billing, subscriptions, membership, or ordinary shop data.
+    """
+    require(len(fixture_ids) == 2, "RETAINED_PAIR_REQUIRED")
+    stamp = (now or datetime.now(timezone.utc)).isoformat()
+    rows = get("shop_subscriptions", {
+        "select": "shop_id", "status": "in.(TRIAL,ACTIVE)",
+        "valid_from": "lte." + stamp, "valid_until": "gt." + stamp,
+        "period_start": "lte." + stamp, "period_end": "gt." + stamp,
+        "limit": 3,
+    })
+    require(isinstance(rows, list) and len(rows) == 2
+            and all(isinstance(r, dict) and set(r) == {"shop_id"}
+                    and isinstance(r["shop_id"], str) for r in rows)
+            and {r["shop_id"] for r in rows} == set(fixture_ids),
+            "NONFIXTURE_OR_UNVERIFIED_CURRENT_SUBSCRIPTION")
+    print("P0249_PLANNER_SUBSCRIPTION_SCOPE=EXACT_TWO_RETAINED_ONLY", flush=True)
+
+
+def idle_database(env, *, fixture_scope=False):
     key = fixtures.preflight({**env, "RGAI_REUSABLE_FIXTURES_CONFIRM": fixtures.CONFIRM})
     ids = fixtures.inventory(key)
     require(set(ids) == {email for _, email, _ in fixtures.ACCOUNTS}
@@ -322,16 +356,19 @@ def idle_database(env):
         return fixtures.helper.request(fixtures.helper.SUPABASE + "/rest/v1/" + table + "?" +
               urlencode(query), headers=headers, timeout=25)[1]
     # Only the two exact retained fixtures may exercise the mock lane.
-    # Other DEV shops are not removed or modified. Both old and new hosts
-    # must have ordinary mock and Foundry OFF; global durable work still must
-    # be empty at every drain check. Verify actual fixture shop identities.
+    # Flex may retain its existing provider configuration, but Y1 has none.
+    # Other shops are not removed or modified; prove exact fixture identities.
+    fixture_ids = set()
     for slot, email, name in fixtures.ACCOUNTS:
         uid = ids[email]
         expected = fixtures.expected_shop(slot, name, uid)
         rows = get("shops", {"select": "id,name,slug,owner_user_id",
                              "id": "eq." + expected["id"], "limit": 2})
         require(rows == [expected], "EXACT_RETAINED_SHOP_UNVERIFIED")
+        fixture_ids.add(expected["id"])
     print("P0249_PLANNER_RETAINED_SHOPS=EXACT_PAIR_VERIFIED", flush=True)
+    if fixture_scope:
+        assert_fixture_subscription_scope(get, fixture_ids)
     for table, query in (
         ("campaigns", {"status": "eq.PLANNING"}),
         ("render_jobs", {"status": "in.(QUEUED,RUNNING)"}),
@@ -419,17 +456,17 @@ def prove_exact(app, expected):
     require(settings(app) == expected, "HANDOFF_SETTING_DRIFT")
 
 
-def drain(env, seconds, old_expected, new_expected, sleep=time.sleep):
+def drain(env, seconds, old_expected, new_expected, sleep=time.sleep, *, fixture_scope=False):
     # Full previous host execution ceiling, not a flag-only inference.
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
         prove_exact(FLEX, old_expected)
         prove_exact(Y1, new_expected)
-        idle_database(env)
+        idle_database(env, fixture_scope=fixture_scope)
         sleep(max(0, min(60, deadline - time.monotonic())))
     prove_exact(FLEX, old_expected)
     prove_exact(Y1, new_expected)
-    idle_database(env)
+    idle_database(env, fixture_scope=fixture_scope)
 
 
 def restore(app, original, owned, keys):
@@ -458,7 +495,7 @@ def run(env):
         return
     baseline(old, new, inventory())
     verify_stage_receipt(env, stage, new)
-    idle_database(env)
+    idle_database(env, fixture_scope=True)
     print("P0249_PLANNER_PREMUTATION=ALL_GUARDS_PASSED", flush=True)
     old_disabled = {**old, **dict.fromkeys(DISABLE, "true"), OWNER: owner,
                     BACKUP: save_baseline(old, DISABLE)}
@@ -469,7 +506,7 @@ def run(env):
     try:
         change(FLEX, {k: old_disabled[k] for k in (*DISABLE, OWNER, BACKUP)})
         prove_exact(FLEX, old_disabled)
-        drain(env, DRAIN_SECONDS, old_disabled, new)
+        drain(env, DRAIN_SECONDS, old_disabled, new, fixture_scope=True)
         change(Y1, {k: new_active[k] for k in (*DISABLE, *MODE, OWNER, BACKUP)})
         prove_exact(Y1, new_active)
         prove_exact(FLEX, old_disabled)
@@ -483,6 +520,7 @@ def run(env):
                 "PLANNER_HANDOFF_READBACK_FAILED")
         prove_exact(FLEX, old_disabled)
         prove_exact(Y1, new_active)
+        idle_database(env, fixture_scope=True)
     except Exception:
         # An uncertain write is never overwritten. Once target activation
         # occurred, pause it first and wait its full execution ceiling before
@@ -502,6 +540,7 @@ def run(env):
             raise RuntimeError("HANDOFF_UNCERTAIN_KEEP_MARKERS") from None
         raise
     print("P0249_PLANNER_HANDOFF=EXCLUSIVE_PAIR_AND_ZERO_PAID_CONFIGURATION", flush=True)
+    print("P0249_PLANNER_HANDOFF_SCOPE=DEV_RETAINED_ONLY_NO_ORDINARY_TRAFFIC", flush=True)
     print("P0249_FULL_TASK4_ACCEPTANCE=false", flush=True)
 
 
@@ -518,7 +557,8 @@ if __name__ == "__main__":
                       "EXISTING_DEV_PROVIDER_UNVERIFIED", "TARGET_PROVIDER_VALUE_DRIFT",
                       "PRIOR_PROVIDER_STAGE_REQUIRES_RECONCILIATION", "PROVIDER_PRICE_REVIEW_REQUIRED",
                       "EXISTING_DEV_PROVIDER_ARM_DRIFT", "EXISTING_DEV_MODEL_ARM_DRIFT",
-                      "PROVIDER_STAGE_UNCERTAIN_KEEP_MARKER"}:
+                      "PROVIDER_STAGE_UNCERTAIN_KEEP_MARKER",
+                      "NONFIXTURE_OR_UNVERIFIED_CURRENT_SUBSCRIPTION"}:
             print("P0249_PLANNER_BLOCK_REASON=" + reason, file=sys.stderr)
         print("P0249_PLANNER_HANDOFF=FAILED_OR_BLOCKED_RECONCILE_OWNER_MARKERS", file=sys.stderr)
         raise SystemExit(2) from None

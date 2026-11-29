@@ -162,6 +162,9 @@ class PlannerHandoff(unittest.TestCase):
         for flag in (*m.MODE, m.REAL_AI_FLAG, m.METERED_FLAG):
             with self.assertRaises(RuntimeError):
                 m.inert_baseline(old, {**new, flag: "true"}, evidence)
+        # The exact existing Flex configuration stays untouched in the
+        # fixture-only lane. Any credential on Y1 still blocks activation.
+        m.baseline(old, {k:v for k,v in new.items() if k not in m.FOUNDRY}, evidence)
         with self.assertRaises(RuntimeError):
             m.baseline(old, new, evidence)
 
@@ -233,3 +236,46 @@ class PlannerHandoff(unittest.TestCase):
                 m.stage_provider({}, "123", "456", old, new)
             self.assertEqual(state, {m.FLEX: old, m.Y1: new})
             self.assertEqual(write.call_count, 2)
+
+
+    def test_current_subscription_scope_rejects_any_ordinary_or_unverified_row(self):
+        from datetime import datetime, timezone
+        fixture_ids = {"fixture-a", "fixture-b"}
+        now = datetime(2026, 11, 29, tzinfo=timezone.utc)
+        good = [{"shop_id": "fixture-a"}, {"shop_id": "fixture-b"}]
+        get = Mock(return_value=good)
+        m.assert_fixture_subscription_scope(get, fixture_ids, now)
+        table, query = get.call_args.args
+        self.assertEqual(table, "shop_subscriptions")
+        self.assertEqual(query["limit"], 3)
+        self.assertEqual(query["status"], "in.(TRIAL,ACTIVE)")
+        for field in ("valid_from", "period_start"):
+            self.assertEqual(query[field], "lte." + now.isoformat())
+        for field in ("valid_until", "period_end"):
+            self.assertEqual(query[field], "gt." + now.isoformat())
+        for rows in (None, [], good[:1], good + [{"shop_id": "ordinary"}],
+                     [good[0], {"shop_id": "ordinary"}], [good[0], good[0]],
+                     [{"shop_id": "fixture-a", "extra": 1}, good[1]]):
+            with self.assertRaisesRegex(RuntimeError, "NONFIXTURE_OR_UNVERIFIED_CURRENT_SUBSCRIPTION"):
+                m.assert_fixture_subscription_scope(Mock(return_value=rows), fixture_ids, now)
+
+    def test_drain_rechecks_scope_and_stops_before_activation(self):
+        from unittest.mock import patch
+        old, new, _ = baseline()
+        with patch.object(m, "prove_exact"), \
+             patch.object(m, "idle_database", side_effect=RuntimeError("scope drift")) as read, \
+             patch.object(m.time, "monotonic", side_effect=[0, 0]):
+            with self.assertRaisesRegex(RuntimeError, "scope drift"):
+                m.drain({}, 10, old, new, sleep=Mock(), fixture_scope=True)
+        read.assert_called_once_with({}, fixture_scope=True)
+
+    def test_flex_existing_provider_preserved_target_never_has_credentials(self):
+        old, new, evidence = baseline()
+        old.update(dict(zip(m.FOUNDRY, (m.PROVIDER_ORIGIN, m.PROVIDER_DEPLOYMENT, "test-secret-only"))))
+        m.baseline(old, new, evidence)
+        for key in (*m.FOUNDRY, m.PROVIDER_STAGE_OWNER):
+            with self.assertRaises(RuntimeError):
+                m.baseline(old, {**new, key: ""}, evidence)
+        for missing in m.FOUNDRY:
+            with self.assertRaises(RuntimeError):
+                m.baseline({k:v for k,v in old.items() if k != missing}, new, evidence)

@@ -295,3 +295,26 @@ and the fixture-only handoff still rejects configured providers. Real
 metered handoff remains gated by an explicitly reviewed price/cap and
 authorized budget(s) for ordinary eligible shops. This source patch neither
 runs the stage nor changes Flex. Tasks 3/4 stay OPEN.
+
+
+## 2026-11-29 — Retained-only DEV handoff, no ordinary migration claim
+Read-only aggregate SQL (exact DEV project) established four shops, two
+verified retained fixtures with current subscriptions, zero other current
+subscriptions, and zero approved budgets. The existing Flex provider remains
+configured and unchanged; do not stage its credentials before the fixture
+handoff. This candidate permits the protected two-listener handoff only with
+the exact known Flex provider (or entirely absent), Y1 provider settings and
+stage marker absent, and the exact two current subscriptions confirmed
+directly by service-role read before writes, repeatedly during the existing
+full drain, and after activation. Any additional, missing, ambiguous or
+malformed subscription blocks the operation. Existing idle, package, exact
+identity, exclusive ownership, rollback and fixture authorization guards
+remain. No paid call, new account, subscription, budget, or global mock flag.
+Only a temporary retained-fixture integration lane; do not admit ordinary
+DEV subscriptions or switch frontend traffic while this lane is active.
+If eligibility changes, reconcile and restore Flex or complete separately
+authorized metered migration. This cannot certify ordinary planner parity,
+full Tasks 3/4, cutover or retirement. The exact activation-only step name
+is restored for the F2→F4 receipt consumer; read-only/staging runs cannot
+satisfy its activation step. F2→F4 owner must also recheck subscription scope
+before test writes. Source-only until CI, main and protected live receipts.

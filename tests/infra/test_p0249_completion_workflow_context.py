@@ -64,3 +64,10 @@ class CompletionWorkflowContext(unittest.TestCase):
         self.assertIn("if: inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE'\n", planner)
         self.assertIn("Existing DEV provider staged inert; paid flags OFF; no worker handoff", text)
         self.assertIn('test "$CONFIG" = skipped', text)
+
+
+    def test_task5_receipt_cannot_be_satisfied_by_profile_or_staging(self):
+        text = WORKFLOW.read_text()
+        planner = text.split("  planner:\n", 1)[1].split("  task3:\n", 1)[0]
+        self.assertIn("name: Activate only the two planning listeners after protected drain\n        if: inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER'", planner)
+        self.assertIn("name: Read profile or stage inert provider without activation\n        if: inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER'", planner)
