@@ -33,6 +33,41 @@ jobs:
         with:
           version: '0.13.1'
           enable-cache: false
+      - name: Install SHA256-pinned full-filter FFmpeg and ffprobe without Ubuntu apt
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Known source: immutable FFmpeg-Builds release 2026-11-18.
+          # GPL Linux x64 static includes libx264/AAC AND libfreetype drawtext,
+          # required by REAL Pexels caption/reel tests. John Van Sickle binary
+          # from ffmpeg-static@5.3.0 lacked drawtext (#44483223193).
+          test "$(uname -m)" = x86_64
+          tag=autobuild-2026-11-18-12-39
+          archive=ffmpeg-n8.1.3-36-ge22a4510c9-linux64-gpl-8.1.tar.xz
+          digest=fce424851b0a982bdd4ac4e96f0e7b32cf29de999e54500676d41ad175ed0c79
+          asset="$RUNNER_TEMP/$archive"
+          timeout --signal=TERM --kill-after=10s 320s curl \
+            --fail --location --silent --show-error --retry 2 --retry-delay 2 \
+            --connect-timeout 15 --max-time 300 \
+            "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/$tag/$archive" \
+            --output "$asset"
+          printf '%s  %s\n' "$digest" "$asset" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/rgai-media-extract" "$RUNNER_TEMP/rgai-media-bin"
+          tar --extract --xz --file "$asset" --directory "$RUNNER_TEMP/rgai-media-extract" \
+            --no-same-owner --no-same-permissions
+          mapfile -t ffmpegs < <(find "$RUNNER_TEMP/rgai-media-extract" -type f -path '*/bin/ffmpeg')
+          mapfile -t ffprobes < <(find "$RUNNER_TEMP/rgai-media-extract" -type f -path '*/bin/ffprobe')
+          test "${#ffmpegs[@]}" -eq 1
+          test "${#ffprobes[@]}" -eq 1
+          install -m 0755 "${ffmpegs[0]}" "$RUNNER_TEMP/rgai-media-bin/ffmpeg"
+          install -m 0755 "${ffprobes[0]}" "$RUNNER_TEMP/rgai-media-bin/ffprobe"
+          echo "$RUNNER_TEMP/rgai-media-bin" >> "$GITHUB_PATH"
+          export PATH="$RUNNER_TEMP/rgai-media-bin:$PATH"
+          timeout --signal=TERM --kill-after=5s 20s ffmpeg -version | sed -n '1p'
+          timeout --signal=TERM --kill-after=5s 20s ffprobe -version | sed -n '1p'
+          ffmpeg -hide_banner -encoders | grep -Eq 'libx264([[:space:]]|$)'
+          ffmpeg -hide_banner -encoders | grep -Eq '[[:space:]]aac([[:space:]]|$)'
+          ffmpeg -hide_banner -filters | grep -Eq '[[:space:]]drawtext[[:space:]]'
       - name: Required Python contracts and regression tests
         shell: bash
         run: |
@@ -42,7 +77,7 @@ jobs:
           # The renderer deliberately requires these exact font families.
           # The regular Ubuntu runner has them; the Playwright image did not.
           uv run --project ai-agents --with "Pillow==13.0.0" -- python -c 'from PIL import ImageFont; [ImageFont.truetype(name, 25) for name in ("DejaVuSans.ttf", "DejaVuSans-Bold.ttf")]'
-          uv run --project ai-agents --with pytest --with "PyJWT[crypto]==2.10.1" --with "Pillow==13.0.0" --with "azure-functions==1.24.0" -- python -m pytest -q -rs \
+          uv run --project ai-agents --with pytest --with "PyJWT[crypto]==2.10.1" --with "Pillow==13.0.0" --with "azure-functions==1.24.0" -- python -m pytest -q -rs --junitxml="$RUNNER_TEMP/f3-a.xml" \
             tests/api/test_feature3_v2_api.py \
             tests/api/test_feature3_generated_image_history.py \
             tests/api/test_feature3_current_output_rights.py \
@@ -89,6 +124,20 @@ jobs:
             tests/api/test_feature3_private_png_tenant.py \
             tests/api/test_feature3_private_png_transparency_contract.py \
             tests/api/test_feature3_private_png_verifier_anchor_rotation.py
+      - name: Require zero skipped Python tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - "$RUNNER_TEMP/f3-a.xml" <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          cases = list(root.iter("testcase"))
+          assert cases, "No Python tests executed"
+          skipped = [case.get("name") for case in cases if case.find("skipped") is not None]
+          assert not skipped, "Required tests skipped: " + ", ".join(skipped)
+          print("All selected Python tests executed:", len(cases))
+          PY
   a:
     name: 'A — editor and Chromium browser acceptance (source)'
     needs: [a-python]
@@ -351,13 +400,48 @@ jobs:
         with:
           version: '0.13.1'
           enable-cache: false
+      - name: Install SHA256-pinned full-filter FFmpeg and ffprobe without Ubuntu apt
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Known source: immutable FFmpeg-Builds release 2026-11-18.
+          # GPL Linux x64 static includes libx264/AAC AND libfreetype drawtext,
+          # required by REAL Pexels caption/reel tests. John Van Sickle binary
+          # from ffmpeg-static@5.3.0 lacked drawtext (#44483223193).
+          test "$(uname -m)" = x86_64
+          tag=autobuild-2026-11-18-12-39
+          archive=ffmpeg-n8.1.3-36-ge22a4510c9-linux64-gpl-8.1.tar.xz
+          digest=fce424851b0a982bdd4ac4e96f0e7b32cf29de999e54500676d41ad175ed0c79
+          asset="$RUNNER_TEMP/$archive"
+          timeout --signal=TERM --kill-after=10s 320s curl \
+            --fail --location --silent --show-error --retry 2 --retry-delay 2 \
+            --connect-timeout 15 --max-time 300 \
+            "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/$tag/$archive" \
+            --output "$asset"
+          printf '%s  %s\n' "$digest" "$asset" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/rgai-media-extract" "$RUNNER_TEMP/rgai-media-bin"
+          tar --extract --xz --file "$asset" --directory "$RUNNER_TEMP/rgai-media-extract" \
+            --no-same-owner --no-same-permissions
+          mapfile -t ffmpegs < <(find "$RUNNER_TEMP/rgai-media-extract" -type f -path '*/bin/ffmpeg')
+          mapfile -t ffprobes < <(find "$RUNNER_TEMP/rgai-media-extract" -type f -path '*/bin/ffprobe')
+          test "${#ffmpegs[@]}" -eq 1
+          test "${#ffprobes[@]}" -eq 1
+          install -m 0755 "${ffmpegs[0]}" "$RUNNER_TEMP/rgai-media-bin/ffmpeg"
+          install -m 0755 "${ffprobes[0]}" "$RUNNER_TEMP/rgai-media-bin/ffprobe"
+          echo "$RUNNER_TEMP/rgai-media-bin" >> "$GITHUB_PATH"
+          export PATH="$RUNNER_TEMP/rgai-media-bin:$PATH"
+          timeout --signal=TERM --kill-after=5s 20s ffmpeg -version | sed -n '1p'
+          timeout --signal=TERM --kill-after=5s 20s ffprobe -version | sed -n '1p'
+          ffmpeg -hide_banner -encoders | grep -Eq 'libx264([[:space:]]|$)'
+          ffmpeg -hide_banner -encoders | grep -Eq '[[:space:]]aac([[:space:]]|$)'
+          ffmpeg -hide_banner -filters | grep -Eq '[[:space:]]drawtext[[:space:]]'
       - name: Required Python contracts and regression tests
         shell: bash
         run: |
           set -euo pipefail
           uv python install 3.13
           uv sync --project ai-agents
-          uv run --project ai-agents --with pytest --with "PyJWT[crypto]==2.10.1" --with "Pillow==13.0.0" --with "azure-functions==1.24.0" -- python -m pytest -q \
+          uv run --project ai-agents --with pytest --with "PyJWT[crypto]==2.10.1" --with "Pillow==13.0.0" --with "azure-functions==1.24.0" -- python -m pytest -q -rs --junitxml="$RUNNER_TEMP/f3-d.xml" \
             tests/media/test_feature3_bridge.py \
             tests/media/test_feature3_consumer_packets.py \
             tests/media/test_feature3_fashion_reference.py \
@@ -370,6 +454,20 @@ jobs:
             tests/api/test_worker_trace_spans.py \
             tests/media/test_feature3_private_output.py \
             tests/media/test_feature3_private_evidence_io.py
+      - name: Require zero skipped Python tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - "$RUNNER_TEMP/f3-d.xml" <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+          root = ET.parse(sys.argv[1]).getroot()
+          cases = list(root.iter("testcase"))
+          assert cases, "No Python tests executed"
+          skipped = [case.get("name") for case in cases if case.find("skipped") is not None]
+          assert not skipped, "Required tests skipped: " + ", ".join(skipped)
+          print("All selected Python tests executed:", len(cases))
+          PY
       - name: Source checkpoint only
         run: echo 'SOURCE_TESTS_PASS; HOSTED_ACCEPTANCE=NOT_RUN; GPU=OFF' >> "$GITHUB_STEP_SUMMARY"
   summary:
