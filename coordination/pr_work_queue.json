@@ -217,24 +217,19 @@
       "pr": 1212,
       "title": "Feature #1 Phase 2: consolidated AI credits and subscription enhancement",
       "feature": "shared",
-      "head_sha": "d4f4c2c91f3abdba01cc181872399010687a2c78",
+      "head_sha": "46520bcff8310c49ee09d9b3aa61e3e127fe8039",
       "base_branch": "main",
       "work_owner": "manual-integration",
       "priority": "P2",
       "phase": "needs-triage",
-      "claim": {
-        "owner": "manual-integration-chat-f1-credits",
-        "head_sha": "d4f4c2c91f3abdba01cc181872399010687a2c78",
-        "claimed_at": "2026-11-29T21:21:53.251Z",
-        "expires_at": "2026-11-29T22:51:53.251Z"
-      },
+      "claim": null,
       "checkpoint": {
-        "owner": "schedule-f1-credit-run8-20261129T184640Z",
-        "head_sha": "d4f4c2c91f3abdba01cc181872399010687a2c78",
+        "owner": "manual-integration-chat-f1-credits",
+        "head_sha": "46520bcff8310c49ee09d9b3aa61e3e127fe8039",
         "feature_done": false,
         "evidence_status": "worker-reported-unverified",
-        "ci_reported": "Prior 28c5fd4c mandatory and F3 failed identical SQL parser error line 388; corrected both malformed dollar delimiters in d4f4c2c9. Fresh CI pending.",
-        "next_action": "Verify exact-head mandatory 4/4 and supplemental acceptance; review actual feature-owner durable boundaries and release gates."
+        "ci_reported": "d4f4c2c9 3/4 mandatory, all three supplementary passed; repaired four SQL test delimiters",
+        "next_action": "Verify exact-head 46311800739 and supplemental CI; merge when eligible, verify fresh main CI. F5/F7 worker integration separate."
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1212"
     },
