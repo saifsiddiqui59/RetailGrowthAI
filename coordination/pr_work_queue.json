@@ -643,6 +643,26 @@
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1198"
+    },
+    {
+      "pr": 1210,
+      "title": "feat(Feature7): bind B-roll original audio to private source and review rights",
+      "feature": "F7",
+      "head_sha": "e30a5d5e73291cd8f5f9291baf49d47c49ef4d7f",
+      "base_branch": "main",
+      "work_owner": "manual-feature7-20261129",
+      "priority": "P0",
+      "phase": "test",
+      "claim": null,
+      "checkpoint": {
+        "recorded_at": "2026-11-29T10:54:08.334Z",
+        "owner": "manual-feature7-20261129",
+        "head_sha": "e30a5d5e73291cd8f5f9291baf49d47c49ef4d7f",
+        "ci_reported": "#46254542754 in_progress",
+        "next_action": "Verify private source-derived WAV and real extraction/negative tests; hosted registration and signed delivery pending.",
+        "evidence_status": "worker-reported-unverified"
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1210"
     }
   ],
   "last_inventory_checked_at": "2026-11-29T08:30:35.632Z"
