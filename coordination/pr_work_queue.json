@@ -13,12 +13,12 @@
     "main_merge": "manual-integration only"
   },
   "summary": {
-    "open_prs": 29,
+    "open_prs": 28,
     "by_feature": {
       "F2-F4": 2,
       "F3": 11,
       "F7": 9,
-      "issue249": 6,
+      "issue249": 5,
       "shared": 1
     }
   },
@@ -618,28 +618,6 @@
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1210"
-    },
-    {
-      "pr": 1211,
-      "title": "ops(#249): default current planner handoff dispatch inputs",
-      "feature": "issue249",
-      "head_sha": "ec64edfb5c62b567bba97433a9c6890f319d2340",
-      "base_branch": "main",
-      "work_owner": "manual-issue249",
-      "priority": "P0",
-      "phase": "in-progress",
-      "claim": {
-        "owner": "manual-integration-chat-y1-release",
-        "head_sha": "ec64edfb5c62b567bba97433a9c6890f319d2340",
-        "claimed_at": "2026-11-29T11:11:55.753Z",
-        "expires_at": "2026-11-29T12:41:55.753Z"
-      },
-      "checkpoint": {
-        "owner": "manual-integration-chat-y1-release",
-        "ci": "#46255751014 running",
-        "next_action": "Owner delegated merge after exact-head 4/4; source-only dispatch defaults. No cloud dispatch."
-      },
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1211"
     }
   ],
   "last_inventory_checked_at": "2026-11-29T08:30:35.632Z"
