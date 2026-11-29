@@ -13,10 +13,10 @@
     "main_merge": "manual-integration only"
   },
   "summary": {
-    "open_prs": 5,
+    "open_prs": 6,
     "by_feature": {
       "unclassified": 2,
-      "issue249": 2,
+      "issue249": 3,
       "feature4": 1
     }
   },
@@ -106,6 +106,23 @@
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1176"
+    },
+    {
+      "pr": 1177,
+      "title": "test(#249): offline Y1 frontend and Flex rollback build verification",
+      "feature": "issue249",
+      "head_sha": "07776dbd7c6d40c694b65a5ee7e93383efc66696",
+      "base_branch": "main",
+      "work_owner": "manual-issue249-swa-dual-build-20261129",
+      "priority": "P0",
+      "phase": "test",
+      "checkpoint": {
+        "owner": "manual-issue249-swa-dual-build-20261129",
+        "ci": "Pending actual dual builds and mandatory CI",
+        "next_action": "Verify both local origins, fix any build drift, require fresh exact CI; do not deploy.",
+        "feature_done": false
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1177"
     }
   ],
   "last_inventory_checked_at": "2026-11-29T05:56:13Z"
