@@ -247,21 +247,16 @@
       "pr": 1193,
       "title": "test(F2-F4): reconcile retained campaign submission once per shop",
       "feature": "F2-F4",
-      "head_sha": "46f18d55f7f2d15c4a4402e198ef9b06cd1d9cb6",
+      "head_sha": "2f2c6859bc73161647775f67eaa3d5936014fd77",
       "base_branch": "main",
       "work_owner": "manual-f2-f4-integration-20261129",
       "priority": "P0",
       "phase": "test",
-      "claim": {
-        "owner": "manual-f2-f4-integration-20261129",
-        "head_sha": "46f18d55f7f2d15c4a4402e198ef9b06cd1d9cb6",
-        "claimed_at": "2026-11-29T08:43:00Z",
-        "expires_at": "2026-11-29T10:13:00Z"
-      },
+      "claim": null,
       "checkpoint": {
         "owner": "manual-f2-f4-integration-20261129",
-        "ci": "Exact-head #46243271681 all four jobs PASS",
-        "next_action": "Consolidate Task 5 into one manual protected workflow; no activation or Y1 release changes.",
+        "ci": "Prior exact-head #46243271681 4/4 PASS. Consolidated workflow exact-head #46244340273.",
+        "next_action": "Single protected Task 5 workflow added, exact-head CI and affected-lead review pending. Y1 worker handoff producer must emit accepted same-run receipt per proposed interface; no live Task 5 acceptance.",
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1193"
