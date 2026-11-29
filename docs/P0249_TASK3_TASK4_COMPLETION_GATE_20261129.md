@@ -231,3 +231,90 @@ needs separate explicit review and a proven cost guard. No paid test calls.
 
 ### Owner-delegated diagnostic dispatch
 The default completion-gate mode is now READ-PLANNER-PROFILE, not worker activation. Reuse the existing one-shot bridge with exact new source pins, exact main 4/4, successful stage #46258630570 and latest prior failure #46261883104. Its only dispatch is the protected read-only profile. No activation retry, config change, paid inference, tenant write, or new infrastructure. Existing DEV approval remains intact; tasks 3/4 stay open. Source CI and actual profile receipt are separate evidence.
+
+## Live provider profile confirmed and consolidated migration prerequisite
+Protected read-only #46266006114 passed: Flex Foundry COMPLETE, global mock OFF,
+Feature2 real AI flag ABSENT, retained flag ABSENT; Y1 all ABSENT, no provider
+value match. No live mutation. The existing legacy campaign worker selected a
+configured Azure provider without the newer Feature2 spend reservation. Do not
+copy credentials and enable that unmetered path on Y1. Source candidate adds a
+separate OFF-by-default metered legacy planner flag, existing per-shop budget
+RPC, reviewed bounded prices, stable campaign-ID reservation, one network call,
+validated usage and settlement; uncertain outcomes keep the reservation and
+never retry the paid request. Exact retained fixtures still take their verified
+mock-only path before provider construction. No new model/resource, no paid test,
+no provider copy, no worker activation. Before actual shared-queue cutover,
+consolidate existing-resource credential staging (protected, missing-only,
+exact source scope), reviewed cost configuration and live budget capability,
+updated inert package, exclusive drain/handoff and all remaining Task3/4 tests.
+Do not change Flex until its replacement is safe; Task3/4 remain OPEN.
+
+Offline source artifact #46266551012 correctly rejected an extra bundled module (121 vs maximum 120). Consolidate the transport into the existing Feature2 budget module; no packaging guard relaxation. Tests stay separate, no runtime member added.
+
+
+### 2026-11-29 — Metered worker failure and deployed-source fence
+PR #1218 now handles invalid provider URL as a fenced configuration failure
+rather than leaving a claimed job stranded. Metered provider failures are
+terminal, retaining any uncertain reservation and preventing a subsequent
+queue delivery from attempting the paid call. Injected/offline provider and
+existing DB failure handling are otherwise unchanged. Added worker-level
+synthetic regressions for invalid origin, uncertain response, and duplicate
+delivery. The active ZIP verification also compares the exact budget module,
+Foundry provider and pricing helper bytes to reviewed source, with stale-member
+negative tests. Previous 8cb33ea offline artifact #46266702285 succeeded; new
+exact-head tests and artifact must pass before integration. No provider copy,
+rate assumption, protected dispatch, live model call or worker activation.
+The current activation guard still deliberately rejects the observed configured
+Flex provider. Remaining: verify authoritative existing deployment pricing,
+hosted budget RPC capability and shop budgets; guarded protected missing-only
+provider staging with exact DEV resource parity and reviewed cost guard;
+refresh inert ZIP, exclusive handoff and actual signed saved/write/revocation
+and private render proof. Tasks 3/4 and Issue #249 remain open.
+
+
+## 2026-11-29 — Reconcile main and stage only the existing provider
+Previous exact head 77fb534e passed Part 1 CI #46267409857 (4/4) and
+offline artifact #46267409885. Main advanced to 4901e0b6 on non-overlapping
+Feature3/7 changes. Read-only hosted DB confirms both exact service-only
+budget RPCs, zero current approved positive budgets among four DEV shops
+and three missing budget rows; no spending or SQL mutation was performed.
+The existing completion workflow now has an explicit STAGE-PROVIDER choice,
+not a new workflow or automatic release. It requires exact protected scope,
+all nine Y1 worker flags disabled, no active paid/global mock flags, exact
+successful inert ZIP including metering/activation source, idle durable work,
+and the existing exact South India OpenAI S0 account and Standard
+GPT-4.1-mini deployment. Reuses the Microsoft public-meter reader; a price
+increase or ambiguous meter blocks before mutation. Copies only missing
+existing provider settings in a private temporary file with exact readback,
+same-run owner marker and conditional rollback; no key retrieval,
+new resource, price/cap setting, budget approval or activation. No raw secret
+or baseline containing secrets enters argv, logs, artifact or marker.
+Existing configured values must be identical; unexpected partial write
+requires reconciliation. Provider stage is not a successful worker handoff,
+and the fixture-only handoff still rejects configured providers. Real
+metered handoff remains gated by an explicitly reviewed price/cap and
+authorized budget(s) for ordinary eligible shops. This source patch neither
+runs the stage nor changes Flex. Tasks 3/4 stay OPEN.
+
+
+## 2026-11-29 — Retained-only DEV handoff, no ordinary migration claim
+Read-only aggregate SQL (exact DEV project) established four shops, two
+verified retained fixtures with current subscriptions, zero other current
+subscriptions, and zero approved budgets. The existing Flex provider remains
+configured and unchanged; do not stage its credentials before the fixture
+handoff. This candidate permits the protected two-listener handoff only with
+the exact known Flex provider (or entirely absent), Y1 provider settings and
+stage marker absent, and the exact two current subscriptions confirmed
+directly by service-role read before writes, repeatedly during the existing
+full drain, and after activation. Any additional, missing, ambiguous or
+malformed subscription blocks the operation. Existing idle, package, exact
+identity, exclusive ownership, rollback and fixture authorization guards
+remain. No paid call, new account, subscription, budget, or global mock flag.
+Only a temporary retained-fixture integration lane; do not admit ordinary
+DEV subscriptions or switch frontend traffic while this lane is active.
+If eligibility changes, reconcile and restore Flex or complete separately
+authorized metered migration. This cannot certify ordinary planner parity,
+full Tasks 3/4, cutover or retirement. The exact activation-only step name
+is restored for the F2→F4 receipt consumer; read-only/staging runs cannot
+satisfy its activation step. F2→F4 owner must also recheck subscription scope
+before test writes. Source-only until CI, main and protected live receipts.

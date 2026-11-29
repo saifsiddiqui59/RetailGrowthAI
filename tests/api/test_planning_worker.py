@@ -166,3 +166,58 @@ def test_retained_flag_does_not_mock_an_unrelated_shop(monkeypatch):
     assert process_campaign(CID, db, mock_enabled=False, retained_fixture_enabled=True) == "UNCONFIGURED"
     assert db.fail_calls == [("FOUNDRY_NOT_CONFIGURED", True)]
     assert not db.finish_calls
+
+def test_configured_paid_provider_without_metered_flag_is_not_called(monkeypatch):
+    import planning_worker
+    from feature2_ai_budget_store import FLAG
+    monkeypatch.delenv(FLAG, raising=False)
+    class Configured:
+        configured = True
+        def generate(self, *a, **kw):
+            raise AssertionError("unmetered paid provider must not be invoked")
+    monkeypatch.setattr(planning_worker, "AzureFoundryProvider", Configured)
+    db=FakeAdmin()
+    assert process_campaign(CID, db) == "UNCONFIGURED"
+    assert db.fail_calls == [("FOUNDRY_COST_GUARD_NOT_CONFIGURED", True)]
+    assert db.finish_calls == []
+
+
+def _configure_metered_provider(monkeypatch, endpoint):
+    from feature2_ai_budget_store import FLAG, RATE_KEYS
+    monkeypatch.setenv("RETAIL_FOUNDRY_ENDPOINT", endpoint)
+    monkeypatch.setenv("RETAIL_FOUNDRY_DEPLOYMENT", "test")
+    monkeypatch.setenv("RETAIL_FOUNDRY_API_KEY", "synthetic-key")
+    monkeypatch.setenv(FLAG, "true")
+    for key, value in zip(RATE_KEYS, ("0.44", "1.76", "0.05")):
+        monkeypatch.setenv(key, value)
+
+
+def test_invalid_metered_endpoint_is_fenced_terminal(monkeypatch):
+    _configure_metered_provider(monkeypatch, "https://foreign.invalid")
+    db = FakeAdmin()
+    assert process_campaign(CID, db) == "UNCONFIGURED"
+    assert db.fail_calls == [("FOUNDRY_COST_GUARD_NOT_CONFIGURED", True)]
+    assert db.finish_calls == []
+
+
+def test_uncertain_metered_response_never_requeues_paid_call(monkeypatch):
+    import feature2_ai_budget_store as budget
+    _configure_metered_provider(monkeypatch, "https://test.openai.azure.com")
+    db = FakeAdmin()
+    reserves = []
+    calls = []
+    def reserve(path, *, method, data):
+        assert path == "rpc/feature2_reserve_ai_budget"
+        assert data["p_request_id"] == CID
+        reserves.append(data)
+        return str(uuid4())
+    def ambiguous(*args):
+        calls.append(args)
+        raise TimeoutError("synthetic uncertain provider response")
+    db.request = reserve
+    monkeypatch.setattr(budget, "post_once", ambiguous)
+    assert process_campaign(CID, db) == "FAILED"
+    assert db.fail_calls == [("FOUNDRY_METERED_CALL_DENIED_OR_UNCERTAIN", True)]
+    assert db.finish_calls == []
+    assert process_campaign(CID, db) == "ALREADY_FINAL"
+    assert len(reserves) == len(calls) == 1
