@@ -13,10 +13,11 @@
     "main_merge": "manual-integration only"
   },
   "summary": {
-    "open_prs": 14,
+    "open_prs": 15,
     "by_feature": {
       "issue249": 8,
-      "F3": 6
+      "F3": 6,
+      "shared": 1
     }
   },
   "entries": [
@@ -177,20 +178,20 @@
       "pr": 1182,
       "title": "fix(Feature3): connect registered private campaign product previews",
       "feature": "F3",
-      "head_sha": "c95ca0f09ab2d8dfdf2114ce95a2dcf0cb16f097",
+      "head_sha": "d30936aea219fe97594b3add5dd6cec5454955be",
       "base_branch": "main",
       "work_owner": "schedule-f3",
       "priority": "P0",
       "phase": "in-progress",
       "claim": {
         "owner": "manual-integration-chat-feature3",
-        "head_sha": "c95ca0f09ab2d8dfdf2114ce95a2dcf0cb16f097",
-        "claimed_at": "2026-11-29T08:11:26.710Z",
-        "expires_at": "2026-11-29T09:41:26.710Z"
+        "head_sha": "d30936aea219fe97594b3add5dd6cec5454955be",
+        "claimed_at": "2026-11-29T08:27:01.314Z",
+        "expires_at": "2026-11-29T09:57:01.314Z"
       },
       "checkpoint": {
-        "next_action": "Recheck signed approved model catalog after private preview bytes, drop revoked or changed entries, retain product scope fencing.",
-        "head_sha": "c95ca0f09ab2d8dfdf2114ce95a2dcf0cb16f097"
+        "next_action": "Fix verified retained DEV synthetic source UUID5 path compatibility and add reciprocal two-shop read-only acceptance helper; preserve signed RLS, no hosted mutations.",
+        "head_sha": "d30936aea219fe97594b3add5dd6cec5454955be"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1182"
     },
@@ -286,6 +287,24 @@
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1190"
+    },
+    {
+      "pr": 1191,
+      "title": "fix(frontend): pin published Rollup patch to recover CI registry install",
+      "feature": "shared",
+      "head_sha": "84a5629f0f29d7593b7bcd952950a4f0ce60c420",
+      "base_branch": "main",
+      "work_owner": "manual-integration",
+      "priority": "P0",
+      "phase": "test",
+      "claim": null,
+      "checkpoint": {
+        "owner": "manual-integration-chat-feature3",
+        "ci": "Pending exact-head #46242386083",
+        "next_action": "Review shared frontend Rollup dependency recovery; full CI required before serialized main merge.",
+        "feature_done": false
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1191"
     }
   ],
   "last_inventory_checked_at": "2026-11-29T07:56:59Z"
