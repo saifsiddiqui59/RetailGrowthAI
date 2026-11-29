@@ -16,7 +16,7 @@ const clone=x=>JSON.parse(JSON.stringify(x));
 const hex=buf=>Array.from(new Uint8Array(buf),x=>x.toString(16).padStart(2,'0')).join('');
 
 export function mountPrivateReviewHost({target,review,read_current_review,
-  load_private_video,submit_review_request,submit_caption_request}={}){
+  load_private_video,submit_review_request,submit_caption_request,on_invalidated}={}){
   need(target&&typeof target.replaceChildren==='function'&&
     typeof read_current_review==='function'&&typeof load_private_video==='function'&&
     typeof submit_review_request==='function','Authorized review host callbacks required');
@@ -80,7 +80,7 @@ export function mountPrivateReviewHost({target,review,read_current_review,
     checking=true;
     try{
       try{await current();}
-      catch(e){destroy();throw e;}
+      catch(e){destroy();on_invalidated?.();throw e;}
       alive();
       forwarded=true;
       const send=caption?submit_caption_request:submit_review_request;
