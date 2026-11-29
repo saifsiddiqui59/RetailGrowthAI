@@ -39,12 +39,25 @@ def build_fullscreen_broll_review(draft, snapshot, proposal):
             proposal.get("shop_id")==snapshot["shop_id"] and
             proposal.get("campaign_id")==snapshot["campaign_id"],
             "Current review-only tenant/campaign proposal required")
+    # The review-view digest is only a stale-data fence, not authorization.
+    hint=copy.deepcopy(view["draft"])
+    for row in hint["scenes"]:
+        for key in ("start","duration"):
+            if type(row[key]) is float and row[key].is_integer():
+                row[key]=int(row[key])
+    require(proposal.get("draft_sha256_hint")==draft_fingerprint(hint),
+            "Stale source review view")
     edits=proposal.get("scenes")
     cues=proposal.get("broll_advisory")
     require(type(edits) is list and len(edits)==1 and type(cues) is list and
             1<=len(cues)<=3,"Bounded fullscreen cutaway review required")
     edit=edits[0]
     original=draft["scenes"][0]
+    require(not any(original.get(key) is not None for key in
+                    ("offer","poster_overlay_asset_id","sfx_asset_id")) and
+            original.get("mute_source",False) is False and
+            not snapshot["script"].get("transcript"),
+            "Existing overlays or caption/audio changes require separate review")
     source_id=original["asset_id"]
     total=millis(draft["duration_seconds"])
     require(type(edit) is dict and edit.get("source_scene_index")==0 and
