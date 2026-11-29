@@ -27,6 +27,15 @@ class NoRedirects(HTTPRedirectHandler):
 
 def signed_api(bearer, origin, method, path, data, *, opener=None):
     """Only ordinary authenticated DEV campaign POST/GET, never admin calls."""
+    return _signed_request(bearer, origin, method, path, data, opener=opener, plans=False)
+
+
+def signed_plan_api(bearer, origin, method, path, data, *, opener=None):
+    """Only signed draft issue/read; no review, revoke or render route."""
+    return _signed_request(bearer, origin, method, path, data, opener=opener, plans=True)
+
+
+def _signed_request(bearer, origin, method, path, data, *, opener, plans):
     require(origin in DEV_APIS, 'UNTRUSTED_DEV_API')
     require(isinstance(bearer, dict) and set(bearer) == {'apikey', 'Authorization'}
             and bearer['apikey'] == PUBLIC, 'SIGNED_RETAILER_REQUIRED')
@@ -43,7 +52,18 @@ def signed_api(bearer, origin, method, path, data, *, opener=None):
         canonical(claims.get('sub'))
     except (ValueError, AttributeError, TypeError, RuntimeError):
         raise RuntimeError('SIGNED_RETAILER_REQUIRED') from None
-    if method == 'POST':
+    if plans:
+        if method == 'POST':
+            match = re.fullmatch(r'/api/campaigns/([^/]+)/feature4-plans', path)
+            require(match is not None and type(data) is dict and set(data) == {'day_id'}, 'UNSAFE_PLAN_ROUTE')
+            canonical(match[1]); canonical(data['day_id'])
+        elif method == 'GET':
+            match = re.fullmatch(r'/api/feature4-creative-plans/([^/]+)', path)
+            require(match is not None and data is None, 'UNSAFE_PLAN_ROUTE')
+            canonical(match[1])
+        else:
+            raise RuntimeError('UNSAFE_PLAN_ROUTE')
+    elif method == 'POST':
         require(path == '/api/campaigns' and isinstance(data, dict), 'UNSAFE_CAMPAIGN_ROUTE')
     elif method == 'GET':
         require(path.startswith('/api/campaigns/') and data is None, 'UNSAFE_CAMPAIGN_ROUTE')
@@ -66,7 +86,7 @@ def signed_api(bearer, origin, method, path, data, *, opener=None):
             require(not 300 <= status < 400, 'CAMPAIGN_REDIRECT_DENIED')
             raw = response.read(MAX_BODY + 1)
             require(len(raw) <= MAX_BODY, 'CAMPAIGN_RESPONSE_TOO_LARGE')
-            if status not in (200, 202):
+            if status not in ((200, 201) if plans else (200, 202)):
                 return status, None
             parsed = json.loads(raw)
             require(isinstance(parsed, dict), 'INVALID_CAMPAIGN_RESPONSE')
@@ -84,7 +104,9 @@ class DurableShopPermits:
     removing a potentially committed claim. This does not certify that the
     operator-provided filesystem is durable or shared across machines.
     """
-    def __init__(self, directory, allowed_shops):
+    def __init__(self, directory, allowed_shops, *, kind="campaign"):
+        require(kind in ("campaign", "draft-plan"), "PERMIT_SCOPE_INVALID")
+        self.kind = kind
         self.directory = Path(directory)
         self.allowed = frozenset(canonical(x) for x in allowed_shops)
         require(len(self.allowed) == 2 and self.directory.is_absolute(), 'PERMIT_SCOPE_INVALID')
@@ -112,14 +134,14 @@ class DurableShopPermits:
 
     def claim(self, shop_id):
         require(self.fd is not None and canonical(shop_id) in self.allowed, 'PERMIT_SCOPE_INVALID')
-        name = 'retained-campaign-v1-' + shop_id + '.claimed'
+        name = 'retained-' + self.kind + '-v1-' + shop_id + '.claimed'
         try:
             fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
                          0o600, dir_fd=self.fd)
         except FileExistsError:
             return False
         try:
-            marker = b'ONE_USE_RETAINED_CAMPAIGN_V1\n'
+            marker = ('ONE_USE_RETAINED_' + self.kind.upper().replace('-', '_') + '_V1\n').encode('ascii')
             require(os.write(fd, marker) == len(marker), 'PERMIT_WRITE_UNCONFIRMED')
             os.fsync(fd)
         finally:
