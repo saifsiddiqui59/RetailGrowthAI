@@ -13,9 +13,9 @@
     "main_merge": "manual-integration only"
   },
   "summary": {
-    "open_prs": 20,
+    "open_prs": 16,
     "by_feature": {
-      "issue249": 9,
+      "issue249": 5,
       "F3": 6,
       "shared": 1,
       "F2-F4": 1,
@@ -203,61 +203,6 @@
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1182"
     },
     {
-      "pr": 1183,
-      "title": "test(#249): verify worker-independent Y1 API denials",
-      "feature": "issue249",
-      "head_sha": "3cbafbfd0b17e0b984c22a1756d73c6c1655401b",
-      "base_branch": "main",
-      "work_owner": "manual-issue249-y1-api-denials-20261129",
-      "priority": "P0",
-      "phase": "test",
-      "claim": null,
-      "checkpoint": {
-        "owner": "manual-issue249-y1-api-denials-20261129",
-        "ci": "Pending exact-head mandatory CI; 4 new offline tests",
-        "next_action": "Review and test negative checks; only separately protected execution, not GET-only auth rerun. Y1 authentication 6/6 already verified; full Task 3 remains pending.",
-        "feature_done": false
-      },
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1183"
-    },
-    {
-      "pr": 1184,
-      "title": "test(#249): verify exact planner queue counts and fixture flags before activation",
-      "feature": "issue249",
-      "head_sha": "c5ce0574d1487b9aeda3c010055c28bb4b4ebb4a",
-      "base_branch": "main",
-      "work_owner": "manual-issue249-worker-handoff-planner-20261129",
-      "priority": "P0",
-      "phase": "test",
-      "claim": null,
-      "checkpoint": {
-        "owner": "manual-issue249-worker-handoff-planner-20261129",
-        "head_sha": "c5ce0574d1487b9aeda3c010055c28bb4b4ebb4a",
-        "ci": "Six new offline queue metadata tests; mandatory exact-head CI #46240304654 in_progress; #46240304651 in_progress",
-        "next_action": "Verify source-only CI and reviewed main integration, then existing protected manual ownership workflow with exact SHA; do not dispatch historic broad Flex worker activation. Fresh DB snapshot zero planning jobs, leases and claims; queue metadata and actual listener drain remain unverified. No activation until protected source/ownership/rollback gates pass.",
-        "feature_done": false
-      },
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1184"
-    },
-    {
-      "pr": 1187,
-      "title": "ops(#249): prepare one-shot owner-delegated Y1 denial media dispatch",
-      "feature": "issue249",
-      "head_sha": "dbbe21f3deef011f329a274a29d942eb757e6c55",
-      "base_branch": "main",
-      "work_owner": "manual-issue249-y1-api-denials-20261129",
-      "priority": "P0",
-      "phase": "test",
-      "claim": null,
-      "checkpoint": {
-        "owner": "manual-issue249-y1-api-denials-20261129",
-        "ci": "Exact-head #46241628498 running. #1185 postmerge 4/4 #46241178513 and public download 3/3.",
-        "next_action": "Review and verify exact CI and authorized trigger; keep target protected dev environment and no duplicate dispatch; no deployment.",
-        "feature_done": false
-      },
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1187"
-    },
-    {
       "pr": 1186,
       "title": "fix(Feature3): batch model workflow, durable queue and consumer reconciliation",
       "feature": "F3",
@@ -276,24 +221,6 @@
         "evidence_status": "worker-reported-unverified",
         "next_action": "Serialized manual integration after exact-head review and current main 4/4; hosted acceptance remains pending."
       }
-    },
-    {
-      "pr": 1190,
-      "title": "test(#249): build and smoke actual Y1 CPU render image offline",
-      "feature": "issue249",
-      "head_sha": "14ac4d21e4ccae829d64ed370c97ba76d7652422",
-      "base_branch": "main",
-      "work_owner": "manual-issue249-cpu-image-20261129",
-      "priority": "P0",
-      "phase": "test",
-      "claim": null,
-      "checkpoint": {
-        "owner": "manual-issue249-cpu-image-20261129",
-        "ci": "Local Docker smoke #46242278410, exact CI #46242278325, offline HTTP artifact #46242278323 running",
-        "next_action": "Review local actual image build, codec/font/import acceptance. Do not publish or activate; don't merge while Task3 exact-SHA dispatcher active.",
-        "feature_done": false
-      },
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1190"
     },
     {
       "pr": 1191,
@@ -391,7 +318,7 @@
       "pr": 1194,
       "title": "fix(#249): isolate hosted Y1 denial failure and independent storage proof",
       "feature": "issue249",
-      "head_sha": "8c34b47ed87292a834c699970cd79784c7eaa196",
+      "head_sha": "17a7d49774c5dbbe2cb07031af26cadc2f0e1846",
       "base_branch": "main",
       "work_owner": "manual-issue249-y1-api-denials-20261129",
       "priority": "P0",
@@ -399,8 +326,8 @@
       "claim": null,
       "checkpoint": {
         "owner": "manual-issue249-y1-api-denials-20261129",
-        "ci": "Diagnostic correction; bounded retry launcher being added",
-        "next_action": "Exact CI then one protected retry; do not alter environment",
+        "ci": "Exact final head #46243609641 running; bounded signed retry and separate worker inventory refresh included",
+        "next_action": "Review and merge exact activation title only when current main and final head both 4/4. Both protected targets remain gated. Hold other main merges until dispatch acknowledged.",
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1194"
