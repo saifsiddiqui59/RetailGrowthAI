@@ -13,10 +13,10 @@
     "main_merge": "manual-integration only"
   },
   "summary": {
-    "open_prs": 12,
+    "open_prs": 14,
     "by_feature": {
-      "issue249": 7,
-      "F3": 5
+      "issue249": 8,
+      "F3": 6
     }
   },
   "entries": [
@@ -268,6 +268,24 @@
         "evidence_status": "worker-reported-unverified",
         "next_action": "Review B/C/D batch and serialize integration; no hosted acceptance."
       }
+    },
+    {
+      "pr": 1190,
+      "title": "test(#249): build and smoke actual Y1 CPU render image offline",
+      "feature": "issue249",
+      "head_sha": "14ac4d21e4ccae829d64ed370c97ba76d7652422",
+      "base_branch": "main",
+      "work_owner": "manual-issue249-cpu-image-20261129",
+      "priority": "P0",
+      "phase": "test",
+      "claim": null,
+      "checkpoint": {
+        "owner": "manual-issue249-cpu-image-20261129",
+        "ci": "Local Docker smoke #46242278410, exact CI #46242278325, offline HTTP artifact #46242278323 running",
+        "next_action": "Review local actual image build, codec/font/import acceptance. Do not publish or activate; don't merge while Task3 exact-SHA dispatcher active.",
+        "feature_done": false
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1190"
     }
   ],
   "last_inventory_checked_at": "2026-11-29T07:56:59Z"
