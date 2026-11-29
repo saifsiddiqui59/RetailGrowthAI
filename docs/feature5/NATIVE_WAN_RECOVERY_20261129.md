@@ -21,3 +21,21 @@ Restore pure offline graph compilation and native 704x1280 / 24 fps / 121 frame 
 - F5-07 through F5-12: Part3 signed claims, durable credit/reservation, ambiguity recovery, private storage readback/download and RLS; coordinate with owner rather than create a second ledger.
 - F5-16 through F5-21: keep GPU and paid calls OFF; licensed input, cost approval, live Wan, human QA, final F4 composition and hosted two-tenant E2E remain separate gates. No PROD, WineShopPOS, protected release or GPU action.
 - Canonical docs and shared status receipts follow accepted integration, not this source-only proposal.
+
+## Workstream D continuation — GPU-off runtime preparation
+
+First batch exact head `aabe41a85fc14ef1cea50fc98ae4525f09b6c060` passed four mandatory jobs in [run 46251237962](https://github.com/saifsiddiqui59/RetailGrowthAI/actions/runs/46251237962). This receipt applies only to that head; the expanded batch must pass fresh CI.
+
+Recovered the following exact original #465 blobs for F5-13/F5-15 source prerequisites:
+- `feature5_motion/infra/wan22_native_preflight.py`: `2ecb2ff184d48213fa038a00091ab5104ac2878f`
+- `feature5_motion/infra/wan22_build_context_gate.py`: `9efbb1a77ddea487a23b699910f30d4dac717bf3`
+- `feature5_motion/infra/wan22_source_audit.py`: `c15b4c74b2b9d1270a83d480bbe0756f5bd0d56d`
+- `feature5_motion/infra/Containerfile.wan22.REVIEW_REQUIRED`: `1019a4f6803e23b5adc067d78c674461df1d311d`
+- `feature5_motion/infra/extra_model_paths.feature35.yaml`: `719ac4c1715e57a6f0c4874a0c11453c58ec594a`
+- `tests/ai/test_feature5_wan22_native_preflight.py`: `d4daff94868992ca16b6d27f6030ee4723441394`
+- `tests/ai/test_feature5_wan22_build_context_gate.py`: `c8e7905179e9e31b4273ad75ef349c51b17c4328`
+- `tests/ai/test_feature5_wan22_source_audit.py`: `0d1fb4b6d7320d23fd8501119166d7feb7b1da34`
+- `tests/ai/test_feature5_wan22_containerfile_guard.py`: `1eff0cbc9afb080281d00def89a2f8bd0b84bfcc`
+- `tests/ai/test_feature5_wan22_wheelhouse_audit.py`: `06fcae0e5996dc508964432162c92029ffa63b4e`
+
+New regression ties the static Comfy model path config to the existing current-main shared mount generator. Existing main `shared_model_mount.py` already performs opt-in full-byte SHA256 verification of all six staged files using no-follow descriptor opens; do not restore the older duplicate three-file auditor or automatically scan 34 GB. No full real mount scan has been performed here. The build scaffold is deliberately non-executable without separately reviewed base image, pinned complete vendor source, wheelhouse and manifests. Private runtime binds loopback, non-root UID and restricted staging directories. Native graph/schema and wheel/source checks are local only. No Docker build, image pull, model download, CUDA, GPU, cloud mutation or paid operation. Independent runtime/licensing/cost approvals and actual private runtime node readback remain unverified. No F5 task marked DONE.
