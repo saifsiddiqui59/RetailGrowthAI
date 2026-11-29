@@ -13,10 +13,10 @@
     "main_merge": "manual-integration only"
   },
   "summary": {
-    "open_prs": 19,
+    "open_prs": 20,
     "by_feature": {
       "issue249": 6,
-      "F3": 6,
+      "F3": 7,
       "shared": 1,
       "F2-F4": 1,
       "F7": 5
@@ -480,8 +480,8 @@
         "head_sha": "2a9102c9b318153480a1df463c969c30250f5797",
         "merge_sha": "52c7e527fce787953a3a94a8e7ba94095a3ffecc",
         "recorded_at": "2026-11-29T09:46:00Z",
-        "ci_reported": "Exact-head Part1 46249007498 4/4 and consolidated 46249007461 6/6 passed; source merged; fresh main pending",
-        "next_action": "Verify fresh main mandatory CI; wire gated VTON provider and retained two-shop hosted acceptance separately, GPU remains OFF.",
+        "ci_reported": "Exact-head Part1 4/4, consolidated 6/6; fresh main 46249734821 4/4 verified",
+        "next_action": "Source integration verified. Continue E in #1205; protected live and GPU quality gates pending.",
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1201"
@@ -529,6 +529,26 @@
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1203"
+    },
+    {
+      "pr": 1205,
+      "title": "feat(Feature3): wire VTON role binding into prepaid worker boundary",
+      "feature": "F3",
+      "head_sha": "53a977ac66f0e494059481c211768b8026fb5d56",
+      "base_branch": "main",
+      "work_owner": "schedule-f3",
+      "priority": "P0",
+      "phase": "test",
+      "claim": null,
+      "checkpoint": {
+        "owner": "manual-integration-chat-feature3-batch3",
+        "head_sha": "53a977ac66f0e494059481c211768b8026fb5d56",
+        "recorded_at": "2026-11-29T10:01:59Z",
+        "ci_reported": "New exact-head CI #46250290003 and consolidated #46250290000 running",
+        "next_action": "Review/test prepaid VTON role binding; verify four mandatory CI and six consolidated jobs; merge source only. No GPU or hosted approval.",
+        "evidence_status": "worker-reported-unverified"
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1205"
     }
   ],
   "last_inventory_checked_at": "2026-11-29T08:30:35.632Z"
