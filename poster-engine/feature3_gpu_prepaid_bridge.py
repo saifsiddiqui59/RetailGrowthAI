@@ -48,7 +48,8 @@ class PrepaidGPUJobCallbacks:
     """
     def __init__(self, *, provider, claim_rpc, read_authorization,
                  resolve_private_inputs, read_prepaid_reservation,
-                 register_private_output, trusted_meter_usd, finish_rpc):
+                 register_private_output, trusted_meter_usd, finish_rpc,
+                 read_try_on_reference=None):
         if not all(callable(value) for value in (
             claim_rpc, read_authorization, resolve_private_inputs,
             read_prepaid_reservation, register_private_output,
@@ -63,6 +64,9 @@ class PrepaidGPUJobCallbacks:
         self._output = register_private_output
         self._meter = trusted_meter_usd
         self._finish = finish_rpc
+        if read_try_on_reference is not None and not callable(read_try_on_reference):
+            raise ProviderBlocked("Trusted VTON reference reader required")
+        self._try_on_reference = read_try_on_reference
 
     def execute(self, job):
         """Run *one* guarded attempt. No replay on lost claim or settlement ACK."""
@@ -76,6 +80,8 @@ class PrepaidGPUJobCallbacks:
         # adapter must never turn "false", 1 or an absent field into consent.
         if type(status) is not dict or status.get("enabled") is not True:
             raise ProviderBlocked("Feature3 paid GPU provider remains disabled")
+        if job.capability == "virtual_try_on" and self._try_on_reference is None:
+            raise ProviderBlocked("Trusted VTON reference reader required before claim")
         claim_token = str(uuid4())
         reservation_id = None
         reserved_amount = None
@@ -119,11 +125,9 @@ class PrepaidGPUJobCallbacks:
                 raise ProviderBlocked("Unrepresentable GPU reservation")
             return {**record, "reserved_usd": amount}
 
-        def write_output(shop, job_id, image, metadata):
-            nonlocal output_asset_id
-            # Inference may take minutes. A second SQL read must still identify
-            # the SAME pre-paid reservation, not merely another valid UUID and
-            # amount for the same job. Check before any private Storage stage.
+        def require_current_reservation(shop, job_id):
+            # Reuse the same reservation identity and amount at every paid
+            # VTON role check and before staging output. Never reserve again.
             late = self._read_reservation(shop, job_id, job.attempt, claim_token)
             if (type(late) is not dict or set(late) != {
                     "reservation_id", "shop_id", "job_id", "attempt",
@@ -137,6 +141,36 @@ class PrepaidGPUJobCallbacks:
                            maximum=self.provider.config.max_cost_usd_per_job)
                    != reserved_amount):
                 raise ProviderBlocked("Pre-output GPU reservation changed; reconcile")
+
+        def prepare_try_on(durable_job, inputs, token):
+            from feature3_worker_input_handoff import bind_reviewed_try_on_inputs
+            if durable_job != job or token != claim_token or reservation_id is None:
+                raise ProviderBlocked("VTON binding requires the current prepaid claim")
+            # This service callback loads the immutable job-pinned reference,
+            # never a request/body manifest or a replacement current selection.
+            reference = self._try_on_reference(job.shop_id, job.job_id, token)
+            if (type(reference) is not tuple or len(reference) != 2
+                    or type(reference[0]) is not dict or type(reference[1]) is not dict):
+                raise ProviderBlocked("Job-pinned VTON reference unavailable")
+            manifest, readers = reference
+            fingerprint = manifest.get("reference_fingerprint")
+
+            def verify_paid(shop, job_id, attempt, ids, digest):
+                if ((shop, job_id, attempt, ids, digest) !=
+                        (job.shop_id, job.job_id, job.attempt, job.source_asset_ids, fingerprint)
+                        or not isinstance(digest, str) or len(digest) != 64):
+                    return False
+                require_current_reservation(shop, job_id)
+                return reauthorize(shop, job_id, token, ids)
+
+            return bind_reviewed_try_on_inputs(
+                job=job, inputs=inputs, expected_manifest=manifest,
+                current_readers=readers, verify_current_paid_claim=verify_paid,
+            )
+
+        def write_output(shop, job_id, image, metadata):
+            nonlocal output_asset_id
+            require_current_reservation(shop, job_id)
             receipt = self._output(shop, job_id, image, metadata)
             if isinstance(receipt, dict):
                 try:
@@ -165,4 +199,5 @@ class PrepaidGPUJobCallbacks:
             job, claim_job=claim, reauthorize=reauthorize,
             resolve_assets=self._inputs, reserve_usage=reserve,
             write_private_output=write_output, finalize_usage=settle,
+            **({"prepare_try_on": prepare_try_on} if job.capability == "virtual_try_on" else {}),
         )
