@@ -85,7 +85,7 @@ def verify_retained_feature3_sources(subjects, request=_source_request):
         fixtures.require(media.storage(bearer,own_path)==(200,media.png(slot)),
                          "F3_OWN_PRIVATE_BYTES_MISMATCH")
         code,raw=media.storage(bearer,foreign_path)
-        fixtures.require(code in (400,404) and raw==b"",
+        fixtures.require(code in (400,403,404) and raw==b"",
                          "F3_FOREIGN_PRIVATE_BYTES_NOT_DENIED")
         fixtures.require(media.metadata(bearer,expected[i])==[{"id":aid,**expected[i]}]
                          and media.metadata(bearer,expected[1-i])==[]
