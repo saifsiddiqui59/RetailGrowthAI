@@ -76,3 +76,32 @@ class InertStageTests(unittest.TestCase):
             self.assertIn(x,text)
         for x in ("\n  push:", "\n  pull_request:", "functionapp stop", "Disabled=false", "WineShopPOS"):
             self.assertNotIn(x,text)
+
+    def test_prepare_writes_all_disabled_flags_and_backup_before_publish(self):
+        s=self.base()
+        after={**s,**m.baseline(s,m.ALL_HTTP_FUNCTIONS),m.OWNER:RUN,**{k:"true" for k in m.FLAGS}}
+        with patch.object(m.guard,"verify"), patch.object(m.guard,"probe"), \
+             patch.object(m,"connection_proof",return_value={"y1_exact_http_only_index":True}), \
+             patch.object(m,"settings",side_effect=[s,s,after]), \
+             patch.object(m,"index",return_value=m.ALL_HTTP_FUNCTIONS), patch.object(m,"write") as write:
+            m.prepare(RUN)
+        write.assert_called_once_with({**m.baseline(s,m.ALL_HTTP_FUNCTIONS),m.OWNER:RUN,**{k:"true" for k in m.FLAGS}})
+
+    def test_rollback_never_removes_flags_before_exact_38_and_health(self):
+        s=self.base()
+        initial={**s,**m.baseline(s,m.ALL_HTTP_FUNCTIONS),m.OWNER:RUN,**{k:"true" for k in m.FLAGS},
+                 "WEBSITE_RUN_FROM_PACKAGE":URL+"46.zip"}
+        restored={**initial,"WEBSITE_RUN_FROM_PACKAGE":URL+"38.zip"}
+        calls=[]
+        with patch.object(m.guard,"verify"), patch.object(m.guard,"probe",side_effect=lambda:calls.append("health")), \
+             patch.object(m,"settings",side_effect=[initial,restored,restored,s]), \
+             patch.object(m,"index",side_effect=[m.EXPECTED_FULL_Y1_INDEX,m.ALL_HTTP_FUNCTIONS,m.ALL_HTTP_FUNCTIONS,m.ALL_HTTP_FUNCTIONS]), \
+             patch.object(m,"write",side_effect=lambda v:calls.append(("write",v))), \
+             patch.object(m,"remove",side_effect=lambda v:calls.append(("remove",v))), \
+             patch.object(m.subprocess,"run",return_value=SimpleNamespace(returncode=0)):
+            m.rollback(RUN)
+        self.assertEqual(calls[0],("write",{"WEBSITE_RUN_FROM_PACKAGE":URL+"38.zip"}))
+        self.assertEqual(calls[1],"health")
+        self.assertEqual(calls[2][0],"remove")
+        self.assertEqual(set(calls[2][1]),set(m.FLAGS)|set(m.MARKERS))
+        self.assertEqual(calls[3],"health")

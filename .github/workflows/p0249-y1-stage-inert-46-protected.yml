@@ -156,6 +156,8 @@ jobs:
     permissions:
       contents: read
       id-token: write
+    outputs:
+      attempted: ${{ steps.prepare.outputs.attempted }}
     env:
       GITHUB_ENVIRONMENT: dev
       RGAI_P0249_STAGE_CONFIRM: ${{ inputs.confirm }}
@@ -212,6 +214,38 @@ jobs:
           exit 2
       - name: Restore pinned 38 HTTP baseline on failed or cancelled staging
         if: ${{ always() && (failure() || cancelled()) && steps.prepare.outputs.attempted == 'true' }}
+        run: python3 ops/p0249-y1-cutover/stage_inert_short_workers.py rollback
+      - name: End Azure session
+        if: always()
+        run: az logout
+
+  independent-restore:
+    if: ${{ always() && (needs.release.result == 'failure' || needs.release.result == 'cancelled') && needs.release.outputs.attempted == 'true' }}
+    needs: release
+    environment: dev
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      GITHUB_ENVIRONMENT: dev
+      RGAI_P0249_STAGE_CONFIRM: ${{ inputs.confirm }}
+      REVIEWED_MAIN_SHA: ${{ inputs.reviewed_main_sha }}
+      AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      RGAI_DEV_EXPECTED_SUBSCRIPTION: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Require exact originally reviewed SHA
+        run: test "$REVIEWED_MAIN_SHA" = "$GITHUB_SHA"
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Independently restore owned 38 baseline (idempotent)
         run: python3 ops/p0249-y1-cutover/stage_inert_short_workers.py rollback
       - name: End Azure session
         if: always()

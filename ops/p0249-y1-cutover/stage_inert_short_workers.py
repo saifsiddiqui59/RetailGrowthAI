@@ -64,7 +64,7 @@ def baseline(s, names):
             or any(k in s for k in MARKERS)
             or any(s.get(k, "true") != "true" for k in FLAGS)
             or s.get("SCM_DO_BUILD_DURING_DEPLOYMENT") != "true"
-            or s.get("ENABLE_ORYX_BUILD", "true") != "true"):
+            or s.get("ENABLE_ORYX_BUILD") != "true"):
         raise RuntimeError("EXACT_38_BASELINE_REQUIRED")
     return {BACKUP: s["WEBSITE_RUN_FROM_PACKAGE"],
             ABSENT: json.dumps([k for k in FLAGS if k not in s], separators=(",", ":"))}
@@ -151,7 +151,10 @@ def verify(run):
     guard.probe()
     if index() != EXPECTED_FULL_Y1_INDEX:
         raise RuntimeError("INDEX_CHANGED_AFTER_HEALTH")
-    owned(settings(), run)
+    final = settings()
+    owned(final, run)
+    if final.get("WEBSITE_RUN_FROM_PACKAGE") != s["WEBSITE_RUN_FROM_PACKAGE"]:
+        raise RuntimeError("PACKAGE_CHANGED_AFTER_HEALTH")
     print("P0249_INERT_46_STAGE=INDEXED_ALL_WORKERS_DISABLED_NOT_ACTIVATED", flush=True)
 
 
