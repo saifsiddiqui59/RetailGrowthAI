@@ -318,3 +318,23 @@ full Tasks 3/4, cutover or retirement. The exact activation-only step name
 is restored for the F2→F4 receipt consumer; read-only/staging runs cannot
 satisfy its activation step. F2→F4 owner must also recheck subscription scope
 before test writes. Source-only until CI, main and protected live receipts.
+
+
+
+## 2026-11-29 — Failed refresh #46272652720
+#1218 merged 5d6cc8c4; exact main Part 1 #46272398097 passed 4/4.
+Protected refresh #46272652720 built and verified the package, but prepare
+failed before publish; both rollback jobs failed. Root code defect: prior
+stage owner was hard-coded to 46254795341, although 46258630570 is a newer
+verified successful protected main stage (b5414620, attempt 1). The failure
+logs omit the exact internal exception, so actual live owner/readback is
+still required. Fix recognizes these two independently verified prior stage
+IDs only (never the failed run), reuses all exact inert index, nine disable
+flags, shared queue idle, Flex ownership and health checks before restoring
+the original 38 baseline. A failed new prepare must not write/remove the
+previous stage's markers: rollback can confirm an intact verified prior
+inert state without mutation. Unknown/partially active owners remain blocked.
+Add fixed allowlisted failure codes, never log credentials or package URLs.
+No additional workflow, deployment, worker activation, paid call or Flex
+mutation. Re-run the existing protected staging only after exact source CI
+and main acceptance; planner handoff still separate.
