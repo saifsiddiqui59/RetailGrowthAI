@@ -623,20 +623,22 @@
       "pr": 1212,
       "title": "Feature #1 Phase 2: consolidated AI credits and subscription enhancement",
       "feature": "shared",
-      "head_sha": "6ab198e47cf902e0802244d6bb1e8efde030d9de",
+      "head_sha": "4be20e9c72897e6d15d7583d65511868c972b477",
       "base_branch": "main",
       "work_owner": "manual-integration",
       "priority": "P2",
       "phase": "in-progress",
       "claim": {
         "owner": "manual-integration-chat-f1-credits",
-        "head_sha": "6ab198e47cf902e0802244d6bb1e8efde030d9de",
-        "claimed_at": "2026-11-29T11:19:00.038Z",
-        "expires_at": "2026-11-29T12:49:00.038Z"
+        "head_sha": "4be20e9c72897e6d15d7583d65511868c972b477",
+        "claimed_at": "2026-11-29T11:24:49.227Z",
+        "expires_at": "2026-11-29T12:54:49.227Z"
       },
       "checkpoint": {
-        "head_sha": "6ab198e47cf902e0802244d6bb1e8efde030d9de",
-        "next_action": "Complete explicit F2 settlement adapter and credit regressions on same draft PR; preserve other feature work and deployment guards."
+        "head_sha": "4be20e9c72897e6d15d7583d65511868c972b477",
+        "next_action": "SQL delimiter failures in runs 46256290092 and 46256290096 corrected; inspect exact-head CI, continue remaining credit coverage.",
+        "ci": "Fresh exact-head CI pending",
+        "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1212"
     },
