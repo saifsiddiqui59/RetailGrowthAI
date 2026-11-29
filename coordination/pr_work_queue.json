@@ -217,15 +217,17 @@
       "priority": "P0",
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1186",
       "head_sha": "c5959e6c8b86e359ae266d4e20727f9205658c7d",
-      "phase": "ready-for-review",
-      "claim": null,
-      "checkpoint": {
-        "recorded_at": "2026-11-29T08:30:35.632Z",
-        "owner": "manual-integration-chat-feature3",
+      "phase": "in-progress",
+      "claim": {
+        "owner": "manual-integration-chat-feature3-batch2",
         "head_sha": "c5959e6c8b86e359ae266d4e20727f9205658c7d",
-        "ci_reported": "46240648975 4/4 PASS",
-        "evidence_status": "worker-reported-unverified",
-        "next_action": "Serialized manual integration after exact-head review and current main 4/4; hosted acceptance remains pending."
+        "claimed_at": "2026-11-29T08:42:42.374Z",
+        "expires_at": "2026-11-29T10:12:42.374Z"
+      },
+      "checkpoint": {
+        "owner": "manual-integration-chat-feature3-batch2",
+        "head_sha": "c5959e6c8b86e359ae266d4e20727f9205658c7d",
+        "next_action": "Correct UUID4-only shop validation for existing retained UUID5 shop fixture; keep job and dispatch UUID4, no hosted work."
       }
     },
     {
