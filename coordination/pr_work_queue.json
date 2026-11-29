@@ -416,22 +416,19 @@
       "pr": 1199,
       "title": "test(Feature3): consolidated A–D workstream acceptance",
       "feature": "F3",
-      "head_sha": "8e0a0d68bf737d28dc9672d03ee17a65bfc54297",
+      "head_sha": "b095674a6ab2f5435563da144b42ac126bee3060",
       "base_branch": "main",
       "work_owner": "schedule-f3",
       "priority": "P0",
-      "phase": "in-progress",
-      "claim": {
-        "owner": "manual-integration-chat-feature3-batch2",
-        "head_sha": "8e0a0d68bf737d28dc9672d03ee17a65bfc54297",
-        "claimed_at": "2026-11-29T09:22:35.367Z",
-        "expires_at": "2026-11-29T10:52:35.367Z"
-      },
+      "phase": "test",
+      "claim": null,
       "checkpoint": {
         "owner": "manual-integration-chat-feature3-batch2",
-        "head_sha": "8e0a0d68bf737d28dc9672d03ee17a65bfc54297",
-        "ci_reported": "Consolidated #46246378358 all 6 jobs PASS; A 2 media skips and D 1 skip must be addressed before source closure",
-        "next_action": "Reuse existing pinned FFmpeg install for A/D; fail on skipped required tests; verify integrated BCD revision."
+        "head_sha": "b095674a6ab2f5435563da144b42ac126bee3060",
+        "recorded_at": "2026-11-29T09:23:34.427Z",
+        "ci_reported": "Prior consolidated run green but A/D skipped 3 FFmpeg-dependent tests; patched A/D with pinned FFmpeg and no-skip JUnit gate; all test files retained.",
+        "next_action": "Verify exact-head integrated consolidated and mandatory CI, then merge and verify source closure; hosted A-D/E still open.",
+        "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1199"
     }
