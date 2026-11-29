@@ -140,3 +140,45 @@ class Task6(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError,"FINAL_REVOKE_SCOPE"):
                 t.finalize_revocation(self.subject,{},mode="SUBMIT_ABSENT_ONCE",verify=lambda:True)
             claim.assert_not_called()
+
+
+    def test_worker_blob_readback_matches_exact_protected_digest_and_etag(self):
+        receipt={"blob_etag":"0xABC123","blob_size":4,"package_sha256":"d"*64}
+        row={"name":t.CPU_BLOB,"properties":{"etag":"0xABC123","contentLength":4}}
+        from unittest.mock import Mock
+        cli=Mock(return_value=row)
+        written=[]
+        def download(args,**kwargs):
+            self.assertEqual(args[args.index("--if-match")+1],receipt["blob_etag"])
+            self.assertEqual(args[args.index("--auth-mode")+1],"login")
+            self.assertNotIn("--account-key",args)
+            path=Path(args[args.index("--file")+1])
+            path.write_bytes(b"test")
+            written.append(path)
+            return SimpleNamespace(returncode=0)
+        verify=Mock(return_value={"bytes":4,"verified_sha256":"d"*64})
+        self.assertTrue(t.verify_worker_blob(receipt,cli=cli,runner=download,verify=verify))
+        self.assertEqual(cli.call_count,2)
+        self.assertFalse(written[0].exists())
+        verify.return_value={"bytes":4,"verified_sha256":"e"*64}
+        with self.assertRaisesRegex(RuntimeError,"CPU_RELEASE_BYTES_UNVERIFIED"):
+            t.verify_worker_blob(receipt,cli=cli,runner=download,verify=verify)
+        self.assertFalse(written[-1].exists())
+
+    def test_worker_blob_drift_or_wrong_size_never_authorizes_render(self):
+        from unittest.mock import Mock
+        receipt={"blob_etag":"0xABC123","blob_size":4,"package_sha256":"d"*64}
+        before={"name":t.CPU_BLOB,"properties":{"etag":"0xABC123","contentLength":4}}
+        after={"name":t.CPU_BLOB,"properties":{"etag":"0xABC124","contentLength":4}}
+        def download(args,**kwargs):
+            Path(args[args.index("--file")+1]).write_bytes(b"test")
+            return SimpleNamespace(returncode=0)
+        verify=Mock(return_value={"bytes":4,"verified_sha256":"d"*64})
+        with self.assertRaisesRegex(RuntimeError,"CPU_RELEASE_BYTES_UNVERIFIED"):
+            t.verify_worker_blob(receipt,cli=Mock(side_effect=[before,after]),
+                                 runner=download,verify=verify)
+        for bad in (after,{"name":t.CPU_BLOB,"properties":{"etag":"0xABC123","contentLength":True}}):
+            runner=Mock()
+            with self.assertRaisesRegex(RuntimeError,"CPU_RELEASE_BYTES_UNVERIFIED"):
+                t.verify_worker_blob(receipt,cli=Mock(return_value=bad),runner=runner,verify=verify)
+            runner.assert_not_called()
