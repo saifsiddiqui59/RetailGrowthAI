@@ -12,7 +12,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 # GPU codecs, proprietary models and customer media are not installed.
 RUN apt-get update -qq \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y \
-       --no-install-recommends ffmpeg ca-certificates \
+       --no-install-recommends ffmpeg ca-certificates fontconfig fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/* \
     && ffmpeg -hide_banner -encoders 2>/dev/null | grep -Eq 'libx264([[:space:]]|$)' \
     && ffmpeg -hide_banner -encoders 2>/dev/null | grep -Eq '[[:space:]]aac([[:space:]]|$)' \

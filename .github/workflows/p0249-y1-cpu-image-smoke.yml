@@ -1,0 +1,43 @@
+name: "RetailGrowthAI #249 local CPU renderer image smoke (no publish)"
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/p0249-y1-cpu-image-smoke.yml'
+      - 'ops/p0249-y1-cutover/Dockerfile.cpu-render'
+      - 'ops/p0249-y1-cutover/cpu_image_smoke.py'
+      - 'tests/infra/test_p0249_cpu_image_smoke.py'
+permissions:
+  contents: read
+concurrency:
+  group: p0249-cpu-image-smoke-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  smoke:
+    if: github.repository == 'saifsiddiqui59/RetailGrowthAI' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Offline smoke source guards
+        run: python3 -m unittest discover -s tests/infra -p 'test_p0249_cpu_image_smoke.py' -v
+      - name: Resolve public base digest for this local test only
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker pull --platform linux/amd64 python:3.12-slim-bookworm
+          base="$(docker image inspect python:3.12-slim-bookworm --format '{{index .RepoDigests 0}}')"
+          [[ "$base" =~ ^(docker.io/library/)?python@sha256:[0-9a-f]{64}$ ]]
+          printf 'CPU_TEST_BASE=%s\n' "$base" >> "$GITHUB_ENV"
+          printf 'CPU_TEST_BASE_DIGEST=%s\n' "$base"
+      - name: Build actual local CPU image without publishing
+        run: docker build --platform linux/amd64 --build-arg "PYTHON_BASE_IMAGE=$CPU_TEST_BASE" -f ops/p0249-y1-cutover/Dockerfile.cpu-render -t rgai-p0249-cpu-smoke:local .
+      - name: Prove real imports and encoder/font smoke offline as nonroot
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm --network none --read-only --tmpfs /tmp:rw,nosuid,nodev,size=512m --cap-drop ALL --security-opt no-new-privileges --mount "type=bind,source=$GITHUB_WORKSPACE/ops/p0249-y1-cutover/cpu_image_smoke.py,target=/app/ops/p0249-y1-cutover/cpu_image_smoke.py,readonly" --entrypoint python rgai-p0249-cpu-smoke:local /app/ops/p0249-y1-cutover/cpu_image_smoke.py
+          docker image inspect rgai-p0249-cpu-smoke:local --format 'P0249_LOCAL_CPU_IMAGE_ID={{.Id}}'
+          echo 'P0249_CPU_IMAGE_PUBLISHED=false'
