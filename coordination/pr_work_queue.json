@@ -219,15 +219,16 @@
       "base_branch": "main",
       "work_owner": "manual-integration",
       "priority": "P2",
-      "phase": "needs-triage",
-      "claim": null,
-      "checkpoint": {
+      "phase": "in-progress",
+      "claim": {
         "owner": "manual-integration-chat-f1-credits",
         "head_sha": "9fd326f63796881a4067575bf69ec5a3c1ee6d0b",
-        "feature_done": false,
-        "evidence_status": "worker-reported-unverified",
-        "ci_reported": "Prior #46259224862 4/4 and 3 supplementary workflows passed; latest #46260587208 pending",
-        "next_action": "Verify exact-head grant journal/period fence tests; fix owned failures. Coordinate hosted F5/F7 job contracts and locked action-level quotes; no activation, no duplicate PR."
+        "claimed_at": "2026-11-29T12:20:39.547Z",
+        "expires_at": "2026-11-29T13:50:39.547Z"
+      },
+      "checkpoint": {
+        "head_sha": "9fd326f63796881a4067575bf69ec5a3c1ee6d0b",
+        "next_action": "Add tenant-authorized read-only pre-generation credit estimates and tests; no billing admission contract changes."
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1212"
     },
