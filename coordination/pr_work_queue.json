@@ -272,23 +272,19 @@
       "base_branch": "main",
       "work_owner": "manual-feature7-20261129",
       "priority": "P0",
-      "phase": "review",
-      "claim": {
-        "owner": "manual-integration-chat-feature7",
-        "head_sha": "2bfdd6acadd35e0827a12d016c9f1f2253146d5f",
-        "claimed_at": "2026-11-29T09:32:37.275Z",
-        "expires_at": "2026-11-29T11:02:37.275Z"
-      },
+      "phase": "closed",
+      "claim": null,
       "checkpoint": {
-        "recorded_at": "2026-11-29T09:19:15.251Z",
+        "recorded_at": "2026-11-29T09:33:31.524Z",
         "owner": "manual-feature7-20261129",
         "head_sha": "2bfdd6acadd35e0827a12d016c9f1f2253146d5f",
-        "ci_reported": "4/4 exact-head mandatory CI passed",
+        "ci_reported": "Combined #46246764262 4/4 PASS; exact-main #46247316658 4/4 PASS; 1088 collected, 11 skipped; exact blob equivalence verified.",
         "self_review_comment_id": 7253327417,
-        "next_action": "Verified exact original blobs on merged main and postmerge 4/4; close as superseded by #1196, not as separately merged.",
+        "next_action": "Closed as superseded by #1196; original changed blobs verified on main.",
         "evidence_status": "worker-reported-unverified",
         "consolidated_pr": 1196,
-        "consolidated_head": "0a6935b55c019e73c1f32e31c0baf1ab215cc18d"
+        "consolidated_head": "0a6935b55c019e73c1f32e31c0baf1ab215cc18d",
+        "merge_sha": "ae8c161c104728d4738647553c6e296dfa193b04"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1188"
     },
@@ -300,23 +296,19 @@
       "base_branch": "main",
       "work_owner": "manual-feature7-20261129",
       "priority": "P0",
-      "phase": "review",
-      "claim": {
-        "owner": "manual-integration-chat-feature7",
-        "head_sha": "20dda81f07772479bcb8440f23052ad5c0c96455",
-        "claimed_at": "2026-11-29T09:32:37.275Z",
-        "expires_at": "2026-11-29T11:02:37.275Z"
-      },
+      "phase": "closed",
+      "claim": null,
       "checkpoint": {
-        "recorded_at": "2026-11-29T09:19:15.251Z",
+        "recorded_at": "2026-11-29T09:33:31.524Z",
         "owner": "manual-feature7-20261129",
         "head_sha": "20dda81f07772479bcb8440f23052ad5c0c96455",
-        "ci_reported": "4/4 exact-head mandatory CI passed",
+        "ci_reported": "Combined #46246764262 4/4 PASS; exact-main #46247316658 4/4 PASS; 1088 collected, 11 skipped; exact blob equivalence verified.",
         "self_review_comment_id": 7253328007,
-        "next_action": "Verified exact original blobs on merged main and postmerge 4/4; close as superseded by #1196, not as separately merged.",
+        "next_action": "Closed as superseded by #1196; original changed blobs verified on main.",
         "evidence_status": "worker-reported-unverified",
         "consolidated_pr": 1196,
-        "consolidated_head": "0a6935b55c019e73c1f32e31c0baf1ab215cc18d"
+        "consolidated_head": "0a6935b55c019e73c1f32e31c0baf1ab215cc18d",
+        "merge_sha": "ae8c161c104728d4738647553c6e296dfa193b04"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1189"
     },
@@ -328,23 +320,19 @@
       "base_branch": "main",
       "work_owner": "manual-feature7-20261129",
       "priority": "P0",
-      "phase": "review",
-      "claim": {
-        "owner": "manual-integration-chat-feature7",
-        "head_sha": "4e628085934791c6a16b0e9dee8a93bea2b861a7",
-        "claimed_at": "2026-11-29T09:32:37.275Z",
-        "expires_at": "2026-11-29T11:02:37.275Z"
-      },
+      "phase": "closed",
+      "claim": null,
       "checkpoint": {
-        "recorded_at": "2026-11-29T09:19:15.251Z",
+        "recorded_at": "2026-11-29T09:33:31.524Z",
         "owner": "manual-feature7-20261129",
         "head_sha": "4e628085934791c6a16b0e9dee8a93bea2b861a7",
-        "ci_reported": "Exact head #46245557366 4/4 PASS, mutation/decoder digest regression passed; 1076 media tests, 11 skipped",
+        "ci_reported": "Combined #46246764262 4/4 PASS; exact-main #46247316658 4/4 PASS; 1088 collected, 11 skipped; exact blob equivalence verified.",
         "self_review_comment_id": 7253580213,
-        "next_action": "Verified exact original blobs on merged main and postmerge 4/4; close as superseded by #1196, not as separately merged.",
+        "next_action": "Closed as superseded by #1196; original changed blobs verified on main.",
         "evidence_status": "worker-reported-unverified",
         "consolidated_pr": 1196,
-        "consolidated_head": "0a6935b55c019e73c1f32e31c0baf1ab215cc18d"
+        "consolidated_head": "0a6935b55c019e73c1f32e31c0baf1ab215cc18d",
+        "merge_sha": "ae8c161c104728d4738647553c6e296dfa193b04"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1192"
     },
@@ -374,23 +362,19 @@
       "base_branch": "main",
       "work_owner": "manual-feature7-20261129",
       "priority": "P0",
-      "phase": "review",
-      "claim": {
-        "owner": "manual-integration-chat-feature7",
-        "head_sha": "e4b435f89a6134fc53ab924587858ca5ba57d814",
-        "claimed_at": "2026-11-29T09:32:37.275Z",
-        "expires_at": "2026-11-29T11:02:37.275Z"
-      },
+      "phase": "closed",
+      "claim": null,
       "checkpoint": {
-        "recorded_at": "2026-11-29T09:19:15.251Z",
+        "recorded_at": "2026-11-29T09:33:31.524Z",
         "owner": "manual-feature7-20261129",
         "head_sha": "e4b435f89a6134fc53ab924587858ca5ba57d814",
-        "ci_reported": "4/4 exact-head mandatory CI passed",
+        "ci_reported": "Combined #46246764262 4/4 PASS; exact-main #46247316658 4/4 PASS; 1088 collected, 11 skipped; exact blob equivalence verified.",
         "self_review_comment_id": 7253328746,
-        "next_action": "Verified exact original blobs on merged main and postmerge 4/4; close as superseded by #1196, not as separately merged.",
+        "next_action": "Closed as superseded by #1196; original changed blobs verified on main.",
         "evidence_status": "worker-reported-unverified",
         "consolidated_pr": 1196,
-        "consolidated_head": "0a6935b55c019e73c1f32e31c0baf1ab215cc18d"
+        "consolidated_head": "0a6935b55c019e73c1f32e31c0baf1ab215cc18d",
+        "merge_sha": "ae8c161c104728d4738647553c6e296dfa193b04"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1195"
     },
@@ -403,18 +387,13 @@
       "work_owner": "manual-feature7-20261129",
       "priority": "P0",
       "phase": "postmerge",
-      "claim": {
-        "owner": "manual-integration-chat-feature7",
-        "head_sha": "0a6935b55c019e73c1f32e31c0baf1ab215cc18d",
-        "claimed_at": "2026-11-29T09:24:19.001Z",
-        "expires_at": "2026-11-29T10:54:19.001Z"
-      },
+      "claim": null,
       "checkpoint": {
-        "recorded_at": "2026-11-29T09:25:29.143Z",
+        "recorded_at": "2026-11-29T09:33:31.524Z",
         "owner": "manual-integration-chat-feature7",
         "head_sha": "0a6935b55c019e73c1f32e31c0baf1ab215cc18d",
-        "ci_reported": "Exact merged main #46247316658 4/4 PASS; 1088 media tests, 1077 pass, 11 skipped; all donor changed blobs verified identical.",
-        "next_action": "Close four equivalent donor PRs; release merge lease. Source acceptance only.",
+        "ci_reported": "Combined #46246764262 4/4 PASS; exact-main #46247316658 4/4 PASS; 1088 collected, 11 skipped; exact blob equivalence verified.",
+        "next_action": "Source acceptance verified; continue actual ASR, executable cuts, hosted rights and E2E; no original task falsely DONE.",
         "evidence_status": "worker-reported-unverified",
         "self_review_comment_id": 7253746474,
         "merge_sha": "ae8c161c104728d4738647553c6e296dfa193b04"
