@@ -13,9 +13,9 @@
     "main_merge": "manual-integration only"
   },
   "summary": {
-    "open_prs": 11,
+    "open_prs": 12,
     "by_feature": {
-      "issue249": 6,
+      "issue249": 7,
       "F3": 5
     }
   },
@@ -237,6 +237,24 @@
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1184"
+    },
+    {
+      "pr": 1187,
+      "title": "ops(#249): prepare one-shot owner-delegated Y1 denial media dispatch",
+      "feature": "issue249",
+      "head_sha": "dbbe21f3deef011f329a274a29d942eb757e6c55",
+      "base_branch": "main",
+      "work_owner": "manual-issue249-y1-api-denials-20261129",
+      "priority": "P0",
+      "phase": "test",
+      "claim": null,
+      "checkpoint": {
+        "owner": "manual-issue249-y1-api-denials-20261129",
+        "ci": "Exact-head #46241628498 running. #1185 postmerge 4/4 #46241178513 and public download 3/3.",
+        "next_action": "Review and verify exact CI and authorized trigger; keep target protected dev environment and no duplicate dispatch; no deployment.",
+        "feature_done": false
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1187"
     }
   ],
   "last_inventory_checked_at": "2026-11-29T07:56:59Z"
