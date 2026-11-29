@@ -6,6 +6,7 @@ The existing verified vendored HTTP ZIP supplies dependencies. The already
 verified short-stage source supplies only the two deliberately changed members.
 """
 import argparse
+import copy
 import hashlib
 import json
 import os
@@ -93,7 +94,7 @@ def build_local_package(http_zip, short_zip, output):
                 created = True
                 for entry in http.infolist():
                     upstream = short if entry.filename in (MEMBER, "host.json") else http
-                    target.writestr(upstream.getinfo(entry.filename), upstream.read(entry.filename))
+                    target.writestr(copy.copy(upstream.getinfo(entry.filename)), upstream.read(entry.filename))
             with ZipFile(output) as target:
                 check_archive(target)
                 if target.namelist() != http.namelist():
