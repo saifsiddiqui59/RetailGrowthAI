@@ -2,7 +2,7 @@
 import sys
 import unittest
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "ai-agents" / "src"))
@@ -106,3 +106,130 @@ class SubmitPair(unittest.TestCase):
             self.run_batch()
         self.prepare.assert_not_called()
         self.post.assert_not_called()
+
+
+class SignedY1Acceptance(unittest.TestCase):
+    def setUp(self):
+        self.shops = [s.campaign.fixtures.expected_shop(slot, name, uid)
+                      for (slot, _, name), uid in zip(s.campaign.fixtures.ACCOUNTS, [
+                          "11111111-1111-4111-8111-111111111111",
+                          "22222222-2222-4222-8222-222222222222"])]
+        self.subjects = [({"session": i}, shop, slot, "2026-11-29")
+                         for i, (shop, slot) in enumerate(zip(self.shops, "ab"))]
+        self.ids = ["33333333-3333-4333-8333-333333333333",
+                    "44444444-4444-4444-8444-444444444444"]
+        self.payloads = [{"shop_id": shop["id"], "brief": s.campaign.BRIEF,
+                          "duration_days": 7, "start_date": "2026-11-29",
+                          "timezone": "Asia/Kolkata", "language": "en-IN",
+                          "platforms": ["linkedin", "instagram"],
+                          "media_asset_ids": ["55555555-5555-4555-8555-555555555555"],
+                          "offer": None} for shop in self.shops]
+        self.submitted = [{"campaign_id": cid, "status": "PLANNING", "request": payload}
+                          for cid, payload in zip(self.ids, self.payloads)]
+        self.drafts = [{**row, "status": "DRAFT"} for row in self.submitted]
+        self.expected = [s.campaign.generate_campaign(
+            s.campaign.CampaignBrief.from_dict(p), campaign_id=cid)
+            for p, cid in zip(self.payloads, self.ids)]
+        self.pair = [{"campaign_id": row["id"], "day_id": row["days"][0]["id"]}
+                     for row in self.expected]
+        self.tokens = ["aaa.bbb.ccc", "ddd.eee.fff"]
+
+    def response(self, *, url=None, marked=True, body=b'{"status":"PLANNING"}'):
+        res = MagicMock()
+        res.__enter__.return_value = res
+        res.geturl.return_value = url or s.parity.ORIGINS[1] + "/api/campaigns"
+        res.headers = {"X-Request-ID": "test"} if marked else {}
+        res.code = 202
+        res.read.return_value = body
+        return res
+
+    def test_transport_fixed_signed_post_and_no_retry(self):
+        with patch.object(s.campaign.fixtures.helper.NO_REDIRECT_OPENER, "open",
+                          return_value=self.response()) as send:
+            self.assertEqual(s.post_y1_once(self.tokens[0], self.payloads[0]),
+                             (202, {"status": "PLANNING"}))
+            send.assert_called_once()
+            req = send.call_args.args[0]
+            self.assertEqual(req.full_url, s.parity.ORIGINS[1] + "/api/campaigns")
+            self.assertEqual(req.get_method(), "POST")
+            self.assertEqual(req.get_header("Authorization"), "Bearer " + self.tokens[0])
+            self.assertIsNone(req.get_header("Apikey"))
+
+    def test_transport_rejects_redirect_unmarked_and_oversize(self):
+        for response, error in (
+            (self.response(url="https://example.invalid/api/campaigns"), "HOSTED_REDIRECT_REFUSED"),
+            (self.response(marked=False), "HOSTED_REQUEST_MARKER_MISSING"),
+            (self.response(body=b"x" * (s.parity.MAX_BODY + 1)), "HOSTED_RESPONSE_BOUND_EXCEEDED"),
+        ):
+            with patch.object(s.campaign.fixtures.helper.NO_REDIRECT_OPENER, "open",
+                              return_value=response) as send:
+                with self.assertRaisesRegex(RuntimeError, error):
+                    s.post_y1_once(self.tokens[0], self.payloads[0])
+                send.assert_called_once()
+
+    def test_transport_lost_ack_not_retried(self):
+        with patch.object(s.campaign.fixtures.helper.NO_REDIRECT_OPENER, "open",
+                          side_effect=TimeoutError) as send:
+            with self.assertRaises(TimeoutError):
+                s.post_y1_once(self.tokens[0], self.payloads[0])
+            send.assert_called_once()
+
+    def signed_reads(self):
+        result = []
+        for expected in self.expected:
+            result.extend([(200, expected), (404, {"error": "NOT_FOUND"}),
+                           (401, {"error": "UNAUTHORIZED"}),
+                           (401, {"error": "UNAUTHORIZED"})])
+        return result
+
+    def test_polls_without_reposting_and_accepts_eight_signed_checks(self):
+        clock = Mock(return_value=0)
+        sleep = Mock()
+        with patch.object(s.campaign, "inspect_campaign",
+                          side_effect=self.submitted + self.drafts) as inspect, \
+             patch.object(s.campaign, "read_saved_pair", return_value=self.pair), \
+             patch.object(s.parity, "bearer_token", side_effect=self.tokens), \
+             patch.object(s.parity, "read_campaign", side_effect=self.signed_reads()) as read, \
+             patch.object(s, "post_y1_once") as post:
+            self.assertEqual(s.accept_y1_pair(self.subjects, self.submitted,
+                             now=clock, sleep=sleep), self.pair)
+            self.assertEqual(inspect.call_count, 4)
+            sleep.assert_called_once_with(3)
+            self.assertEqual(read.call_count, 8)
+            for call in read.call_args_list:
+                self.assertEqual(call.args[0], s.parity.ORIGINS[1])
+            post.assert_not_called()
+
+    def test_foreign_y1_leak_fails(self):
+        replies = self.signed_reads()
+        replies[1] = (200, self.expected[1])
+        with patch.object(s.campaign, "inspect_campaign", side_effect=self.drafts), \
+             patch.object(s.campaign, "read_saved_pair", return_value=self.pair), \
+             patch.object(s.parity, "bearer_token", side_effect=self.tokens), \
+             patch.object(s.parity, "read_campaign", side_effect=replies):
+            with self.assertRaisesRegex(RuntimeError, "SIGNED_Y1_CAMPAIGN_ACCEPTANCE_FAILED"):
+                s.accept_y1_pair(self.subjects, self.submitted)
+
+    def test_deadline_fails_without_write(self):
+        with patch.object(s.campaign, "inspect_campaign") as read, \
+             patch.object(s, "post_y1_once") as post:
+            with self.assertRaisesRegex(RuntimeError, "SAVED_CAMPAIGN_POLL_TIMEOUT"):
+                s.accept_y1_pair(self.subjects, self.submitted, timeout_seconds=1,
+                                 now=Mock(side_effect=[0, 1]))
+            read.assert_not_called()
+            post.assert_not_called()
+
+    def test_signed_runner_uses_existing_submit_and_acceptance(self):
+        grant = Mock()
+        def submit(subjects, *, authorize_new, post_campaign):
+            self.assertIs(authorize_new, grant)
+            self.assertEqual(subjects, self.subjects)
+            post_campaign(subjects[0][0], self.payloads[0])
+            return self.submitted
+        with patch.object(s.parity, "bearer_token", side_effect=self.tokens + self.tokens[:1]), \
+             patch.object(s, "post_y1_once") as post, \
+             patch.object(s, "submit_pair_once", side_effect=submit), \
+             patch.object(s, "accept_y1_pair", return_value=self.pair) as accept:
+            self.assertEqual(s.run_signed_pair(self.subjects, authorize_new=grant), self.pair)
+            post.assert_called_once_with(self.tokens[0], self.payloads[0])
+            accept.assert_called_once_with(self.subjects, self.submitted)
