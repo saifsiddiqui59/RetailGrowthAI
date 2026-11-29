@@ -69,3 +69,14 @@ class PlannerHandoff(unittest.TestCase):
         self.assertFalse(m.verified_blob_connection(prefix + ";BlobEndpoint=https://foreign.example"))
         self.assertFalse(m.verified_blob_connection(prefix + ";BlobEndpoint=http://"
                                                       + m.guard.STORAGE + ".blob.core.windows.net"))
+
+    def test_global_mock_or_paid_fallback_never_allowed_on_either_host(self):
+        old, new, evidence = baseline()
+        for host in (0, 1):
+            for name, value in ((m.MODE[0], "true"), (m.MODE[1], "true"),
+                                (m.FOUNDRY[0], "configured"),
+                                ("RETAIL_FEATURE2_REAL_AI_ENABLED", "true")):
+                pair = [dict(old), dict(new)]
+                pair[host][name] = value
+                with self.assertRaises(RuntimeError):
+                    m.baseline(*pair, evidence)

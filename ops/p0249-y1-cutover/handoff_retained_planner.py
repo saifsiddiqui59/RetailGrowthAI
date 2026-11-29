@@ -181,9 +181,9 @@ def baseline(old, new, evidence):
     require(all(old.get(k, "false") in ("false", "0") for k in DISABLE)
             and all(new.get("AzureWebJobs." + n + ".Disabled") == "true" for n in ALL),
             "INERT_TARGET_OR_FLEX_PAIR_UNVERIFIED")
-    require(all(new.get(k, "false") in ("true", "false") for k in MODE)
-            and not any(new.get(k) for k in FOUNDRY)
-            and new.get("RETAIL_FEATURE2_REAL_AI_ENABLED", "false") == "false",
+    require(all(s.get(k, "false") == "false" for s in (old, new) for k in MODE)
+            and not any(s.get(k) for s in (old, new) for k in FOUNDRY)
+            and all(s.get("RETAIL_FEATURE2_REAL_AI_ENABLED", "false") == "false" for s in (old, new)),
             "PAID_OR_INVALID_PLANNER_CONFIGURATION")
     require(evidence.get("y1_exact_short_worker_index") is True
             and evidence.get("y1_long_render_indexed") is False
@@ -205,10 +205,17 @@ def idle_database(env):
     def get(table, query):
         return fixtures.helper.request(fixtures.helper.SUPABASE + "/rest/v1/" + table + "?" +
               urlencode(query), headers=headers, timeout=25)[1]
-    rows = get("shops", {"select": "id", "limit": 3})
-    require(isinstance(rows, list) and len(rows) == 2
-            and {x.get("id") for x in rows} == {fixtures.shop_id(uid) for uid in ids.values()},
-            "DEV_NOT_EXCLUSIVE_RETAINED_PAIR")
+    # Only the two exact retained fixtures may exercise the mock lane.
+    # Other DEV shops are not removed or modified. Both old and new hosts
+    # must have ordinary mock and Foundry OFF; global durable work still must
+    # be empty at every drain check. Verify actual fixture shop identities.
+    for slot, email, name in fixtures.ACCOUNTS:
+        uid = ids[email]
+        expected = fixtures.expected_shop(slot, name, uid)
+        rows = get("shops", {"select": "id,name,slug,owner_user_id",
+                             "id": "eq." + expected["id"], "limit": 2})
+        require(rows == [expected], "EXACT_RETAINED_SHOP_UNVERIFIED")
+    print("P0249_PLANNER_RETAINED_SHOPS=EXACT_PAIR_VERIFIED", flush=True)
     for table, query in (
         ("campaigns", {"status": "eq.PLANNING"}),
         ("render_jobs", {"status": "in.(QUEUED,RUNNING)"}),
@@ -216,6 +223,7 @@ def idle_database(env):
         ("job_outbox", {"state": "in.(PENDING,CLAIMED)"}),
     ):
         require(get(table, {**query, "select": "id", "limit": 1}) == [], "DEV_ACTIVE_DURABLE_WORK")
+        print("P0249_PLANNER_IDLE_" + table.upper() + "=PASS", flush=True)
     require(inventory().get("planning_queues_zero_snapshot") is True, "PLANNING_QUEUE_NOT_IDLE")
 
 
@@ -281,9 +289,10 @@ def run(env):
     baseline(old, new, inventory())
     verify_stage_receipt(env, stage, new)
     idle_database(env)
+    print("P0249_PLANNER_PREMUTATION=ALL_GUARDS_PASSED", flush=True)
     old_disabled = {**old, **dict.fromkeys(DISABLE, "true"), OWNER: owner,
                     BACKUP: save_baseline(old, DISABLE)}
-    new_active = {**new, **dict.fromkeys(DISABLE, "false"), **dict.fromkeys(MODE, "true"),
+    new_active = {**new, **dict.fromkeys(DISABLE, "false"), MODE[0]: "false", MODE[1]: "true",
                   OWNER: owner, BACKUP: save_baseline(new, (*DISABLE, *MODE))}
     prove_exact(FLEX, old)
     prove_exact(Y1, new)
@@ -298,7 +307,7 @@ def run(env):
         final = inventory()
         require(final.get("duplicate_potential_consumers") == []
                 and final.get("y1_exact_short_worker_index") is True
-                and final.get("y1_retained_planner_flags_set") is True
+                and final.get("y1_fixture_only_planner_flags_set") is True
                 and all(final.get("flex_worker_flags", {}).get(n) == "INDEXED_DISABLED_SETTING"
                         and final.get("y1_worker_flags", {}).get(n) == "INDEXED_POTENTIAL_CONSUMER" for n in PAIR),
                 "PLANNER_HANDOFF_READBACK_FAILED")
@@ -329,6 +338,13 @@ def run(env):
 if __name__ == "__main__":
     try:
         run(os.environ)
-    except Exception:
+    except Exception as exc:
+        # Only fixed allowlisted internal codes; never external response text.
+        reason = str(exc)
+        if reason in {"EXACT_RETAINED_SHOP_UNVERIFIED", "DEV_ACTIVE_DURABLE_WORK",
+                      "PLANNING_QUEUE_NOT_IDLE", "PAID_OR_INVALID_PLANNER_CONFIGURATION",
+                      "RETAINED_PAIR_REQUIRED", "PROTECTED_DEV_GUARD", "MISSING_DEV_ADMIN_KEY",
+                      "ACTIVE_PLANNER_SOURCE_DRIFT", "HANDOFF_UNCERTAIN_KEEP_MARKERS"}:
+            print("P0249_PLANNER_BLOCK_REASON=" + reason, file=sys.stderr)
         print("P0249_PLANNER_HANDOFF=FAILED_OR_BLOCKED_RECONCILE_OWNER_MARKERS", file=sys.stderr)
         raise SystemExit(2) from None
