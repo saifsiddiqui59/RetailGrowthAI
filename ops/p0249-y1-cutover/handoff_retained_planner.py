@@ -20,6 +20,7 @@ from decimal import Decimal
 from pathlib import Path
 from urllib.parse import unquote, urlencode, urlsplit
 from urllib.request import Request, build_opener, HTTPRedirectHandler
+from urllib.error import HTTPError, URLError
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -57,6 +58,8 @@ STAGE_BACKUP = "RGAI_P0249_Y1_46_BASELINE_PACKAGE_REF"
 STAGE_PATH = ".github/workflows/p0249-y1-stage-inert-46-protected.yml"
 DRAIN_SECONDS = 1800  # Conservative window; original Flex source is 20 minutes.
 TARGET_DRAIN_SECONDS = 540  # Y1 short-worker host.json = 9 minutes.
+FAILED_HANDOFF = "46284484705"
+HANDOFF_PATH = ".github/workflows/p0249-task3-task4-completion.yml"
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -377,7 +380,15 @@ def idle_database(env, *, fixture_scope=False):
     ):
         require(get(table, {**query, "select": "id", "limit": 1}) == [], "DEV_ACTIVE_DURABLE_WORK")
         print("P0249_PLANNER_IDLE_" + table.upper() + "=PASS", flush=True)
-    require(inventory().get("planning_queues_zero_snapshot") is True, "PLANNING_QUEUE_NOT_IDLE")
+    proof = inventory()
+    require(proof.get("shared_exact_planning_storage") is True, "PLANNING_STORAGE_SCOPE_UNVERIFIED")
+    counts = proof.get("planning_queue_approximate_counts", {})
+    require(isinstance(counts, dict) and set(counts) == {"retail-campaign-planning", "retail-campaign-planning-poison"},
+            "PLANNING_QUEUE_INVENTORY_INVALID")
+    if any(type(n) is int and n != 0 for n in counts.values()):
+        raise RuntimeError("PLANNING_QUEUE_NOT_IDLE")
+    require(all(type(n) is int and n == 0 for n in counts.values()), "PLANNING_QUEUE_METADATA_UNAVAILABLE")
+    require(proof.get("planning_queues_zero_snapshot") is True, "PLANNING_QUEUE_NOT_IDLE")
 
 
 def save_baseline(data, keys):
@@ -456,17 +467,40 @@ def prove_exact(app, expected):
     require(settings(app) == expected, "HANDOFF_SETTING_DRIFT")
 
 
+def transient_read(exc):
+    # Do not retry drift, auth denials, nonempty queues, invalid data, or writes.
+    if isinstance(exc, HTTPError):
+        return exc.code in (429, 502, 503, 504)
+    if isinstance(exc, (URLError, TimeoutError, subprocess.TimeoutExpired)):
+        return True
+    return type(exc) is RuntimeError and str(exc) in {
+        "AZURE_READ_ONLY_INVENTORY_FAILED", "PLANNING_QUEUE_METADATA_UNAVAILABLE"}
+
+
+def read_checkpoint(check, sleep=time.sleep):
+    for attempt in range(3):
+        try:
+            return check()
+        except Exception as exc:
+            if not transient_read(exc) or attempt == 2:
+                raise
+            print("P0249_PLANNER_READ_RETRY=TRANSIENT_READ_ONLY", flush=True)
+            sleep(5 * (attempt + 1))
+
+
 def drain(env, seconds, old_expected, new_expected, sleep=time.sleep, *, fixture_scope=False):
-    # Full previous host execution ceiling, not a flag-only inference.
+    # On a transient observation failure retry the *whole* read-only check.
+    # No activation until a full final observation succeeds; real drift fails.
     deadline = time.monotonic() + seconds
-    while time.monotonic() < deadline:
+    def checkpoint():
         prove_exact(FLEX, old_expected)
         prove_exact(Y1, new_expected)
         idle_database(env, fixture_scope=fixture_scope)
+    while time.monotonic() < deadline:
+        read_checkpoint(checkpoint, sleep)
         sleep(max(0, min(60, deadline - time.monotonic())))
-    prove_exact(FLEX, old_expected)
-    prove_exact(Y1, new_expected)
-    idle_database(env, fixture_scope=fixture_scope)
+    read_checkpoint(checkpoint, sleep)
+    print("P0249_PLANNER_DRAIN=COMPLETE", flush=True)
 
 
 def restore(app, original, owned, keys):
@@ -475,6 +509,59 @@ def restore(app, original, owned, keys):
     remove = tuple(k for k in (*keys, OWNER, BACKUP) if k not in original)
     change(app, keep, remove)
     prove_exact(app, original)
+
+
+def recover_failed_flex_pause(env, stage, old, new):
+    """Only reconcile the exact failed run's Flex-only pause; no replay or target writes."""
+    require(old.get(OWNER) == FAILED_HANDOFF and BACKUP in old
+            and not any(k in new for k in (OWNER, BACKUP))
+            and all(old.get(k) == "true" for k in DISABLE)
+            and all(new.get("AzureWebJobs." + n + ".Disabled") == "true" for n in ALL),
+            "PRIOR_HANDOFF_REQUIRES_RECONCILIATION")
+    try:
+        saved = json.loads(old[BACKUP])
+    except (TypeError, ValueError):
+        raise RuntimeError("PRIOR_HANDOFF_BACKUP_INVALID") from None
+    require(isinstance(saved, dict) and set(saved) == set(DISABLE)
+            and all(v in (None, "false", "0") for v in saved.values()),
+            "PRIOR_HANDOFF_BACKUP_INVALID")
+    token = env.get("RGAI_ACTIONS_READ_TOKEN", "")
+    require(bool(token), "ACTIONS_READ_TOKEN_REQUIRED")
+    req = Request("https://api.github.com/repos/saifsiddiqui59/RetailGrowthAI/actions/runs/" + FAILED_HANDOFF,
+                  headers={"Authorization": "Bearer " + token, "Accept": "application/vnd.github+json"})
+    with build_opener(NoRedirect()).open(req, timeout=20) as res:
+        raw = res.read(500001)
+    require(len(raw) <= 500000, "PRIOR_HANDOFF_PROVENANCE_UNVERIFIED")
+    meta = json.loads(raw)
+    require(str(meta.get("id")) == FAILED_HANDOFF and meta.get("path") == HANDOFF_PATH
+            and meta.get("head_sha") == "5d56c0fbc8030713e04c573cb036922a56583943"
+            and meta.get("head_branch") == "main" and meta.get("event") == "workflow_dispatch"
+            and meta.get("status") == "completed" and meta.get("conclusion") == "failure"
+            and meta.get("run_attempt") == 1
+            and (meta.get("head_repository") or {}).get("full_name") == "saifsiddiqui59/RetailGrowthAI",
+            "PRIOR_HANDOFF_PROVENANCE_UNVERIFIED")
+    evidence = inventory()
+    require(evidence.get("y1_exact_short_worker_index") is True
+            and evidence.get("unknown_y1_index") is False
+            and evidence.get("y1_long_render_indexed") is False
+            and evidence.get("shared_exact_planning_storage") is True
+            and evidence.get("duplicate_potential_consumers") == []
+            and all(evidence.get("flex_worker_flags", {}).get(n) == "INDEXED_DISABLED_SETTING"
+                    and evidence.get("y1_worker_flags", {}).get(n) == "INDEXED_DISABLED_SETTING" for n in PAIR),
+            "PRIOR_HANDOFF_OWNERSHIP_UNVERIFIED")
+    verify_stage_receipt(env, stage, new)
+    read_checkpoint(lambda: idle_database(env))
+    prove_exact(FLEX, old)
+    prove_exact(Y1, new)
+    original = {k: v for k, v in old.items() if k not in (*DISABLE, OWNER, BACKUP)}
+    original.update({k: v for k, v in saved.items() if v is not None})
+    # Only the prior run's saved disable flags are restored. No target is
+    # active; no ordinary shop scope requirement prevents restoring Flex.
+    restore(FLEX, original, old, DISABLE)
+    prove_exact(Y1, new)
+    guard.probe()
+    print("P0249_PRIOR_HANDOFF=EXACT_FLEX_BASELINE_RESTORED", flush=True)
+    return original
 
 
 def run(env):
@@ -493,6 +580,8 @@ def run(env):
     if env.get("RGAI_P0249_HANDOFF_CONFIRM") == PROVIDER_STAGE_CONFIRM:
         stage_provider(env, owner, stage, old, new)
         return
+    if any(k in host for host in (old, new) for k in (OWNER, BACKUP)):
+        old = recover_failed_flex_pause(env, stage, old, new)
     baseline(old, new, inventory())
     verify_stage_receipt(env, stage, new)
     idle_database(env, fixture_scope=True)
@@ -521,11 +610,12 @@ def run(env):
         prove_exact(FLEX, old_disabled)
         prove_exact(Y1, new_active)
         idle_database(env, fixture_scope=True)
-    except Exception:
+    except Exception as exc:
+        log_failure(exc)
         # An uncertain write is never overwritten. Once target activation
         # occurred, pause it first and wait its full execution ceiling before
         # restoring old ownership. Any new work/drift blocks auto-recovery.
-        current = settings(Y1)
+        current = read_checkpoint(lambda: settings(Y1))
         if current == new_active:
             target_paused = {**new_active, **dict.fromkeys(DISABLE, "true")}
             change(Y1, dict.fromkeys(DISABLE, "true"))
@@ -533,32 +623,48 @@ def run(env):
             restore(Y1, new, target_paused, (*DISABLE, *MODE))
         elif current != new:
             raise RuntimeError("HANDOFF_UNCERTAIN_KEEP_MARKERS") from None
-        if settings(FLEX) == old_disabled:
-            idle_database(env)
+        current_flex = read_checkpoint(lambda: settings(FLEX))
+        if current_flex == old_disabled:
+            read_checkpoint(lambda: idle_database(env))
             restore(FLEX, old, old_disabled, DISABLE)
-        elif settings(FLEX) != old:
+        elif current_flex != old:
             raise RuntimeError("HANDOFF_UNCERTAIN_KEEP_MARKERS") from None
+        prove_exact(FLEX, old)
+        prove_exact(Y1, new)
+        print("P0249_PLANNER_ROLLBACK=EXACT_ORIGINAL_OWNERSHIP_RESTORED", flush=True)
         raise
     print("P0249_PLANNER_HANDOFF=EXCLUSIVE_PAIR_AND_ZERO_PAID_CONFIGURATION", flush=True)
     print("P0249_PLANNER_HANDOFF_SCOPE=DEV_RETAINED_ONLY_NO_ORDINARY_TRAFFIC", flush=True)
     print("P0249_FULL_TASK4_ACCEPTANCE=false", flush=True)
 
 
+def log_failure(exc):
+    # Never emit raw provider responses, credentials, URLs or CLI stderr.
+    codes = {"EXACT_RETAINED_SHOP_UNVERIFIED", "DEV_ACTIVE_DURABLE_WORK",
+             "PLANNING_QUEUE_NOT_IDLE", "PAID_OR_INVALID_PLANNER_CONFIGURATION",
+             "RETAINED_PAIR_REQUIRED", "PROTECTED_DEV_GUARD", "MISSING_DEV_ADMIN_KEY",
+             "ACTIVE_PLANNER_SOURCE_DRIFT", "HANDOFF_UNCERTAIN_KEEP_MARKERS",
+             "EXISTING_DEV_PROVIDER_UNVERIFIED", "TARGET_PROVIDER_VALUE_DRIFT",
+             "PRIOR_PROVIDER_STAGE_REQUIRES_RECONCILIATION", "PROVIDER_PRICE_REVIEW_REQUIRED",
+             "EXISTING_DEV_PROVIDER_ARM_DRIFT", "EXISTING_DEV_MODEL_ARM_DRIFT",
+             "PROVIDER_STAGE_UNCERTAIN_KEEP_MARKER", "NONFIXTURE_OR_UNVERIFIED_CURRENT_SUBSCRIPTION",
+             "HANDOFF_SETTING_DRIFT", "HANDOFF_SETTING_WRITE_FAILED", "AZURE_READ_ONLY_INVENTORY_FAILED",
+             "AZURE_INVENTORY_SHAPE_INVALID", "PLANNING_QUEUE_METADATA_UNAVAILABLE",
+             "PLANNING_STORAGE_SCOPE_UNVERIFIED", "PLANNING_QUEUE_INVENTORY_INVALID",
+             "PRIOR_HANDOFF_REQUIRES_RECONCILIATION", "PRIOR_HANDOFF_BACKUP_INVALID",
+             "PRIOR_HANDOFF_PROVENANCE_UNVERIFIED", "PRIOR_HANDOFF_OWNERSHIP_UNVERIFIED",
+             "STAGE_POINTER_UNVERIFIED", "ACTIVE_PACKAGE_DIGEST_MISMATCH", "STAGE_PROVENANCE_UNVERIFIED",
+             "INERT_INDEX_OR_OWNERSHIP_UNVERIFIED", "INERT_TARGET_OR_FLEX_PAIR_UNVERIFIED",
+             "PLANNER_HANDOFF_READBACK_FAILED", "CORE_SCOPE_OR_INDEX_UNVERIFIED"}
+    reason = str(exc) if str(exc) in codes else (
+        "TRANSIENT_READ_EXHAUSTED" if transient_read(exc) else "UNCLASSIFIED_FAIL_CLOSED")
+    print("P0249_PLANNER_BLOCK_REASON=" + reason, file=sys.stderr, flush=True)
+
+
 if __name__ == "__main__":
     try:
         run(os.environ)
     except Exception as exc:
-        # Only fixed allowlisted internal codes; never external response text.
-        reason = str(exc)
-        if reason in {"EXACT_RETAINED_SHOP_UNVERIFIED", "DEV_ACTIVE_DURABLE_WORK",
-                      "PLANNING_QUEUE_NOT_IDLE", "PAID_OR_INVALID_PLANNER_CONFIGURATION",
-                      "RETAINED_PAIR_REQUIRED", "PROTECTED_DEV_GUARD", "MISSING_DEV_ADMIN_KEY",
-                      "ACTIVE_PLANNER_SOURCE_DRIFT", "HANDOFF_UNCERTAIN_KEEP_MARKERS",
-                      "EXISTING_DEV_PROVIDER_UNVERIFIED", "TARGET_PROVIDER_VALUE_DRIFT",
-                      "PRIOR_PROVIDER_STAGE_REQUIRES_RECONCILIATION", "PROVIDER_PRICE_REVIEW_REQUIRED",
-                      "EXISTING_DEV_PROVIDER_ARM_DRIFT", "EXISTING_DEV_MODEL_ARM_DRIFT",
-                      "PROVIDER_STAGE_UNCERTAIN_KEEP_MARKER",
-                      "NONFIXTURE_OR_UNVERIFIED_CURRENT_SUBSCRIPTION"}:
-            print("P0249_PLANNER_BLOCK_REASON=" + reason, file=sys.stderr)
+        log_failure(exc)
         print("P0249_PLANNER_HANDOFF=FAILED_OR_BLOCKED_RECONCILE_OWNER_MARKERS", file=sys.stderr)
         raise SystemExit(2) from None

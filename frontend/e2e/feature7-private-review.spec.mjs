@@ -111,12 +111,6 @@ host.ready.then(()=>{window.__ready=true;},
 </script></body></html>`
 
 
-const reactHostHtml=hostHtml
-  .replace("const host=mountPrivateReviewHost({target:document.getElementById('review'),",
-    "import {mountReactReview} from '/e2e/fixtures/feature7-react-review-harness.jsx';\nconst host=mountReactReview({")
-  .replace("window.__dispose=()=>host.destroy();",
-    "window.__dispose=()=>host.destroy();window.__changeScope=host.changeScope;")
-
 async function openReviewer(page,{role='EDITOR',width=390,host=false,mode='normal',reactMount=false}={}){
   await page.setViewportSize({width,height:844})
   const browserErrors=[]
@@ -136,14 +130,27 @@ async function openReviewer(page,{role='EDITOR',width=390,host=false,mode='norma
   await page.route(origin+'/__f7/**',async route=>{
     const url=new URL(route.request().url())
     if(url.pathname==='/__f7/review')
-      return route.fulfill({status:200,contentType:'text/html; charset=utf-8',body:url.searchParams.get('react')==='1'?reactHostHtml:url.searchParams.get('host')==='1'?hostHtml:html})
+      return route.fulfill({status:200,contentType:'text/html; charset=utf-8',body:url.searchParams.get('host')==='1'?hostHtml:html})
     const name=url.pathname.slice('/__f7/'.length)
     if(!allowed.has(name))throw new Error('Unexpected Feature7 browser module '+name)
     const ext=name.endsWith('.css')?'text/css':'text/javascript'
     return route.fulfill({status:200,contentType:ext+'; charset=utf-8',
       body:fs.readFileSync(path.join(moduleDir,name),'utf8')})
   })
-  await page.goto('/__f7/review?role='+role+'&host='+(host?'1':'0')+'&mode='+mode+'&react='+(reactMount?'1':'0'))
+  if(reactMount){
+    // Use Vite's transformed index.html (React refresh preamble included).
+    // Static intercepted HTML is appropriate for plain DOM tests, not JSX.
+    await page.route('https://e2e-fixture.supabase.co/**',route=>route.abort())
+    await page.route('https://api.e2e.retailgrowth.test/**',route=>route.abort())
+    await page.goto('/')
+    await page.evaluate(async ({role})=>{
+      const {mountFixture}=await import('/e2e/fixtures/feature7-react-review-harness.jsx')
+      await mountFixture(role)
+    },{role})
+    expect(browserErrors).toEqual([])
+    return browserErrors
+  }
+  await page.goto('/__f7/review?role='+role+'&host='+(host?'1':'0')+'&mode='+mode)
   if(mode!=='slow')await page.waitForFunction(()=>window.__ready===true)
   else await page.waitForFunction(()=>typeof window.__finishLoad==='function')
   expect(browserErrors).toEqual([])
