@@ -250,21 +250,16 @@
       "pr": 1193,
       "title": "test(F2-F4): reconcile retained campaign submission once per shop",
       "feature": "F2-F4",
-      "head_sha": "14b7979542421a6ad973e8aeab539cd5db05de20",
+      "head_sha": "575d18fe53b8416a9e156819ddebd25ef597b816",
       "base_branch": "main",
       "work_owner": "manual-f2-f4-integration-20261129",
       "priority": "P0",
       "phase": "blocked",
-      "claim": {
-        "owner": "manual-f2-f4-integration-20261129",
-        "head_sha": "14b7979542421a6ad973e8aeab539cd5db05de20",
-        "claimed_at": "2026-11-29T09:50:07.507Z",
-        "expires_at": "2026-11-29T11:20:07.511Z"
-      },
+      "claim": null,
       "checkpoint": {
         "owner": "manual-f2-f4-integration-20261129",
-        "ci": "Exact head 14b79795, #46245000730 four mandatory jobs passed.",
-        "next_action": "Reconcile consumer with actual #1198 planner job and existing #1197 stage artifact; no separate receipt producer.",
+        "ci": "#46249636326 pending",
+        "next_action": "Task 5 consumer reconciled with #1198 successful planner job, #1197 existing stage artifact, exclusive planner pair and Flex recovery timer. No new artifact producer required. Wait actual protected Y1 handoff then reviewed source integration and single hosted acceptance.",
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1193"
@@ -502,7 +497,7 @@
       "claim": null,
       "checkpoint": {
         "owner": "manual-f2-f4-task6-20261129",
-        "ci": "#46248865924 in_progress",
+        "ci": "#46248865924 exact head completed; success/success/success/success",
         "next_action": "Review consolidated source and exact CI; wait Task 5 live success and actual F4 native worker release receipt and Y1 preview. No temporary infrastructure.",
         "feature_done": false
       },
