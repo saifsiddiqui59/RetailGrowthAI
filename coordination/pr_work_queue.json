@@ -554,7 +554,7 @@
       "base_branch": "main",
       "work_owner": "manual-feature7-20261129",
       "priority": "P0",
-      "phase": "review",
+      "phase": "merging",
       "claim": {
         "owner": "manual-integration-chat-feature7",
         "head_sha": "c835bedcd3fde626e9a1c32b7215051bfdc1b484",
@@ -562,11 +562,12 @@
         "expires_at": "2026-11-29T11:56:42.109Z"
       },
       "checkpoint": {
-        "recorded_at": "2026-11-29T10:14:33.430Z",
-        "owner": "manual-feature7-20261129",
+        "recorded_at": "2026-11-29T10:27:02.384Z",
+        "owner": "manual-integration-chat-feature7",
         "head_sha": "c835bedcd3fde626e9a1c32b7215051bfdc1b484",
-        "ci_reported": "#46251311626 queued",
-        "next_action": "Verify real consolidated multi-cut/caption/AAC test and all four jobs; retain model and hosted gates.",
+        "ci_reported": "Exact #46251311626 4/4 PASS, 1097 media tests passed, 11 skipped. Current main #46250976010 4/4 PASS.",
+        "self_review_comment_id": 7254439069,
+        "next_action": "Serialize source merge; wait fresh main CI.",
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1207"
