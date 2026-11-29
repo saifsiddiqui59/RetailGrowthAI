@@ -63,11 +63,11 @@
       "base_branch": "main",
       "work_owner": "manual-issue249-retained-parity-20261129",
       "priority": "P0",
-      "phase": "test",
+      "phase": "postmerge",
       "checkpoint": {
         "owner": "manual-issue249-retained-parity-20261129",
-        "ci": "Pending exact CI",
-        "next_action": "Review and test sanitized diagnosis and distinguish unit/live receipts; no live retry before merge.",
+        "ci": "Merged 0411aa97 after #46237917874 4/4; postmerge [{\"id\":46238258427,\"name\":\"RetailGrowthAI dependency coordinator\",\"status\":\"in_progress\",\"conclusion\":null},{\"id\":46238244116,\"name\":\"RetailGrowthAI dependency coordinator\",\"status\":\"completed\",\"conclusion\":\"success\"},{\"id\":46238242344,\"name\":\"RetailGrowthAI Part 1 CI\",\"status\":\"in_progress\",\"conclusion\":null}]",
+        "next_action": "Confirm main CI; protected operator rerun with latest reviewed SHA only when ready, diagnose actual failure. No repeat Task 2 or worker inventory.",
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1174"
@@ -101,8 +101,8 @@
       "phase": "test",
       "checkpoint": {
         "owner": "manual-issue249-frontend-cutover-20261129",
-        "ci": "Pending dual build and 4/4",
-        "next_action": "Verify both real local bundles; no traffic switch until tasks 3/4 accepted.",
+        "ci": "Exact candidate #46238190365, dual build #46238190381 in progress",
+        "next_action": "Allow both builds to finish before reconciling disjoint auth main; no frontend publication.",
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1176"
