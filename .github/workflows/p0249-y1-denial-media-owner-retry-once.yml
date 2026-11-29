@@ -1,0 +1,91 @@
+name: "RetailGrowthAI #249 one-shot owner-delegated denial media retry"
+# Owner requested a delegated dispatch; the target retains all DEV environment
+# approvals and exact-source/fixture guards. No cloud credentials here.
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/p0249-y1-denial-media-owner-retry-once.yml'
+permissions:
+  contents: read
+  actions: write
+concurrency:
+  group: rgai-p0249-y1-denial-media-owner-retry-once
+  cancel-in-progress: false
+jobs:
+  dispatch:
+    if: >-
+      github.repository == 'saifsiddiqui59/RetailGrowthAI' &&
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      github.event.head_commit.message == 'ops(#249): owner-delegated Y1 denial media retry'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Verify previously reviewed target and helper bytes
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          pin() { test "$(git rev-parse "HEAD:$1")" = "$2"; }
+          pin .github/workflows/p0249-y1-denial-media-protected.yml b0078360593ee6f07b176865d82682c54155989b
+          pin tests/e2e/p0249_y1_denial_media_runner.py d0b16c5986c6bcf2e70be3e343f2ab4029111ed1
+          pin tests/e2e/p0249_y1_api_denials.py 1a24aadb7e1868158a7615c2128c1ec145a272d8
+          pin tests/e2e/p0249_retained_y1_campaign_parity.py bb22c01e7fb80b20106eb9b380a3cf24ef613f36
+          pin tests/e2e/f4_reusable_dev_fixtures.py 608d161a33ef04bb989126ca3dccbf77ba8c5e5f
+          pin tests/e2e/f4_reusable_dev_media.py 8958045f2f392b43b0ab2ad1271852b00956853d
+          pin tests/e2e/f4_reusable_dev_campaign.py 1475aff4462b38388e965170ecfbcf6f6ffb20f7
+          pin tests/e2e/p0249_dev_signed_jwt_read_once.py 331d4d814b4073345668c415bf2459c89e333d0c
+          pin tests/infra/test_p0249_y1_api_denials.py 4423c779290bd3140b94aceab913aaafdcac638d
+          pin tests/infra/test_p0249_y1_denial_media_runner.py e584d8210ad0e72043fea3a43c2579572f2e39e7
+          pin ai-agents 9bbc997220ffb037eb4f18b9bf0112b2e6189b09
+      - name: Wait for successful four-job CI on exact main
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          accepted=false
+          for attempt in $(seq 1 60); do
+            current="$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)"
+            test "$current" = "$GITHUB_SHA" || { echo "Main advanced; refuse dispatch"; exit 2; }
+            runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&event=push&per_page=100")"
+            id="$(jq -r --arg sha "$GITHUB_SHA" '[.workflow_runs[] | select(.head_sha==$sha and .name=="RetailGrowthAI Part 1 CI" and .status=="completed" and .conclusion=="success")] | first | .id // empty' <<< "$runs")"
+            if [ -n "$id" ]; then
+              gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" | jq -e '
+                [.jobs[] | select(.name == "Python / uv + campaign contract tests" or .name == "Supabase isolation + authentication client tests" or .name == "Frontend build + contract tests" or .name == "FFmpeg codecs + renderer tests")] |
+                length == 4 and (map(.name)|unique|length)==4 and all(.[]; .status=="completed" and .conclusion=="success")
+              ' >/dev/null
+              accepted=true
+              break
+            fi
+            sleep 15
+          done
+          test "$accepted" = true
+          echo "P0249_DENIAL_MEDIA_EXACT_MAIN_CI=PASS_4_OF_4"
+      - name: Retry only the exact failed protected DEV test once
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          target=p0249-y1-denial-media-protected.yml
+          prior="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$target/runs?event=workflow_dispatch&per_page=100")"
+          jq -e '.total_count == 1 and (.workflow_runs | length == 1) and
+            (.workflow_runs[0] | .id == 46242612980 and .run_attempt == 1 and
+             .head_sha == "7a2277e2dc35d2c36d56fb00dd0b6ee35b99e672" and
+             .event == "workflow_dispatch" and .status == "completed" and .conclusion == "failure")' <<< "$prior" >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/46242612980/jobs?per_page=100" | jq -e '
+            [.jobs[] | select(.name=="verify" and .conclusion=="failure")] |
+            length==1 and (.[0].steps |
+              any(.[]; .name=="Exact reviewed SHA and offline regression tests" and .conclusion=="success") and
+              any(.[]; .name=="Live Y1 denials and retained private storage readback" and .conclusion=="failure"))' >/dev/null
+          echo "P0249_EXACT_PRIOR_LIVE_FAILURE=VERIFIED"
+          current="$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)"
+          test "$current" = "$GITHUB_SHA" || { echo "Main advanced; refuse dispatch"; exit 2; }
+          jq -nc --arg sha "$GITHUB_SHA" '{ref:"main",inputs:{confirm:"YES-P0249-DEV-Y1-API-DENIALS-AND-MEDIA",reviewed_main_sha:$sha}}' |
+            gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/$target/dispatches" --input -
+          echo "P0249_DENIAL_MEDIA_RETRY=REQUESTED_NOT_ACCEPTED"
