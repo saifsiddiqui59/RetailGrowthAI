@@ -98,18 +98,23 @@ class OfflineFluxKlein4B:
                   }
         if inputs:
             kwargs["image"] = _image_bytes(next(iter(inputs.values())))
-        output = self.pipeline(**kwargs).images[0]
-        # Synchronize kernels before recording a real-GPU receipt. Merely importing
-        # torch or returning valid Pillow bytes does not prove CUDA inference.
+        # Reset the per-device peak after loading weights. A cached pipeline or
+        # a previous request must not make a CPU-only result look GPU-executed.
         torch.cuda.synchronize(0)
-        if int(torch.cuda.max_memory_allocated(0)) <= 0:
-            raise ProviderBlocked("CUDA pipeline did not allocate device memory")
-        self.actual_cuda_verified = True
+        baseline = int(torch.cuda.memory_allocated(0))
+        torch.cuda.reset_peak_memory_stats(0)
+        output = self.pipeline(**kwargs).images[0]
+        torch.cuda.synchronize(0)
+        peak = int(torch.cuda.max_memory_allocated(0))
+        if baseline < 0 or peak <= baseline:
+            raise ProviderBlocked("CUDA pipeline did not allocate device memory during this inference")
         if not isinstance(output, Image.Image):
             raise ProviderBlocked("FLUX failed to return an image")
         buffer = BytesIO()
         output.convert("RGB").save(buffer, format="PNG")
-        return buffer.getvalue()
+        payload = buffer.getvalue()
+        self.actual_cuda_verified = True
+        return payload
 
 
 class ReviewedTryOn:
