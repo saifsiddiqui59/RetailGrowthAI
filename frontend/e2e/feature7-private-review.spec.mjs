@@ -14,7 +14,7 @@ const moduleDir=path.resolve(path.dirname(fileURLToPath(import.meta.url)),
   '../../video-engine/feature7')
 const allowed=new Set([
   'autobroll_semantics.mjs','sha256_sync.mjs','review_actions.mjs',
-  'caption_corrections.mjs','reviewer_panel.mjs','reviewer_panel.css'
+  'caption_corrections.mjs','reviewer_panel.mjs','reviewer_panel.css','private_reviewer_host.mjs'
 ])
 const html=String.raw`<!doctype html><html lang="en"><head>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
@@ -69,22 +69,64 @@ window.__dispose=()=>{app.destroy();URL.revokeObjectURL(window.__url)};
 window.__ready=true;
 </script></body></html>`
 
-async function openReviewer(page,{role='EDITOR',width=390}={}){
+const hostHtml=html.slice(0,html.indexOf('window.__reviewRequests=[]'))+String.raw`
+import {mountPrivateReviewHost} from '/__f7/private_reviewer_host.mjs';
+const bytes=new Uint8Array([0,0,0,20,102,116,121,112,105,115,111,109,0,0,0,0,0,0,0,0]);
+const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),
+  x=>x.toString(16).padStart(2,'0')).join('');
+evidence[0].source_sha256=hash;
+window.__calls=[];window.__writes=[];window.__revoked=false;
+window.__wrongShop=false;window.__uncertain=false;
+const mode=query.get('mode');
+const host=mountPrivateReviewHost({target:document.getElementById('review'),
+ review:{draft,proposal:plan,media_evidence:evidence,reviewer_view:reviewer,
+   caption_correction_input:{shop_id:shop,asset_id:'offline_video_a',
+     source_sha256:hash,preview_sha256:'b'.repeat(64),caption_projection:cap}},
+ read_current_review:async scope=>{
+   window.__calls.push('current');
+   return {...scope,shop_id:window.__wrongShop?'other-shop':scope.shop_id,
+     active_membership:true,rights_current:!window.__revoked,
+     assets:[{asset_id:'offline_video_a',source_sha256:hash,rights_current:true}]};
+ },
+ load_private_video:async (scope,signal)=>{
+   window.__calls.push('load');
+   if(mode==='slow')await new Promise(resolve=>window.__finishLoad=resolve);
+   return new Blob([mode==='tamper'?new Uint8Array(20):bytes],{type:'video/mp4'});
+ },
+ submit_review_request:async (packet,scope)=>{
+   window.__writes.push(packet);
+   if(window.__uncertain)throw Error('Fixture lost acknowledgement');
+   return {accepted:true,shop_id:scope.shop_id,campaign_id:scope.campaign_id,
+     review_revision:scope.revision,requires_server_reload:true};
+ },
+ submit_caption_request:async (packet,scope)=>{
+   window.__writes.push(packet);
+   return {accepted:true,shop_id:scope.shop_id,campaign_id:scope.campaign_id,
+     review_revision:scope.revision,requires_server_reload:true};
+ }});
+window.__dispose=()=>host.destroy();
+window.__snapshot=()=>host.getReviewSnapshot();
+host.ready.then(()=>{window.__ready=true;},
+  ()=>{window.__loadError=true;window.__ready=true;});
+</script></body></html>`
+
+async function openReviewer(page,{role='EDITOR',width=390,host=false,mode='normal'}={}){
   await page.setViewportSize({width,height:844})
   const browserErrors=[]
   page.on('pageerror',e=>browserErrors.push(e.message))
   await page.route(origin+'/__f7/**',async route=>{
     const url=new URL(route.request().url())
     if(url.pathname==='/__f7/review')
-      return route.fulfill({status:200,contentType:'text/html; charset=utf-8',body:html})
+      return route.fulfill({status:200,contentType:'text/html; charset=utf-8',body:url.searchParams.get('host')==='1'?hostHtml:html})
     const name=url.pathname.slice('/__f7/'.length)
     if(!allowed.has(name))throw new Error('Unexpected Feature7 browser module '+name)
     const ext=name.endsWith('.css')?'text/css':'text/javascript'
     return route.fulfill({status:200,contentType:ext+'; charset=utf-8',
       body:fs.readFileSync(path.join(moduleDir,name),'utf8')})
   })
-  await page.goto('/__f7/review?role='+role)
-  await page.waitForFunction(()=>window.__ready===true)
+  await page.goto('/__f7/review?role='+role+'&host='+(host?'1':'0')+'&mode='+mode)
+  if(mode!=='slow')await page.waitForFunction(()=>window.__ready===true)
+  else await page.waitForFunction(()=>typeof window.__finishLoad==='function')
   expect(browserErrors).toEqual([])
   return browserErrors
 }
@@ -174,4 +216,61 @@ test('F7 actual Chromium: unmount stops retained callbacks and host revokes blob
   expect(await page.evaluate(()=>window.__reviewRequests.length)).toBe(0)
   expect(await page.evaluate(()=>window.__captionRequests.length)).toBe(0)
   expect(await page.evaluate(()=>window.__snapshot().approved)).toBe(false)
+})
+
+test('F7 host verifies source bytes, owns blob lifecycle and forwards only current review once',
+ async({page})=>{
+  await openReviewer(page,{host:true})
+  await expect(page.getByRole('heading',{name:'Review AI video edits'})).toBeVisible()
+  expect(await page.evaluate(()=>window.__calls)).toEqual(['current','load','current'])
+  const url=await page.locator('video').getAttribute('src')
+  expect(url).toMatch(/^blob:/)
+  expect(await page.evaluate(u=>fetch(u).then(r=>r.ok,()=>false),url)).toBe(true)
+  await page.getByRole('checkbox',{name:'I have reviewed the selected clip and original speech audio.'}).check()
+  await page.getByRole('button',{name:'Request human approval'}).click()
+  await expect.poll(()=>page.evaluate(()=>window.__writes.length)).toBe(1)
+  const slider=page.getByRole('slider',{name:'Adjust video trim start'})
+  await slider.evaluate(el=>{el.value='1';el.dispatchEvent(new Event('input',{bubbles:true}))})
+  await page.getByRole('checkbox',{name:'I have reviewed the selected clip and original speech audio.'}).check()
+  await page.getByRole('button',{name:'Request human approval'}).click()
+  expect(await page.evaluate(()=>window.__writes.length)).toBe(1)
+  await page.evaluate(()=>window.__dispose())
+  expect(await page.evaluate(u=>fetch(u).then(r=>r.ok,()=>false),url)).toBe(false)
+  await expect(page.locator('.rgai-f7-review')).toHaveCount(0)
+})
+
+test('F7 host denies tampered media and disposed asynchronous loads',
+ async({page})=>{
+  await openReviewer(page,{host:true,mode:'tamper'})
+  expect(await page.evaluate(()=>window.__loadError)).toBe(true)
+  await expect(page.locator('.rgai-f7-review')).toHaveCount(0)
+  await page.unrouteAll()
+  await openReviewer(page,{host:true,mode:'slow'})
+  await page.evaluate(()=>{window.__dispose();window.__finishLoad()})
+  await page.waitForFunction(()=>window.__ready===true)
+  await expect(page.locator('.rgai-f7-review')).toHaveCount(0)
+  expect(await page.evaluate(()=>window.__writes.length)).toBe(0)
+})
+
+test('F7 host fails closed on revoked or foreign authorization and uncertain write',
+ async({page})=>{
+  await openReviewer(page,{host:true})
+  const confirm=page.getByRole('checkbox',{name:'I have reviewed the selected clip and original speech audio.'})
+  const approve=page.getByRole('button',{name:'Request human approval'})
+  await page.evaluate(()=>window.__revoked=true)
+  await confirm.check();await approve.click()
+  await expect(approve).toBeEnabled()
+  expect(await page.evaluate(()=>window.__writes.length)).toBe(0)
+  await page.evaluate(()=>{window.__revoked=false;window.__wrongShop=true})
+  await approve.click()
+  await expect(approve).toBeEnabled()
+  expect(await page.evaluate(()=>window.__writes.length)).toBe(0)
+  await page.evaluate(()=>{window.__wrongShop=false;window.__uncertain=true})
+  await approve.click()
+  await expect(approve).toBeEnabled()
+  expect(await page.evaluate(()=>window.__writes.length)).toBe(1)
+  await approve.click()
+  await expect(approve).toBeEnabled()
+  expect(await page.evaluate(()=>window.__writes.length)).toBe(1)
+  await page.evaluate(()=>window.__dispose())
 })
