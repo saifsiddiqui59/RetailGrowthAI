@@ -114,3 +114,31 @@ class PlannerHandoff(unittest.TestCase):
                 unused.assert_not_called()
             self.assertNotIn("secret-never-log", repr(output.call_args_list))
             self.assertIn("READ_ONLY_NO_HANDOFF", repr(output.call_args_list))
+
+
+    def test_active_source_receipt_binds_metered_provider_and_budget(self):
+        import tempfile
+        from zipfile import ZipFile
+        expected = {m.MEMBER: m.strip_only_long_render_trigger(m.ORIGINAL.read_bytes()),
+                    "host.json": m.SHORT_HOST.read_bytes()}
+        for filename in ("planning_worker.py", "admin_store.py", "http_api.py",
+                         "security.py", "tenant_store.py", "queue_adapter.py",
+                         "feature2_ai_budget_store.py"):
+            key = "azure-functions/campaign-api/" + filename
+            expected[key] = (ROOT / key).read_bytes()
+        for filename in ("providers.py", "feature2_llm.py"):
+            expected["ai_agents/" + filename] = (
+                ROOT / "ai-agents" / "src" / "ai_agents" / filename).read_bytes()
+        with tempfile.TemporaryDirectory() as folder:
+            package = Path(folder) / "stage.zip"
+            def build(entries):
+                with ZipFile(package, "w") as archive:
+                    for name, data in entries.items():
+                        archive.writestr(name, data)
+            build(expected)
+            m.verify_active_sources(package)
+            for key in ("ai_agents/providers.py", "ai_agents/feature2_llm.py",
+                        "azure-functions/campaign-api/feature2_ai_budget_store.py"):
+                build({**expected, key: expected[key] + b"\n# drift"})
+                with self.assertRaisesRegex(RuntimeError, "ACTIVE_PLANNER_SOURCE_DRIFT"):
+                    m.verify_active_sources(package)
