@@ -199,7 +199,7 @@
       "base_branch": "main",
       "work_owner": "manual-feature7-20261129",
       "priority": "P0",
-      "phase": "merging",
+      "phase": "postmerge",
       "claim": {
         "owner": "manual-integration-chat-feature7",
         "head_sha": "f9b7857fea9e4eb68f8108a65f5ad063bac7aef8",
@@ -207,13 +207,14 @@
         "expires_at": "2026-11-29T14:56:12.079Z"
       },
       "checkpoint": {
-        "recorded_at": "2026-11-29T13:26:46.518Z",
+        "recorded_at": "2026-11-29T13:27:18.191Z",
         "owner": "manual-integration-chat-feature7",
         "head_sha": "f9b7857fea9e4eb68f8108a65f5ad063bac7aef8",
-        "ci_reported": "Exact #46266419457 4/4 and native moving video #46266415005 PASS; current main #46265658317 4/4",
+        "ci_reported": "Exact PR 4/4 and actual native moving cutaway PASS; merged; exact-main #46267507490",
         "self_review_comment_id": 7256537733,
-        "next_action": "Serialized source merge then exact main verification",
-        "evidence_status": "worker-reported-unverified"
+        "next_action": "Verify exact fresh main 4/4; proceed with independent inset, reviewer integration and actual ASR gates.",
+        "evidence_status": "worker-reported-unverified",
+        "merge_sha": "77d8c5d31a456bac9b2e784d8b0961bdb9c88a62"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1210"
     },
