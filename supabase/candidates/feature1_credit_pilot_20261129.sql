@@ -208,7 +208,9 @@ as $$
 declare amount bigint; r retail_private.credit_reservations%rowtype;
 begin
  if p_operation is null or p_operation not in ('premium_motion_second','intelligent_edit')
-    or p_quantity is null or p_quantity<>case when p_operation='premium_motion_second' then 5 else 1 end
+    or p_quantity is null
+    or (p_operation='premium_motion_second' and p_quantity<>5)
+    or (p_operation='intelligent_edit' and p_quantity<>1)
     or p_binding_sha256 is null or p_binding_sha256 !~ '^[a-f0-9]{64}$' then
    raise exception 'Invalid feature credit binding' using errcode='22023'; end if;
  amount:=retail_private.credit_reserve(p_shop,p_actor,p_operation,p_job,p_quantity);
@@ -234,7 +236,8 @@ as $$
    where r.shop_id=p_shop and r.operation=p_operation and r.job_id=p_job
    and r.reservation_id=p_receipt and r.feature_binding_sha256=p_binding_sha256
    and r.state='RESERVED'
-   and r.quantity=case when p_operation='premium_motion_second' then 5 else 1 end
+   and ((p_operation='premium_motion_second' and r.quantity=5)
+     or (p_operation='intelligent_edit' and r.quantity=1))
  ),false)
 $$;
 
