@@ -118,3 +118,16 @@ also accepts read-only verification after both poster workers exclusively move
 to Y1, but only when both Y1 producer flags already match. It still refuses
 missing flags after ownership transfer, split ownership or duplicate consumers.
 No new mutation path is authorized by post-handoff readback.
+
+## Revoked membership protected acceptance
+Previous exact head 1db27b2b passed 4/4 CI #46250321507 and offline package
+#46250321490. A separate explicit VERIFY-REVOKED-VIEWER mode tests ordinary
+signed owner invitation of B as a temporary VIEWER of A's synthetic shop,
+positive saved campaign/private PNG access, signed revocation and immediate
+denial with the same still-valid JWT. It removes the exact observed temporary
+row using its creation timestamp and restores the original two-shop isolation.
+No service-role membership writes, OWNER/EDITOR grant, customer data, paid
+inference or blind grant retry. Lost grant acknowledgement or cancellation
+may require reviewed reconciliation; existing relations are never overwritten
+or deleted on a later run. Full gate still requires the exact signed campaign
+POST receipt from #1193 and combined hosted evidence. No live mutation here.

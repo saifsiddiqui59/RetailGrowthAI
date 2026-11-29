@@ -6,7 +6,7 @@ on:
         description: "Retained DEV signed checks; explicit CPU poster parity or planner handoff"
         required: true
         type: choice
-        options: [NO, YES-P0249-DEV-TASK3-TASK4, YES-P0249-DEV-TASK3-TASK4-STAGE-PARITY, YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER, YES-P0249-DEV-TASK3-TASK4-VERIFY-SAVED-WRITES]
+        options: [NO, YES-P0249-DEV-TASK3-TASK4, YES-P0249-DEV-TASK3-TASK4-STAGE-PARITY, YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER, YES-P0249-DEV-TASK3-TASK4-VERIFY-SAVED-WRITES, YES-P0249-DEV-TASK3-TASK4-VERIFY-REVOKED-VIEWER]
       stage_run_id:
         description: Successful inert-46 protected staging run ID (planner handoff only)
         required: false
@@ -26,7 +26,7 @@ jobs:
       github.repository == 'saifsiddiqui59/RetailGrowthAI' &&
       github.ref == 'refs/heads/main' &&
       github.event_name == 'workflow_dispatch' &&
-      (inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4' || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-STAGE-PARITY' || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER' || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-VERIFY-SAVED-WRITES')
+      (inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4' || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-STAGE-PARITY' || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER' || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-VERIFY-SAVED-WRITES' || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-VERIFY-REVOKED-VIEWER')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -50,6 +50,7 @@ jobs:
           python3 -m unittest discover -s tests/infra -p 'test_p0249_saved_write_ledger.py' -v
           python3 -m unittest discover -s tests/infra -p 'test_p0249_rendered_download_readback.py' -v
           python3 -m unittest discover -s tests/infra -p 'test_p0249_task4_runtime_config.py' -v
+          python3 -m unittest discover -s tests/infra -p 'test_p0249_retained_revoked_viewer.py' -v
   config:
     needs: preflight
     environment: dev
@@ -147,6 +148,7 @@ jobs:
       - name: Live signed auth, private media, API denials and positive saved campaign parity
         env:
           RGAI_P0249_TASK3_TASK4_CONFIRM: YES-P0249-DEV-TASK3-TASK4
+          RGAI_P0249_REVOKED_VIEWER_CONFIRM: ${{ inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-VERIFY-REVOKED-VIEWER' && 'YES-P0249-DEV-VERIFY-REVOKED-VIEWER' || 'NO' }}
           RGAI_P0249_SAVED_WRITE_CONFIRM: ${{ inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-VERIFY-SAVED-WRITES' && 'YES-P0249-DEV-VERIFY-SAVED-WRITES' || 'NO' }}
           RGAI_REVIEWED_MAIN_SHA: ${{ inputs.reviewed_main_sha }}
           RGAI_DEV_SERVICE_KEY: ${{ secrets.RETAIL_SUPABASE_SERVICE_ROLE_KEY }}
@@ -156,7 +158,7 @@ jobs:
       - name: Require full Task 3 hosted acceptance (not yet implemented)
         if: ${{ !cancelled() }}
         run: |
-          echo 'BLOCKED: revoked membership and exact authorized POST receipt remain; the signed rendered-output readback requires real existing successful jobs, and the saved-write lane covers PATCH and planning quota/outbox only.'
+          echo 'BLOCKED: exact authorized POST receipt and complete same-run acceptance remain; the signed rendered-output readback requires real existing successful jobs, and the saved-write lane covers PATCH and planning quota/outbox only.'
           exit 1
   task4:
     needs: [preflight, config, planner]

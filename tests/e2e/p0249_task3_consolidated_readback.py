@@ -15,6 +15,7 @@ import p0249_y1_api_denials as denials
 from p0249_y1_denial_media_runner import verify_media
 import p0249_saved_write_ledger as saved_writes
 import p0249_rendered_download_readback as rendered_downloads
+import p0249_retained_revoked_viewer as revoked_viewer
 
 CONFIRM = "YES-P0249-DEV-TASK3-TASK4"
 
@@ -78,6 +79,12 @@ def run(env, report=lambda _: None):
                              slot, date.today().isoformat()))
         verify_checks(subjects, report, key=key, allow_patch=(
             env.get("RGAI_P0249_SAVED_WRITE_CONFIRM") == "YES-P0249-DEV-VERIFY-SAVED-WRITES"))
+        if env.get("RGAI_P0249_REVOKED_VIEWER_CONFIRM") == revoked_viewer.CONFIRM:
+            fixtures.require(env.get("GITHUB_RUN_ATTEMPT") == "1", "REVOKED_VIEWER_NO_REPLAY")
+            result = revoked_viewer.verify(subjects, consent=revoked_viewer.CONFIRM, report=report)
+            fixtures.require(result == {"active_viewer": 1, "same_jwt_revoked_denial": 1,
+                                       "cleaned": 1}, "REVOKED_VIEWER_PROOF_INCOMPLETE")
+            report("P0249_TASK3_REVOKED_VIEWER=PASS")
     finally:
         primary_failed = sys.exc_info()[0] is not None
         cleanup_failed = False
