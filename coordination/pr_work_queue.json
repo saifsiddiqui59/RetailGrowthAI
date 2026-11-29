@@ -490,21 +490,16 @@
       "pr": 1202,
       "title": "test(F2-F4): consolidate protected Task 6 end-to-end acceptance",
       "feature": "F2-F4",
-      "head_sha": "f45dd0f9f94540b2b10a01217bb87c4bc3d90d7e",
+      "head_sha": "aff6f2a1e82a0f5acad41e40eb6fd8b52e92d09a",
       "base_branch": "main",
       "work_owner": "manual-f2-f4-task6-20261129",
       "priority": "P0",
       "phase": "test",
-      "claim": {
-        "owner": "manual-f2-f4-task6-20261129",
-        "head_sha": "f45dd0f9f94540b2b10a01217bb87c4bc3d90d7e",
-        "claimed_at": "2026-11-29T10:00:21.903Z",
-        "expires_at": "2026-11-29T11:30:21.903Z"
-      },
+      "claim": null,
       "checkpoint": {
         "owner": "manual-f2-f4-task6-20261129",
-        "ci": "#46248865924 exact head completed; success/success/success/success",
-        "next_action": "Eliminate frontend-cutover prerequisite from API render stage; preserve actual signed browser preview at final stage.",
+        "ci": "Prior #46248865924 4/4 PASS; updated head #46250368933 pending",
+        "next_action": "Revalidate CI. Signed API render and exact usage evidence now independent of frontend cutover, genuine Y1 browser login/preview required for full PASS. Actual F4 active worker release proof and Task 5 hosted acceptance remain pending.",
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1202"
