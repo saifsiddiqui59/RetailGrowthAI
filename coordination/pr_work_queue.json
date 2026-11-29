@@ -95,15 +95,15 @@
       "pr": 1173,
       "title": "test(#249): verify complete vendored short-worker package before handoff",
       "feature": "issue249",
-      "head_sha": "f1b3552d4c90461259d8f08f87e03325064bc344",
+      "head_sha": "8abb655328d1e5717e424db10ff05bc51772bbda",
       "base_branch": "main",
       "work_owner": "manual-issue249-worker-package-20261129",
       "priority": "P0",
       "phase": "test",
       "checkpoint": {
         "owner": "manual-issue249-worker-package-20261129",
-        "ci": "Pending offline artifact + exact 4/4",
-        "next_action": "Review temporary 46-function vendored archive and offline real SDK proof; no deployment or overlap with auth.",
+        "ci": "[{\"id\":46236487022,\"name\":\"RetailGrowthAI Part 1 CI\",\"status\":\"pending\",\"conclusion\":null},{\"id\":46236487017,\"name\":\"RetailGrowthAI #249 Y1 38-route HTTP source artifact (NO Azure release)\",\"status\":\"pending\",\"conclusion\":null}]",
+        "next_action": "Verify local archive real SDK proof and 4/4; metadata copy prevents source ZipInfo offset corruption; no uploaded worker artifact or hosted activation.",
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1173"
