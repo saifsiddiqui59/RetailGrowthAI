@@ -6,6 +6,7 @@ and separate saved-pair proof. Never print bearer tokens or campaign bodies.
 """
 import json
 import time
+import uuid
 from urllib.error import HTTPError
 from urllib.request import Request
 
@@ -36,6 +37,7 @@ def read_campaign(origin, cid, token):
         response = exc
     with response:
         status = response.code
+        fixtures.require(response.geturl() == req.full_url, "HOSTED_REDIRECT_REFUSED")
         marked = bool(response.headers.get("X-Request-ID"))
         raw = response.read(MAX_BODY + 1)
     elapsed = time.monotonic() - start
@@ -101,3 +103,34 @@ def verify_pair(subjects):
         fixtures.require(campaign.inspect_campaign(bearer, shop, payload) == current,
                          "SAVED_DRAFT_CHANGED")
     return {"own": 4, "foreign_denied": 4, "invalid_denied": 8}
+
+def verify_auth_before_campaigns(subjects):
+    """Run signed authentication checks even before saved campaigns exist.
+
+    Only exact retained shop owners; deterministic nonexistent campaign IDs
+    derived from their own fixture shops. No account creation or changes.
+    A valid JWT must reach RLS and return 404, not merely an anonymous 401.
+    """
+    fixtures.require(len(subjects) == 2 and {s[2] for s in subjects} == {"a", "b"},
+                     "TWO_RETAINED_SUBJECTS_REQUIRED")
+    fixtures.require(len({s[1]["owner_user_id"] for s in subjects}) == 2 and
+                     len({s[1]["id"] for s in subjects}) == 2,
+                     "DISTINCT_RETAINED_SUBJECTS_REQUIRED")
+    tokens = [bearer_token(bearer, shop) for bearer, shop, _, _ in subjects]
+    fixtures.require(tokens[0] != tokens[1], "DISTINCT_SIGNED_SESSIONS_REQUIRED")
+    for i, (bearer, shop, slot, _) in enumerate(subjects):
+        names = {s: name for s, _, name in fixtures.ACCOUNTS}
+        fixtures.require(shop == fixtures.expected_shop(slot, names[slot], shop["owner_user_id"])
+                         and fixtures.validate_memberships(bearer, shop["id"])
+                         and fixtures.read_shop(bearer, shop["id"]) == [shop],
+                         "RETAINED_OWNER_SCOPE_REQUIRED")
+        fixtures.require(fixtures.read_shop(bearer, subjects[1-i][1]["id"]) == [],
+                         "FOREIGN_SHOP_VISIBLE")
+        cid = str(uuid.uuid5(uuid.NAMESPACE_URL, fixtures.MARK + ":absent-probe:" + shop["id"]))
+        for origin in ORIGINS:
+            fixtures.require(read_campaign(origin, cid, tokens[i]) ==
+                             (404, {"error": "NOT_FOUND"}), "SIGNED_AUTH_NOT_VERIFIED")
+            for bad in (None, changed_signature(tokens[i])):
+                fixtures.require(read_campaign(origin, cid, bad) ==
+                                 (401, {"error": "UNAUTHORIZED"}), "JWT_DENIAL_FAILED")
+    return {"signed_not_found": 4, "invalid_denied": 8}
