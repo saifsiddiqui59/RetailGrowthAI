@@ -6,7 +6,7 @@ server-side; queue messages carry UUIDs, not bytes, tokens or remote URLs.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from hashlib import sha256
 from io import BytesIO
 import math
@@ -146,7 +146,7 @@ class OptionalGPUProvider:
 
     def execute(self, job, *, resolve_assets, write_private_output,
                 reserve_usage=None, finalize_usage=None,
-                claim_job=None, reauthorize=None):
+                claim_job=None, reauthorize=None, prepare_try_on=None):
         """Private GPU worker boundary. No direct client-driven execution.
 
         Only server-controlled callbacks may verify an *existing* DB lease,
@@ -162,6 +162,8 @@ class OptionalGPUProvider:
                      reserve_usage, write_private_output, finalize_usage)
         if not all(callable(cb) for cb in callbacks):
             raise ProviderBlocked("Durable claim, RLS, private media and usage ledger required")
+        if job.capability == "virtual_try_on" and not callable(prepare_try_on):
+            raise ProviderBlocked("Trusted VTON role binding required before claim")
         claim = claim_job(job.shop_id, job.job_id, job.attempt)
         if (not isinstance(claim, dict)
             or set(claim) != {"shop_id", "job_id", "attempt", "claim_token"}
@@ -206,8 +208,18 @@ class OptionalGPUProvider:
         receipt = None
         output_write_started = False
         try:
+            adapter_job, adapter_inputs = job, inputs
+            if job.capability == "virtual_try_on":
+                adapter_job, adapter_inputs = prepare_try_on(job, inputs, claim_token)
+                if (type(adapter_job) is not InferenceJob
+                        or type(adapter_job.source_asset_ids) is not tuple
+                        or len(set(adapter_job.source_asset_ids)) != 2
+                        or set(adapter_job.source_asset_ids) != set(job.source_asset_ids)
+                        or replace(adapter_job, source_asset_ids=job.source_asset_ids) != job
+                        or type(adapter_inputs) is not dict or adapter_inputs != inputs):
+                    raise ProviderBlocked("VTON adapter cannot change durable job or private bytes")
             started = time.monotonic()
-            output = self.runner(job, inputs)
+            output = self.runner(adapter_job, adapter_inputs)
             wall = time.monotonic() - started
             if wall > self.config.max_execution_seconds:
                 raise ProviderBlocked("Inference exceeded bounded wall-time budget")
