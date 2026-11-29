@@ -215,20 +215,19 @@
       "pr": 1212,
       "title": "Feature #1 Phase 2: consolidated AI credits and subscription enhancement",
       "feature": "shared",
-      "head_sha": "4df155a900ff205699b9fefa9ce9283c3fbd9724",
+      "head_sha": "85397ca8895052115ad0232a3b4d4e0495c96124",
       "base_branch": "main",
       "work_owner": "manual-integration",
       "priority": "P2",
-      "phase": "in-progress",
-      "claim": {
-        "owner": "manual-integration-chat-f1-credits",
-        "head_sha": "4df155a900ff205699b9fefa9ce9283c3fbd9724",
-        "claimed_at": "2026-11-29T12:26:09.127Z",
-        "expires_at": "2026-11-29T13:56:09.127Z"
-      },
+      "phase": "needs-triage",
+      "claim": null,
       "checkpoint": {
-        "head_sha": "4df155a900ff205699b9fefa9ce9283c3fbd9724",
-        "next_action": "Consolidated source-readiness audit, release safeguards and remaining regression coverage; no small CI dispatches."
+        "owner": "manual-integration-chat-f1-credits",
+        "head_sha": "85397ca8895052115ad0232a3b4d4e0495c96124",
+        "feature_done": false,
+        "evidence_status": "worker-reported-unverified",
+        "ci_reported": "Prior #46261949522 4/4 passed; consolidated reconciliation and GPU SQL fixture batch fresh CI pending",
+        "next_action": "Validate exact-head consolidated CI. Repair any actual failure in a single batch. Do not invent further work or rerun green checks; F5/F7 accepted hosted contracts are external dependencies. Keep credit pilot OFF and no duplicate PR."
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1212"
     },
