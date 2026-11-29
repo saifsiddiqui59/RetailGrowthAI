@@ -602,7 +602,7 @@
       "base_branch": "main",
       "work_owner": "manual-feature7-20261129",
       "priority": "P0",
-      "phase": "review",
+      "phase": "merging",
       "claim": {
         "owner": "manual-integration-chat-feature7",
         "head_sha": "4637245dac59e51d0929c7f18cfbf4bda0bd2790",
@@ -610,11 +610,12 @@
         "expires_at": "2026-11-29T12:20:14.783Z"
       },
       "checkpoint": {
-        "recorded_at": "2026-11-29T10:38:15.420Z",
-        "owner": "manual-feature7-20261129",
+        "recorded_at": "2026-11-29T10:50:42.061Z",
+        "owner": "manual-integration-chat-feature7",
         "head_sha": "4637245dac59e51d0929c7f18cfbf4bda0bd2790",
-        "ci_reported": "RetailGrowthAI Part 1 CI #46253274341 in_progress; RetailGrowthAI F7 synthetic native CPU acceptance #46253254027 in_progress; RetailGrowthAI Part 1 CI #46253254039 in_progress",
-        "next_action": "Verify exact native fullscreen cutaway pixel/audio/caption and mandatory CI; fix failures. Hosted F7 remains gated by current authorized Y1/F4 two-shop workflow and review persistence; do not duplicate #1193 or activate paid resources.",
+        "ci_reported": "Exact #46253274341 4/4 and native #46253254027 PASS; latest main #46252822237 4/4",
+        "self_review_comment_id": 7254702566,
+        "next_action": "Serialized source merge then exact-main verification.",
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1209"
