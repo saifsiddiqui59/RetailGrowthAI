@@ -193,19 +193,14 @@
       "work_owner": "schedule-f3",
       "priority": "P0",
       "phase": "postmerge",
-      "claim": {
-        "owner": "manual-integration-chat-feature3-batch2",
-        "head_sha": "67bf7d0eae4969af555b0a444668f25404c3dd0e",
-        "claimed_at": "2026-11-29T08:59:32.408Z",
-        "expires_at": "2026-11-29T10:29:32.408Z"
-      },
+      "claim": null,
       "checkpoint": {
         "owner": "manual-integration-chat-feature3-batch2",
         "head_sha": "67bf7d0eae4969af555b0a444668f25404c3dd0e",
         "recorded_at": "2026-11-29T09:02:59.794Z",
         "merge_sha": "2c9313232b93d130124cd049e914e69918aa2d7c",
-        "ci_reported": "Exact-head #46244510650 4/4 PASS; merged; fresh main CI pending",
-        "next_action": "Verify exact merge CI and protected retained pair acceptance",
+        "ci_reported": "Exact merge SHA #46245216452 4/4 PASS",
+        "next_action": "Source integrated; protected retained pair acceptance pending.",
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1182"
@@ -219,15 +214,18 @@
       "priority": "P0",
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1186",
       "head_sha": "6f0ceb8a5a8ba70e46d0c20ecb00909c242c4a91",
-      "phase": "ready-for-review",
-      "claim": null,
+      "phase": "review",
+      "claim": {
+        "owner": "manual-integration-chat-feature3-batch2",
+        "head_sha": "6f0ceb8a5a8ba70e46d0c20ecb00909c242c4a91",
+        "claimed_at": "2026-11-29T09:14:58.834Z",
+        "expires_at": "2026-11-29T10:44:58.834Z"
+      },
       "checkpoint": {
         "owner": "manual-integration-chat-feature3-batch2",
         "head_sha": "6f0ceb8a5a8ba70e46d0c20ecb00909c242c4a91",
-        "recorded_at": "2026-11-29T08:43:34.614Z",
-        "ci_reported": "Exact-head #46243939728 and #46243943427 mandatory four jobs PASS",
-        "next_action": "Review corrected source and serialize merge; hosted acceptance pending.",
-        "evidence_status": "worker-reported-unverified"
+        "ci_reported": "Exact-head #46243939728 4/4; latest main #46245216452 4/4",
+        "next_action": "Serialize BCD source merge; then rerun consolidated acceptance on integrated main."
       }
     },
     {
