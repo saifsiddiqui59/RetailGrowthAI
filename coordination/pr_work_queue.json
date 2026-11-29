@@ -408,12 +408,17 @@
       "base_branch": "main",
       "work_owner": "manual-issue249-inert-worker-stage-20261129",
       "priority": "P0",
-      "phase": "ready-for-review",
-      "claim": null,
+      "phase": "in-progress",
+      "claim": {
+        "owner": "manual-integration-chat-y1-release",
+        "head_sha": "92d2c68e0aa3b0c21022c45e22cabe3257788c3d",
+        "claimed_at": "2026-11-29T10:53:26.500Z",
+        "expires_at": "2026-11-29T12:23:26.500Z"
+      },
       "checkpoint": {
         "owner": "manual-issue249-inert-worker-stage-20261129",
         "ci": "#46244884477 4/4 PASS; #46244884502 source artifact PASS",
-        "next_action": "Manual integration writer: reviewed source integration, then protected inert 46 deploy after exact current main CI. Priority dependency of #1198 planner lane and #1193; no live stage proof.",
+        "next_action": "Owner explicitly delegated these two Y1 source merges; serial review and merge only, no cloud dispatch.",
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1197"
@@ -624,12 +629,17 @@
       "base_branch": "main",
       "work_owner": "manual-issue249",
       "priority": "P0",
-      "phase": "ready-for-review",
-      "claim": null,
+      "phase": "in-progress",
+      "claim": {
+        "owner": "manual-integration-chat-y1-release",
+        "head_sha": "7558e06782bab2d552b79da106141b454c7be24f",
+        "claimed_at": "2026-11-29T10:53:26.500Z",
+        "expires_at": "2026-11-29T12:23:26.500Z"
+      },
       "checkpoint": {
         "owner": "manual-issue249",
         "ci": "#46253009749 4/4 PASS; #46253009747 source artifact PASS; no workflow registration failure on current head observed",
-        "next_action": "Manual integration writer: serialize #1197 then #1198 source merge after review and fresh main compatibility; protected inert-46 stage then planner-only handoff. Exact latest main tenant_store differs from candidate; build stage after both merges; verify fresh main CI. No hosted acceptance yet.",
+        "next_action": "Owner explicitly delegated these two Y1 source merges; serial review and merge only, no cloud dispatch.",
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1198"
