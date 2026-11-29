@@ -404,7 +404,8 @@ def run(env):
             bearer = fixtures.sign_in(email, password, uid)
             shop = fixtures.expected_shop(slot, name, uid)
             subjects.append(Subject(bearer, shop, slot, datetime.now(ZoneInfo("Asia/Kolkata")).date().isoformat()))
-            credentials.append({"slot":slot,"email":email,"password":password})
+            credentials.append({"slot":slot,"email":email,"password":password,
+                                "apiToken":bearer["Authorization"].removeprefix("Bearer ")})
             state = fixtures.user_call(bearer, "/rest/v1/rpc/retail_onboarding_status", method="POST", data={})
             require(isinstance(state,dict) and state.get("status") == "APPROVED", "NORMAL_ONBOARDING_REQUIRED")
         pair = campaign.read_saved_pair([(s.bearer,s.shop,s.slot,s.start_date) for s in subjects])
@@ -437,10 +438,12 @@ def run(env):
             if line in ("F2F4_TASK6_STAGE=TWO_PRIVATE_MP4_AND_FOREIGN_DENIAL",
                         "F2F4_TASK6_STAGE=TWO_Y1_BROWSER_PREVIEWS"):
                 print(line, flush=True)
-        require(proc.returncode == 0 and "F2F4_TASK6_STAGE=TWO_Y1_BROWSER_PREVIEWS" in proc.stdout,
-                "TASK6_RENDER_OR_PREVIEW_FAILED")
+        # Backend evidence must be usable by Y1 before UI cutover. Do not
+        # claim a hosted pass if the independent real browser check failed.
         receipts = verify_render_receipts(proc.stdout, subjects, plans, key)
         print("F2F4_TASK6_STAGE=ONE_JOB_AND_QUOTA_PER_SHOP", flush=True)
+        require(proc.returncode == 0 and "F2F4_TASK6_STAGE=TWO_Y1_BROWSER_PREVIEWS" in proc.stdout,
+                "TASK6_RENDER_OR_PREVIEW_FAILED")
         # This explicit synthetic-only finalization consumes no extra render.
         # Recovery mode can verify positive evidence but cannot mutate/revoke.
         finalize_revocation(next(s for s in subjects if s.slot=="b"), receipts["b"],
