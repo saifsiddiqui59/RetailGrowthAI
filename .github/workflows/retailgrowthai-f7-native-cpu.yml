@@ -6,6 +6,7 @@ on:
   push:
     branches:
       - feat/f7-cpu-model-bundle-acceptance-20261129
+      - feat/f7-native-broll-acceptance-20261129
 
 permissions:
   contents: read
@@ -81,6 +82,19 @@ jobs:
           python3 tests/media/feature7_native_render_acceptance.py "$RUNNER_TEMP/f7-native-evidence"
           test -s "$RUNNER_TEMP/f7-native-evidence/receipt.json"
           test -s "$RUNNER_TEMP/f7-native-evidence/synthetic-feature7-native.mp4"
+      - name: Native fullscreen cutaway and caption proof
+        if: github.ref_name == 'feat/f7-native-broll-acceptance-20261129'
+        timeout-minutes: 10
+        env:
+          CUDA_VISIBLE_DEVICES: ""
+          FEATURE7_GPU_ENABLED: "0"
+          FEATURE7_ALLOW_PAID_INFERENCE: "0"
+        run: |
+          set -euo pipefail
+          install -d -m 700 "$RUNNER_TEMP/f7-broll-evidence"
+          python3 tests/media/feature7_native_broll_acceptance.py "$RUNNER_TEMP/f7-broll-evidence"
+          test -s "$RUNNER_TEMP/f7-broll-evidence/receipt.json"
+          test -s "$RUNNER_TEMP/f7-broll-evidence/synthetic-feature7-broll.mp4"
       - name: Retain synthetic output and exact-run receipt only
         uses: actions/upload-artifact@v4
         with:
@@ -89,5 +103,6 @@ jobs:
             ${{ runner.temp }}/f7-native-evidence/receipt.json
             ${{ runner.temp }}/f7-native-evidence/synthetic-feature7-native.mp4
             ${{ runner.temp }}/f7-hyperframes-lock.json
+            ${{ runner.temp }}/f7-broll-evidence/
           retention-days: 1
           if-no-files-found: error
