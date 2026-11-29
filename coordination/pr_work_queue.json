@@ -13,10 +13,10 @@
     "main_merge": "manual-integration only"
   },
   "summary": {
-    "open_prs": 30,
+    "open_prs": 31,
     "by_feature": {
       "F2-F4": 2,
-      "F3": 12,
+      "F3": 13,
       "F7": 9,
       "issue249": 5,
       "shared": 2
@@ -662,6 +662,26 @@
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1213"
+    },
+    {
+      "pr": 1214,
+      "title": "feat(Feature3): GPU-off deployment and read-only model readiness guard",
+      "feature": "F3",
+      "head_sha": "57c5f0e474a1f9801f04b67835909599ec2b1a21",
+      "base_branch": "main",
+      "work_owner": "schedule-f3",
+      "priority": "P0",
+      "phase": "test",
+      "claim": null,
+      "checkpoint": {
+        "owner": "manual-integration-chat-feature3-batch8",
+        "head_sha": "57c5f0e474a1f9801f04b67835909599ec2b1a21",
+        "recorded_at": "2026-11-29T11:25:12Z",
+        "ci_reported": "[{\"id\":46257151720,\"n\":\"RetailGrowthAI Part 1 CI\",\"c\":null,\"s\":\"queued\"},{\"id\":46257151641,\"n\":\"RetailGrowthAI Feature 3 consolidated workstream acceptance\",\"c\":null,\"s\":\"in_progress\"}]",
+        "next_action": "Verify mandatory CI and consolidated as applicable, review shared audit with affected lead; actual GPU-off inspect, full Diffusers snapshot staging and approved image remain pending.",
+        "evidence_status": "worker-reported-unverified"
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1214"
     }
   ],
   "last_inventory_checked_at": "2026-11-29T08:30:35.632Z"
