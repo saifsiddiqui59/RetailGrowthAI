@@ -85,8 +85,8 @@
         "owner": "manual-integration-chat-f2-f4-saved-pair",
         "head_sha": "66e545d05b5894d9caacfbdc73adc815a12b48a5",
         "commits": 3,
-        "ci": "#46236406345 pending",
-        "next_action": "Local V3 ten code/test blob hashes match. Existing CI test discovery added, exact head 4/4 before merge; preserve Y1 and other owner claims. #1170 merged de8617d2 fresh main #46235821463 4/4; protected #46235821458 failed closed at candidate read/hash. Hosted campaign/render pending.",
+        "ci": "Exact-head #46236406345 3/4 mandatory jobs passed; Frontend build + contract tests pending",
+        "next_action": "Merge only after all exact-head CI passes and main/other claims rechecked. Local V3 ten code/test blobs match; source self-review comment #7252274092. Hosted writes not yet authorized or run.",
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1172"
