@@ -1,0 +1,9 @@
+# F2 → F4 retained DEV campaign submission (Task 5)
+
+2026-11-29 — source-only checkpoint. Retain the existing two approved users, shops and registered synthetic PNG assets. PRs #1165, #1167 and #1168 are merged; #46227227463 passed all four postmerge jobs for #1168.
+
+The new `tests/e2e/f4_reusable_dev_campaign_submit.py` contract preflights both signed retailer subjects and reciprocal shop denial, reuses exact existing PLANNING/DRAFT campaigns, and makes at most one new submission per absent subject under a caller-supplied protected one-shot grant. An exact 202 PLANNING receipt must reconcile to the same persisted campaign and request. Any ambiguous or failed acknowledgment aborts the batch before the next shop. The v1 API has no client idempotency key; never automatically rerun an uncertain POST, and do not treat a single empty read as proof of a failed write.
+
+A future protected runner must independently establish exclusive planner ownership, the active exact package and both DEV fixture/mock flags, current cost controls, shared fixture concurrency, pinned DEV transport (no redirects or retries) and explicit submission consent. The source module has no executable entrypoint, secrets or network implementation; the callback is a seam for the future guarded runner, not a security boundary. Use the existing `read_saved_pair` contract to accept both completed seven-day drafts and reciprocal RLS denial. Task 6 still needs the seven F4 handlers, active flags, exclusive CPU worker and signed review/render/private MP4 acceptance. Do not duplicate Issue #249 deployment, modify the original Flex host or bypass protected release gates.
+
+No hosted writes or inference were performed by this source change. Exact-head CI and eventual postmerge main CI are required before source acceptance. Tasks 5 and 6 remain open.
