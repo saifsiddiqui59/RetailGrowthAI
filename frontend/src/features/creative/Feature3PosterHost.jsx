@@ -5,6 +5,7 @@ import { cloneElement, useEffect, useMemo, useRef, useState } from 'react'
 import { createFeature3Api } from './feature3-api.mjs'
 import { scopedFeature3Preview, createFeature3PrivateModelUrlLedger } from './feature3-private-preview.mjs'
 import Feature3GeneratedHistory from './Feature3GeneratedHistory.jsx'
+import Feature3ProductPreviewHost from './Feature3ProductPreviewHost.jsx'
 import {createFeature3PrivatePNGClient} from './feature3-private-png-client.mjs'
 
 const enabled = import.meta.env?.VITE_FEATURE3_V2_ENABLED === 'true'
@@ -146,7 +147,12 @@ export default function Feature3PosterHost({ client, shopId, children }) {
     {scoped.message && <p role="status">{scoped.message}</p>}
     <Feature3GeneratedHistory key={shopId} shopId={shopId} api={api}
       binaryClient={binaryClient} />
-    {cloneElement(children, {feature3Api:api, approvedModels:scoped.models,
-      authenticatedModelImageMap:scoped.imageMap})}
+    <Feature3ProductPreviewHost shopId={shopId} api={api} client={client}
+      day={children.props.day} campaignId={children.props.campaignId}
+      persisted={children.props.persisted} assets={children.props.authorizedAssets}
+      modelImages={scoped.imageMap}>
+      {cloneElement(children, {feature3Api:api, approvedModels:scoped.models,
+        authenticatedModelImageMap:scoped.imageMap})}
+    </Feature3ProductPreviewHost>
   </section>
 }

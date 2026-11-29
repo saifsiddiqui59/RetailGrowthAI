@@ -73,6 +73,29 @@ class SourceTests(unittest.TestCase):
         self.assertIsNotNone(t.feature3_source_asset("jwt",S,A))
 
 
+    def test_registered_asset_id_is_independent_of_canonical_storage_filename(self):
+        t=object.__new__(TenantStore)
+        storage_id=str(uuid4())
+        self.assertNotEqual(storage_id,A)
+        for mime,ext in (("image/png",".png"),("image/jpeg",".jpg"),("image/webp",".webp")):
+            row={**ROW,"object_path":f"{S}/uploads/{storage_id}{ext}","mime_type":mime}
+            def request(table,token,*,query):
+                self.assertEqual(table,"media_assets")
+                self.assertEqual(query["id"],"eq."+A)
+                self.assertEqual(query["shop_id"],"eq."+S)
+                return [row]
+            t._request=request
+            self.assertEqual(t.feature3_source_asset("jwt",S,A)["mime_type"],mime)
+            for invalid in (f"{str(uuid4())}/uploads/{storage_id}{ext}",
+                            f"{S}/uploads/{storage_id}.exe",
+                            f"{S}/uploads/{storage_id.upper()}{ext}",
+                            f"{S}/uploads/{storage_id}{ext}/extra"):
+                row["object_path"]=invalid
+                self.assertIsNone(t.feature3_source_asset("jwt",S,A))
+            row["object_path"]=f"{S}/uploads/{storage_id}{ext}"
+            row["id"]=storage_id
+            self.assertIsNone(t.feature3_source_asset("jwt",S,A))
+
     def test_malformed_rls_rows_and_license_authorities_fail_closed(self):
         # An unexpected PostgREST payload must never become a source proof or
         # raise an unhandled TypeError/AttributeError in the signed API.
