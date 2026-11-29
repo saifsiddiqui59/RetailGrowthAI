@@ -95,15 +95,15 @@
       "pr": 1173,
       "title": "test(#249): verify complete vendored short-worker package before handoff",
       "feature": "issue249",
-      "head_sha": "8abb655328d1e5717e424db10ff05bc51772bbda",
+      "head_sha": "8a9c89f413c470964f94c38413be77c63f19f388",
       "base_branch": "main",
       "work_owner": "manual-issue249-worker-package-20261129",
       "priority": "P0",
       "phase": "test",
       "checkpoint": {
         "owner": "manual-issue249-worker-package-20261129",
-        "ci": "[{\"id\":46236487022,\"name\":\"RetailGrowthAI Part 1 CI\",\"status\":\"pending\",\"conclusion\":null},{\"id\":46236487017,\"name\":\"RetailGrowthAI #249 Y1 38-route HTTP source artifact (NO Azure release)\",\"status\":\"pending\",\"conclusion\":null}]",
-        "next_action": "Verify local archive real SDK proof and 4/4; metadata copy prevents source ZipInfo offset corruption; no uploaded worker artifact or hosted activation.",
+        "ci": "Prior offline #46236487017 SUCCESS; reconciled worker head [{\"id\":46236707430,\"status\":\"in_progress\"},{\"id\":46236707433,\"status\":\"queued\"}]",
+        "next_action": "Reconciled with merged auth main 3ede8f1e, disjoint paths; require exact CI and offline package proof on reconciled head before merge.",
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1173"
