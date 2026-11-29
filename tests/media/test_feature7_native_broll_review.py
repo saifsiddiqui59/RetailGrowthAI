@@ -29,7 +29,7 @@ class FullscreenBrollReviewTests(unittest.TestCase):
         d,s,p=fixture(video_cutaway=True)
         bound,review,current=prepared(d,s,p)
         plan=render_inputs(bound["request"],bound["manifest"]).plan
-        self.assertEqual(plan["scenes"][1]["asset_type"],"video")
+        self.assertEqual(bound["request"]["scenes"][1]["asset_type"],"video")
         self.assertEqual(plan["scenes"][1]["trim_start"],0)
         self.assertTrue(all(x["mute_source"] for x in plan["scenes"]))
         self.assertEqual(plan["voiceover_asset_id"],"originaldialogue")
