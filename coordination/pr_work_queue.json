@@ -258,20 +258,20 @@
       "pr": 1218,
       "title": "fix(#249): meter existing campaign planner before Y1 provider migration",
       "feature": "issue249",
-      "head_sha": "77fb534ee9b4b71ddf203e0bc2bc08aa313c063e",
+      "head_sha": "ff4df455ede17917bc28e87eb30cc7a9bdea9505",
       "base_branch": "main",
       "work_owner": "manual-issue249",
       "priority": "P0",
       "phase": "in-progress",
       "claim": {
         "owner": "manual-integration-chat-y1",
-        "head_sha": "77fb534ee9b4b71ddf203e0bc2bc08aa313c063e",
-        "claimed_at": "2026-11-29T13:30:00Z",
-        "expires_at": "2026-11-29T15:00:00Z"
+        "head_sha": "ff4df455ede17917bc28e87eb30cc7a9bdea9505",
+        "claimed_at": "2026-11-29T13:40:00Z",
+        "expires_at": "2026-11-29T15:10:00Z"
       },
       "checkpoint": {
-        "head_sha": "77fb534ee9b4b71ddf203e0bc2bc08aa313c063e",
-        "next_action": "Reconcile non-overlapping main changes, stage provider-only plan without enabling paid inference; verify exact CI."
+        "head_sha": "ff4df455ede17917bc28e87eb30cc7a9bdea9505",
+        "next_action": "Actual fixture-only queue handoff guard: verified zero current ordinary subscriptions; retain Flex provider, Y1 Foundry absent, restore exact F2 activation step."
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1218"
     },
