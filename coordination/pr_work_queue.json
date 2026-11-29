@@ -427,19 +427,14 @@
       "work_owner": "schedule-f3",
       "priority": "P0",
       "phase": "postmerge",
-      "claim": {
-        "owner": "manual-integration-chat-feature3-batch2",
-        "head_sha": "b095674a6ab2f5435563da144b42ac126bee3060",
-        "claimed_at": "2026-11-29T09:32:47.504Z",
-        "expires_at": "2026-11-29T11:02:47.504Z"
-      },
+      "claim": null,
       "checkpoint": {
         "recorded_at": "2026-11-29T09:33:23.043Z",
         "owner": "manual-integration-chat-feature3-batch2",
         "head_sha": "b095674a6ab2f5435563da144b42ac126bee3060",
         "merge_sha": "5b6ee8cd6aed004ae06e3acca1b84f530a2bf683",
-        "ci_reported": "Strict consolidated 6/6 and mandatory CI 4/4 exact-head PASS; merged, fresh main CI pending",
-        "next_action": "Verify exact main CI, then dispatch consolidated from integrated main (or after #1200); hosted not run.",
+        "ci_reported": "Exact merged main #46247988748 all four jobs PASS",
+        "next_action": "Integrated consolidated rerun after source candidates #1200/#1201; protected live gates pending.",
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1199"
@@ -463,6 +458,25 @@
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1200"
+    },
+    {
+      "pr": 1201,
+      "title": "fix(Feature3): GPU-off VTON role-bound private input handoff",
+      "feature": "F3",
+      "head_sha": "06331c1fb8c46f25f2e7c44d7db627155e25deb8",
+      "base_branch": "main",
+      "work_owner": "schedule-f3",
+      "priority": "P0",
+      "phase": "test",
+      "claim": null,
+      "checkpoint": {
+        "owner": "manual-integration-chat-feature3-batch2",
+        "head_sha": "06331c1fb8c46f25f2e7c44d7db627155e25deb8",
+        "recorded_at": "2026-11-29T09:39:54.496Z",
+        "ci_reported": "New CI pending",
+        "next_action": "Verify role binding, category, paid lease and input tests; no paid execution."
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1201"
     }
   ],
   "last_inventory_checked_at": "2026-11-29T08:30:35.632Z"
