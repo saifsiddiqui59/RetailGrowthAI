@@ -1,4 +1,5 @@
--- Feature 1 additive AI credit pilot; DEFAULT OFF, existing quotas remain authoritative.
+-- Feature 1 additive AI credit pilot; SOURCE CANDIDATE, DEFAULT OFF.
+-- Only disposable SQL tests may load this until separate protected release review.
 -- Adapted atomic reservation/refund patterns from Ledger Fortress:
 -- https://github.com/babysea-community/ledger-fortress/blob/ea9bacdc741e53b4298ec9d8d130209429535865/migrations/001_credits.sql
 -- Copyright 2026 BabySea, Inc.; Apache-2.0. Modified for shop/period and terminal fencing.

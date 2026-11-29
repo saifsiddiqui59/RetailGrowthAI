@@ -6,7 +6,7 @@ One consolidated PR on `feat/feature1-credit-enhancement-20261129`. Preserve exi
 Adapted selected reserve/refund patterns from Ledger Fortress at pinned Apache-2.0 commit ea9bacdc741e53b4298ec9d8d130209429535865. Names, locking, period allocation, permissions, terminal states and grants are modified for RetailGrowthAI. Full license accompanies the source. No imported Stripe code or external runtime.
 
 ## Delivered candidate
-- Additive migration `supabase/migrations/20261129160000_feature1_credit_pilot.sql` with per-shop opt-in OFF, candidate plan allowances/rate card, period-scoped wallets, durable reservation states, audited manual grants/rates, owner/admin summary, service-only adapter.
+- Additive migration `supabase/candidates/feature1_credit_pilot_20261129.sql` with per-shop opt-in OFF, candidate plan allowances/rate card, period-scoped wallets, durable reservation states, audited manual grants/rates, owner/admin summary, service-only adapter.
 - Original subscription row lock serializes wallet changes. Existing quotas and cost controls remain unchanged. Credits are reserved and settled transactionally for existing campaign/render jobs. Refund goes to original period; ambiguous outcomes stay held. No browser mutation of wallets.
 - Existing subscription/admin screens gain a manually opened credit panel (no extra requests for existing users by default).
 - Initial disposable SQL regression covers disabled defaults, actor permission, idempotency, insufficient credits, refund, opposite terminal, campaign integration and cross-shop denial. Existing CI picks up test via poster SQL glob; no shared workflow changes.
@@ -20,3 +20,6 @@ No separate service; integer credits, per-period snapshots and period-local manu
 
 ## Follow-up source checkpoint
 Verified actor fields in the existing poster, GPU image and F4 CPU job definitions: all use requested_by; all three use QUEUED/RUNNING/SUCCEEDED/FAILED. Added poster/GPU lifecycle hooks and conditional F4 CPU hook with separately staged attachment script. Existing poster SQL fixture now checks one credit reservation despite replay and CHARGED state on real fenced completion; GPU SQL checks hook presence, not hosted inference. Campaign editorial DRAFT/READY changes no longer re-settle previously charged work. CI for updated head required. F2 direct, F5 and F7 integrations remain open; no opt-in or deployment.
+
+## CI migration guard fix
+Exact-head run 46256117078 refused an unreviewed canonical migration. Moved the unchanged accounting candidate outside canonical migrations and load it only in the existing disposable poster SQL regression sequence, preserving the deployment allowlist, no shared CI changes and no hosted DDL. Fresh CI required.

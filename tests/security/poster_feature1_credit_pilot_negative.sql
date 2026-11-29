@@ -1,6 +1,11 @@
 -- Disposable CI only. Included via the existing poster*.sql security glob.
 -- Verify disabled default, then test the opt-in accounting against isolated fixture.
 \set ON_ERROR_STOP on
+-- Stage the reviewed credit candidate in disposable PostgreSQL only.
+select to_regclass('retail_private.credit_controls') is null as credit_candidate_missing \gset
+\if :credit_candidate_missing
+\ir ../../supabase/candidates/feature1_credit_pilot_20261129.sql
+\endif
 begin;
 insert into auth.users(id,instance_id,aud,role,email,encrypted_password,created_at,updated_at)
 values
