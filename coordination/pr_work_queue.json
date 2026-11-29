@@ -13,10 +13,11 @@
     "main_merge": "manual-integration only"
   },
   "summary": {
-    "open_prs": 3,
+    "open_prs": 4,
     "by_feature": {
       "unclassified": 2,
-      "feature4": 1
+      "feature4": 1,
+      "issue249": 1
     }
   },
   "entries": [
@@ -71,6 +72,23 @@
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1170"
+    },
+    {
+      "pr": 1171,
+      "title": "test(#249): compare retained signed campaign reads on Y1 and Flex",
+      "feature": "issue249",
+      "head_sha": "da785fcf03dd01a63728a61c7362404495136471",
+      "base_branch": "main",
+      "work_owner": "manual-issue249-retained-parity-20261129",
+      "priority": "P0",
+      "phase": "test",
+      "checkpoint": {
+        "owner": "manual-issue249-retained-parity-20261129",
+        "ci": "46234418258 in progress",
+        "next_action": "Finish offline parity coverage and test source; do not merge during live deployment.",
+        "feature_done": false
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1171"
     }
   ],
   "last_inventory_checked_at": "2026-11-29T05:56:13Z"
