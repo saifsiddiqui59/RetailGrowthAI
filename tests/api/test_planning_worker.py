@@ -166,3 +166,17 @@ def test_retained_flag_does_not_mock_an_unrelated_shop(monkeypatch):
     assert process_campaign(CID, db, mock_enabled=False, retained_fixture_enabled=True) == "UNCONFIGURED"
     assert db.fail_calls == [("FOUNDRY_NOT_CONFIGURED", True)]
     assert not db.finish_calls
+
+def test_configured_paid_provider_without_metered_flag_is_not_called(monkeypatch):
+    import planning_worker
+    from metered_campaign_planner import FLAG
+    monkeypatch.delenv(FLAG, raising=False)
+    class Configured:
+        configured = True
+        def generate(self, *a, **kw):
+            raise AssertionError("unmetered paid provider must not be invoked")
+    monkeypatch.setattr(planning_worker, "AzureFoundryProvider", Configured)
+    db=FakeAdmin()
+    assert process_campaign(CID, db) == "UNCONFIGURED"
+    assert db.fail_calls == [("FOUNDRY_COST_GUARD_NOT_CONFIGURED", True)]
+    assert db.finish_calls == []

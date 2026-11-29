@@ -66,6 +66,15 @@ def process_campaign(campaign_id, admin, *, mock_enabled=False, provider=None, s
     if provider is None:
         live = AzureFoundryProvider()
         if live.configured:
+            # Existing credentials alone must never enable unmetered model
+            # calls on a newly migrated host. Fixture path above stays free.
+            from metered_campaign_planner import MeteredCampaignTransport
+            try:
+                live._transport = MeteredCampaignTransport(live, admin, row, os.environ)
+            except (ValueError, TypeError, AttributeError):
+                admin.fail(row, "FOUNDRY_COST_GUARD_NOT_CONFIGURED", permanent=True)
+                worker_span("planning.unconfigured", "UNCONFIGURED")
+                return "UNCONFIGURED"
             provider = live
         elif mock_enabled:
             provider = MockFoundryProvider()

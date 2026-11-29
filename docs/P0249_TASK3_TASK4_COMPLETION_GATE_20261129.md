@@ -231,3 +231,20 @@ needs separate explicit review and a proven cost guard. No paid test calls.
 
 ### Owner-delegated diagnostic dispatch
 The default completion-gate mode is now READ-PLANNER-PROFILE, not worker activation. Reuse the existing one-shot bridge with exact new source pins, exact main 4/4, successful stage #46258630570 and latest prior failure #46261883104. Its only dispatch is the protected read-only profile. No activation retry, config change, paid inference, tenant write, or new infrastructure. Existing DEV approval remains intact; tasks 3/4 stay open. Source CI and actual profile receipt are separate evidence.
+
+## Live provider profile confirmed and consolidated migration prerequisite
+Protected read-only #46266006114 passed: Flex Foundry COMPLETE, global mock OFF,
+Feature2 real AI flag ABSENT, retained flag ABSENT; Y1 all ABSENT, no provider
+value match. No live mutation. The existing legacy campaign worker selected a
+configured Azure provider without the newer Feature2 spend reservation. Do not
+copy credentials and enable that unmetered path on Y1. Source candidate adds a
+separate OFF-by-default metered legacy planner flag, existing per-shop budget
+RPC, reviewed bounded prices, stable campaign-ID reservation, one network call,
+validated usage and settlement; uncertain outcomes keep the reservation and
+never retry the paid request. Exact retained fixtures still take their verified
+mock-only path before provider construction. No new model/resource, no paid test,
+no provider copy, no worker activation. Before actual shared-queue cutover,
+consolidate existing-resource credential staging (protected, missing-only,
+exact source scope), reviewed cost configuration and live budget capability,
+updated inert package, exclusive drain/handoff and all remaining Task3/4 tests.
+Do not change Flex until its replacement is safe; Task3/4 remain OPEN.
