@@ -1,0 +1,227 @@
+name: "RetailGrowthAI #249 DEV Task 3 + Task 4 completion gate"
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Retained DEV signed checks; explicit CPU poster parity or planner handoff"
+        required: true
+        type: choice
+        options: [NO, YES-P0249-DEV-TASK3-TASK4, YES-P0249-DEV-TASK3-TASK4-STAGE-PARITY, YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER, YES-P0249-DEV-TASK3-TASK4-VERIFY-SAVED-WRITES, YES-P0249-DEV-TASK3-TASK4-VERIFY-REVOKED-VIEWER]
+      stage_run_id:
+        description: Successful inert-46 protected staging run ID (planner handoff only)
+        required: false
+        type: string
+      reviewed_main_sha:
+        description: Exact reviewed current main SHA
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: rgai-p0249-y1-five-get-release
+  cancel-in-progress: false
+jobs:
+  preflight:
+    if: >-
+      github.repository == 'saifsiddiqui59/RetailGrowthAI' &&
+      github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_dispatch' &&
+      (inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4' || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-STAGE-PARITY' || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER' || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-VERIFY-SAVED-WRITES' || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-VERIFY-REVOKED-VIEWER')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Exact reviewed source and offline regressions
+        env:
+          REVIEWED_MAIN_SHA: ${{ inputs.reviewed_main_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$REVIEWED_MAIN_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$REVIEWED_MAIN_SHA" = "$GITHUB_SHA"
+          python3 -m unittest discover -s tests/infra -p 'test_p0249_retained_y1*.py' -v
+          python3 -m unittest discover -s tests/infra -p 'test_p0249_y1_api_denials.py' -v
+          python3 -m unittest discover -s tests/infra -p 'test_p0249_y1_denial_media_runner.py' -v
+          python3 -m unittest discover -s tests/infra -p 'test_p0249_worker_ownership_inventory.py' -v
+          python3 -m unittest discover -s tests/infra -p 'test_p0249_task3_consolidated_readback.py' -v
+          python3 -m unittest discover -s tests/infra -p 'test_p0249_stage_poster_runtime_parity.py' -v
+          python3 -m unittest discover -s tests/infra -p 'test_p0249_handoff_retained_planner.py' -v
+          python3 -m unittest discover -s tests/infra -p 'test_p0249_saved_write_ledger.py' -v
+          python3 -m unittest discover -s tests/infra -p 'test_p0249_rendered_download_readback.py' -v
+          python3 -m unittest discover -s tests/infra -p 'test_p0249_task4_runtime_config.py' -v
+          python3 -m unittest discover -s tests/infra -p 'test_p0249_retained_revoked_viewer.py' -v
+          python3 -m unittest discover -s tests/infra -p 'test_p0249_completion_workflow_context.py' -v
+  config:
+    needs: preflight
+    if: inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER'
+    environment: dev
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      GITHUB_ENVIRONMENT: dev
+      RGAI_P0249_PARITY_CONFIRM: ${{ inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-STAGE-PARITY' && inputs.confirm || 'YES-P0249-DEV-TASK3-TASK4' }}
+      REVIEWED_MAIN_SHA: ${{ inputs.reviewed_main_sha }}
+      AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      RGAI_DEV_EXPECTED_SUBSCRIPTION: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Verify or explicitly stage existing CPU poster settings only
+        run: python3 ops/p0249-y1-cutover/stage_poster_runtime_parity.py
+      - name: End Azure session
+        if: always()
+        run: az logout
+  planner:
+    needs: preflight
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER' }}
+    environment: dev
+    concurrency:
+      group: rgai-dev-live-canary
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    env:
+      GITHUB_ENVIRONMENT: dev
+      RGAI_P0249_HANDOFF_CONFIRM: ${{ inputs.confirm }}
+      RGAI_P0249_STAGE_RUN_ID: ${{ inputs.stage_run_id }}
+      REVIEWED_MAIN_SHA: ${{ inputs.reviewed_main_sha }}
+      AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      RGAI_DEV_EXPECTED_SUBSCRIPTION: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      RGAI_DEV_SERVICE_KEY: ${{ secrets.RETAIL_SUPABASE_SERVICE_ROLE_KEY }}
+      RGAI_DEV_PUBLISHABLE_KEY: sb_publishable_tEqNinZfiLzrAyF4E1pAeQ_vZRvJYjq
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Validate stage run ID before artifact retrieval
+        run: |
+          set -euo pipefail
+          [[ "$RGAI_P0249_STAGE_RUN_ID" =~ ^[1-9][0-9]{1,19}$ ]]
+          test "$REVIEWED_MAIN_SHA" = "$GITHUB_SHA"
+      - uses: actions/download-artifact@v4
+        with:
+          name: p0249-y1-46-inert-protected-vendored-${{ inputs.stage_run_id }}
+          run-id: ${{ inputs.stage_run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/stage-proof
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Activate only the two planning listeners after protected drain
+        env:
+          RGAI_P0249_STAGE_ARTIFACT_DIR: ${{ runner.temp }}/stage-proof
+          RGAI_ACTIONS_READ_TOKEN: ${{ github.token }}
+        run: python3 ops/p0249-y1-cutover/handoff_retained_planner.py
+      - name: End Azure session
+        if: always()
+        run: az logout
+  task3:
+    needs: [preflight, config, planner]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER' }}
+    environment: dev
+    concurrency:
+      group: rgai-dev-live-canary
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Live signed auth, private media, API denials and positive saved campaign parity
+        env:
+          RGAI_P0249_TASK3_TASK4_CONFIRM: YES-P0249-DEV-TASK3-TASK4
+          RGAI_P0249_REVOKED_VIEWER_CONFIRM: ${{ inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-VERIFY-REVOKED-VIEWER' && 'YES-P0249-DEV-VERIFY-REVOKED-VIEWER' || 'NO' }}
+          RGAI_P0249_SAVED_WRITE_CONFIRM: ${{ inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-VERIFY-SAVED-WRITES' && 'YES-P0249-DEV-VERIFY-SAVED-WRITES' || 'NO' }}
+          RGAI_REVIEWED_MAIN_SHA: ${{ inputs.reviewed_main_sha }}
+          RGAI_DEV_SERVICE_KEY: ${{ secrets.RETAIL_SUPABASE_SERVICE_ROLE_KEY }}
+          RGAI_DEV_PUBLISHABLE_KEY: sb_publishable_tEqNinZfiLzrAyF4E1pAeQ_vZRvJYjq
+          PYTHONPATH: ai-agents/src
+        run: python3 -u tests/e2e/p0249_task3_consolidated_readback.py
+      - name: Require full Task 3 hosted acceptance (not yet implemented)
+        if: ${{ !cancelled() }}
+        run: |
+          echo 'BLOCKED: exact authorized POST receipt and complete same-run acceptance remain; the signed rendered-output readback requires real existing successful jobs, and the saved-write lane covers PATCH and planning quota/outbox only.'
+          exit 1
+  task4:
+    needs: [preflight, config, planner]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER' }}
+    environment: dev
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      GITHUB_ENVIRONMENT: dev
+      AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      REVIEWED_MAIN_SHA: ${{ inputs.reviewed_main_sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Live worker ownership and planning queue inventory
+        run: python3 ops/p0249-y1-cutover/inspect_worker_ownership.py
+      - name: Verify exclusive short-worker settings and bounded CPU job configuration
+        if: ${{ !cancelled() }}
+        run: python3 ops/p0249-y1-cutover/verify_task4_runtime_config.py
+      - name: Require full Task 4 hosted acceptance (not yet implemented)
+        run: |
+          echo 'BLOCKED: actual drain, active CPU image/secret provenance, lease/poison/rollback and private MP4 codec/execution proof remain.'
+          exit 1
+      - name: End Azure session
+        if: always()
+        run: az logout
+  completion:
+    if: always()
+    needs: [preflight, config, planner, task3, task4]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    env:
+      PREFLIGHT: ${{ needs.preflight.result }}
+      CONFIG: ${{ needs.config.result }}
+      PLANNER: ${{ needs.planner.result }}
+      CONFIRM: ${{ inputs.confirm }}
+      TASK3: ${{ needs.task3.result }}
+      TASK4: ${{ needs.task4.result }}
+    steps:
+      - name: Require all jobs successful, never skipped
+        run: |
+          set -euo pipefail
+          printf 'Preflight=%s Task3=%s Task4=%s\n' "$PREFLIGHT" "$TASK3" "$TASK4" >> "$GITHUB_STEP_SUMMARY"
+          test "$PREFLIGHT" = success
+          if [ "$CONFIRM" = YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER ]; then
+            test "$PLANNER" = success
+            test "$TASK3" = skipped
+            test "$TASK4" = skipped
+            echo "Planner-only handoff passed; Tasks 3/4 remain OPEN." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          test "$CONFIG" = success
+          test "$TASK3" = success
+          test "$TASK4" = success
+          echo 'Both Task 3 and Task 4 live acceptance jobs passed.' >> "$GITHUB_STEP_SUMMARY"
