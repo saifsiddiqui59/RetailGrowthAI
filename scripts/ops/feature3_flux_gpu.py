@@ -159,6 +159,12 @@ def execute(args, *, runner=subprocess.run, environ=None):
             raise GPUControlDenied("900-second all-in Azure bill estimate exceeds explicit <=$2.50 cap")
         plan["worst_case_usd"] = str(rate * MAX_SECONDS)
         plan["max_usd"] = str(cap)
+    if args.action == "start" and args.execute:
+        # Exact reviewed digest + read-only mount only prove configuration.
+        # A separate protected staged snapshot approval is required before
+        # starting an expensive process; runtime still rehashes every file.
+        if env.get("RETAIL_FEATURE3_FLUX_SNAPSHOT_STAGED_APPROVED") != "YES":
+            raise GPUControlDenied("Verified staged Diffusers snapshot approval absent")
     if args.action == "stop" and not args.execution:
         raise GPUControlDenied("Stop requires an explicit execution name; never stop another feature's jobs")
     if not args.execute:

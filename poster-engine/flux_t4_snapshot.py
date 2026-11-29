@@ -38,6 +38,39 @@ REQUIRED_CONFIG_FILES = frozenset({
 
 
 
+# The dedicated Diffusers snapshot directory is deliberately NOT a full
+# upstream checkout, nor the shared ComfyUI directory. Do not allow an
+# unreviewed alternate .bin, Python module, config or variant to influence load.
+REQUIRED_SHARDS = frozenset({
+    "text_encoder/model-00001-of-00002.safetensors",
+    "text_encoder/model-00002-of-00002.safetensors",
+    "transformer/diffusion_pytorch_model.safetensors",
+    "vae/diffusion_pytorch_model.safetensors",
+})
+REQUIRED_FILES = REQUIRED_CONFIG_FILES | REQUIRED_SHARDS | {"model_index.json"}
+
+def verify_exact_snapshot_layout(root):
+    root = Path(root)
+    if not root.is_dir() or root.is_symlink():
+        raise ProviderBlocked("Dedicated private FLUX snapshot directory required")
+    actual = set()
+    directories = {str(PurePosixPath(name).parent) for name in REQUIRED_FILES}
+    for item in root.rglob("*"):
+        name = item.relative_to(root).as_posix()
+        if item.is_symlink():
+            raise ProviderBlocked("Linked snapshot file or directory denied")
+        if item.is_dir():
+            if name not in directories:
+                raise ProviderBlocked("Unexpected snapshot directory")
+        elif item.is_file():
+            actual.add(name)
+        else:
+            raise ProviderBlocked("Unexpected special snapshot file")
+    if actual != REQUIRED_FILES:
+        raise ProviderBlocked("Exact dedicated FLUX Diffusers file layout required")
+    return actual
+
+
 def _unique_json_pairs(pairs):
     """A reviewed manifest must have one unambiguous value for every key."""
     result = {}
@@ -83,16 +116,9 @@ def verify_reviewed_flux_snapshot(directory, approval_manifest):
             not SHA.fullmatch(record["model_index_sha256"]):
             raise ProviderBlocked("Unapproved FLUX model revision or dependency license")
         hashes = record["shards_sha256"]
-        if not isinstance(hashes, dict) or len(hashes) < 4 or len(hashes) > 20:
-            raise ProviderBlocked("Complete FLUX safetensors manifest required")
-        actual = {p.relative_to(root).as_posix() for p in root.rglob("*.safetensors")}
-        if set(hashes) != actual or not {
-            "text_encoder/model-00001-of-00002.safetensors",
-            "text_encoder/model-00002-of-00002.safetensors",
-            "transformer/diffusion_pytorch_model.safetensors",
-            "vae/diffusion_pytorch_model.safetensors",
-        } <= actual:
-            raise ProviderBlocked("Incomplete or replaced model shards")
+        if not isinstance(hashes, dict) or set(hashes) != REQUIRED_SHARDS:
+            raise ProviderBlocked("Exact FLUX safetensors manifest required")
+        verify_exact_snapshot_layout(root)
         configs = record["configs_sha256"]
         if not isinstance(configs, dict) or set(configs) != REQUIRED_CONFIG_FILES:
             raise ProviderBlocked("Complete verified FLUX tokenizer/config manifest required")
