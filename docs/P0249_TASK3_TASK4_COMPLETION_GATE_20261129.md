@@ -218,3 +218,13 @@ is configured, full shared-queue cutover must preserve normal tenant behavior
 with an explicitly reviewed cost-controlled provider migration, or use a
 separate fixture-only queue with Flex unchanged. Two additional DEV shops are
 not test fixtures. No automatic retry, paid calls, GPU or cloud mutations.
+
+### Non-mutating provider inspection
+The protected completion gate now also accepts YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE.
+It retains the exact repository/main/SHA, DEV environment and ARM identity/core
+connection checks, returns only a fixed configuration category matrix, skips
+package download and all listener/config/database/tenant writes, and explicitly
+reports that both tasks remain open. This permits diagnosis without a third
+activation attempt. It does not copy or enable a provider. The ordinary provider
+must be preserved by the eventual migration; any added paid inference capability
+needs separate explicit review and a proven cost guard. No paid test calls.

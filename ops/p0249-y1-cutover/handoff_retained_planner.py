@@ -33,6 +33,7 @@ from prepare_http_only import MEMBER, ORIGINAL, SHORT_HOST, strip_only_long_rend
 from stage_poster_runtime_parity import trusted as _parity_trusted
 
 CONFIRM = "YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER"
+PROFILE_CONFIRM = "YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE"
 PAIR = ("plan_campaign", "planning_poison")
 ALL = QUEUE_FUNCTIONS | TIMER_FUNCTIONS | {"render_campaign_reel"}
 DISABLE = tuple("AzureWebJobs." + n + ".Disabled" for n in PAIR)
@@ -58,7 +59,7 @@ def require(ok, reason):
 
 
 def trusted(env):
-    require(env.get("RGAI_P0249_HANDOFF_CONFIRM") == CONFIRM, "EXPLICIT_HANDOFF_REQUIRED")
+    require(env.get("RGAI_P0249_HANDOFF_CONFIRM") in (CONFIRM, PROFILE_CONFIRM), "EXPLICIT_HANDOFF_REQUIRED")
     # Reuse the existing exact repository/ref/event/SHA/attempt guard.
     owner, _ = _parity_trusted({**env, "RGAI_P0249_PARITY_CONFIRM": "YES-P0249-DEV-TASK3-TASK4"})
     stage = env.get("RGAI_P0249_STAGE_RUN_ID", "")
@@ -303,6 +304,11 @@ def run(env):
             "y1_same_core_connection_values", "y1_exact_full_short_worker_index",
             "y1_frontend_cors_allowed")), "CORE_SCOPE_OR_INDEX_UNVERIFIED")
     old, new = settings(FLEX), settings(Y1)
+    if env.get("RGAI_P0249_HANDOFF_CONFIRM") == PROFILE_CONFIRM:
+        # Read only. Do not use this receipt as handoff authorization.
+        print("P0249_PLANNER_PROVIDER_PROFILE=" + json.dumps(planner_configuration_summary(old, new), sort_keys=True), flush=True)
+        print("P0249_PLANNER_PROFILE=READ_ONLY_NO_HANDOFF", flush=True)
+        return
     baseline(old, new, inventory())
     verify_stage_receipt(env, stage, new)
     idle_database(env)
