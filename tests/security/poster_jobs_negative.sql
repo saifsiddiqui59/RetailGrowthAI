@@ -67,7 +67,7 @@ set local role authenticated;
 select set_config('request.jwt.claim.role','authenticated',true);
 select set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',true);
 
-do $
+do $$
 declare pid uuid; jid uuid; second uuid; v jsonb;
 begin
  pid := public.create_poster_draft(
@@ -154,7 +154,7 @@ begin
  if not exists(select 1 from retail_private.credit_reservations
    where shop_id='33333333-3333-4333-8333-333333333333' and job_id=jid and operation='poster'
      and amount=5 and state='CHARGED') then raise exception 'poster credit not settled'; end if;
-end $;
+end $$;
 
 rollback;
 \echo 'PASS: poster job owner/viewer/tenant denial, transactional outbox, fenced completion'
