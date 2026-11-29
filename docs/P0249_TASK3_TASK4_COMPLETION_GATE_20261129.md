@@ -250,3 +250,23 @@ updated inert package, exclusive drain/handoff and all remaining Task3/4 tests.
 Do not change Flex until its replacement is safe; Task3/4 remain OPEN.
 
 Offline source artifact #46266551012 correctly rejected an extra bundled module (121 vs maximum 120). Consolidate the transport into the existing Feature2 budget module; no packaging guard relaxation. Tests stay separate, no runtime member added.
+
+
+### 2026-11-29 — Metered worker failure and deployed-source fence
+PR #1218 now handles invalid provider URL as a fenced configuration failure
+rather than leaving a claimed job stranded. Metered provider failures are
+terminal, retaining any uncertain reservation and preventing a subsequent
+queue delivery from attempting the paid call. Injected/offline provider and
+existing DB failure handling are otherwise unchanged. Added worker-level
+synthetic regressions for invalid origin, uncertain response, and duplicate
+delivery. The active ZIP verification also compares the exact budget module,
+Foundry provider and pricing helper bytes to reviewed source, with stale-member
+negative tests. Previous 8cb33ea offline artifact #46266702285 succeeded; new
+exact-head tests and artifact must pass before integration. No provider copy,
+rate assumption, protected dispatch, live model call or worker activation.
+The current activation guard still deliberately rejects the observed configured
+Flex provider. Remaining: verify authoritative existing deployment pricing,
+hosted budget RPC capability and shop budgets; guarded protected missing-only
+provider staging with exact DEV resource parity and reviewed cost guard;
+refresh inert ZIP, exclusive handoff and actual signed saved/write/revocation
+and private render proof. Tasks 3/4 and Issue #249 remain open.
