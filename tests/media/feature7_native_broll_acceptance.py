@@ -134,9 +134,34 @@ def native(output,video_cutaway=False):
             subprocess.run(["ffmpeg","-nostdin","-v","error","-f","lavfi","-i",
                 "color=c=blue:s=320x568","-frames:v","1","-threads","1",str(image)],
                 check=True,capture_output=True,timeout=30)
-        subprocess.run(["ffmpeg","-nostdin","-v","error","-ss","5","-i",str(source),
-            "-t","15","-map","0:a:0","-ac","1","-ar","48000","-c:a","pcm_s16le",str(wav)],
-            check=True,capture_output=True,timeout=30)
+        if video_cutaway:
+            # Exact same production-side local helper tested in #1210.
+            # The isolated callback represents a current authorized registry,
+            # not real hosted membership or durable registration.
+            js="""import fs from 'node:fs';
+import {derivePrivateBrollAudio} from './video-engine/feature7/broll_audio_derivation.mjs';
+const p=JSON.parse(fs.readFileSync(0,'utf8'));
+const result=derivePrivateBrollAudio({...p,read_current_source:scope=>({...scope,
+    rights_revision:p.rights_revision,active_membership:true,role:'OWNER',
+    job_lease_current:true,revoked_at:null,private_root:p.root,relative_path:p.relative_path,
+    sha256:p.source_sha256,start_ms:p.review.original_audio_extraction.start_ms,
+    duration_ms:p.review.original_audio_extraction.duration_ms,issued_by:'trusted_server',
+    source:'retailer_upload',active:true,rights_status:'APPROVED',media_type:'video',mime_type:'video/mp4'})});
+fs.writeFileSync(p.wav,result.bytes,{flag:'wx',mode:0o600});
+process.stdout.write(JSON.stringify(result.receipt));"""
+            result=subprocess.run(["node","--input-type=module","-e",js],cwd=ROOT,
+                input=json.dumps({"root":str(media),"relative_path":source.name,
+                  "review":review,"source_sha256":original,"job_id":current["video_job_id"],
+                  "rights_revision":"fixture-v1","wav":str(wav)}),
+                capture_output=True,text=True,check=True,timeout=65)
+            audio_receipt=json.loads(result.stdout)
+            checked(audio_receipt["derived_audio_sha256"]==digest(wav) and
+                    audio_receipt["source_sha256"]==original and
+                    audio_receipt["approved"] is False,"Unbound original audio derivation")
+        else:
+            subprocess.run(["ffmpeg","-nostdin","-v","error","-ss","5","-i",str(source),
+                "-t","15","-map","0:a:0","-ac","1","-ar","48000","-c:a","pcm_s16le",str(wav)],
+                check=True,capture_output=True,timeout=30)
         before={key:digest(media/row["path"]) for key,row in assets.items()}
         project=compile_creative_reel(bound["request"],bound["manifest"],media,root/"composition")
         html=(project/"index.html").read_text()
