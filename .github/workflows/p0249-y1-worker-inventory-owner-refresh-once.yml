@@ -1,0 +1,84 @@
+name: "RetailGrowthAI #249 one-shot owner-delegated worker inventory refresh"
+# Owner requested a delegated dispatch; the target retains all DEV environment
+# approvals and exact-source/fixture guards. No cloud credentials here.
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/p0249-y1-worker-inventory-owner-refresh-once.yml'
+permissions:
+  contents: read
+  actions: write
+concurrency:
+  group: rgai-p0249-y1-worker-inventory-owner-refresh-once
+  cancel-in-progress: false
+jobs:
+  dispatch:
+    if: >-
+      github.repository == 'saifsiddiqui59/RetailGrowthAI' &&
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      github.event.head_commit.message == 'ops(#249): owner-delegated Y1 denial media retry'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Verify previously reviewed target and helper bytes
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          pin() { test "$(git rev-parse "HEAD:$1")" = "$2"; }
+          pin .github/workflows/p0249-y1-worker-ownership-readonly.yml af895526e1520ca327be152a3e85f8d63fd02e3c
+          pin ops/p0249-y1-cutover/inspect_worker_ownership.py 2071f20040971adedbf9686a8be3405a021b75a8
+          pin ops/p0249-y1-cutover/inspect_azure_connections_readonly.py 73a6a51f429f37a92c3ef01d81de0bd22393bfe2
+          pin ops/p0249-y1-cutover/retirement_gate.py 14506fd139a61b4850a32839615fd74b0f889c30
+          pin tests/infra/test_p0249_worker_ownership_inventory.py 060e1381482d98472721d888d8e4b54a4bfac4cb
+      - name: Wait for successful four-job CI on exact main
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          accepted=false
+          for attempt in $(seq 1 60); do
+            current="$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)"
+            test "$current" = "$GITHUB_SHA" || { echo "Main advanced; refuse dispatch"; exit 2; }
+            runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&event=push&per_page=100")"
+            id="$(jq -r --arg sha "$GITHUB_SHA" '[.workflow_runs[] | select(.head_sha==$sha and .name=="RetailGrowthAI Part 1 CI" and .status=="completed" and .conclusion=="success")] | first | .id // empty' <<< "$runs")"
+            if [ -n "$id" ]; then
+              gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" | jq -e '
+                [.jobs[] | select(.name == "Python / uv + campaign contract tests" or .name == "Supabase isolation + authentication client tests" or .name == "Frontend build + contract tests" or .name == "FFmpeg codecs + renderer tests")] |
+                length == 4 and (map(.name)|unique|length)==4 and all(.[]; .status=="completed" and .conclusion=="success")
+              ' >/dev/null
+              accepted=true
+              break
+            fi
+            sleep 15
+          done
+          test "$accepted" = true
+          echo "P0249_WORKER_INVENTORY_EXACT_MAIN_CI=PASS_4_OF_4"
+      - name: Dispatch updated protected read-only ownership inventory once
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          target=p0249-y1-worker-ownership-readonly.yml
+          prior="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$target/runs?event=workflow_dispatch&per_page=100")"
+          jq -e '.total_count == 1 and (.workflow_runs | length == 1) and
+            (.workflow_runs[0] | .id == 46237445568 and .run_attempt == 1 and
+             .head_sha == "78778350e58451e89124c1eacaed57b71c2a1ee1" and
+             .event == "workflow_dispatch" and .status == "completed" and .conclusion == "success")' <<< "$prior" >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/46237445568/jobs?per_page=100" | jq -e '
+            [.jobs[] | select(.name=="inventory" and .conclusion=="success")] |
+            length==1 and (.[0].steps |
+              any(.[]; .name=="Inspect exact DEV sites and nine worker registrations (read only)" and .conclusion=="success"))' >/dev/null
+          echo "P0249_PRIOR_WORKER_INVENTORY=VERIFIED"
+          current="$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)"
+          test "$current" = "$GITHUB_SHA" || { echo "Main advanced; refuse dispatch"; exit 2; }
+          jq -nc --arg sha "$GITHUB_SHA" '{ref:"main",inputs:{reviewed_main_sha:$sha}}' |
+            gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/$target/dispatches" --input -
+          echo "P0249_WORKER_INVENTORY_REFRESH=REQUESTED_NOT_ACTIVATED"

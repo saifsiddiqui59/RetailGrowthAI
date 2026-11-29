@@ -19,14 +19,14 @@ class DenialTests(unittest.TestCase):
         self.subjects = [({"slot": i}, shop, slot, None)
                          for i, (shop, (slot, _, _)) in enumerate(zip(self.shops, m.fixtures.ACCOUNTS))]
 
-    def run_cases(self, request, foreign=False):
+    def run_cases(self, request, foreign=False, report=lambda _: None):
         def read(bearer, sid):
             own = self.shops[bearer["slot"]]
             return [own] if sid == own["id"] or foreign else []
         with patch.object(m.parity, "bearer_token", side_effect=["a.payload.ZZ", "b.payload.ZZ"]), \
              patch.object(m.fixtures, "validate_memberships", return_value=True), \
              patch.object(m.fixtures, "read_shop", side_effect=read):
-            return m.verify_denials(self.subjects, request)
+            return m.verify_denials(self.subjects, request, report)
 
     def test_signed_private_and_invalid_write_only(self):
         request = Mock(side_effect=lambda method, path, token:
@@ -54,7 +54,24 @@ class DenialTests(unittest.TestCase):
 
     def test_private_absence_is_not_positive_download(self):
         request = Mock(side_effect=lambda method, path, token:
-                       (503, {}) if path.endswith("/download") else m.NOT_FOUND)
+                       m.UNAUTHORIZED if method != "GET" else
+                       (503, {"error": "POSTER_RENDER_NOT_CONFIGURED"}) if "/poster-jobs/" in path else m.NOT_FOUND)
+        reports = []
         with self.assertRaises(RuntimeError):
-            self.run_cases(request)
-        self.assertEqual(request.call_count, 2)
+            self.run_cases(request, report=reports.append)
+        self.assertEqual(request.call_count, 11)
+        self.assertIn("P0249_Y1_INVALID_WRITE_SUBCHECK=PASS_8", reports)
+        self.assertEqual(reports[-1], "P0249_Y1_DENIAL_PROBE=A:POSTER_STATUS:FAIL:HTTP_503:POSTER_RENDER_NOT_CONFIGURED")
+
+    def test_untrusted_response_body_and_exception_redacted(self):
+        for response, expected in (
+                ((500, {"error": "secret-token"}), "HTTP_500:OTHER"),
+                (RuntimeError("secret-token"), "UNCLASSIFIED")):
+            reports = []
+            request = Mock(side_effect=response if isinstance(response, Exception) else None,
+                           return_value=response)
+            with self.assertRaises(RuntimeError):
+                self.run_cases(request, report=reports.append)
+            self.assertTrue(reports[-1].endswith(expected))
+            self.assertNotIn("secret-token", str(reports))
+            self.assertEqual(request.call_count, 1)

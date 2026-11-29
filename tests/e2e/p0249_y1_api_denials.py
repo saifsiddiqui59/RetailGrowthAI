@@ -7,7 +7,7 @@ Writes here have no valid credentials or valid payload. No retries.
 import json
 import time
 import uuid
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.request import Request
 
 import p0249_retained_y1_campaign_parity as parity
@@ -49,7 +49,7 @@ def _request(method, path, token):
     return status, body
 
 
-def verify_denials(subjects, request=_request):
+def validate_subjects(subjects):
     fixtures.require(len(subjects) == 2 and {s[2] for s in subjects} == {"a", "b"},
                      "TWO_RETAINED_SUBJECTS_REQUIRED")
     fixtures.require(len({s[1]["id"] for s in subjects}) == 2 and
@@ -64,24 +64,62 @@ def verify_denials(subjects, request=_request):
                          and fixtures.read_shop(bearer, shop["id"]) == [shop]
                          and fixtures.read_shop(bearer, subjects[1-i][1]["id"]) == [],
                          "RETAINED_OWNER_SCOPE_REQUIRED")
+    return tokens
+
+
+SAFE_ERRORS = frozenset({"NOT_FOUND", "UNAUTHORIZED", "POSTER_RENDER_NOT_CONFIGURED",
+                         "RENDER_NOT_CONFIGURED", "SERVICE_NOT_CONFIGURED",
+                         "INTERNAL_ERROR", "SERVICE_UNAVAILABLE", "INVALID_REQUEST",
+                         "FORBIDDEN", "OUTPUT_NOT_READY", "OUTPUT_NOT_FOUND"})
+SAFE_TRANSPORT = frozenset({"HOSTED_RESPONSE_UNVERIFIED", "HOSTED_RESPONSE_BOUND_EXCEEDED",
+                            "HOSTED_JSON_INVALID", "INVALID_BEARER"})
+
+
+def checked_probe(request, method, path, token, expected, label, report):
+    # Only fixed route/credential labels, numeric HTTP status and allowlisted
+    # public enum are reported. Never log UUIDs, JWT, URL, or response body.
+    try:
+        result = request(method, path, token)
+    except (URLError, TimeoutError, OSError):
+        report("P0249_Y1_DENIAL_PROBE=" + label + ":TRANSPORT_FAILURE")
+        raise RuntimeError("Y1_PROBE_TRANSPORT_FAILURE") from None
+    except Exception as exc:
+        reason = str(exc) if str(exc) in SAFE_TRANSPORT else "UNCLASSIFIED"
+        report("P0249_Y1_DENIAL_PROBE=" + label + ":" + reason)
+        raise RuntimeError("Y1_PROBE_RESPONSE_UNVERIFIED") from None
+    status, body = result if isinstance(result, tuple) and len(result) == 2 else (None, None)
+    code = str(status) if type(status) is int and 100 <= status <= 599 else "UNKNOWN"
+    error = body.get("error") if isinstance(body, dict) else None
+    safe_error = error if isinstance(error, str) and error in SAFE_ERRORS else "OTHER"
+    passed = result == expected
+    report("P0249_Y1_DENIAL_PROBE=" + label + ":" +
+           ("PASS" if passed else "FAIL") + ":HTTP_" + code + ":" + safe_error)
+    fixtures.require(passed, "Y1_PROBE_EXPECTATION_FAILED")
+
+
+def verify_denials(subjects, request=_request, report=lambda _: None):
+    tokens = validate_subjects(subjects)
+    report("P0249_Y1_DENIAL_SCOPE=PASS")
     counts = {"signed_missing_private": 0, "invalid_write_denied": 0}
-    for i, (_, shop, _, _) in enumerate(subjects):
-        def absent(kind):
-            return str(uuid.uuid5(uuid.NAMESPACE_URL, fixtures.MARK + ":y1-denial:" + kind + ":" + shop["id"]))
-        cid, day = absent("campaign"), absent("day")
-        for path in ("/api/render-jobs/" + absent("render"),
-                     "/api/render-jobs/" + absent("render") + "/download",
-                     "/api/poster-jobs/" + absent("poster"),
-                     "/api/poster-jobs/" + absent("poster") + "/download"):
-            fixtures.require(request("GET", path, tokens[i]) == NOT_FOUND,
-                             "SIGNED_PRIVATE_ABSENCE_NOT_DENIED")
-            counts["signed_missing_private"] += 1
-        # Invalid credentials and empty JSON: never submit an accepted campaign,
-        # actual draft change, or render request, even to a retained own shop.
+    def absent(shop, kind):
+        return str(uuid.uuid5(uuid.NAMESPACE_URL, fixtures.MARK + ":y1-denial:" + kind + ":" + shop["id"]))
+    # Prove both users' missing/modified credential write denials first.
+    # Keep valid signed GET checks separate; no valid write token is sent.
+    for i, (_, shop, slot, _) in enumerate(subjects):
+        cid, day = absent(shop, "campaign"), absent(shop, "day")
         for method, path in (("POST", "/api/campaigns"),
                              ("PATCH", "/api/campaigns/" + cid + "/days/" + day)):
-            for token in (None, parity.changed_signature(tokens[i])):
-                fixtures.require(request(method, path, token) == UNAUTHORIZED,
-                                 "INVALID_WRITE_NOT_DENIED")
+            for kind, token in (("MISSING", None), ("MODIFIED", parity.changed_signature(tokens[i]))):
+                checked_probe(request, method, path, token, UNAUTHORIZED,
+                              slot.upper() + ":" + method + ":" + kind, report)
                 counts["invalid_write_denied"] += 1
+    report("P0249_Y1_INVALID_WRITE_SUBCHECK=PASS_8")
+    for i, (_, shop, slot, _) in enumerate(subjects):
+        for kind, path in (("RENDER_STATUS", "/api/render-jobs/" + absent(shop, "render")),
+                           ("RENDER_DOWNLOAD", "/api/render-jobs/" + absent(shop, "render") + "/download"),
+                           ("POSTER_STATUS", "/api/poster-jobs/" + absent(shop, "poster")),
+                           ("POSTER_DOWNLOAD", "/api/poster-jobs/" + absent(shop, "poster") + "/download")):
+            checked_probe(request, "GET", path, tokens[i], NOT_FOUND,
+                          slot.upper() + ":" + kind, report)
+            counts["signed_missing_private"] += 1
     return counts

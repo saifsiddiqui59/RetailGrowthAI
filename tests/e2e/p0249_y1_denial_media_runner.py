@@ -61,16 +61,19 @@ def run(env, report=lambda _: None):
             sessions.append(bearer)
             subjects.append((bearer, fixtures.expected_shop(slot, name, uid), slot, None))
         report("P0249_DENIAL_MEDIA_STAGE=SIGN_IN_PAIR:PASS")
-        # The denial checker preflights both ordinary signed OWNER memberships
-        # and reciprocal shop denial before making any Y1 request.
-        api = denials.verify_denials(subjects)
-        fixtures.require(api == {"signed_missing_private": 8, "invalid_write_denied": 8},
-                         "INCOMPLETE_Y1_DENIAL_PROOF")
-        report("P0249_DENIAL_MEDIA_STAGE=Y1_API_DENIALS:PASS")
+        # Before any storage GET or Y1 probe prove both exact ordinary
+        # signed owners and reciprocal shop denial. Run storage first so a
+        # disabled poster route cannot suppress independent storage evidence.
+        denials.validate_subjects(subjects)
+        report("P0249_DENIAL_MEDIA_STAGE=SCOPE:PASS")
         storage = verify_media(subjects)
         fixtures.require(storage == {"owned": 2, "foreign_denied": 2},
                          "INCOMPLETE_MEDIA_PROOF")
         report("P0249_DENIAL_MEDIA_STAGE=PRIVATE_STORAGE:PASS")
+        api = denials.verify_denials(subjects, report=report)
+        fixtures.require(api == {"signed_missing_private": 8, "invalid_write_denied": 8},
+                         "INCOMPLETE_Y1_DENIAL_PROOF")
+        report("P0249_DENIAL_MEDIA_STAGE=Y1_API_DENIALS:PASS")
     finally:
         primary_failed = sys.exc_info()[0] is not None
         cleanup_failed = False
