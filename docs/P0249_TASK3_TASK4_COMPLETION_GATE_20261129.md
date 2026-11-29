@@ -182,3 +182,14 @@ is modified. Existing active ZIP cannot pass revised source verification until
 an authorized inert package refresh and fresh successful stage receipt. F2-F4
 consumer must require global mock OFF and retained fixture flag ON. No live
 activation or rerun in this source patch; do not trigger old default stage ID.
+
+## Protected inert refresh
+Prior successful inert stage #46254795341 is still deployed. The refresh
+first verifies that exact owner, all nine disable flags, 46 index, no handoff
+markers, exclusive Flex listeners and empty planning queues. It then uses the
+existing rollback to restore the original 38 HTTP package, followed by the
+normal same-run protected 46 build/release and rollback path. Unexpected
+ownership or partial activation blocks before mutation. The stage confirmation
+is prefilled; only reviewed SHA must be entered. Retain the private release
+artifact for three days for the dependent planner receipt. No live operation
+in this source change.

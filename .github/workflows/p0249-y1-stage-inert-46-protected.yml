@@ -8,6 +8,7 @@ on:
         description: "Stage 46 functions, all nine worker disable flags true; no activation"
         required: true
         type: choice
+        default: "YES-P0249-DEV-Y1-STAGE-46-ALL-DISABLED"
         options: ["NO", "YES-P0249-DEV-Y1-STAGE-46-ALL-DISABLED"]
       reviewed_main_sha:
         description: "Exact independently reviewed current main commit SHA"
@@ -141,7 +142,7 @@ jobs:
             ${{ runner.temp }}/release/package.sha256
             ${{ runner.temp }}/release/source.sha
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 3
 
   release:
     needs: build-package
