@@ -13,10 +13,10 @@
     "main_merge": "manual-integration only"
   },
   "summary": {
-    "open_prs": 4,
+    "open_prs": 3,
     "by_feature": {
       "unclassified": 2,
-      "feature4": 2
+      "feature4": 1
     }
   },
   "entries": [
@@ -55,30 +55,6 @@
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1076"
     },
     {
-      "pr": 1156,
-      "title": "docs(F2→F4): record retained DEV two-shop acceptance",
-      "feature": "feature4",
-      "head_sha": "666bd9e0d210857b810339ff05c0a1668c56a415",
-      "base_branch": "main",
-      "work_owner": "manual-integration",
-      "priority": "P0",
-      "phase": "in-progress",
-      "checkpoint": {
-        "owner": "manual-integration-chat-f2-f4-saved-pair",
-        "head_sha": "666bd9e0d210857b810339ff05c0a1668c56a415",
-        "ci": "Exact head #46227331509 4/4; #1168 main #46227227463 4/4",
-        "next_action": "Merge reviewed docs only; no cloud action",
-        "feature_done": false
-      },
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1156",
-      "claim": {
-        "owner": "manual-integration-chat-f2-f4-saved-pair",
-        "head_sha": "666bd9e0d210857b810339ff05c0a1668c56a415",
-        "claimed_at": "2026-11-29T06:16:49.053Z",
-        "expires_at": "2026-11-29T07:46:49.053Z"
-      }
-    },
-    {
       "pr": 1169,
       "title": "test(F2→F4): protected read-only planner and CPU runtime inventory",
       "feature": "feature4",
@@ -91,8 +67,8 @@
         "owner": "manual-integration-chat-f2-f4-saved-pair",
         "head_sha": "b1092db089bf5d11332c33c8c9227e0dfa8d4b0d",
         "commits": 1,
-        "ci": "CI #46232972060 in_progress",
-        "next_action": "Exact head 4/4 then serialized source-only integration; observe protected read-only workflow's real result; no deployment changes",
+        "ci": "Main #46232773390 4/4; candidate #46232972060 1/4 successful",
+        "next_action": "Finish candidate 4/4 before normal source merge; retain original protected DEV diagnostic gate",
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1169"
