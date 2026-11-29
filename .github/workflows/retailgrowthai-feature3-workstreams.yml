@@ -1,0 +1,391 @@
+name: RetailGrowthAI Feature 3 consolidated workstream acceptance
+# Source/local acceptance only. No secrets, hosted endpoints, GPU or paid providers.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/retailgrowthai-feature3-workstreams.yml'
+      - 'frontend/src/features/creative/**'
+      - 'tests/frontend/feature3*.test.mjs'
+      - 'tests/api/test_feature3*.py'
+      - 'tests/media/test_feature3*.py'
+      - 'tests/infra/test_feature3*.py'
+      - 'tests/security/*feature3*'
+      - 'poster-engine/feature3*'
+      - 'azure-functions/campaign-api/feature3*'
+      - 'supabase/migrations/*feature3*'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: feature3-workstreams-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  a:
+    name: 'A — editor, save/reopen, private PNG, schema (source)'
+    runs-on: ubuntu-24.04
+    container: mcr.microsoft.com/playwright:v1.56.1-noble
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: /ms-playwright
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Install existing frontend dependencies
+        working-directory: frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f package-lock.json ]; then npm ci --no-audit --no-fund
+          else npm install --no-audit --no-fund; fi
+      - name: Required JavaScript contracts
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --test \
+            tests/frontend/feature3-compose.test.mjs \
+            tests/frontend/feature3-context.test.mjs \
+            tests/frontend/feature3-design.test.mjs \
+            tests/frontend/feature3-editor-source.test.mjs \
+            tests/frontend/feature3-konva-mount.test.mjs \
+            tests/frontend/feature3-local-backup.test.mjs \
+            tests/frontend/feature3-local-png.test.mjs \
+            tests/frontend/feature3-secure-api.test.mjs \
+            tests/frontend/feature3-workspace-scope.test.mjs \
+            tests/frontend/feature3-private-png-client.test.mjs \
+            tests/frontend/feature3-generated-history.test.mjs \
+            tests/frontend/feature3-generated-blob-scope.test.mjs \
+            tests/frontend/feature3-private-generated-download.test.mjs \
+            tests/frontend/feature3-review-inspector.test.mjs \
+            tests/security/feature3-dev-schema-readiness.test.mjs \
+            tests/security/feature3-migration-release-gate.test.mjs
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884
+        with:
+          version: '0.13.1'
+          enable-cache: false
+      - name: Required Python contracts and regression tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          uv python install 3.13
+          uv sync --project ai-agents
+          uv run --project ai-agents --with pytest --with "PyJWT[crypto]==2.10.1" --with "Pillow==13.0.0" --with "azure-functions==1.24.0" -- python -m pytest -q \
+            tests/api/test_feature3_v2_api.py \
+            tests/api/test_feature3_generated_image_history.py \
+            tests/api/test_feature3_current_output_rights.py \
+            tests/api/test_feature3_current_output_rights_adversarial.py \
+            tests/infra/test_feature3_offline_runtime_zip_closure.py \
+            tests/media/test_feature3_persistence.py \
+            tests/media/test_feature3_review_export.py \
+            tests/media/test_feature3_studio.py \
+            tests/api/test_feature3_private_binary_corrupt_pixels.py \
+            tests/api/test_feature3_private_binary_empty_idat.py \
+            tests/api/test_feature3_private_binary_full_chain.py \
+            tests/api/test_feature3_private_binary_header_collection.py \
+            tests/api/test_feature3_private_binary_http.py \
+            tests/api/test_feature3_private_binary_idat_payload.py \
+            tests/api/test_feature3_private_binary_ihdr.py \
+            tests/api/test_feature3_private_binary_mount.py \
+            tests/api/test_feature3_private_binary_palette_order.py \
+            tests/api/test_feature3_private_binary_reader_composition.py \
+            tests/api/test_feature3_private_binary_route.py \
+            tests/api/test_feature3_private_png_binding.py \
+            tests/api/test_feature3_private_png_blueprint.py \
+            tests/api/test_feature3_private_png_chunk_order.py \
+            tests/api/test_feature3_private_png_factory.py \
+            tests/api/test_feature3_private_png_http.py \
+            tests/api/test_feature3_private_png_http_adapter.py \
+            tests/api/test_feature3_private_png_live_verifier_boundary.py \
+            tests/api/test_feature3_private_png_palette_boundary.py \
+            tests/api/test_feature3_private_png_reader.py \
+            tests/api/test_feature3_private_png_reader_identity_types.py \
+            tests/api/test_feature3_private_png_rights_outage.py \
+            tests/api/test_feature3_private_png_route.py \
+            tests/api/test_feature3_private_png_route_backend_failure_isolation.py \
+            tests/api/test_feature3_private_png_route_backend_snapshot.py \
+            tests/api/test_feature3_private_png_route_composed_two_shop.py \
+            tests/api/test_feature3_private_png_route_cookie_boundary.py \
+            tests/api/test_feature3_private_png_route_feature_headers.py \
+            tests/api/test_feature3_private_png_route_header_enumeration.py \
+            tests/api/test_feature3_private_png_route_integration.py \
+            tests/api/test_feature3_private_png_route_malformed_request.py \
+            tests/api/test_feature3_private_png_route_png_envelope.py \
+            tests/api/test_feature3_private_png_route_registration.py \
+            tests/api/test_feature3_private_png_route_security_headers.py \
+            tests/api/test_feature3_private_png_runtime.py \
+            tests/api/test_feature3_private_png_tenant.py \
+            tests/api/test_feature3_private_png_transparency_contract.py \
+            tests/api/test_feature3_private_png_verifier_anchor_rotation.py
+      - name: Real Chromium, isolated mocked retailer poster journey
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm --prefix frontend run build
+          timeout --signal=TERM --kill-after=10s 180s npm --prefix frontend/e2e install --no-audit --no-fund
+          cd frontend/e2e
+          node --input-type=module -e 'import {chromium} from "playwright"; import {existsSync} from "node:fs"; if (!chromium.executablePath().startsWith("/ms-playwright/") || !existsSync(chromium.executablePath())) throw Error("Chromium missing")'
+          npm test -- campaign-journey.spec.mjs --grep 'F3-09|F3-22|F3-13|local clothing poster controls'
+      - name: Source checkpoint only
+        run: echo 'SOURCE_TESTS_PASS; HOSTED_ACCEPTANCE=NOT_RUN; GPU=OFF' >> "$GITHUB_STEP_SUMMARY"
+  b:
+    name: 'B — product upload and model library (source)'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Install existing frontend dependencies
+        working-directory: frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f package-lock.json ]; then npm ci --no-audit --no-fund
+          else npm install --no-audit --no-fund; fi
+      - name: Required JavaScript contracts
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --test \
+            tests/frontend/feature3-product-preview.test.mjs \
+            tests/frontend/feature3-auth-host.test.mjs \
+            tests/frontend/feature3-private-preview.test.mjs \
+            tests/frontend/feature3-approved-models.test.mjs \
+            tests/frontend/feature3-model-workflow-api.test.mjs \
+            tests/frontend/feature3-indian-model-review.test.mjs
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884
+        with:
+          version: '0.13.1'
+          enable-cache: false
+      - name: Required Python contracts and regression tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          uv python install 3.13
+          uv sync --project ai-agents
+          uv run --project ai-agents --with pytest --with "PyJWT[crypto]==2.10.1" --with "Pillow==13.0.0" --with "azure-functions==1.24.0" -- python -m pytest -q \
+            tests/api/test_feature3_source_proof.py \
+            tests/api/test_feature3_private_source_proof.py \
+            tests/api/test_feature3_model_catalog_current_rights.py \
+            tests/api/test_feature3_model_original_registration.py \
+            tests/api/test_feature3_pending_model_import.py \
+            tests/api/test_feature3_model_review_authority.py \
+            tests/api/test_feature3_model_review_http.py \
+            tests/api/test_feature3_model_review_transport.py \
+            tests/media/test_feature3_model_library.py \
+            tests/media/test_feature3_model_catalog_projection.py \
+            tests/media/test_feature3_model_review_gate.py \
+            tests/media/test_feature3_model_evidence.py \
+            tests/media/test_feature3_worker_inputs.py \
+            tests/infra/test_feature3_retained_source_pair.py
+      - name: Source checkpoint only
+        run: echo 'SOURCE_TESTS_PASS; HOSTED_ACCEPTANCE=NOT_RUN; GPU=OFF' >> "$GITHUB_STEP_SUMMARY"
+  c:
+    name: 'C — durable queue and two-tenant security (source/local SQL)'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Install existing frontend dependencies
+        working-directory: frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f package-lock.json ]; then npm ci --no-audit --no-fund
+          else npm install --no-audit --no-fund; fi
+      - name: Required JavaScript contracts
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --test \
+            tests/frontend/feature3-auth-host.test.mjs \
+            tests/frontend/feature3-workspace-scope.test.mjs \
+            tests/frontend/feature3-model-workflow-api.test.mjs \
+            tests/frontend/feature3-private-png-client.test.mjs \
+            tests/security/supabase-client.test.mjs
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884
+        with:
+          version: '0.13.1'
+          enable-cache: false
+      - name: Required Python contracts and regression tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          uv python install 3.13
+          uv sync --project ai-agents
+          uv run --project ai-agents --with pytest --with "PyJWT[crypto]==2.10.1" --with "Pillow==13.0.0" --with "azure-functions==1.24.0" -- python -m pytest -q \
+            tests/api/test_feature3_gpu_outbox_recovery.py \
+            tests/api/test_feature3_gpu_queue_envelope.py \
+            tests/api/test_feature3_gpu_queue_publisher.py \
+            tests/api/test_feature3_gpuoff_queue_intake.py \
+            tests/api/test_feature3_gpuoff_queue_peek.py \
+            tests/api/test_feature3_gpu_service_transport.py \
+            tests/api/test_feature3_gpu_output_cas_transport.py \
+            tests/api/test_feature3_private_png_route_composed_two_shop.py \
+            tests/infra/test_feature3_retained_source_pair.py \
+            tests/media/test_feature3_gpu_lifecycle.py \
+            tests/media/test_feature3_gpu_job_contract.py
+      - uses: supabase/setup-cli@v3
+        with:
+          version: '2.84.2'
+      - name: Initialize isolated Supabase configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -f supabase/config.toml ]; then supabase init --yes; fi
+      - name: Start disposable Supabase Postgres and apply migrations
+        shell: bash
+        run: |
+          set -euo pipefail
+          log="$(mktemp)"
+          trap 'rm -f "$log"' EXIT
+          for attempt in 1 2 3; do
+            if supabase db start 2>&1 | tee "$log"; then
+              exit 0
+            fi
+            # GitHub runner sometimes receives a transient GHCR registry
+            # rate limit BEFORE SQL starts (e.g. main #39835674846).
+            # Genuine schema/migration errors remain fatal, never ignored.
+            if ! grep -Eiq 'failed to display json stream|error from registry|too many requests|rate limit|retry-after' "$log"; then
+              echo "::error::Non-registry Supabase startup failure; fail closed."
+              exit 1
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "::error::Registry startup failed after 3 bounded attempts."
+              exit 1
+            fi
+            echo "::warning::Transient Docker registry limit; retrying local Supabase startup."
+            supabase stop --no-backup || true
+            sleep "$((attempt * 12))"
+            : > "$log"
+          done
+      - name: Actual disposable Postgres RLS, storage and Feature3 SQL negatives
+        env:
+          PGPASSWORD: postgres
+          PGHOST: 127.0.0.1
+          PGPORT: '54322'
+          PGDATABASE: postgres
+          PGUSER: postgres
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$PGHOST" = 127.0.0.1
+          test "$PGPORT" = 54322
+          command -v psql
+          psql -X -v ON_ERROR_STOP=1 -f tests/security/rls_negative.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/security/storage_negative.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/security/draft_save_negative.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/security/upload_registration_negative.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/security/poster_feature3_current_model_review_proposal_negative.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/security/poster_feature3_evidence_commit_negative.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/security/poster_feature3_gpu_budget_negative.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/security/poster_feature3_gpu_outbox_recovery_negative.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/security/poster_feature3_gpu_output_cas_negative.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/security/poster_feature3_model_original_negative.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/security/poster_feature3_model_review_negative.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/security/poster_feature3_operator_evidence_proposal_negative.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/security/poster_feature3_pending_import_negative.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/security/poster_feature3_v2_negative.sql
+      - name: Stop disposable local database
+        if: always()
+        run: supabase stop --no-backup || true
+      - name: Source checkpoint only
+        run: echo 'SOURCE_TESTS_PASS; HOSTED_ACCEPTANCE=NOT_RUN; GPU=OFF' >> "$GITHUB_STEP_SUMMARY"
+  d:
+    name: 'D — cross-feature handoff, usage, Testing Chat (source)'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Install existing frontend dependencies
+        working-directory: frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f package-lock.json ]; then npm ci --no-audit --no-fund
+          else npm install --no-audit --no-fund; fi
+      - name: Required JavaScript contracts
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --test \
+            tests/frontend/feature3-v1-integration.test.mjs \
+            tests/frontend/feature-testing-trace.test.mjs \
+            tests/frontend/feature-trace-diagnostics.test.mjs \
+            tests/frontend/feature-trace-guidance.test.mjs \
+            tests/frontend/feature-trace-quality-analysis.test.mjs
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884
+        with:
+          version: '0.13.1'
+          enable-cache: false
+      - name: Required Python contracts and regression tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          uv python install 3.13
+          uv sync --project ai-agents
+          uv run --project ai-agents --with pytest --with "PyJWT[crypto]==2.10.1" --with "Pillow==13.0.0" --with "azure-functions==1.24.0" -- python -m pytest -q \
+            tests/media/test_feature3_bridge.py \
+            tests/media/test_feature3_consumer_packets.py \
+            tests/media/test_feature3_fashion_reference.py \
+            tests/media/test_feature3_worker_input_handoff.py \
+            tests/media/test_feature3_workflow.py \
+            tests/media/test_feature3_render_source_fence.py \
+            tests/api/test_feature3_gpu_operator_reconciliation.py \
+            tests/api/test_feature3_gpu_job_plan.py \
+            tests/api/test_feature3_prepaid_gpu_bridge.py \
+            tests/api/test_worker_trace_spans.py \
+            tests/media/test_feature3_private_output.py \
+            tests/media/test_feature3_private_evidence_io.py
+      - name: Source checkpoint only
+        run: echo 'SOURCE_TESTS_PASS; HOSTED_ACCEPTANCE=NOT_RUN; GPU=OFF' >> "$GITHUB_STEP_SUMMARY"
+  summary:
+    name: Workstream acceptance summary (hosted not run)
+    if: always()
+    needs: [a, b, c, d]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    env:
+      A: ${{ needs.a.result }}
+      B: ${{ needs.b.result }}
+      C: ${{ needs.c.result }}
+      D: ${{ needs.d.result }}
+    steps:
+      - name: Record actual job outcomes and distinct hosted gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            echo '## Feature 3 — consolidated source acceptance'
+            echo "Source SHA: $GITHUB_SHA"
+            echo '| Workstream | Source/local result | Hosted acceptance |'
+            echo '| --- | --- | --- |'
+            echo "| A editor and persistence | $A | NOT RUN |"
+            echo "| B product and model library | $B | NOT RUN |"
+            echo "| C queue and security | $C | NOT RUN |"
+            echo "| D cross-feature and usage | $D | NOT RUN |"
+            echo '| E GPU generation and virtual try-on | NOT RUN | GPU OFF |'
+            echo 'A green source workflow is not hosted acceptance or feature DONE. Required live tests remain in the workstream acceptance plan.'
+          } >> "$GITHUB_STEP_SUMMARY"
+          test "$A" = success && test "$B" = success && test "$C" = success && test "$D" = success
