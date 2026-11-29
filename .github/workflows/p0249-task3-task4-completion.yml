@@ -49,6 +49,7 @@ jobs:
           python3 -m unittest discover -s tests/infra -p 'test_p0249_handoff_retained_planner.py' -v
           python3 -m unittest discover -s tests/infra -p 'test_p0249_saved_write_ledger.py' -v
           python3 -m unittest discover -s tests/infra -p 'test_p0249_rendered_download_readback.py' -v
+          python3 -m unittest discover -s tests/infra -p 'test_p0249_task4_runtime_config.py' -v
   config:
     needs: preflight
     environment: dev
@@ -167,6 +168,7 @@ jobs:
       contents: read
       id-token: write
     env:
+      GITHUB_ENVIRONMENT: dev
       AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
       REVIEWED_MAIN_SHA: ${{ inputs.reviewed_main_sha }}
     steps:
@@ -180,9 +182,12 @@ jobs:
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
       - name: Live worker ownership and planning queue inventory
         run: python3 ops/p0249-y1-cutover/inspect_worker_ownership.py
+      - name: Verify exclusive short-worker settings and bounded CPU job configuration
+        if: ${{ !cancelled() }}
+        run: python3 ops/p0249-y1-cutover/verify_task4_runtime_config.py
       - name: Require full Task 4 hosted acceptance (not yet implemented)
         run: |
-          echo 'BLOCKED: eight short workers exclusive on Y1, old listener drain, CPU worker lease/poison/rollback and private MP4 readback are not yet wired into this gate.'
+          echo 'BLOCKED: actual drain, active CPU image/secret provenance, lease/poison/rollback and private MP4 codec/execution proof remain.'
           exit 1
       - name: End Azure session
         if: always()

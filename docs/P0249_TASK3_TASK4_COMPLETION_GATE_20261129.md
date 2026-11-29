@@ -98,3 +98,17 @@ Reciprocal foreign and missing/modified JWT denials apply to both status and
 download. No rendering or job submission occurs; format-header checks do
 not replace full Task 4 FFprobe/decode and actual worker acceptance. Missing
 rendered fixtures fail closed. Source-only; no new hosted run.
+
+## Task 4 protected runtime configuration acceptance
+Prior #1198 head 200955f5 passed exact four-job #46249498567 and source
+artifact #46249498703. The new read-only gate independently checks exact
+38+8 registrations, eight Y1 flags active and corresponding Flex flags
+explicitly disabled, legacy long renderer disabled on Flex and absent on
+Y1, no duplicate potential consumers, shared exact planning storage. The
+separate CPU job is checked by exact DEV ARM identity and reviewed event
+configuration: immutable image reference, 1380s timeout, 0 replica retries,
+0–1 executions, 1 CPU/2 GiB, exact single queue rule and secret references.
+This reports configuration only, never execution, secret-value equality or
+drain. A separate protected activation/rollback and live render receipt must
+establish active image provenance, actual queue/lease/poison safety and MP4
+codec acceptance. No resource creation, key retrieval, paid call or GPU.
