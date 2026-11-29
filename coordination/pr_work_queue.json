@@ -215,20 +215,19 @@
       "pr": 1212,
       "title": "Feature #1 Phase 2: consolidated AI credits and subscription enhancement",
       "feature": "shared",
-      "head_sha": "85397ca8895052115ad0232a3b4d4e0495c96124",
+      "head_sha": "f2209ddb9debac2e77e867c2d667bf30a3af3e67",
       "base_branch": "main",
       "work_owner": "manual-integration",
       "priority": "P2",
-      "phase": "in-progress",
-      "claim": {
-        "owner": "manual-integration-chat-f1-credits",
-        "head_sha": "85397ca8895052115ad0232a3b4d4e0495c96124",
-        "claimed_at": "2026-11-29T12:45:23.264Z",
-        "expires_at": "2026-11-29T14:15:23.264Z"
-      },
+      "phase": "needs-triage",
+      "claim": null,
       "checkpoint": {
-        "head_sha": "85397ca8895052115ad0232a3b4d4e0495c96124",
-        "next_action": "Implement actual shared F5/F7 transactional credit receipt and terminal binding in existing PR; no duplicate job/ledger or hosted activation."
+        "owner": "manual-integration-chat-f1-credits",
+        "head_sha": "f2209ddb9debac2e77e867c2d667bf30a3af3e67",
+        "feature_done": false,
+        "evidence_status": "worker-reported-unverified",
+        "ci_reported": "Previous head 85397ca8 mandatory CI 4/4 passed; fresh F5/F7 credit transaction batch pending",
+        "next_action": "Verify exact-head SQL tests; adopt private receipt/lineage/terminal contract in actual feature coordinator transactions. No separate ledger, no GPU or activation."
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1212"
     },
