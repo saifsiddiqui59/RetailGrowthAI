@@ -215,19 +215,14 @@
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1186",
       "head_sha": "6f0ceb8a5a8ba70e46d0c20ecb00909c242c4a91",
       "phase": "postmerge",
-      "claim": {
-        "owner": "manual-integration-chat-feature3-batch2",
-        "head_sha": "6f0ceb8a5a8ba70e46d0c20ecb00909c242c4a91",
-        "claimed_at": "2026-11-29T09:14:58.834Z",
-        "expires_at": "2026-11-29T10:44:58.834Z"
-      },
+      "claim": null,
       "checkpoint": {
         "recorded_at": "2026-11-29T09:15:34.040Z",
         "owner": "manual-integration-chat-feature3-batch2",
         "head_sha": "6f0ceb8a5a8ba70e46d0c20ecb00909c242c4a91",
         "merge_sha": "ecdb830e931f1069e2608617ddb0dfc226db3143",
-        "ci_reported": "Exact-head 4/4; merged, fresh main CI pending",
-        "next_action": "Verify postmerge and consolidated integrated source acceptance; hosted work remains pending.",
+        "ci_reported": "Exact merge SHA #46246511276 four mandatory jobs PASS",
+        "next_action": "Source integrated; consolidated rerun against current main pending.",
         "evidence_status": "worker-reported-unverified"
       }
     },
@@ -425,15 +420,18 @@
       "base_branch": "main",
       "work_owner": "schedule-f3",
       "priority": "P0",
-      "phase": "test",
-      "claim": null,
+      "phase": "in-progress",
+      "claim": {
+        "owner": "manual-integration-chat-feature3-batch2",
+        "head_sha": "8e0a0d68bf737d28dc9672d03ee17a65bfc54297",
+        "claimed_at": "2026-11-29T09:22:35.367Z",
+        "expires_at": "2026-11-29T10:52:35.367Z"
+      },
       "checkpoint": {
         "owner": "manual-integration-chat-feature3-batch2",
         "head_sha": "8e0a0d68bf737d28dc9672d03ee17a65bfc54297",
-        "recorded_at": "2026-11-29T09:14:20.177Z",
-        "ci_reported": "First run B/C/D PASS; A Python failed on missing DejaVu in browser image. Corrected runner placement, all test files unchanged. New exact-head CI pending.",
-        "next_action": "Verify all A prerequisite/browser + B/C/D jobs, inspect skips, integrate #1186 before final integrated acceptance.",
-        "evidence_status": "worker-reported-unverified"
+        "ci_reported": "Consolidated #46246378358 all 6 jobs PASS; A 2 media skips and D 1 skip must be addressed before source closure",
+        "next_action": "Reuse existing pinned FFmpeg install for A/D; fail on skipped required tests; verify integrated BCD revision."
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1199"
     }
