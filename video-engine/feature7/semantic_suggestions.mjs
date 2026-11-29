@@ -7,7 +7,10 @@
  */
 import {EditValidationError} from './autobroll_semantics.mjs';
 const ensure=(condition,message)=>{if(!condition) throw new EditValidationError(message);};
-const TOKEN=/[\p{L}\p{N}]+/gu;
+const TOKEN=/[\p{L}\p{N}][\p{L}\p{N}\p{M}]*(?:['’][\p{L}\p{N}][\p{L}\p{N}\p{M}]*)*/gu;
+// Preserve Indic vowel signs and canonical Unicode equivalence, rather than
+// splitting distinct Hindi/Marathi words into the same base-letter fragments.
+const tokenize=text=>text.normalize('NFC').toLocaleLowerCase('en').match(TOKEN)??[];
 const UNSAFE_WORD=/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069\ufeff]/u;
 // Validate the entire source clock even when no cutaway is selected. A review
 // suggestion must not hide malformed trailing words behind a cue-count limit.
@@ -26,7 +29,7 @@ function validateWordTimeline(words) {
 }
 function normalizeWords(words) {
   validateWordTimeline(words);
-  return words.flatMap(w=>w.word.toLocaleLowerCase('en').match(TOKEN)??[]);
+  return words.flatMap(w=>tokenize(w.word));
 }
 const jaccard=(a,b)=> {
   const sa=new Set(a),sb=new Set(b);
@@ -111,10 +114,12 @@ export function suggestOwnedCutaways({shop_id,words,approved_assets,max_cues=3}=
   }
   for(let i=0;i<words.length && cues.length<max_cues;i++){
     const w=words[i];
-    const token=normalizeWords([w])[0];
+    const spokenTokens=tokenize(w.word);
+    // A multi-token ASR segment cannot establish an exact single-word cue.
+    const token=spokenTokens.length===1?spokenTokens[0]:null;
     if(!token || used.has(token))continue;
     const asset=approved_assets.find(a=>a.keywords.some(k=>
-      k.toLocaleLowerCase('en')===token));
+      k.normalize('NFC').toLocaleLowerCase('en')===token));
     if(!asset)continue;
     // Strictly within the current spoken-word span, so Feature4 can later
     // anchor to the user's clip. Time is proposed, not an inserted overlay.
