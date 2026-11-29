@@ -110,21 +110,40 @@ host.ready.then(()=>{window.__ready=true;},
   ()=>{window.__loadError=true;window.__ready=true;});
 </script></body></html>`
 
-async function openReviewer(page,{role='EDITOR',width=390,host=false,mode='normal'}={}){
+
+const reactHostHtml=hostHtml
+  .replace("const host=mountPrivateReviewHost({target:document.getElementById('review'),",
+    "import {mountReactReview} from '/e2e/fixtures/feature7-react-review-harness.jsx';\nconst host=mountReactReview({")
+  .replace("window.__dispose=()=>host.destroy();",
+    "window.__dispose=()=>host.destroy();window.__changeScope=host.changeScope;")
+
+async function openReviewer(page,{role='EDITOR',width=390,host=false,mode='normal',reactMount=false}={}){
   await page.setViewportSize({width,height:844})
   const browserErrors=[]
   page.on('pageerror',e=>browserErrors.push(e.message))
+  if(reactMount){
+    // Restrict the fixture's outside-frontend Vite module requests to the
+    // existing explicit F7 allowlist, not a broader server.fs.allow.
+    await page.route(/\/\@fs\/.*\/video-engine\/feature7\//,async route=>{
+      const name=path.basename(new URL(route.request().url()).pathname)
+      if(!allowed.has(name))return route.abort()
+      if(name.endsWith('.css'))return route.fulfill({status:200,
+        contentType:'text/javascript',body:'export default {};'})
+      return route.fulfill({status:200,contentType:'text/javascript; charset=utf-8',
+        body:fs.readFileSync(path.join(moduleDir,name),'utf8')})
+    })
+  }
   await page.route(origin+'/__f7/**',async route=>{
     const url=new URL(route.request().url())
     if(url.pathname==='/__f7/review')
-      return route.fulfill({status:200,contentType:'text/html; charset=utf-8',body:url.searchParams.get('host')==='1'?hostHtml:html})
+      return route.fulfill({status:200,contentType:'text/html; charset=utf-8',body:url.searchParams.get('react')==='1'?reactHostHtml:url.searchParams.get('host')==='1'?hostHtml:html})
     const name=url.pathname.slice('/__f7/'.length)
     if(!allowed.has(name))throw new Error('Unexpected Feature7 browser module '+name)
     const ext=name.endsWith('.css')?'text/css':'text/javascript'
     return route.fulfill({status:200,contentType:ext+'; charset=utf-8',
       body:fs.readFileSync(path.join(moduleDir,name),'utf8')})
   })
-  await page.goto('/__f7/review?role='+role+'&host='+(host?'1':'0')+'&mode='+mode)
+  await page.goto('/__f7/review?role='+role+'&host='+(host?'1':'0')+'&mode='+mode+'&react='+(reactMount?'1':'0'))
   if(mode!=='slow')await page.waitForFunction(()=>window.__ready===true)
   else await page.waitForFunction(()=>typeof window.__finishLoad==='function')
   expect(browserErrors).toEqual([])
@@ -276,5 +295,26 @@ test('F7 host fails closed on revoked or foreign authorization and uncertain wri
   await approve.click()
   await expect(approve).toBeEnabled()
   expect(await page.evaluate(()=>window.__writes.length)).toBe(1)
+  await page.evaluate(()=>window.__dispose())
+})
+
+test('F7 React mount: default off and foreign scope do not load; scope replacement revokes current preview',
+ async({page})=>{
+  await openReviewer(page,{reactMount:true,mode:'disabled'})
+  const panel=page.getByRole('region',{name:'Private footage review in Video Studio'})
+  await expect(panel).toHaveCount(0)
+  expect(await page.evaluate(()=>window.__calls)).toEqual([])
+  await page.evaluate(()=>window.__changeScope({enabled:true,shopId:'other-shop'}))
+  await expect(panel).toHaveCount(0)
+  expect(await page.evaluate(()=>window.__calls)).toEqual([])
+  await page.evaluate(()=>window.__changeScope({shopId:'browser-offline-shop'}))
+  await expect(panel.getByRole('heading',{name:'Review AI video edits'})).toBeVisible()
+  const url=await panel.locator('video').getAttribute('src')
+  expect(url).toMatch(/^blob:/)
+  expect(await page.evaluate(()=>window.__calls)).toEqual(['current','load','current'])
+  await page.evaluate(()=>window.__changeScope({userId:'other-user'}))
+  await expect(panel).toHaveCount(0)
+  expect(await page.evaluate(u=>fetch(u).then(r=>r.ok,()=>false),url)).toBe(false)
+  expect(await page.evaluate(()=>window.__writes.length)).toBe(0)
   await page.evaluate(()=>window.__dispose())
 })
