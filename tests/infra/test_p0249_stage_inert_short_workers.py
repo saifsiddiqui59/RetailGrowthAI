@@ -83,8 +83,10 @@ class InertStageTests(unittest.TestCase):
         with patch.object(m.guard,"verify"), patch.object(m.guard,"probe"), \
              patch.object(m,"connection_proof",return_value={"y1_exact_http_only_index":True}), \
              patch.object(m,"settings",side_effect=[s,s,after]), \
-             patch.object(m,"index",return_value=m.ALL_HTTP_FUNCTIONS), patch.object(m,"write") as write:
+             patch.object(m,"index",return_value=m.ALL_HTTP_FUNCTIONS), patch.object(m,"write") as write, \
+             patch.object(m,"remove_package_pointer") as remote:
             m.prepare(RUN)
+        remote.assert_called_once_with(RUN)
         write.assert_called_once_with({**m.baseline(s,m.ALL_HTTP_FUNCTIONS),m.OWNER:RUN,**{k:"true" for k in m.FLAGS}})
 
     def test_rollback_never_removes_flags_before_exact_38_and_health(self):
@@ -105,3 +107,32 @@ class InertStageTests(unittest.TestCase):
         self.assertEqual(calls[2][0],"remove")
         self.assertEqual(set(calls[2][1]),set(m.FLAGS)|set(m.MARKERS))
         self.assertEqual(calls[3],"health")
+
+    def test_remote_build_pointer_removal_requires_owned_disabled_baseline(self):
+        s=self.base()
+        before={**s,**m.baseline(s,m.ALL_HTTP_FUNCTIONS),m.OWNER:RUN,**{k:"true" for k in m.FLAGS}}
+        after={k:v for k,v in before.items() if k!="WEBSITE_RUN_FROM_PACKAGE"}
+        with patch.object(m,"settings",side_effect=[before,after]), \
+             patch.object(m,"index",return_value=m.ALL_HTTP_FUNCTIONS), patch.object(m,"mutate") as change:
+            m.remove_package_pointer(RUN)
+        change.assert_called_once_with(["delete","--setting-names","WEBSITE_RUN_FROM_PACKAGE"])
+        for invalid in ({**before,m.OWNER:"other"},{**before,m.FLAGS[0]:"false"},
+                        {**before,"WEBSITE_RUN_FROM_PACKAGE":URL+"other.zip"}):
+            with patch.object(m,"settings",return_value=invalid), \
+                 patch.object(m,"index",return_value=m.ALL_HTTP_FUNCTIONS), patch.object(m,"mutate") as change:
+                with self.assertRaises(RuntimeError):
+                    m.remove_package_pointer(RUN)
+                change.assert_not_called()
+
+    def test_rollback_from_absent_active_pointer_preserves_backup(self):
+        s=self.base()
+        initial={**s,**m.baseline(s,m.ALL_HTTP_FUNCTIONS),m.OWNER:RUN,**{k:"true" for k in m.FLAGS}}
+        del initial["WEBSITE_RUN_FROM_PACKAGE"]
+        restored={**initial,"WEBSITE_RUN_FROM_PACKAGE":URL+"38.zip"}
+        with patch.object(m.guard,"verify"), patch.object(m.guard,"probe"), \
+             patch.object(m,"settings",side_effect=[initial,restored,restored,s]), \
+             patch.object(m,"index",side_effect=[set(),m.ALL_HTTP_FUNCTIONS,m.ALL_HTTP_FUNCTIONS,m.ALL_HTTP_FUNCTIONS]), \
+             patch.object(m,"write") as write, patch.object(m,"remove"), \
+             patch.object(m.subprocess,"run",return_value=SimpleNamespace(returncode=0)):
+            m.rollback(RUN)
+        write.assert_called_once_with({"WEBSITE_RUN_FROM_PACKAGE":URL+"38.zip"})

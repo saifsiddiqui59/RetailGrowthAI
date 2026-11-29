@@ -107,6 +107,26 @@ def write(values, runner=subprocess.run):
         mutate(["set", "--settings", "@" + str(path)], runner)
 
 
+def remove_package_pointer(run):
+    # Linux Y1 Oryx remote builds require removal of the active external ZIP
+    # pointer. The exact rollback URI and all disable flags must exist first.
+    current = settings()
+    owned(current, run)
+    if (current.get("WEBSITE_RUN_FROM_PACKAGE") != current[BACKUP]
+            or current.get("ENABLE_ORYX_BUILD") != "true"
+            or current.get("SCM_DO_BUILD_DURING_DEPLOYMENT") != "true"
+            or index() != ALL_HTTP_FUNCTIONS):
+        raise RuntimeError("REMOTE_BUILD_BASELINE_NOT_VERIFIED")
+    mutate(["delete", "--setting-names", "WEBSITE_RUN_FROM_PACKAGE"])
+    after = settings()
+    owned(after, run)
+    if ("WEBSITE_RUN_FROM_PACKAGE" in after
+            or after.get(BACKUP) != current[BACKUP]
+            or after.get("ENABLE_ORYX_BUILD") != "true"
+            or after.get("SCM_DO_BUILD_DURING_DEPLOYMENT") != "true"):
+        raise RuntimeError("REMOTE_BUILD_MODE_NOT_VERIFIED")
+
+
 def remove(names, runner=subprocess.run):
     if not names or set(names) - (set(FLAGS) | set(MARKERS)):
         raise RuntimeError("UNAPPROVED_STAGE_DELETE")
@@ -137,7 +157,8 @@ def prepare(run):
         raise RuntimeError("ROLLBACK_PACKAGE_NOT_RETAINED")
     if index() != ALL_HTTP_FUNCTIONS:
         raise RuntimeError("UNEXPECTED_PREDEPLOY_INDEX")
-    print("P0249_INERT_STAGE_PREPARED=ALL_NINE_DISABLED_38_BACKUP_PINNED", flush=True)
+    remove_package_pointer(run)
+    print("P0249_INERT_STAGE_PREPARED=ALL_NINE_DISABLED_38_BACKUP_PINNED_REMOTE_BUILD_READY", flush=True)
 
 
 def verify(run):
@@ -167,6 +188,9 @@ def rollback(run):
         print("P0249_INERT_STAGE_ROLLBACK=UNCHANGED_38_NO_WRITE", flush=True)
         return
     absent = owned(s, run)
+    # During Oryx deployment the active ZIP pointer may be absent and the
+    # host index temporarily empty. Owned backup and disabled flags are
+    # mandatory; unknown/long-render registration still blocks mutation.
     index()
     write({"WEBSITE_RUN_FROM_PACKAGE": s[BACKUP]})
     after = settings()
