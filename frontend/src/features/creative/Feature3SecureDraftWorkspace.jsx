@@ -2,13 +2,13 @@
  * Source-only: requires coordinator to supply feature3Api + registered private images.
  * No blind POST retries, no browser status promotion and no signed PNG claims.
  */
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import Feature3StudioPanel from './Feature3StudioPanel.jsx'
 import Feature3ReadOnlyReview from './Feature3ReadOnlyReview.jsx'
 import {createFeature3ReviewSnapshot} from './feature3-review-snapshot.mjs'
 import { validateFeature3Design } from './feature3-design.mjs'
 import { feature3ContextKey } from './feature3-context.mjs'
-import { createFeature3DraftWriteGuard } from './feature3-draft-write-guard.mjs'
+import { sharedFeature3DraftWriteGuard } from './feature3-draft-write-guard.mjs'
 import {scopedFeature3WorkspaceValue,currentFeature3WorkspaceRequest,createFeature3WorkspaceReadGate,feature3DraftMediaReady} from './feature3-workspace-scope.mjs'
 
 export default function Feature3SecureDraftWorkspace({
@@ -21,7 +21,6 @@ export default function Feature3SecureDraftWorkspace({
   const [reviewState,setReviewState] = useState({scope:scopeKey,provider:feature3Api,value:null})
   const [messageState,setMessageState] = useState({scope:scopeKey,provider:feature3Api,value:''})
   const [busyState,setBusyState] = useState({scope:scopeKey,provider:feature3Api,value:false})
-  const [uncertainState,setUncertainState] = useState({scope:scopeKey,provider:feature3Api,value:false})
   const [checkedHistoryState,setCheckedHistoryState] = useState({scope:scopeKey,provider:feature3Api,value:false})
   // Scope at render time, not only in a later useEffect cleanup: no stale
   // private job/draft/revision can appear on the first paint of a new shop/day.
@@ -43,11 +42,19 @@ export default function Feature3SecureDraftWorkspace({
   if (!readGate.current) readGate.current=createFeature3WorkspaceReadGate()
   const ticket=useRef({scope:scopeKey,provider:feature3Api,designId:null,revision:0})
   const pending=useRef({scope:scopeKey,provider:feature3Api,active:false})
-  const writeGuard=useRef(null)
-  if (!writeGuard.current) writeGuard.current=createFeature3DraftWriteGuard()
+  // Hold the exact provider guard in each closure; an old asynchronous
+  // POST must settle its own ticket, never a replacement provider's ticket.
+  const writeGuard=useMemo(()=>({current:sharedFeature3DraftWriteGuard(feature3Api)}),[feature3Api])
+  const [,refreshGuard]=useState(0)
+  useEffect(()=>{
+    const unsubscribe=writeGuard.current.subscribe(()=>refreshGuard(value=>value+1))
+    // Catch a previous mount's settlement between render and subscription.
+    refreshGuard(value=>value+1)
+    return unsubscribe
+  },[writeGuard])
   const writeStatus=writeGuard.current.status(scopeKey,feature3Api)
   const busy=stateBusy || writeStatus.busy
-  const uncertain=writeStatus.uncertain || scopedFeature3WorkspaceValue(uncertainState,scopeKey,false,feature3Api)
+  const uncertain=writeStatus.uncertain
   const historyChecked=writeStatus.historyChecked && scopedFeature3WorkspaceValue(checkedHistoryState,scopeKey,false,feature3Api)
   const currentScope=visit=>mounted.current && activeScope.current===visit
   useEffect(()=>{
@@ -55,8 +62,8 @@ export default function Feature3SecureDraftWorkspace({
     // Invalidate prior session/day reads before any later async continuation.
     readGate.current.cancel()
     writeGuard.current.select(scopeKey,feature3Api)
-    const previousWrite=writeGuard.current.status(scopeKey,feature3Api)
-    setUncertainState({scope:scopeKey,provider:feature3Api,value:previousWrite.uncertain})
+    // A remounted view must obtain fresh history before deliberate recovery.
+    writeGuard.current.invalidateHistory(scopeKey,feature3Api)
     setCheckedHistoryState({scope:scopeKey,provider:feature3Api,value:false})
     ticket.current={scope:scopeKey,provider:feature3Api,designId:null,revision:0}
     pending.current={scope:scopeKey,provider:feature3Api,active:false}
@@ -139,7 +146,6 @@ export default function Feature3SecureDraftWorkspace({
         if (!writeGuard.current.resolveDeliberately(scopeKey,feature3Api)) {
           throw Error('Read fresh private history before resolving an uncertain save')
         }
-        setUncertainState({scope:scopeKey,provider:feature3Api,value:false})
         setCheckedHistoryState({scope:scopeKey,provider:feature3Api,value:false})
       }
       ticket.current = {scope:scopeKey,provider:feature3Api,designId:chosen.id,revision:chosen.revision}
@@ -157,7 +163,6 @@ export default function Feature3SecureDraftWorkspace({
         !writeGuard.current.resolveDeliberately(scopeKey,feature3Api)) return
     ticket.current={scope:scopeKey,provider:feature3Api,designId:null,revision:0}
     setReopenedState({scope:scopeKey,provider:feature3Api,value:null})
-    setUncertainState({scope:scopeKey,provider:feature3Api,value:false})
     setCheckedHistoryState({scope:scopeKey,provider:feature3Api,value:false})
     setMessage('New draft deliberately selected after checking private history. An earlier uncertain save may exist as a separate draft.')
   }
@@ -207,7 +212,6 @@ export default function Feature3SecureDraftWorkspace({
     } catch (error) {
       if (attemptedPost) {
         if (writeGuard.current.unknownAfterPost(writeTicket) && currentScope(visit)) {
-          setUncertainState({scope,provider,value:true})
           setCheckedHistoryState({scope,provider,value:false})
         }
       } else writeGuard.current.abortBeforePost(writeTicket)
@@ -221,7 +225,6 @@ export default function Feature3SecureDraftWorkspace({
       // only generic guard state, never its design ID, revision or message.
       if(mounted.current && activeScope.current.scopeKey===scope && activeScope.current.feature3Api===provider) {
         const outcome=writeGuard.current.status(scope,provider)
-        setUncertainState({scope,provider,value:outcome.uncertain})
         setCheckedHistoryState({scope,provider,value:outcome.historyChecked})
         if (!outcome.busy && !readGate.current.busy()) setBusy(false)
       }

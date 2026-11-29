@@ -8,3 +8,6 @@ Source review based on main 0411aa974b43095f0730ed79125a643a11fb5346, separate f
 - Limitation: component-local protection does not persist across a full unmount/page reload or replacement of the signed API object. Hosted cross-session and durable server idempotency acceptance remain separate. No automatic replay added; server JWT/RLS/CAS remains authoritative.
 
 Exact-head full CI and latest-main review pending. No hosted deployment, cloud mutation, paid model, GPU, PROD, or WineShopPOS changes. Original F3-09/F3-13 acceptance unchanged.
+
+## Mounted-workspace correction
+The real PosterStudio keys its child by campaign/day and can hide it, so a component-local ref alone cannot retain pending/uncertain state. This follow-up reuses a provider-keyed in-memory guard across those remounts and subscribes current views to generic state changes. Old mounts settle only their own tickets, and new mounts must read fresh history before recovery. No browser-persistent data or API-session replacement continuity is claimed. Exact updated-head CI required.
