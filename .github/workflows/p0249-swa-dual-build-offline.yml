@@ -1,0 +1,49 @@
+name: "RetailGrowthAI #249 offline DEV frontend cutover and rollback builds"
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/p0249-swa-dual-build-offline.yml'
+      - 'scripts/deploy/verify_p0249_swa_build.py'
+      - 'scripts/deploy/verify_p0249_swa_origin.py'
+      - 'tests/infra/test_p0249_swa_build.py'
+      - 'frontend/**'
+permissions:
+  contents: read
+concurrency:
+  group: p0249-swa-dual-build-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - name: Offline origin verification tests
+        run: python3 -m unittest discover -s tests/infra -p 'test_p0249_swa_*.py' -v
+      - name: Install existing frontend dependencies
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+      - name: Build both exact DEV origin variants without modifying tracked configuration
+        working-directory: frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -Fxq 'VITE_CAMPAIGN_API_BASE_URL=https://rgai-dev-functions-d4e5ddbd.azurewebsites.net' .env.production
+          VITE_CAMPAIGN_API_BASE_URL=https://rgai-dev-y1-p0249-d4e5ddbd.azurewebsites.net npm run build -- --outDir "$RUNNER_TEMP/y1-dist"
+          VITE_CAMPAIGN_API_BASE_URL=https://rgai-dev-functions-d4e5ddbd.azurewebsites.net npm run build -- --outDir "$RUNNER_TEMP/flex-dist"
+          git diff --exit-code -- .env.production
+      - name: Verify all emitted JS and SPA fallback for both builds (no upload)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/deploy/verify_p0249_swa_build.py --dist "$RUNNER_TEMP/y1-dist" --expected y1
+          python3 scripts/deploy/verify_p0249_swa_build.py --dist "$RUNNER_TEMP/flex-dist" --expected flex
+          echo 'P0249_FRONTEND_CUTOVER_OR_ROLLBACK_EXECUTED=false'
