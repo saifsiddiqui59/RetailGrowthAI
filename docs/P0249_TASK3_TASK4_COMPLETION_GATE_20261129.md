@@ -154,3 +154,199 @@ that completed run. All full-gate modes still require both actual Task 3/4
 jobs to pass, and their remaining explicit blockers are preserved. No hosted
 execution or approval change. Earlier source tests were green; the new head
 needs exact CI and successful workflow registration.
+
+## Owner-requested dispatch form defaults
+Protected inert stage #46254795341 succeeded at 11443ec9, with both package and
+release jobs passing; fresh main #46254641439 passed 4/4. Default the manual
+completion workflow to the planner-only handoff and this specific stage ID so
+the owner needs to enter only the reviewed current main SHA. The manual action,
+protected DEV environment, exact run/digest/source checks, disable/drain and
+rollback gates are unchanged. No automatic execution or permission change.
+The stage artifact expires; a stale/missing receipt must still fail closed.
+This source-only form change requires fresh main CI and does not change the
+hosted worker package. Tracker remains 2/7.
+
+## Live planner failure and fixture-only repair
+#46256178713 preflight, artifact retrieval, Azure identity and exact active ZIP
+verification passed. The planner failed before any settings mutation at the
+idle-database gate. Read-only DEV SQL confirmed four shops, only two marked
+retained fixture owners; one additional shop has active OWNER membership. All
+four durable active-job/outbox counts were zero. No shop deletion, membership
+change or global mock enable is acceptable. Repair the retained fixture flag to
+authorize the deterministic provider only after the exact existing worker-side
+fixture checks, independently of the global mock flag. Require both Flex and
+Y1 ordinary mock/Foundry/real-AI configuration OFF before handoff, preserve
+normal nonfixture provider behavior, and keep all DEV job/queue idle checks.
+The two verified fixture shop rows are selected individually; no customer data
+is modified. Existing active ZIP cannot pass revised source verification until
+an authorized inert package refresh and fresh successful stage receipt. F2-F4
+consumer must require global mock OFF and retained fixture flag ON. No live
+activation or rerun in this source patch; do not trigger old default stage ID.
+
+## Protected inert refresh
+Prior successful inert stage #46254795341 is still deployed. The refresh
+first verifies that exact owner, all nine disable flags, 46 index, no handoff
+markers, exclusive Flex listeners and empty planning queues. It then uses the
+existing rollback to restore the original 38 HTTP package, followed by the
+normal same-run protected 46 build/release and rollback path. Unexpected
+ownership or partial activation blocks before mutation. The stage confirmation
+is prefilled; only reviewed SHA must be entered. Retain the private release
+artifact for three days for the dependent planner receipt. No live operation
+in this source change.
+
+## Owner-delegated planner dispatch after successful refresh
+Protected inert refresh #46258630570 and fresh main #46258501094 passed.
+Owner explicitly requested assistant dispatch. The one-shot source workflow
+uses GitHub Actions write permission only, no cloud secrets; pins reviewed
+source, waits exact main 4/4, verifies fresh unexpired stage artifact and
+latest prior failed dispatch, and issues only the existing protected workflow
+with the reviewed SHA and exact new stage. No automatic retries. DEV approval,
+active ZIP, drain, single-owner and rollback guards remain in target workflow.
+Default stage is refreshed to #46258630570. Dispatch is not activation proof.
+
+## Second planner activation failure: existing provider configuration
+Delegated #46261520745 and fresh main #46261520722 passed; actual protected
+planner #46261883104 failed before stage digest or any settings mutation with
+PAID_OR_INVALID_PLANNER_CONFIGURATION. Historical project-state #72 records
+existing Flex-only Foundry configuration and mock=false; current exact setting
+presence has not been proven by the sanitized receipt. Do not remove/copy
+provider credentials, disable a serving ordinary provider, or activate global
+mock just to pass this gate. Add allowlisted per-host configuration categories
+(ABSENT/PARTIAL/COMPLETE and flag ON/OFF/INVALID), equality boolean only; no
+secret values. The guard remains fail-closed. If existing ordinary provider
+is configured, full shared-queue cutover must preserve normal tenant behavior
+with an explicitly reviewed cost-controlled provider migration, or use a
+separate fixture-only queue with Flex unchanged. Two additional DEV shops are
+not test fixtures. No automatic retry, paid calls, GPU or cloud mutations.
+
+### Non-mutating provider inspection
+The protected completion gate now also accepts YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE.
+It retains the exact repository/main/SHA, DEV environment and ARM identity/core
+connection checks, returns only a fixed configuration category matrix, skips
+package download and all listener/config/database/tenant writes, and explicitly
+reports that both tasks remain open. This permits diagnosis without a third
+activation attempt. It does not copy or enable a provider. The ordinary provider
+must be preserved by the eventual migration; any added paid inference capability
+needs separate explicit review and a proven cost guard. No paid test calls.
+
+### Owner-delegated diagnostic dispatch
+The default completion-gate mode is now READ-PLANNER-PROFILE, not worker activation. Reuse the existing one-shot bridge with exact new source pins, exact main 4/4, successful stage #46258630570 and latest prior failure #46261883104. Its only dispatch is the protected read-only profile. No activation retry, config change, paid inference, tenant write, or new infrastructure. Existing DEV approval remains intact; tasks 3/4 stay open. Source CI and actual profile receipt are separate evidence.
+
+## Live provider profile confirmed and consolidated migration prerequisite
+Protected read-only #46266006114 passed: Flex Foundry COMPLETE, global mock OFF,
+Feature2 real AI flag ABSENT, retained flag ABSENT; Y1 all ABSENT, no provider
+value match. No live mutation. The existing legacy campaign worker selected a
+configured Azure provider without the newer Feature2 spend reservation. Do not
+copy credentials and enable that unmetered path on Y1. Source candidate adds a
+separate OFF-by-default metered legacy planner flag, existing per-shop budget
+RPC, reviewed bounded prices, stable campaign-ID reservation, one network call,
+validated usage and settlement; uncertain outcomes keep the reservation and
+never retry the paid request. Exact retained fixtures still take their verified
+mock-only path before provider construction. No new model/resource, no paid test,
+no provider copy, no worker activation. Before actual shared-queue cutover,
+consolidate existing-resource credential staging (protected, missing-only,
+exact source scope), reviewed cost configuration and live budget capability,
+updated inert package, exclusive drain/handoff and all remaining Task3/4 tests.
+Do not change Flex until its replacement is safe; Task3/4 remain OPEN.
+
+Offline source artifact #46266551012 correctly rejected an extra bundled module (121 vs maximum 120). Consolidate the transport into the existing Feature2 budget module; no packaging guard relaxation. Tests stay separate, no runtime member added.
+
+
+### 2026-11-29 — Metered worker failure and deployed-source fence
+PR #1218 now handles invalid provider URL as a fenced configuration failure
+rather than leaving a claimed job stranded. Metered provider failures are
+terminal, retaining any uncertain reservation and preventing a subsequent
+queue delivery from attempting the paid call. Injected/offline provider and
+existing DB failure handling are otherwise unchanged. Added worker-level
+synthetic regressions for invalid origin, uncertain response, and duplicate
+delivery. The active ZIP verification also compares the exact budget module,
+Foundry provider and pricing helper bytes to reviewed source, with stale-member
+negative tests. Previous 8cb33ea offline artifact #46266702285 succeeded; new
+exact-head tests and artifact must pass before integration. No provider copy,
+rate assumption, protected dispatch, live model call or worker activation.
+The current activation guard still deliberately rejects the observed configured
+Flex provider. Remaining: verify authoritative existing deployment pricing,
+hosted budget RPC capability and shop budgets; guarded protected missing-only
+provider staging with exact DEV resource parity and reviewed cost guard;
+refresh inert ZIP, exclusive handoff and actual signed saved/write/revocation
+and private render proof. Tasks 3/4 and Issue #249 remain open.
+
+
+## 2026-11-29 — Reconcile main and stage only the existing provider
+Previous exact head 77fb534e passed Part 1 CI #46267409857 (4/4) and
+offline artifact #46267409885. Main advanced to 4901e0b6 on non-overlapping
+Feature3/7 changes. Read-only hosted DB confirms both exact service-only
+budget RPCs, zero current approved positive budgets among four DEV shops
+and three missing budget rows; no spending or SQL mutation was performed.
+The existing completion workflow now has an explicit STAGE-PROVIDER choice,
+not a new workflow or automatic release. It requires exact protected scope,
+all nine Y1 worker flags disabled, no active paid/global mock flags, exact
+successful inert ZIP including metering/activation source, idle durable work,
+and the existing exact South India OpenAI S0 account and Standard
+GPT-4.1-mini deployment. Reuses the Microsoft public-meter reader; a price
+increase or ambiguous meter blocks before mutation. Copies only missing
+existing provider settings in a private temporary file with exact readback,
+same-run owner marker and conditional rollback; no key retrieval,
+new resource, price/cap setting, budget approval or activation. No raw secret
+or baseline containing secrets enters argv, logs, artifact or marker.
+Existing configured values must be identical; unexpected partial write
+requires reconciliation. Provider stage is not a successful worker handoff,
+and the fixture-only handoff still rejects configured providers. Real
+metered handoff remains gated by an explicitly reviewed price/cap and
+authorized budget(s) for ordinary eligible shops. This source patch neither
+runs the stage nor changes Flex. Tasks 3/4 stay OPEN.
+
+
+## 2026-11-29 — Retained-only DEV handoff, no ordinary migration claim
+Read-only aggregate SQL (exact DEV project) established four shops, two
+verified retained fixtures with current subscriptions, zero other current
+subscriptions, and zero approved budgets. The existing Flex provider remains
+configured and unchanged; do not stage its credentials before the fixture
+handoff. This candidate permits the protected two-listener handoff only with
+the exact known Flex provider (or entirely absent), Y1 provider settings and
+stage marker absent, and the exact two current subscriptions confirmed
+directly by service-role read before writes, repeatedly during the existing
+full drain, and after activation. Any additional, missing, ambiguous or
+malformed subscription blocks the operation. Existing idle, package, exact
+identity, exclusive ownership, rollback and fixture authorization guards
+remain. No paid call, new account, subscription, budget, or global mock flag.
+Only a temporary retained-fixture integration lane; do not admit ordinary
+DEV subscriptions or switch frontend traffic while this lane is active.
+If eligibility changes, reconcile and restore Flex or complete separately
+authorized metered migration. This cannot certify ordinary planner parity,
+full Tasks 3/4, cutover or retirement. The exact activation-only step name
+is restored for the F2→F4 receipt consumer; read-only/staging runs cannot
+satisfy its activation step. F2→F4 owner must also recheck subscription scope
+before test writes. Source-only until CI, main and protected live receipts.
+
+
+
+## 2026-11-29 — Failed refresh #46272652720
+#1218 merged 5d6cc8c4; exact main Part 1 #46272398097 passed 4/4.
+Protected refresh #46272652720 built and verified the package, but prepare
+failed before publish; both rollback jobs failed. Root code defect: prior
+stage owner was hard-coded to 46254795341, although 46258630570 is a newer
+verified successful protected main stage (b5414620, attempt 1). The failure
+logs omit the exact internal exception, so actual live owner/readback is
+still required. Fix recognizes these two independently verified prior stage
+IDs only (never the failed run), reuses all exact inert index, nine disable
+flags, shared queue idle, Flex ownership and health checks before restoring
+the original 38 baseline. A failed new prepare must not write/remove the
+previous stage's markers: rollback can confirm an intact verified prior
+inert state without mutation. Unknown/partially active owners remain blocked.
+Add fixed allowlisted failure codes, never log credentials or package URLs.
+No additional workflow, deployment, worker activation, paid call or Flex
+mutation. Re-run the existing protected staging only after exact source CI
+and main acceptance; planner handoff still separate.
+
+
+## 2026-11-29 — Owner-requested simplified handoff
+Protected stage #46275139568 passed, exact main 4d04b149 passed 4/4. Handoff #46282704867 used the obsolete default 46258630570 and stopped before mutation; no activation receipt. Owner explicitly requested correct defaults and automatic dispatch. Update the existing manual workflow's default mode and stage ID, and reuse the existing pinned one-shot dispatch bridge with the exact stage and previous failed run. Bridge waits for exact main four-job CI, checks stage artifact/provenance and absence of duplicate dispatch, then submits the protected workflow with current reviewed SHA. Existing DEV environment, tenant scope, idle queues, active ZIP and drain guards remain mandatory. No new workflow or hosted acceptance claim.
+
+
+## Consolidated remaining acceptance batch (owner-requested)
+Reuse the existing Task3/4 workflow. The new default is CONSOLIDATED-READBACK, not another handoff replay. After exact source preflight it stages only verified missing existing CPU poster flags, then independently runs signed two-shop auth/media/negative API/saved campaign/ledger/PATCH/revoked viewer/private download readback and worker/CPU configuration checks. No further individual diagnostic workflows. Both signed mutations require successful config and security/tenant prechecks and attempt 1; missing later render outputs no longer suppress an earlier safe revoked-viewer test. The existing planner handoff run remains untouched. Do not dispatch this final batch until the F2-F4 Task5 signed POST and Task6 native CPU output prerequisites and worker handoff receipts are ready. Preserve explicit full-acceptance failure gates until real POST, worker drain, active CPU execution and MP4 acceptance evidence is implemented. No duplicate F2-F4 source, no GPU, ordinary traffic, Flex retirement, or false green. This is a source consolidation, not completed Task3/4.
+
+
+## Handoff failure #46284484705 — recovery in the same consolidated PR
+Exact stage receipt, current fixture-only subscriptions and all durable idle checks passed; the protected run disabled the Flex pair and repeatedly confirmed idle through 16:43:56Z, then failed before the full 1800-second drain. A subsequent idle check omitted the fixture scope, consistent with rollback, but no exact rollback or error receipt was emitted. Actual live ownership remains unverified. Add bounded read-only retries for transient inventory/network failures only; never retry a mutation, drift, nonempty queue or scope violation. Emit fixed failure and exact rollback receipts. If the exact failed run left Flex-only pause markers, the same protected handoff can restore only that known run's saved pair flags after independent run provenance, exact inert Y1, queue/ownership, active ZIP and idle checks; ambiguous/active Y1 state is blocked. Fresh full drain required after restoration. No new workflow or automatic replay of the failed attempt; no full task acceptance claim.

@@ -18,7 +18,7 @@ import p0249_y1_canary_guard as guard
 from five_to_38_release import _pinned_package, OWNER as HTTP_OWNER, BACKUP as FIVE_BACKUP
 from inspect_azure_connections_readonly import read_azure, safe_setting_map, function_names, inspect
 from retirement_gate import ALL_HTTP_FUNCTIONS, EXPECTED_FULL_Y1_INDEX, Y1, RG
-from inspect_worker_ownership import WORKERS
+from inspect_worker_ownership import WORKERS, inventory
 
 BACKUP = "RGAI_P0249_Y1_46_BASELINE_PACKAGE_REF"
 OWNER = "RGAI_P0249_Y1_46_STAGE_RUN_ID"
@@ -26,6 +26,10 @@ ABSENT = "RGAI_P0249_Y1_46_BASELINE_ABSENT_DISABLE_FLAGS"
 FLAGS = tuple("AzureWebJobs." + w + ".Disabled" for w in sorted(WORKERS))
 MARKERS = (BACKUP, OWNER, ABSENT)
 CONFIRM = "YES-P0249-DEV-Y1-STAGE-46-ALL-DISABLED"
+PRIOR_STAGE = "46258630570"
+# Only protected, independently verified successful prior deployments.
+VERIFIED_PRIOR_STAGES = frozenset(("46254795341", PRIOR_STAGE))
+PLANNER_MARKERS = ("RGAI_P0249_PLANNER_HANDOFF_RUN_ID", "RGAI_P0249_PLANNER_HANDOFF_BASELINE")
 
 
 def trusted(env):
@@ -141,8 +145,42 @@ def connection_proof():
     return p
 
 
+def reconcile_previous_inert_stage():
+    """Retire only the known successful inert stage before refreshing it."""
+    before = settings()
+    prior = before.get(OWNER)
+    if prior not in VERIFIED_PRIOR_STAGES:
+        raise RuntimeError("PRIOR_STAGE_OWNER_NOT_VERIFIED")
+    owned(before, prior)
+    if (any(k in before for k in PLANNER_MARKERS)
+            or index() != EXPECTED_FULL_Y1_INDEX
+            or not _pinned_package(before.get("WEBSITE_RUN_FROM_PACKAGE"))
+            or before["WEBSITE_RUN_FROM_PACKAGE"] == before[BACKUP]):
+        raise RuntimeError("PRIOR_INERT_STAGE_NOT_SAFE_TO_REFRESH")
+    evidence = inventory()
+    if (evidence.get("y1_exact_short_worker_index") is not True
+            or evidence.get("duplicate_potential_consumers") != []
+            or evidence.get("shared_exact_planning_storage") is not True
+            or evidence.get("planning_queues_zero_snapshot") is not True
+            or evidence.get("y1_long_render_indexed") is not False
+            or any(evidence.get("y1_worker_flags", {}).get(n) != "INDEXED_DISABLED_SETTING"
+                   for n in WORKERS - {"render_campaign_reel"})
+            or any(evidence.get("flex_worker_flags", {}).get(n) != "INDEXED_POTENTIAL_CONSUMER"
+                   for n in WORKERS)):
+        raise RuntimeError("PRIOR_STAGE_WORKER_OWNERSHIP_UNVERIFIED")
+    guard.probe()
+    if settings() != before:
+        raise RuntimeError("PRIOR_STAGE_DRIFT")
+    rollback(prior)
+    print("P0249_INERT_REFRESH=ORIGINAL_38_BASELINE_RESTORED", flush=True)
+
+
 def prepare(run):
     guard.verify()
+    # Explicit prior successful stage, never an arbitrary owner or a
+    # partially activated handoff. Restore original 38 using existing guard.
+    if settings().get(OWNER) is not None:
+        reconcile_previous_inert_stage()
     if connection_proof().get("y1_exact_http_only_index") is not True:
         raise RuntimeError("EXACT_HTTP_BASELINE_REQUIRED")
     before = settings()
@@ -187,6 +225,24 @@ def rollback(run):
         guard.probe()
         print("P0249_INERT_STAGE_ROLLBACK=UNCHANGED_38_NO_WRITE", flush=True)
         return
+    if s.get(OWNER) != run:
+        # Prepare can fail before claiming ownership. Never restore/delete a
+        # prior stage as the new run. Prove the previous inert deployment is
+        # still intact before returning a no-write rollback receipt.
+        prior = s.get(OWNER)
+        if prior not in VERIFIED_PRIOR_STAGES:
+            raise RuntimeError("ROLLBACK_FOREIGN_OWNER")
+        owned(s, prior)
+        if (any(k in s for k in PLANNER_MARKERS)
+                or index() != EXPECTED_FULL_Y1_INDEX
+                or not _pinned_package(s.get("WEBSITE_RUN_FROM_PACKAGE"))
+                or s["WEBSITE_RUN_FROM_PACKAGE"] == s[BACKUP]):
+            raise RuntimeError("ROLLBACK_PRIOR_STAGE_UNVERIFIED")
+        guard.probe()
+        if settings() != s:
+            raise RuntimeError("PRIOR_STAGE_DRIFT")
+        print("P0249_INERT_STAGE_ROLLBACK=UNCHANGED_PRIOR_INERT_NO_WRITE", flush=True)
+        return
     absent = owned(s, run)
     # During Oryx deployment the active ZIP pointer may be absent and the
     # host index temporarily empty. Owned backup and disabled flags are
@@ -228,6 +284,19 @@ if __name__ == "__main__":
     args = parser.parse_args()
     try:
         {"prepare": prepare, "verify": verify, "rollback": rollback}[args.operation](trusted(os.environ))
-    except Exception:
+    except Exception as exc:
+        # Fixed internal error codes only, never external response content,
+        # secrets, signed package pointers or command stderr.
+        reasons = {"EXACT_38_BASELINE_REQUIRED", "EXACT_HTTP_BASELINE_REQUIRED",
+                   "PRIOR_STAGE_OWNER_NOT_VERIFIED", "PRIOR_INERT_STAGE_NOT_SAFE_TO_REFRESH",
+                   "PRIOR_STAGE_WORKER_OWNERSHIP_UNVERIFIED", "PRIOR_STAGE_DRIFT",
+                   "ROLLBACK_FOREIGN_OWNER", "ROLLBACK_PRIOR_STAGE_UNVERIFIED",
+                   "INERT_STAGE_OWNER_OR_FLAGS_UNVERIFIED", "CORE_CONNECTIONS_NOT_VERIFIED",
+                   "INERT_STAGE_WRITE_FAILED", "ROLLBACK_38_INDEX_UNVERIFIED_KEEP_DISABLED",
+                   "ROLLBACK_RESYNC_FAILED", "ROLLBACK_POINTER_NOT_RESTORED",
+                   "BASELINE_ADVANCED", "INERT_46_INDEX_OR_PACKAGE_NOT_VERIFIED",
+                   "REMOTE_BUILD_BASELINE_NOT_VERIFIED", "REMOTE_BUILD_MODE_NOT_VERIFIED"}
+        if str(exc) in reasons:
+            print("P0249_INERT_STAGE_REASON=" + str(exc), file=sys.stderr)
         print("P0249_INERT_STAGE=FAILED_OR_BLOCKED", file=sys.stderr)
         raise SystemExit(2) from None

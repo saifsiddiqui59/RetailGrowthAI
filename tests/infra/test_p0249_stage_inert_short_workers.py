@@ -82,7 +82,7 @@ class InertStageTests(unittest.TestCase):
         after={**s,**m.baseline(s,m.ALL_HTTP_FUNCTIONS),m.OWNER:RUN,**{k:"true" for k in m.FLAGS}}
         with patch.object(m.guard,"verify"), patch.object(m.guard,"probe"), \
              patch.object(m,"connection_proof",return_value={"y1_exact_http_only_index":True}), \
-             patch.object(m,"settings",side_effect=[s,s,after]), \
+             patch.object(m,"settings",side_effect=[s,s,s,after]), \
              patch.object(m,"index",return_value=m.ALL_HTTP_FUNCTIONS), patch.object(m,"write") as write, \
              patch.object(m,"remove_package_pointer") as remote:
             m.prepare(RUN)
@@ -136,3 +136,71 @@ class InertStageTests(unittest.TestCase):
              patch.object(m.subprocess,"run",return_value=SimpleNamespace(returncode=0)):
             m.rollback(RUN)
         write.assert_called_once_with({"WEBSITE_RUN_FROM_PACKAGE":URL+"38.zip"})
+
+
+    def test_refresh_exact_previous_inert_stage_only(self):
+        base = self.base()
+        old = {**base, **m.baseline(base,m.ALL_HTTP_FUNCTIONS),m.OWNER:m.PRIOR_STAGE,
+               **dict.fromkeys(m.FLAGS,"true"),"WEBSITE_RUN_FROM_PACKAGE":URL+"46.zip"}
+        evidence = {"y1_exact_short_worker_index":True,"duplicate_potential_consumers":[],
+                    "shared_exact_planning_storage":True,"planning_queues_zero_snapshot":True,
+                    "y1_long_render_indexed":False,
+                    "y1_worker_flags":dict.fromkeys(m.WORKERS-{"render_campaign_reel"},"INDEXED_DISABLED_SETTING"),
+                    "flex_worker_flags":dict.fromkeys(m.WORKERS,"INDEXED_POTENTIAL_CONSUMER")}
+        with patch.object(m,"settings",return_value=old), patch.object(m,"index",return_value=m.EXPECTED_FULL_Y1_INDEX), \
+             patch.object(m,"inventory",return_value=evidence), patch.object(m.guard,"probe"), patch.object(m,"rollback") as restore:
+            m.reconcile_previous_inert_stage()
+            restore.assert_called_once_with(m.PRIOR_STAGE)
+        for bad in ({**old,m.PLANNER_MARKERS[0]:"other"},{**old,m.FLAGS[0]:"false"}):
+            with patch.object(m,"settings",return_value=bad), patch.object(m,"rollback") as restore:
+                with self.assertRaises(RuntimeError):
+                    m.reconcile_previous_inert_stage()
+                restore.assert_not_called()
+        with patch.object(m,"settings",return_value=old), patch.object(m,"index",return_value=m.EXPECTED_FULL_Y1_INDEX), \
+             patch.object(m,"inventory",return_value={**evidence,"duplicate_potential_consumers":["plan_campaign"]}), \
+             patch.object(m,"rollback") as restore:
+            with self.assertRaises(RuntimeError):
+                m.reconcile_previous_inert_stage()
+            restore.assert_not_called()
+
+
+
+    def test_verified_prior_stages_include_latest_success_and_refuse_unknown(self):
+        self.assertEqual(m.PRIOR_STAGE, "46258630570")
+        self.assertEqual(m.VERIFIED_PRIOR_STAGES, {"46254795341", "46258630570"})
+        base = self.base()
+        for prior in m.VERIFIED_PRIOR_STAGES:
+            old = {**base, **m.baseline(base, m.ALL_HTTP_FUNCTIONS), m.OWNER: prior,
+                   **dict.fromkeys(m.FLAGS, "true"), "WEBSITE_RUN_FROM_PACKAGE": URL + "46.zip"}
+            evidence = {"y1_exact_short_worker_index": True, "duplicate_potential_consumers": [],
+                        "shared_exact_planning_storage": True, "planning_queues_zero_snapshot": True,
+                        "y1_long_render_indexed": False,
+                        "y1_worker_flags": dict.fromkeys(m.WORKERS - {"render_campaign_reel"}, "INDEXED_DISABLED_SETTING"),
+                        "flex_worker_flags": dict.fromkeys(m.WORKERS, "INDEXED_POTENTIAL_CONSUMER")}
+            with patch.object(m, "settings", return_value=old), patch.object(m, "index", return_value=m.EXPECTED_FULL_Y1_INDEX), \
+                 patch.object(m, "inventory", return_value=evidence), patch.object(m.guard, "probe"), patch.object(m, "rollback") as restore:
+                m.reconcile_previous_inert_stage()
+                restore.assert_called_once_with(prior)
+        with patch.object(m, "settings", return_value={**old, m.OWNER: "46272652720"}), patch.object(m, "rollback") as restore:
+            with self.assertRaisesRegex(RuntimeError, "PRIOR_STAGE_OWNER_NOT_VERIFIED"):
+                m.reconcile_previous_inert_stage()
+            restore.assert_not_called()
+
+    def test_new_run_rollback_never_touches_prior_owned_inert_stage(self):
+        base = self.base()
+        prior = {**base, **m.baseline(base, m.ALL_HTTP_FUNCTIONS), m.OWNER: m.PRIOR_STAGE,
+                 **dict.fromkeys(m.FLAGS, "true"), "WEBSITE_RUN_FROM_PACKAGE": URL + "46.zip"}
+        with patch.object(m.guard, "verify"), patch.object(m.guard, "probe"), \
+             patch.object(m, "settings", return_value=prior), patch.object(m, "index", return_value=m.EXPECTED_FULL_Y1_INDEX), \
+             patch.object(m, "write") as write, patch.object(m, "remove") as remove:
+            m.rollback(RUN)
+            write.assert_not_called()
+            remove.assert_not_called()
+        for bad in ({**prior, m.OWNER: "46272652720"},
+                    {**prior, m.FLAGS[0]: "false"},
+                    {**prior, m.PLANNER_MARKERS[0]: "other"}):
+            with patch.object(m.guard, "verify"), patch.object(m, "settings", return_value=bad), \
+                 patch.object(m, "index", return_value=m.EXPECTED_FULL_Y1_INDEX), patch.object(m, "write") as write:
+                with self.assertRaises(RuntimeError):
+                    m.rollback(RUN)
+                write.assert_not_called()
