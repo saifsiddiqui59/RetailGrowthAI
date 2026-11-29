@@ -69,3 +69,48 @@ class PlannerHandoff(unittest.TestCase):
         self.assertFalse(m.verified_blob_connection(prefix + ";BlobEndpoint=https://foreign.example"))
         self.assertFalse(m.verified_blob_connection(prefix + ";BlobEndpoint=http://"
                                                       + m.guard.STORAGE + ".blob.core.windows.net"))
+
+    def test_global_mock_or_paid_fallback_never_allowed_on_either_host(self):
+        old, new, evidence = baseline()
+        for host in (0, 1):
+            for name, value in ((m.MODE[0], "true"), (m.MODE[1], "true"),
+                                (m.FOUNDRY[0], "configured"),
+                                ("RETAIL_FEATURE2_REAL_AI_ENABLED", "true")):
+                pair = [dict(old), dict(new)]
+                pair[host][name] = value
+                with self.assertRaises(RuntimeError):
+                    m.baseline(*pair, evidence)
+
+    def test_provider_profile_never_discloses_setting_values(self):
+        old = {m.FOUNDRY[0]: "secret-endpoint", m.FOUNDRY[1]: "secret-model",
+               m.FOUNDRY[2]: "secret-key", m.MODE[0]: "false",
+               "RETAIL_FEATURE2_REAL_AI_ENABLED": "unexpected-secret"}
+        new = {m.FOUNDRY[0]: "another-secret"}
+        result = m.planner_configuration_summary(old, new)
+        self.assertEqual(result["flex"]["foundry"], "COMPLETE")
+        self.assertEqual(result["y1"]["foundry"], "PARTIAL")
+        self.assertEqual(result["flex"]["global_mock"], "OFF")
+        self.assertEqual(result["flex"]["feature2_real_ai"], "INVALID")
+        self.assertFalse(result["existing_foundry_values_match"])
+        self.assertNotIn("secret", repr(result))
+
+
+    def test_profile_mode_never_mutates_or_reads_credentials_into_logs(self):
+        from unittest.mock import patch
+        old, new, _ = baseline()
+        old[m.FOUNDRY[2]] = "secret-never-log"
+        proof = dict.fromkeys(("flex_running", "y1_running", "y1_same_core_connection_values",
+                               "y1_exact_full_short_worker_index", "y1_frontend_cors_allowed"), True)
+        env = {"RGAI_P0249_HANDOFF_CONFIRM": m.PROFILE_CONFIRM}
+        with patch.object(m, "trusted", return_value=("123", "456")), \
+             patch.object(m.guard, "verify"), patch.object(m, "inspect", return_value=proof), \
+             patch.object(m, "settings", side_effect=[old, new]), \
+             patch.object(m, "baseline") as guard_baseline, \
+             patch.object(m, "verify_stage_receipt") as stage, \
+             patch.object(m, "idle_database") as database, \
+             patch.object(m, "change") as write, patch("builtins.print") as output:
+            m.run(env)
+            for unused in (guard_baseline, stage, database, write):
+                unused.assert_not_called()
+            self.assertNotIn("secret-never-log", repr(output.call_args_list))
+            self.assertIn("READ_ONLY_NO_HANDOFF", repr(output.call_args_list))

@@ -18,7 +18,7 @@ import p0249_y1_canary_guard as guard
 from five_to_38_release import _pinned_package, OWNER as HTTP_OWNER, BACKUP as FIVE_BACKUP
 from inspect_azure_connections_readonly import read_azure, safe_setting_map, function_names, inspect
 from retirement_gate import ALL_HTTP_FUNCTIONS, EXPECTED_FULL_Y1_INDEX, Y1, RG
-from inspect_worker_ownership import WORKERS
+from inspect_worker_ownership import WORKERS, inventory
 
 BACKUP = "RGAI_P0249_Y1_46_BASELINE_PACKAGE_REF"
 OWNER = "RGAI_P0249_Y1_46_STAGE_RUN_ID"
@@ -26,6 +26,8 @@ ABSENT = "RGAI_P0249_Y1_46_BASELINE_ABSENT_DISABLE_FLAGS"
 FLAGS = tuple("AzureWebJobs." + w + ".Disabled" for w in sorted(WORKERS))
 MARKERS = (BACKUP, OWNER, ABSENT)
 CONFIRM = "YES-P0249-DEV-Y1-STAGE-46-ALL-DISABLED"
+PRIOR_STAGE = "46254795341"
+PLANNER_MARKERS = ("RGAI_P0249_PLANNER_HANDOFF_RUN_ID", "RGAI_P0249_PLANNER_HANDOFF_BASELINE")
 
 
 def trusted(env):
@@ -141,8 +143,41 @@ def connection_proof():
     return p
 
 
+def reconcile_previous_inert_stage():
+    """Retire only the known successful inert stage before refreshing it."""
+    before = settings()
+    if before.get(OWNER) != PRIOR_STAGE:
+        return
+    owned(before, PRIOR_STAGE)
+    if (any(k in before for k in PLANNER_MARKERS)
+            or index() != EXPECTED_FULL_Y1_INDEX
+            or not _pinned_package(before.get("WEBSITE_RUN_FROM_PACKAGE"))
+            or before["WEBSITE_RUN_FROM_PACKAGE"] == before[BACKUP]):
+        raise RuntimeError("PRIOR_INERT_STAGE_NOT_SAFE_TO_REFRESH")
+    evidence = inventory()
+    if (evidence.get("y1_exact_short_worker_index") is not True
+            or evidence.get("duplicate_potential_consumers") != []
+            or evidence.get("shared_exact_planning_storage") is not True
+            or evidence.get("planning_queues_zero_snapshot") is not True
+            or evidence.get("y1_long_render_indexed") is not False
+            or any(evidence.get("y1_worker_flags", {}).get(n) != "INDEXED_DISABLED_SETTING"
+                   for n in WORKERS - {"render_campaign_reel"})
+            or any(evidence.get("flex_worker_flags", {}).get(n) != "INDEXED_POTENTIAL_CONSUMER"
+                   for n in WORKERS)):
+        raise RuntimeError("PRIOR_STAGE_WORKER_OWNERSHIP_UNVERIFIED")
+    guard.probe()
+    if settings() != before:
+        raise RuntimeError("PRIOR_STAGE_DRIFT")
+    rollback(PRIOR_STAGE)
+    print("P0249_INERT_REFRESH=ORIGINAL_38_BASELINE_RESTORED", flush=True)
+
+
 def prepare(run):
     guard.verify()
+    # Explicit prior successful stage, never an arbitrary owner or a
+    # partially activated handoff. Restore original 38 using existing guard.
+    if settings().get(OWNER) == PRIOR_STAGE:
+        reconcile_previous_inert_stage()
     if connection_proof().get("y1_exact_http_only_index") is not True:
         raise RuntimeError("EXACT_HTTP_BASELINE_REQUIRED")
     before = settings()

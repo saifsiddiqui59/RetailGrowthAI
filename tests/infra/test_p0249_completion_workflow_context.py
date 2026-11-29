@@ -38,3 +38,15 @@ class CompletionWorkflowContext(unittest.TestCase):
         self.assertIn("Tasks 3/4 remain OPEN.", text)
         self.assertIn('test "$TASK3" = success', text)
         self.assertIn('test "$TASK4" = success', text)
+
+    def test_current_owner_requested_dispatch_defaults(self):
+        text = WORKFLOW.read_text()
+        self.assertIn("default: YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE", text)
+        self.assertIn("default: '46258630570'", text)
+        self.assertIn("reviewed_main_sha:\n        description: Exact reviewed current main SHA\n        required: true\n        type: string", text)
+
+    def test_provider_profile_is_excluded_from_mutating_and_acceptance_lanes(self):
+        text = WORKFLOW.read_text()
+        self.assertIn("YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE", text)
+        self.assertIn("Read-only provider profile passed; no worker activation", text)
+        self.assertIn("if: inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE'", text)

@@ -154,3 +154,80 @@ that completed run. All full-gate modes still require both actual Task 3/4
 jobs to pass, and their remaining explicit blockers are preserved. No hosted
 execution or approval change. Earlier source tests were green; the new head
 needs exact CI and successful workflow registration.
+
+## Owner-requested dispatch form defaults
+Protected inert stage #46254795341 succeeded at 11443ec9, with both package and
+release jobs passing; fresh main #46254641439 passed 4/4. Default the manual
+completion workflow to the planner-only handoff and this specific stage ID so
+the owner needs to enter only the reviewed current main SHA. The manual action,
+protected DEV environment, exact run/digest/source checks, disable/drain and
+rollback gates are unchanged. No automatic execution or permission change.
+The stage artifact expires; a stale/missing receipt must still fail closed.
+This source-only form change requires fresh main CI and does not change the
+hosted worker package. Tracker remains 2/7.
+
+## Live planner failure and fixture-only repair
+#46256178713 preflight, artifact retrieval, Azure identity and exact active ZIP
+verification passed. The planner failed before any settings mutation at the
+idle-database gate. Read-only DEV SQL confirmed four shops, only two marked
+retained fixture owners; one additional shop has active OWNER membership. All
+four durable active-job/outbox counts were zero. No shop deletion, membership
+change or global mock enable is acceptable. Repair the retained fixture flag to
+authorize the deterministic provider only after the exact existing worker-side
+fixture checks, independently of the global mock flag. Require both Flex and
+Y1 ordinary mock/Foundry/real-AI configuration OFF before handoff, preserve
+normal nonfixture provider behavior, and keep all DEV job/queue idle checks.
+The two verified fixture shop rows are selected individually; no customer data
+is modified. Existing active ZIP cannot pass revised source verification until
+an authorized inert package refresh and fresh successful stage receipt. F2-F4
+consumer must require global mock OFF and retained fixture flag ON. No live
+activation or rerun in this source patch; do not trigger old default stage ID.
+
+## Protected inert refresh
+Prior successful inert stage #46254795341 is still deployed. The refresh
+first verifies that exact owner, all nine disable flags, 46 index, no handoff
+markers, exclusive Flex listeners and empty planning queues. It then uses the
+existing rollback to restore the original 38 HTTP package, followed by the
+normal same-run protected 46 build/release and rollback path. Unexpected
+ownership or partial activation blocks before mutation. The stage confirmation
+is prefilled; only reviewed SHA must be entered. Retain the private release
+artifact for three days for the dependent planner receipt. No live operation
+in this source change.
+
+## Owner-delegated planner dispatch after successful refresh
+Protected inert refresh #46258630570 and fresh main #46258501094 passed.
+Owner explicitly requested assistant dispatch. The one-shot source workflow
+uses GitHub Actions write permission only, no cloud secrets; pins reviewed
+source, waits exact main 4/4, verifies fresh unexpired stage artifact and
+latest prior failed dispatch, and issues only the existing protected workflow
+with the reviewed SHA and exact new stage. No automatic retries. DEV approval,
+active ZIP, drain, single-owner and rollback guards remain in target workflow.
+Default stage is refreshed to #46258630570. Dispatch is not activation proof.
+
+## Second planner activation failure: existing provider configuration
+Delegated #46261520745 and fresh main #46261520722 passed; actual protected
+planner #46261883104 failed before stage digest or any settings mutation with
+PAID_OR_INVALID_PLANNER_CONFIGURATION. Historical project-state #72 records
+existing Flex-only Foundry configuration and mock=false; current exact setting
+presence has not been proven by the sanitized receipt. Do not remove/copy
+provider credentials, disable a serving ordinary provider, or activate global
+mock just to pass this gate. Add allowlisted per-host configuration categories
+(ABSENT/PARTIAL/COMPLETE and flag ON/OFF/INVALID), equality boolean only; no
+secret values. The guard remains fail-closed. If existing ordinary provider
+is configured, full shared-queue cutover must preserve normal tenant behavior
+with an explicitly reviewed cost-controlled provider migration, or use a
+separate fixture-only queue with Flex unchanged. Two additional DEV shops are
+not test fixtures. No automatic retry, paid calls, GPU or cloud mutations.
+
+### Non-mutating provider inspection
+The protected completion gate now also accepts YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE.
+It retains the exact repository/main/SHA, DEV environment and ARM identity/core
+connection checks, returns only a fixed configuration category matrix, skips
+package download and all listener/config/database/tenant writes, and explicitly
+reports that both tasks remain open. This permits diagnosis without a third
+activation attempt. It does not copy or enable a provider. The ordinary provider
+must be preserved by the eventual migration; any added paid inference capability
+needs separate explicit review and a proven cost guard. No paid test calls.
+
+### Owner-delegated diagnostic dispatch
+The default completion-gate mode is now READ-PLANNER-PROFILE, not worker activation. Reuse the existing one-shot bridge with exact new source pins, exact main 4/4, successful stage #46258630570 and latest prior failure #46261883104. Its only dispatch is the protected read-only profile. No activation retry, config change, paid inference, tenant write, or new infrastructure. Existing DEV approval remains intact; tasks 3/4 stay open. Source CI and actual profile receipt are separate evidence.
