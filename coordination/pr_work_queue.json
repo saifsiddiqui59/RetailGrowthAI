@@ -318,8 +318,13 @@
       "base_branch": "main",
       "work_owner": "manual-feature7-20261129",
       "priority": "P0",
-      "phase": "test",
-      "claim": null,
+      "phase": "review",
+      "claim": {
+        "owner": "manual-feature7-20261129",
+        "head_sha": "4e628085934791c6a16b0e9dee8a93bea2b861a7",
+        "claimed_at": "2026-11-29T09:09:55.907Z",
+        "expires_at": "2026-11-29T10:39:55.907Z"
+      },
       "checkpoint": {
         "recorded_at": "2026-11-29T09:04:17.964Z",
         "owner": "manual-feature7-20261129",
