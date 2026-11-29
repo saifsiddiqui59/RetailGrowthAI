@@ -147,15 +147,16 @@
       "base_branch": "main",
       "work_owner": "schedule-f3",
       "priority": "P0",
-      "phase": "ready-for-review",
-      "claim": null,
-      "checkpoint": {
-        "recorded_at": "2026-11-29T07:56:59Z",
+      "phase": "in-progress",
+      "claim": {
         "owner": "manual-integration-chat-feature3",
         "head_sha": "0ef2bbd5e995bd726816a966874cdf5df2323e91",
-        "ci_reported": "Exact-head 46239334619 4/4 verified",
-        "evidence_status": "worker-reported-unverified",
-        "next_action": "Single main integration writer: review full exact-head diff/latest main, claim, merge with expected SHA, verify fresh main 4/4. Hosted acceptance remains open."
+        "claimed_at": "2026-11-29T08:08:27.107Z",
+        "expires_at": "2026-11-29T09:38:27.107Z"
+      },
+      "checkpoint": {
+        "next_action": "Bind current authoritative digest and revision to exact PNG bytes across both rights checks; preserve disabled live route.",
+        "head_sha": "0ef2bbd5e995bd726816a966874cdf5df2323e91"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1180"
     },
