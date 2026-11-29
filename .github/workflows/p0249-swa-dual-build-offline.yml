@@ -1,0 +1,51 @@
+name: "RetailGrowthAI #249 offline SWA Y1 and Flex rollback builds"
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/p0249-swa-dual-build-offline.yml'
+      - 'scripts/deploy/verify_p0249_local_swa_build.py'
+      - 'tests/infra/test_p0249_local_swa_build.py'
+      - 'scripts/deploy/verify_p0249_swa_origin.py'
+      - 'frontend/**'
+permissions:
+  contents: read
+concurrency:
+  group: p0249-swa-dual-offline-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  builds:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Offline verifier regression tests
+        run: python3 -m unittest discover -s tests/infra -p 'test_p0249_local_swa_build.py' -v
+      - name: Install locked frontend dependencies
+        working-directory: frontend
+        run: npm ci --no-audit --no-fund
+      - name: Build both exact DEV origins without changing tracked configuration
+        working-directory: frontend
+        shell: bash
+        env:
+          VITE_CAMPAIGN_GENERATION_MODE: foundry
+        run: |
+          set -euo pipefail
+          grep -Fxq 'VITE_CAMPAIGN_API_BASE_URL=https://rgai-dev-functions-d4e5ddbd.azurewebsites.net' .env.production
+          VITE_CAMPAIGN_API_BASE_URL=https://rgai-dev-y1-p0249-d4e5ddbd.azurewebsites.net npm run build -- --outDir "$RUNNER_TEMP/p0249-y1" --emptyOutDir
+          VITE_CAMPAIGN_API_BASE_URL=https://rgai-dev-functions-d4e5ddbd.azurewebsites.net npm run build -- --outDir "$RUNNER_TEMP/p0249-flex" --emptyOutDir
+          git diff --exit-code -- .env.production
+      - name: Verify cutover and rollback artifacts locally
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/deploy/verify_p0249_local_swa_build.py --dist "$RUNNER_TEMP/p0249-y1" --expected y1
+          python3 scripts/deploy/verify_p0249_local_swa_build.py --dist "$RUNNER_TEMP/p0249-flex" --expected flex
+          echo 'P0249_SWA_DUAL_BUILD_OFFLINE=PASS'
+          echo 'P0249_SWA_HOSTED_CUTOVER=false'
