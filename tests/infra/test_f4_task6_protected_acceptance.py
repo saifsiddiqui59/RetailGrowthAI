@@ -93,3 +93,50 @@ class Task6(unittest.TestCase):
             self.assertIn(term,source)
         self.assertNotIn("workflow_run:",source)
         self.assertNotIn("contents: write",source)
+
+
+    def test_active_worker_release_not_offline_or_inert_stage(self):
+        run={**self.run_info,"path":t.CPU_RELEASE_PATH,"event":"push","head_sha":"a"*40}
+        proof={"schema_version":1,"run_id":"123","source_sha":"a"*40,
+               "worker_app":t.WORKER,"package_sha256":"b"*64,"deployment_storage_sha256":"c"*64,
+               "blob_etag":"0x8ABC","blob_size":1000,"active_package_verified":True,"cpu_only_verified":True}
+        self.assertEqual(t.validate_worker_release(run,proof,"123"),proof)
+        for bad in ({"path":t.TASK5_PATH},{"conclusion":"failure"},{"event":"pull_request"}):
+            with self.assertRaises(RuntimeError):
+                t.validate_worker_release({**run,**bad},proof,"123")
+        for bad in ({"active_package_verified":False},{"cpu_only_verified":1},{"schema_version":True},
+                    {"worker_app":"legacy-worker"},{"blob_size":0},{"blob_etag":"unknown"}):
+            with self.assertRaises(RuntimeError):
+                t.validate_worker_release(run,{**proof,**bad},"123")
+
+    def test_render_receipts_require_one_actual_usage_reservation(self):
+        import json
+        other=SimpleNamespace(bearer={"Authorization":"Bearer other"},
+            shop=t.fixtures.expected_shop("b","Synthetic Boutique B",self.sub),slot="b")
+        pair={
+            "a":{"campaign_id":"11111111-1111-4111-8111-111111111111",
+                 "plan_id":"22222222-2222-4222-8222-222222222222",
+                 "job_id":"33333333-3333-4333-8333-333333333333","status":"SUCCEEDED"},
+            "b":{"campaign_id":"44444444-4444-4444-8444-444444444444",
+                 "plan_id":"55555555-5555-4555-8555-555555555555",
+                 "job_id":"66666666-6666-4666-8666-666666666666","status":"SUCCEEDED"}}
+        subjects=[self.subject,other]
+        rows=[[{"shop_id":s.shop["id"],"operation":"render","job_id":pair[s.slot]["job_id"]}] for s in subjects]
+        jobs=[[{"id":pair[s.slot]["job_id"],"shop_id":s.shop["id"],
+                "campaign_id":pair[s.slot]["campaign_id"],"plan_id":pair[s.slot]["plan_id"],
+                "status":"SUCCEEDED"}] for s in subjects]
+        wire="TASK6_PRIVATE_RESULT="+json.dumps(pair)
+        with patch.object(t.fixtures.helper,"request",side_effect=[(200,row,None,0) for row in rows]), \
+             patch.object(t.fixtures,"user_call",side_effect=jobs):
+            self.assertEqual(t.verify_render_receipts(wire,subjects,pair,"sb_secret_test"),pair)
+        with patch.object(t.fixtures.helper,"request",return_value=(200,rows[0]*2,None,0)), \
+             patch.object(t.fixtures,"user_call") as signed:
+            with self.assertRaisesRegex(RuntimeError,"TASK6_SINGLE_QUOTA_RESERVATION_REQUIRED"):
+                t.verify_render_receipts(wire,subjects,pair,"sb_secret_test")
+            signed.assert_not_called()
+
+    def test_revoke_never_targets_shop_a(self):
+        with patch.object(t,"claim") as claim:
+            with self.assertRaisesRegex(RuntimeError,"FINAL_REVOKE_SCOPE"):
+                t.finalize_revocation(self.subject,{},mode="SUBMIT_ABSENT_ONCE",verify=lambda:True)
+            claim.assert_not_called()
