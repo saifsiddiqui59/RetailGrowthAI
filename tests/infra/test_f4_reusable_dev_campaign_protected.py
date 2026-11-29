@@ -3,6 +3,8 @@ import copy
 import io
 import zipfile
 import sys
+from unittest.mock import Mock, patch
+from types import SimpleNamespace
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
@@ -17,38 +19,56 @@ class ProtectedTask5(unittest.TestCase):
     def setUp(self):
         self.now = datetime(2026, 11, 29, 9, tzinfo=timezone.utc)
         self.handoff_run = {"id": 123, "path": t.HANDOFF_PATH, "event": "workflow_dispatch",
-                    "head_branch": "main", "status": "completed", "conclusion": "success",
+                    "head_branch": "main", "status": "completed", "conclusion": "failure", "run_attempt": 1,
                     "head_sha": "a"*40, "updated_at": "2026-11-29T08:00:00Z",
                     "head_repository": {"full_name": t.REPO},
                     "repository": {"full_name": t.REPO}}
-        self.receipt = {"schema_version": 1, "run_id": "123", "source_sha": "a"*40,
-                        "package_sha256": "b"*64, "target": "rgai-dev-y1-p0249-d4e5ddbd",
-                        **{k: True for k in t.RECEIPT_FLAGS}}
+        self.jobs = {"total_count":2,"jobs":[
+            {"name":name,"run_id":123,"head_sha":"a"*40,"run_attempt":1,
+             "status":"completed","conclusion":"success",
+             "steps":[{"name":t.HANDOFF_STEP,"status":"completed","conclusion":"success"}] if name=="planner" else []}
+            for name in ("preflight","planner")]}
         self.inventory = {"shared_exact_planning_storage": True,
                           "y1_retained_planner_flags_set": True,
                           "y1_exact_short_worker_index": True,
                           "y1_long_render_indexed": False, "unknown_y1_index": False,
                           "duplicate_potential_consumers": [],
-                          "flex_worker_flags": {k: "INDEXED_DISABLED_SETTING" for k in t.PLANNER_WORKERS},
-                          "y1_worker_flags": {k: "INDEXED_POTENTIAL_CONSUMER" for k in t.PLANNER_WORKERS},
+                          "flex_worker_flags": {**{k: "INDEXED_DISABLED_SETTING" for k in t.PLANNER_WORKERS},
+                                                t.RECOVERY_WORKER:"INDEXED_POTENTIAL_CONSUMER"},
+                          "y1_worker_flags": {**{k: "INDEXED_POTENTIAL_CONSUMER" for k in t.PLANNER_WORKERS},
+                                              t.RECOVERY_WORKER:"INDEXED_DISABLED_SETTING"},
                           "planning_queue_approximate_counts": {"retail-campaign-planning": 0,
                                                               "retail-campaign-planning-poison": 0}}
 
-    def test_exact_successful_protected_receipt(self):
-        self.assertEqual(t.validate_handoff(self.handoff_run, self.receipt, "123", self.now), "b"*64)
+    def test_successful_planner_job_unblocks_despite_unrelated_full_gate_failure(self):
+        self.assertEqual(t.validate_handoff(self.handoff_run, self.jobs, "123", self.now), "a"*40)
 
-    def test_wrong_workflow_or_failed_run_rejected(self):
-        for patch in ({"path": ".github/workflows/diagnostic.yml"}, {"conclusion": "failure"},
-                      {"event": "pull_request"}, {"head_branch": "feature"},
+    def test_wrong_workflow_or_unfinished_run_rejected(self):
+        for change in ({"path": ".github/workflows/diagnostic.yml"}, {"conclusion": "cancelled"},
+                      {"event": "pull_request"}, {"head_branch": "feature"}, {"run_attempt":2},
                       {"updated_at": "2026-11-27T08:00:00Z"}):
             with self.assertRaises(RuntimeError):
-                t.validate_handoff({**self.handoff_run, **patch}, self.receipt, "123", self.now)
+                t.validate_handoff({**self.handoff_run, **change}, self.jobs, "123", self.now)
 
-    def test_receipt_must_bind_run_source_and_all_proofs(self):
-        for patch in ({"run_id": "124"}, {"source_sha": "c"*40}, {"old_planner_drained": False},
-                      {"active_package_verified": 1}, {"schema_version": True}, {"package_sha256": "wrong"}):
+    def test_exact_planner_job_and_activation_step_required(self):
+        for change in ({"run_id":124},{"head_sha":"c"*40},{"conclusion":"skipped"},
+                       {"run_attempt":2},{"steps":[]},{"status":"in_progress"}):
+            sample=copy.deepcopy(self.jobs)
+            sample["jobs"][1].update(change)
             with self.assertRaises(RuntimeError):
-                t.validate_handoff(self.handoff_run, {**self.receipt, **patch}, "123", self.now)
+                t.validate_handoff(self.handoff_run,sample,"123",self.now)
+        sample=copy.deepcopy(self.jobs)
+        sample["jobs"][1]["steps"][0]["conclusion"]="failure"
+        with self.assertRaises(RuntimeError):
+            t.validate_handoff(self.handoff_run,sample,"123",self.now)
+
+    def test_recovery_timer_stays_exclusive_on_flex(self):
+        for change in (("flex_worker_flags","INDEXED_DISABLED_SETTING"),
+                       ("y1_worker_flags","INDEXED_POTENTIAL_CONSUMER")):
+            sample=copy.deepcopy(self.inventory)
+            sample[change[0]][t.RECOVERY_WORKER]=change[1]
+            with self.assertRaisesRegex(RuntimeError,"RECOVERY_TIMER_OWNERSHIP_NOT_READY"):
+                t.check_inventory(sample,initial=True)
 
     def test_inventory_rejects_duplicate_consumer_or_missing_fixture_flags(self):
         t.check_inventory(self.inventory, initial=True)
@@ -77,7 +97,7 @@ class ProtectedTask5(unittest.TestCase):
 
     def test_workflow_is_single_manual_protected_job(self):
         text = (ROOT / ".github/workflows/retail-dev-f2-f4-task5-acceptance.yml").read_text()
-        for value in ("workflow_dispatch:", "environment: dev", "group: rgai-dev-live-canary",
+        for value in ("workflow_dispatch:", "environment: dev", "group: rgai-dev-live-canary", "group: rgai-p0249-y1-five-get-release", "stage_run_id",
                       "cancel-in-progress: false", "GITHUB_RUN_ATTEMPT",
                       "f4_task5_protected_acceptance.py", "azure/login@v3"):
             self.assertIn(value, text)
@@ -116,3 +136,27 @@ class ProtectedTask5(unittest.TestCase):
         with self.package(trigger_extra=b"\ndef plan_campaign(message):\n    pass\n") as package:
             with self.assertRaisesRegex(RuntimeError, "ACTIVE_PLANNER_TRIGGER_MISMATCH"):
                 t.verify_planner_source(package)
+
+
+    def test_live_marker_and_stage_contract_reused_before_new_post(self):
+        y1="y1"; flex="flex"; supabase=t.fixtures.helper.SUPABASE
+        new={"RETAIL_SUPABASE_URL":supabase,"RETAIL_SUPABASE_PUBLISHABLE_KEY":t.fixtures.helper.PUBLIC,
+             "owner":"123","stage":"456","backup":"{}"}
+        old={"RETAIL_SUPABASE_URL":supabase,"owner":"123","backup":"{}"}
+        handoff=SimpleNamespace(OWNER="owner",STAGE_OWNER="stage",BACKUP="backup",
+            FOUNDRY=("paid_key",),settings=Mock(side_effect=lambda name: dict(new if name==y1 else old)),
+            verify_stage_receipt=Mock())
+        inventory=SimpleNamespace(inventory=Mock(return_value=self.inventory))
+        gate=SimpleNamespace(RG="rg",FLEX=flex,Y1=y1,SUPABASE=supabase)
+        env={"RGAI_TASK5_HANDOFF_RUN_ID":"123","RGAI_TASK5_STAGE_RUN_ID":"456",
+             "RGAI_TASK5_MODE":"SUBMIT_ABSENT_ONCE"}
+        with patch.dict(sys.modules,{"handoff_retained_planner":handoff,
+                 "inspect_worker_ownership":inventory,"retirement_gate":gate}):
+            grant=t.readiness(env=env)
+            grant("a",{"id":"shop-a"},{"shop_id":"shop-a"})
+            self.assertEqual(handoff.verify_stage_receipt.call_count,2)
+            with self.assertRaises(RuntimeError):
+                grant("a",{"id":"shop-a"},{"shop_id":"shop-a"})
+            new["paid_key"]="not-allowed"
+            with self.assertRaises(RuntimeError):
+                grant("b",{"id":"shop-b"},{"shop_id":"shop-b"})
