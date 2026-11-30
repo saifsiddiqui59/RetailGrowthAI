@@ -108,15 +108,20 @@ def validate_cpu_job(resource, subscription):
                                     "secretRef": "retail-storage"}],
             "CPU_JOB_QUEUE_RULE_MISMATCH")
     secrets = unique_named(config.get("secrets"))
-    require(set(secrets) == {"retail-storage", "retail-supabase-service"},
+    require(set(secrets) == {"retail-storage", "retail-supabase-service", "retail-ghcr-pull"},
             "CPU_JOB_SECRET_REFERENCES_MISMATCH")
+    require(config.get("registries")==[{"server":"ghcr.io","username":"saifsiddiqui59",
+            "passwordSecretRef":"retail-ghcr-pull"}], "CPU_JOB_PRIVATE_GHCR_REGISTRY_REQUIRED")
+    identity=resource.get("identity") or {}
+    require(identity.get("type") in (None,"None") and not identity.get("userAssignedIdentities"),
+            "CPU_JOB_UNEXPECTED_IDENTITY")
     template = props["template"]
     require(not template.get("initContainers"), "CPU_JOB_UNEXPECTED_INIT_CONTAINER")
     containers = unique_named(template.get("containers"))
     require(set(containers) == {"retailgrowth-cpu-render"}, "CPU_JOB_CONTAINER_MISMATCH")
     c = containers["retailgrowth-cpu-render"]
     require(isinstance(c.get("image"), str) and
-            re.fullmatch(r"[a-zA-Z0-9._/-]+@sha256:[a-f0-9]{64}", c["image"]),
+            re.fullmatch(r"ghcr\.io/saifsiddiqui59/retailgrowthai-p0249-cpu-render@sha256:[a-f0-9]{64}", c["image"]),
             "CPU_JOB_IMAGE_NOT_IMMUTABLE")
     require(c.get("resources") == {"cpu": 1, "memory": "2Gi"},
             "CPU_JOB_RESOURCE_BUDGET_MISMATCH")

@@ -122,7 +122,7 @@ class CompletionWorkflowContext(unittest.TestCase):
         text=WORKFLOW.read_text()
         self.assertIn("approve_new_cpu_infra:",text)
         self.assertRegex(text,r"(?s)approve_new_cpu_infra:.*?type: boolean\n        default: false")
-        self.assertIn("inputs.approve_new_cpu_infra && 'YES-P0249-DEV-BASIC-ACR-AND-CONSUMPTION-CPU' || 'NO'",text)
+        self.assertIn("inputs.approve_new_cpu_infra && 'YES-P0249-DEV-CONSUMPTION-CPU-GHCR' || 'NO'",text)
 
     def test_frontend_build_is_parallel_unprivileged_and_precedes_protected_handoff(self):
         text=WORKFLOW.read_text()
@@ -151,3 +151,18 @@ class CompletionWorkflowContext(unittest.TestCase):
                 value = match.group(1)
                 if ": " in value:
                     self.assertTrue(value.startswith(("'", '"')) and value.endswith(value[0]), line)
+
+    def test_ghcr_only_protected_publish_and_no_acr(self):
+        text=WORKFLOW.read_text()
+        self.assertEqual(text.count("packages: write"),1)
+        config=text.split("  config:\n",1)[1].split("  planner:\n",1)[0]
+        self.assertIn("environment: dev",config)
+        self.assertIn("packages: write",config)
+        self.assertIn("RGAI_GHCR_PULL_TOKEN: ${{ secrets.RGAI_GHCR_PULL_TOKEN }}",config)
+        self.assertIn("RGAI_GHCR_PUBLISH_TOKEN: ${{ github.token }}",config)
+        self.assertNotIn("BASIC-ACR",text)
+        template=(ROOT/"infra/azure/p0249-cpu-infrastructure.bicep").read_text()
+        self.assertEqual(template.count("\nresource "),1)
+        self.assertIn("Microsoft.App/managedEnvironments@",template)
+        self.assertNotIn("Microsoft.ContainerRegistry/",template)
+        self.assertNotIn("Microsoft.Authorization/roleAssignments@",template)
