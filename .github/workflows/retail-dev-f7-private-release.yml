@@ -1,0 +1,149 @@
+name: Feature7 consolidated protected DEV private release
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/retail-dev-f7-private-release.yml'
+      - 'video-engine/feature7/RELEASE_CHECKLIST_20261130.md'
+      - 'video-engine/feature7/private_final_delivery.mjs'
+      - 'frontend/src/features/video/feature7-review-transport.mjs'
+      - 'scripts/deploy/feature7_protected_dev_release.py'
+  workflow_dispatch:
+    inputs:
+      release_mode:
+        description: "Offline plan by default; apply requires protected DEV review"
+        type: choice
+        default: plan
+        options: [plan, YES-F7-DEV-APPLY]
+      reviewed_main_sha:
+        type: string
+        required: false
+      reviewed_bundle_sha256:
+        type: string
+        required: false
+      reviewed_history_sha256:
+        type: string
+        required: false
+      verified_backup_reference:
+        type: string
+        required: false
+permissions:
+  contents: read
+  actions: read
+jobs:
+  editor-and-delivery:
+    name: A — signed editor and private final delivery contract
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - run: node --test tests/frontend/feature7-review-transport.test.mjs tests/frontend/feature7-private-final-delivery.test.mjs
+  cpu-speech-source:
+    name: B — offline CPU speech and provenance regression
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Run source-only CPU validation wrapper checks
+        env:
+          CUDA_VISIBLE_DEVICES: ""
+          HF_HUB_OFFLINE: "1"
+          TRANSFORMERS_OFFLINE: "1"
+          FEATURE7_GPU_ENABLED: "0"
+          FEATURE7_ALLOW_PAID_INFERENCE: "0"
+          FEATURE7_NETWORK_MODELS: "0"
+        run: python3 -m unittest discover -s tests/media -p test_feature7_cpu_release_validation.py
+  native-media:
+    name: C — native trim, image and moving-video cutaway
+    uses: ./.github/workflows/retailgrowthai-f7-native-cpu.yml
+    with:
+      consolidated: true
+  plan:
+    name: D — database release and exact bundle guards
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Offline exact two-candidate bundle plan and guard tests
+        run: |
+          python3 scripts/deploy/feature7_protected_dev_release.py | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 -m unittest discover -s tests/infra -p test_feature7_private_release_bundle.py
+          python3 -m unittest discover -s tests/infra -p test_feature7_protected_dev_release.py
+  protected-db-release:
+    needs: [editor-and-delivery, cpu-speech-source, native-media, plan]
+    if: github.repository == 'saifsiddiqui59/RetailGrowthAI' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.release_mode == 'YES-F7-DEV-APPLY'
+    environment: dev
+    concurrency:
+      group: rgai-dev-supabase-migration
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Verify current main and exact completed four-job main CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVIEWED_SHA: ${{ inputs.reviewed_main_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$REVIEWED_SHA" =~ ^[a-f0-9]{40}$ && "$REVIEWED_SHA" == "$GITHUB_SHA" ]]
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+          run_id="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/frontend-bootstrap.yml/runs?branch=main&event=push&head_sha=$GITHUB_SHA" --jq '.workflow_runs | sort_by(.id) | last | select(.status=="completed" and .conclusion=="success") | .id')"
+          [[ "$run_id" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/jobs" | jq -e '.jobs | length == 4 and all(.[]; .status=="completed" and .conclusion=="success") and ([.[].name]|sort) == (["Frontend build + contract tests","FFmpeg codecs + renderer tests","Python / uv + campaign contract tests","Supabase isolation + authentication client tests"]|sort)'
+      - name: Apply only reviewed DEV bundle and verify ACL and ledger
+        env:
+          F7_CONFIRM: ${{ inputs.release_mode }}
+          F7_MAIN_SHA: ${{ inputs.reviewed_main_sha }}
+          F7_BUNDLE_SHA: ${{ inputs.reviewed_bundle_sha256 }}
+          F7_HISTORY_SHA: ${{ inputs.reviewed_history_sha256 }}
+          F7_BACKUP_REF: ${{ inputs.verified_backup_reference }}
+          RETAIL_SUPABASE_DB_URL: ${{ secrets.RETAIL_SUPABASE_DB_URL }}
+        run: python3 scripts/deploy/feature7_protected_dev_release.py --apply
+
+  summary:
+    name: Consolidated F7 checklist
+    if: always()
+    needs: [editor-and-delivery, cpu-speech-source, native-media, plan, protected-db-release]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    env:
+      EDITOR: ${{ needs.editor-and-delivery.result }}
+      SPEECH: ${{ needs.cpu-speech-source.result }}
+      MEDIA: ${{ needs.native-media.result }}
+      PLAN: ${{ needs.plan.result }}
+      DB: ${{ needs.protected-db-release.result }}
+      MODE: ${{ inputs.release_mode || 'plan' }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Distinguish source validation from live completion
+        run: |
+          set -euo pipefail
+          {
+            echo '## Feature 7 consolidated checklist'
+            echo "Exact source: $GITHUB_SHA"
+            echo '| Gate | Result | Live acceptance |'
+            echo '| --- | --- | --- |'
+            echo "| Signed F4 editor and final delivery adapter | $EDITOR | NOT RUN |"
+            echo "| CPU speech integrity tests | $SPEECH | Approved weights and speech cohort NOT RUN |"
+            echo "| Native synthetic trim, image and video cutaways | $MEDIA | Hosted final MP4 NOT RUN |"
+            echo "| DEV migration plan/guards | $PLAN | Protected apply: $DB |"
+            echo 'Mandatory Part 1 CI remains separate and required. No credit or hosted E2E work in this workflow.'
+          } >> "$GITHUB_STEP_SUMMARY"
+          test "$EDITOR" = success && test "$SPEECH" = success && test "$MEDIA" = success && test "$PLAN" = success
+          if [ "$MODE" = YES-F7-DEV-APPLY ]; then test "$DB" = success; else test "$DB" = skipped; fi

@@ -81,9 +81,32 @@ def rehearse():
     env=local_env()
     rows=history_rows(query(env,HISTORY_SQL))
     assert_precheck(query(env,checks(manifest["complete"])))
-    query(env,release_sql(entries,rows,manifest["complete"]),transaction=True)
-    verify_receipt(env,entries,manifest["complete"],False)
-    try: assert_precheck(query(env,checks(manifest["complete"])))
+    # The predecessor is now integrated on main. Exercise the exact F7
+    # protected release transaction and receipt against the local database.
+    sys.path.insert(0,str(ROOT/"scripts/deploy"))
+    from feature7_protected_dev_release import build_bundle, release_sql as f7_release_sql
+    f7_sql, f7_plan=build_bundle(ROOT)
+    f7_identity, f7_body=f7_source()
+    if f7_plan["bundle_sha256"]!=f7_identity:
+        raise AssertionError("F7 source identity changed")
+    result=query(env,f7_release_sql(f7_sql,rows,f7_identity))
+    if "F7_COMMITTED:"+f7_identity not in result:
+        raise AssertionError("Missing local F7 commit receipt")
+    if query(env,"select "+receipt(F7_VERSION,F7_NAME,[f7_body])+";")!="t":
+        raise AssertionError("F7 predecessor receipt mismatch")
+    rows=history_rows(query(env,HISTORY_SQL))
+    entries=[i for i in entries if i["path"]!=F7_SOURCE]
+    assert_precheck(query(env,checks(manifest["complete"],True)))
+    # A wrong predecessor receipt must roll back before creating any credit schema.
+    try:
+        query(env,release_sql(entries,rows,manifest["complete"],f7_body+"\n-- mismatch"),transaction=True)
+    except RuntimeError:
+        assert_precheck(query(env,checks(manifest["complete"],True)))
+    else:
+        raise AssertionError("Incorrect F7 receipt accepted")
+    query(env,release_sql(entries,rows,manifest["complete"],f7_body),transaction=True)
+    verify_receipt(env,entries,manifest["complete"],True)
+    try: assert_precheck(query(env,checks(manifest["complete"],True)))
     except ValueError: print("PASS: repeat installation rejected")
     else: raise AssertionError("Repeat installation accepted")
     print("PASS: real disposable atomic schema, migration ledger and default-off checks; complete="+str(manifest["complete"]))
