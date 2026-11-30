@@ -13,13 +13,14 @@
     "main_merge": "manual-integration only"
   },
   "summary": {
-    "open_prs": 9,
+    "open_prs": 10,
     "by_feature": {
       "issue249": 4,
       "shared": 1,
       "F2-F4": 2,
       "F5": 1,
-      "F7": 1
+      "F7": 1,
+      "F3": null
     }
   },
   "entries": [
@@ -373,8 +374,8 @@
         "head_sha": "18469306ddb65082fcac65025f1a36aad23f13de",
         "merge_sha": "a719553e94ccdd19e9f8174ea304a75f56720d27",
         "recorded_at": "2026-11-30T06:24:00Z",
-        "ci_reported": "Exact head 4/4 +6/6 passed; premerge main 4/4; merged. Postmerge [{\"id\":46366222614,\"n\":\"RetailGrowthAI Part 1 CI\",\"c\":null,\"s\":\"in_progress\"}]",
-        "next_action": "Verify fresh main; public pinned source tree confirmed, exact raw config retrieval unavailable in chat. Existing collector must execute in an authorized environment; protected staging/SQL/hosted tests and parser rights remain. GPU OFF.",
+        "ci_reported": "Merged a719553e; fresh main #46366222614 4/4 verified.",
+        "next_action": "Owner reconfirmed shared ComfyUI. #1227 restores original model lane; no duplicate Diffusers staging required.",
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1224"
@@ -398,6 +399,26 @@
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1226"
+    },
+    {
+      "pr": 1227,
+      "title": "feat(Feature3): consolidated ComfyUI runtime, shared weights and private GPU readiness",
+      "feature": "F3",
+      "head_sha": "0d0ac49d32a908332c3df904b7d8901198d28b82",
+      "base_branch": "main",
+      "work_owner": "schedule-f3",
+      "priority": "P0",
+      "phase": "test",
+      "claim": null,
+      "checkpoint": {
+        "owner": "manual-integration-chat-feature3-comfyui-consolidated",
+        "head_sha": "0d0ac49d32a908332c3df904b7d8901198d28b82",
+        "recorded_at": "2026-11-30T06:47:02Z",
+        "ci_reported": "[{\"id\":46368822773,\"n\":\"RetailGrowthAI Feature 3 consolidated workstream acceptance\",\"c\":null,\"s\":\"queued\"},{\"id\":46368822686,\"n\":\"RetailGrowthAI Part 1 CI\",\"c\":null,\"s\":\"in_progress\"}]",
+        "next_action": "Continue only in #1227, verify exact-head mandatory and existing consolidated CI; build reviewed shared ComfyUI image and protected release/rights integration before actual GPU test. No duplicate model staging or license procurement; GPU OFF.",
+        "evidence_status": "worker-reported-unverified"
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1227"
     }
   ],
   "last_inventory_checked_at": "2026-11-29T11:57:34Z"
