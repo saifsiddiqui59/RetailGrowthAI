@@ -19,11 +19,13 @@ begin
  where shop_id=p_shop and id=p_review and state='APPROVED' and revision=1
  and decided_by=reviewer_id and revoked_at is null for update;
  if not found then return null; end if;
- if not exists(select 1 from public.shop_memberships m where m.shop_id=p_shop
-  and m.user_id=r.reviewer_id and m.active and m.role in ('OWNER','EDITOR'))
- or not exists(select 1 from public.campaigns c where c.shop_id=p_shop
-  and c.id=r.campaign_id and c.status in ('DRAFT','READY'))
- or retail_private.feature7_current_video_snapshot(p_shop,r.source_ids) is distinct from r.media_snapshot
+ perform 1 from public.shop_memberships m where m.shop_id=p_shop
+ and m.user_id=r.reviewer_id and m.active and m.role in ('OWNER','EDITOR') for share;
+ if not found then return null; end if;
+ perform 1 from public.campaigns c where c.shop_id=p_shop
+ and c.id=r.campaign_id and c.status in ('DRAFT','READY') for share;
+ if not found then return null; end if;
+ if retail_private.feature7_current_video_snapshot(p_shop,r.source_ids) is distinct from r.media_snapshot
  or encode(extensions.digest(convert_to(r.proposal::text,'UTF8'),'sha256'),'hex') is distinct from r.proposal_sha256
  then return null; end if;
  return r;
@@ -84,6 +86,10 @@ begin
  if r.id is null or r.expires_at<=clock_timestamp()
  or retail_private.feature7_credit_binding(p_job,r) is distinct from j.binding_sha256
  or not exists(select 1 from retail_private.feature57_controls where shop_id=p_shop and enabled)
+ or not exists(select 1 from retail_private.credit_controls where shop_id=p_shop and enabled)
+ or not exists(select 1 from public.shop_subscriptions where shop_id=p_shop and status in ('TRIAL','ACTIVE')
+  and clock_timestamp()>=valid_from and clock_timestamp()<valid_until
+  and clock_timestamp()>=period_start and clock_timestamp()<period_end)
  or not retail_private.credit_feature_current(p_shop,j.operation,j.id,j.credit_receipt,j.binding_sha256)
  then return false; end if;
  insert into retail_private.feature7_credit_dispatch(job_id,attempt_token)
