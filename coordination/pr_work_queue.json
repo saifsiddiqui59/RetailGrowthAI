@@ -443,14 +443,14 @@
       "pr": 1228,
       "title": "F5 credit integration: native worker acceptance (GPU off)",
       "feature": "shared",
-      "head_sha": "d1d62c10bd52008204c0ba7e3733e4f3e53368e3",
+      "head_sha": "13dcc6978f893b8ebe67156ec7d4a96be3a20d0f",
       "base_branch": "feat/f5-wan-native-offline-recovery-20261129",
       "work_owner": "manual-integration",
       "priority": "P0",
       "phase": "coding",
       "claim": {
         "owner": "manual-integration-chat-f1-credits",
-        "head_sha": "d1d62c10bd52008204c0ba7e3733e4f3e53368e3",
+        "head_sha": "13dcc6978f893b8ebe67156ec7d4a96be3a20d0f",
         "claimed_at": "2026-11-30T15:14:45.736Z",
         "expires_at": "2026-11-30T16:44:45.736Z"
       },
@@ -505,6 +505,23 @@
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1240"
+    },
+    {
+      "pr": 1239,
+      "title": "Credit DEV release: atomic schema rehearsal and protected read-only preflight",
+      "feature": "shared",
+      "head_sha": "7e309ccfbb1442af09e45d3fd0a1a3199cb6a09b",
+      "base_branch": "main",
+      "work_owner": "manual-integration",
+      "priority": "P0",
+      "phase": "coding",
+      "claim": {
+        "owner": "manual-integration-chat-f1-credits",
+        "head_sha": "7e309ccfbb1442af09e45d3fd0a1a3199cb6a09b",
+        "claimed_at": "2026-11-30T15:15:36.638Z",
+        "expires_at": "2026-11-30T16:45:36.638Z"
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1239"
     }
   ],
   "last_inventory_checked_at": "2026-11-29T11:57:34Z"
