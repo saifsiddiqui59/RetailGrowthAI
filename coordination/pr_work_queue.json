@@ -385,19 +385,15 @@
       "base_branch": "main",
       "work_owner": "schedule-f3",
       "priority": "P0",
-      "phase": "review",
-      "claim": {
+      "phase": "postmerge",
+      "claim": null,
+      "checkpoint": {
         "owner": "manual-integration-chat-f3-consolidated-release-review",
         "head_sha": "b46f72babf30ab232b6f8b89c2dfcf5829be6833",
-        "claimed_at": "2026-11-30T07:25:00Z",
-        "expires_at": "2026-11-30T08:55:00Z"
-      },
-      "checkpoint": {
-        "owner": "manual-integration-chat-f3-consolidated-release-ci",
-        "head_sha": "b46f72babf30ab232b6f8b89c2dfcf5829be6833",
-        "recorded_at": "2026-11-30T07:16:28Z",
-        "ci_reported": "Extended existing consolidated workflow with candidate image build and protected DB release; [{\"id\":46372465870,\"n\":\"RetailGrowthAI #249 Y1 38-route HTTP source artifact (NO Azure release)\",\"c\":null,\"s\":\"in_progress\"},{\"id\":46372465911,\"n\":\"RetailGrowthAI Part 1 CI\",\"c\":null,\"s\":\"in_progress\"},{\"id\":46372465906,\"n\":\"RetailGrowthAI Feature 3 consolidated workstream acceptance\",\"c\":null,\"s\":\"in_progress\"}]",
-        "next_action": "Verify all actual image, local SQL, mandatory, consolidated checks. Shared workflow, AdminStore and DB release version require independent affected lead review. Protected main dispatch only after recorded exact SHA, bundle/history fingerprints and backup review; do not enable GPU. No separate PR.",
+        "merge_sha": "13e1e5c2c93059dabbfabb627280e2015fa7eb86",
+        "recorded_at": "2026-11-30T07:25:00Z",
+        "ci_reported": "Exact head mandatory 4/4 consolidated 8/8 executed, protected DB skipped, Y1 artifact passed; current premerge main 4/4; postmerge [{\"id\":46373975363,\"n\":\"RetailGrowthAI Part 1 CI\",\"c\":null,\"s\":\"in_progress\"}]",
+        "next_action": "Verify fresh main 4/4. Protected release requires recorded backup/restore and reviewed bundle/version/history; DEV 32 migrations, bundle absent. Same workflow main-only release mode; no GPU. Candidate image not registry-published; retain reviewed runtime artifacts before deployment. Hosted E2E pending.",
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1227"
