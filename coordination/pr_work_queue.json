@@ -246,20 +246,16 @@
       "base_branch": "main",
       "work_owner": "manual-integration-chat-y1-cpu",
       "priority": "P0",
-      "phase": "implementation",
+      "phase": "review",
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1250",
-      "claim": {
-        "owner": "manual-integration-chat-y1-cpu",
-        "head_sha": "1ebc9586b634214522e62a384af183d3119bd6e1",
-        "claimed_at": "2026-11-30T21:18:38.813Z",
-        "expires_at": "2026-11-30T22:48:38.817Z"
-      },
+      "claim": null,
       "checkpoint": {
         "owner": "manual-integration-chat-y1-cpu",
         "head_sha": "1ebc9586b634214522e62a384af183d3119bd6e1",
-        "ci_reported": "Mandatory #46515811522, HTTP #46515811728, CPU #46515812056 reported success; reviewing exact jobs and source",
-        "next_action": "Complete source review, verify latest main and merge only if eligible; protected deployment separate",
-        "evidence_status": "worker-reported-unverified"
+        "ci_reported": "4/4 #46515811522, HTTP #46515811728, CPU #46515812056 passed; merged eddc002eed3b94def94779de1fceb7ccb1911363; main CI unverified",
+        "next_action": "Refresh open inventory; verify exact-main CI before protected dispatch. Owner reports GHCR secret added; live token verification and Tasks 3/4/5 pending.",
+        "evidence_status": "worker-reported-unverified",
+        "feature_done": false
       }
     },
     {
