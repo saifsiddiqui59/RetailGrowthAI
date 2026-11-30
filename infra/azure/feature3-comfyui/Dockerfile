@@ -17,7 +17,7 @@ RUN --network=none --mount=type=bind,from=reviewed_comfy,target=/reviewed,readon
     printf '%s' "$COMFY_BASE_IMAGE" | grep -Eq '^[^[:space:]@]+@sha256:[0-9a-f]{64}$'; \
     printf '%s' "$COMFY_SOURCE_SHA256" | grep -Eq '^[0-9a-f]{64}$'; \
     printf '%s  %s\n' "$COMFY_SOURCE_SHA256" /reviewed/comfy.tar | sha256sum -c -; \
-    test "$(git get-tar-commit-id < /reviewed/comfy.tar)" = 79cf64c21a1dba50749945ba9fe2e3a692f45438; \
+    python -c 'import tarfile; t=tarfile.open("/reviewed/comfy.tar"); assert t.pax_headers.get("comment")=="79cf64c21a1dba50749945ba9fe2e3a692f45438"' ; \
     tar -xf /reviewed/comfy.tar --no-same-owner --no-same-permissions; \
     test -f /opt/ComfyUI/main.py; \
     python -m pip install --no-index --only-binary=:all: --require-hashes --find-links=/reviewed/wheels -r /reviewed/requirements.lock; \

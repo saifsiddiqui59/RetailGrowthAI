@@ -186,7 +186,7 @@ class SharedComfyFluxTests(unittest.TestCase):
                 self.assertEqual(runner.call_args.kwargs["model_root"],"/mnt/retailgrowth-models")
     def test_comfy_recipe_offline_pinned_and_no_duplicate_weights(self):
         recipe=(Path(__file__).resolve().parents[2]/"infra/azure/feature3-comfyui/Dockerfile").read_text()
-        for required in ("--network=none","--require-hashes","git get-tar-commit-id",
+        for required in ("--network=none","--require-hashes","t.pax_headers.get",
                          "79cf64c21a1dba50749945ba9fe2e3a692f45438",
                          "/mnt/retailgrowth-models","--runtime","comfyui","USER 10001:10001"):
             self.assertIn(required,recipe)
