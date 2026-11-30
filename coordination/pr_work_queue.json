@@ -421,26 +421,6 @@
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1233"
-    },
-    {
-      "pr": 1230,
-      "title": "F7 credit integration: durable approved edit and fenced settlement",
-      "feature": "shared",
-      "head_sha": "dff8a07458627f16eb0c1e85f09874ba237370c8",
-      "base_branch": "main",
-      "work_owner": "manual-integration",
-      "priority": "P2",
-      "phase": "review",
-      "claim": null,
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1230",
-      "checkpoint": {
-        "owner": "manual-integration-chat-f1-credits",
-        "head_sha": "dff8a07458627f16eb0c1e85f09874ba237370c8",
-        "feature_done": false,
-        "evidence_status": "worker-reported-unverified",
-        "ci_reported": "F7 credit candidate dedicated SQL and mandatory 4/4 passed; merged e1e2e3ff",
-        "next_action": "Verify fresh main 4/4; no hosted worker/activation."
-      }
     }
   ],
   "last_inventory_checked_at": "2026-11-29T11:57:34Z"
