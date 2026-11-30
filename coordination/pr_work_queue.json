@@ -130,7 +130,7 @@
         "owner": "manual-f2-f4-task6-20261129",
         "ci": "#46374584404 exact 4/4, #46374584417 credit UI PASS; postmerge #46375828991 4/4 PASS",
         "merge_sha": "1c8afed37d53b782d2c320c18934c37a72ea5437",
-        "next_action": "Source integrated and postmerge verified. Task5 hosted #46372132782 passed. Await genuine protected active CPU release receipt and live F4 Y1 API/UI; Y1 short-worker handoff #46379857201 failed. Execute single existing Task6 hosted workflow only when ready. No duplicate PR or workflow.",
+        "next_action": "Y1 eight short workers actual #46389977083 SUCCESS. Legacy long CPU #1238 owned by manual-integration-chat-y1-cpu; local image smoke #46445185860 PASS, not F4 native worker. Historical native F4 stage #45088986500 at fb22d392 logged SHA256 9acd3f7e95b5b64cabfb336f1d204c3951ebd1b309cc0b29fb5b4f57853df88a, 354320080 bytes; native admin_store and tenant_store exact source blobs changed on current main ac2bfda2, old ZIP must not be reused. Runtime release requirement communicated to #1238 comment 7282380521: current reviewed F4 native package, genuine active receipt, flags and frontend. Once ready execute one existing protected Task6 acceptance. No duplicate Task5/short handoff or source PR.",
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1202"
