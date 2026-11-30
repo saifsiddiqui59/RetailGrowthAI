@@ -401,6 +401,23 @@
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1227"
+    },
+    {
+      "pr": 1231,
+      "title": "Credit UI acceptance: button coverage, responsive layouts and ledger validation",
+      "feature": "shared",
+      "head_sha": "73cb55a6af0ea00fe69657134db51b44f8d00c4b",
+      "base_branch": "main",
+      "work_owner": "manual-integration",
+      "priority": "P2",
+      "phase": "coding",
+      "claim": {
+        "owner": "manual-integration-chat-f1-credits",
+        "head_sha": "73cb55a6af0ea00fe69657134db51b44f8d00c4b",
+        "claimed_at": "2026-11-30T06:54:27.145Z",
+        "expires_at": "2026-11-30T08:24:27.145Z"
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1231"
     }
   ],
   "last_inventory_checked_at": "2026-11-29T11:57:34Z"
