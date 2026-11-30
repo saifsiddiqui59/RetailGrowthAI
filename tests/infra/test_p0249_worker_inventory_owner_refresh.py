@@ -1,6 +1,8 @@
 """Bounded parallel worker inventory refresh; no cloud writes."""
 from pathlib import Path
 import unittest
+import hashlib
+import re
 ROOT = Path(__file__).resolve().parents[2]
 BRIDGE = ROOT / ".github/workflows/p0249-y1-worker-inventory-owner-refresh-once.yml"
 TARGET = ROOT / ".github/workflows/p0249-y1-worker-ownership-readonly.yml"
@@ -14,7 +16,7 @@ class InventoryRefreshContract(unittest.TestCase):
                   "3b117a2649e04d201c8b85c0db7ba1407bb4bb5d",
                   "f608eee7c6ba81f3126e81d1d130a447909b6b6a",
                   "05b6213fee3d925553a076841e2afe0f3729b0cc", '.conclusion == "success"',
-                  "2071f20040971adedbf9686a8be3405a021b75a8",
+                  "ef8a9795b1ac8c7c11342fe1fd6860325e5956b8",
                   "P0249_WORKER_INVENTORY_EXACT_MAIN_CI=PASS_4_OF_4",
                   "P0249_PRIOR_WORKER_INVENTORY=VERIFIED",
                   "target=p0249-y1-worker-ownership-readonly.yml",
@@ -37,3 +39,11 @@ class InventoryRefreshContract(unittest.TestCase):
         self.assertNotIn("actions: write", v)
         self.assertNotIn("pull_request:", v)
         self.assertNotIn("schedule:", v)
+
+    def test_every_bridge_pin_matches_current_source_bytes(self):
+        pins = re.findall(r"(?m)^\s+pin (\S+) ([0-9a-f]{40})$", BRIDGE.read_text())
+        self.assertEqual(len(pins), 7)
+        for path, expected in pins:
+            with self.subTest(path=path):
+                data = (ROOT / path).read_bytes()
+                self.assertEqual(hashlib.sha1(b"blob " + str(len(data)).encode("ascii") + b"\0" + data).hexdigest(), expected)
