@@ -6,9 +6,11 @@ import json
 from copy import deepcopy
 import sys
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts/ops"))
 from feature3_flux_gpu import execute, GPUControlDenied
+from feature35_gpu_admission import AdmissionDenied
 
 SUB = str(uuid4())
 JOB = "rgai-feature3-flux-job"
@@ -38,10 +40,15 @@ class GPUControls(unittest.TestCase):
         self.binding = {"properties":{"azureFile":{"accountName":"rgaimodelseastus26",
             "shareName":"retailgrowth-models","accessMode":"ReadOnly"}}}
         self.executions = []
+        self.admission_id = str(uuid4())
+        self.lease = patch('feature3_flux_gpu.acquire', return_value=True).start()
+        self.addCleanup(patch.stopall)
         self.env = {"RETAIL_FEATURE3_GPU_ENABLED": "1",
                     "RETAIL_FEATURE3_FLUX_START_APPROVED": "YES",
                     "RETAIL_FEATURE3_COMFY_SHARED_MODELS_APPROVED": "YES",
                     "RETAIL_FEATURE35_EXCLUSIVE_ADMISSION_APPROVED": "YES",
+                    "RETAIL_FEATURE35_LEASE_PROTOCOL_ACTIVE": "YES",
+                    "RETAIL_FEATURE35_ADMISSION_ID": self.admission_id,
                     "RETAIL_FEATURE3_FLUX_REVIEWED_IMAGE": GOOD_JOB["properties"]["template"]["containers"][0]["image"]}
 
     def runner(self, argv, **kwargs):
@@ -86,7 +93,8 @@ class GPUControls(unittest.TestCase):
     def test_disabled_gpu_does_not_even_lookup_job(self):
         for key in ("RETAIL_FEATURE3_GPU_ENABLED", "RETAIL_FEATURE3_FLUX_START_APPROVED",
                     "RETAIL_FEATURE3_COMFY_SHARED_MODELS_APPROVED",
-                    "RETAIL_FEATURE35_EXCLUSIVE_ADMISSION_APPROVED"):
+                    "RETAIL_FEATURE35_EXCLUSIVE_ADMISSION_APPROVED",
+                    "RETAIL_FEATURE35_LEASE_PROTOCOL_ACTIVE", "RETAIL_FEATURE35_ADMISSION_ID"):
             old = self.env.pop(key)
             with self.subTest(key=key), self.assertRaises(GPUControlDenied):
                 self.invoke(execute=True)
@@ -104,8 +112,28 @@ class GPUControls(unittest.TestCase):
     def test_existing_exact_job_one_execution_only(self):
         receipt = self.invoke(execute=True)
         self.assertEqual(receipt["result"], "COMMAND_SUBMITTED_NOT_VERIFIED")
+        self.assertTrue(receipt["shared_admission_retained"])
+        self.lease.assert_called_once()
+        self.assertEqual(self.lease.call_args.kwargs["lease_id"], self.admission_id)
         self.assertTrue(any(x[1:4] == ["containerapp", "job", "start"] for x in self.calls))
         self.assertFalse(any("create" in x for argv in self.calls for x in argv))
+
+    def test_failed_or_uncertain_lease_never_starts(self):
+        self.lease.side_effect = AdmissionDenied("unavailable")
+        with self.assertRaises(GPUControlDenied):
+            self.invoke(execute=True)
+        self.lease.assert_called_once()
+        self.assertFalse(any(x[1:4] == ["containerapp","job","start"] for x in self.calls))
+
+    def test_existing_execution_after_lease_blocks_start(self):
+        def acquired(*args, **kwargs):
+            self.executions = [{"name":"external-run","status":"Running"}]
+            return True
+        self.lease.side_effect = acquired
+        with self.assertRaises(GPUControlDenied):
+            self.invoke(execute=True)
+        self.lease.assert_called_once()
+        self.assertFalse(any(x[1:4] == ["containerapp","job","start"] for x in self.calls))
 
     def test_gpu_off_inspect_only_reads_and_never_approves_inference(self):
         self.env.pop("RETAIL_FEATURE3_GPU_ENABLED")
@@ -116,6 +144,7 @@ class GPUControls(unittest.TestCase):
         self.assertFalse(report["model_snapshot_bytes_verified"])
         self.assertFalse(report["provider_call_permitted"])
         self.assertEqual(len(self.calls),3)
+        self.lease.assert_not_called()
         self.assertFalse(any("start" in x or "stop" in x for x in self.calls))
 
     def test_wrong_digest_rw_binding_and_overrides_block_start(self):
@@ -167,6 +196,7 @@ class GPUControls(unittest.TestCase):
         cmd = next(x for x in self.calls if x[1:4] == ["containerapp", "job", "stop"])
         self.assertIn("--job-execution-name", cmd)
         self.assertEqual(cmd[cmd.index("--job-execution-name") + 1], "running-1")
+        self.lease.assert_not_called()
 
     def test_stop_requires_named_execution_and_does_not_bulk_stop(self):
         with self.assertRaises(GPUControlDenied):

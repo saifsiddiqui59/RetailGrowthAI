@@ -89,6 +89,8 @@ class InferenceJob:
             raise ValueError("Invalid source asset references")
         for value in self.source_asset_ids:
             _uuid(value)
+        if len(set(self.source_asset_ids)) != len(self.source_asset_ids):
+            raise ProviderBlocked("Duplicate private source asset references")
         if (self.capability == "virtual_try_on"
             and (len(self.source_asset_ids) != 2 or self.category not in CATEGORIES)):
             raise ValueError("Try-on requires exactly a garment, model and category")
@@ -112,7 +114,10 @@ def _verified_png(output):
                 or image.width * image.height > 24_000_000):
                 raise ProviderBlocked("Unsupported inference image format or dimensions")
             image.verify()
-    except (OSError, UnidentifiedImageError, Image.DecompressionBombError) as exc:
+        # verify() alone does not decompress pixels; reject valid-envelope corrupt IDAT.
+        with Image.open(BytesIO(raw)) as decoded:
+            decoded.load()
+    except (OSError, UnidentifiedImageError, Image.DecompressionBombError, ValueError) as exc:
         raise ProviderBlocked("Invalid generated image bytes") from exc
     return raw
 
@@ -169,6 +174,7 @@ class OptionalGPUProvider:
             or set(claim) != {"shop_id", "job_id", "attempt", "claim_token"}
             or claim.get("shop_id") != job.shop_id
             or claim.get("job_id") != job.job_id
+            or type(claim.get("attempt")) is not int
             or claim.get("attempt") != job.attempt):
             raise ProviderBlocked("Authoritative GPU job claim was denied")
         try:
@@ -192,6 +198,7 @@ class OptionalGPUProvider:
             }
             or reservation.get("shop_id") != job.shop_id
             or reservation.get("job_id") != job.job_id
+            or type(reservation.get("attempt")) is not int
             or reservation.get("attempt") != job.attempt
             or reservation.get("claim_token") != claim_token
             or type(reservation.get("reserved_usd")) not in (int, float)
@@ -219,8 +226,10 @@ class OptionalGPUProvider:
                         or type(adapter_inputs) is not dict or adapter_inputs != inputs):
                     raise ProviderBlocked("VTON adapter cannot change durable job or private bytes")
             started = time.monotonic()
-            output = self.runner(adapter_job, adapter_inputs)
-            wall = time.monotonic() - started
+            try:
+                output = self.runner(adapter_job, adapter_inputs)
+            finally:
+                wall = time.monotonic() - started
             if wall > self.config.max_execution_seconds:
                 raise ProviderBlocked("Inference exceeded bounded wall-time budget")
             clean = _verified_png(output)
@@ -251,6 +260,7 @@ class OptionalGPUProvider:
                 }
                 or receipt.get("shop_id") != job.shop_id
                 or receipt.get("job_id") != job.job_id
+                or type(receipt.get("attempt")) is not int
                 or receipt.get("attempt") != job.attempt
                 or receipt.get("claim_token") != claim_token
                 or receipt.get("image_sha256") != digest

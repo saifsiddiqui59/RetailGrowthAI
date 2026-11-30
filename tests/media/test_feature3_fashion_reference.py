@@ -9,6 +9,7 @@ from pathlib import Path
 from copy import deepcopy
 from uuid import uuid4, uuid5, NAMESPACE_URL
 import unittest
+from tempfile import TemporaryDirectory
 
 from PIL import Image, ImageDraw
 
@@ -240,16 +241,23 @@ class FashionKurtiReferenceTests(unittest.TestCase):
                     self.assertEqual(category,"tops")
                     self.assertEqual(person_image.getpixel((0,0)),(204,192,178))
                     self.assertEqual(garment_image.getpixel((0,0)),(232,222,203))
-                    return SimpleNamespace(images=[Image.new("RGB",(80,80),"blue")])
+                    return SimpleNamespace(images=[Image.new("RGB",(256,256),"blue")])
                 def write(shop,jid,image,metadata):
                     events.append("write")
                     self.assertEqual(metadata["source_asset_ids"],list(ids))
                     return dict(shop_id=shop,job_id=jid,attempt=1,claim_token=token,
                         media_asset_id=output_id,image_sha256=sha256(image).hexdigest(),
                         private=True,review_status="UNREVIEWED")
+                local=TemporaryDirectory()
+                self.addCleanup(local.cleanup)
+                root=Path(local.name).resolve()
+                artifact=root/"synthetic.fixture"
+                artifact.write_bytes(b"CPU fixture, not parser weights")
                 worker=PrepaidGPUJobCallbacks(provider=OptionalGPUProvider(cfg,ReviewedTryOn(
-                    lambda:pipeline,parser_approval={"commercial_use_approved":True,
-                        "component_sha":"test-only","weight_license_evidence":"test-only"})),
+                    lambda _root:pipeline,runtime_root=root,parser_approval={"commercial_use_approved":True,
+                        "offline_runtime_approved":True,"component_sha":"a"*40,
+                        "weight_license_evidence":"synthetic-test-only",
+                        "artifact_sha256":{artifact.name:sha256(artifact.read_bytes()).hexdigest()}})),
                     claim_rpc=claim,read_authorization=authorize,
                     resolve_private_inputs=lambda *_:{aid:self.blobs[aid] for aid in ids},
                     read_prepaid_reservation=reserved,register_private_output=write,

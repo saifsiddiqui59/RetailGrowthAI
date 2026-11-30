@@ -15,6 +15,7 @@ import re
 import subprocess
 import sys
 from uuid import UUID
+from feature35_gpu_admission import acquire, AdmissionDenied
 
 GROUP = "rg-retailgrowth-dev"
 ENVIRONMENT = "rgai-f5-gpu-canary-eastus"
@@ -167,6 +168,14 @@ def execute(args, *, runner=subprocess.run, environ=None):
         plan["worst_case_usd"] = str(rate * MAX_SECONDS)
         plan["max_usd"] = str(cap)
     if args.action == "start" and args.execute:
+        if env.get("RETAIL_FEATURE35_LEASE_PROTOCOL_ACTIVE") != "YES":
+            raise GPUControlDenied("Shared F3/F5 lease protocol not activated")
+        try:
+            admission_id = UUID(env.get("RETAIL_FEATURE35_ADMISSION_ID", ""))
+            if admission_id.version != 4 or str(admission_id) != env.get("RETAIL_FEATURE35_ADMISSION_ID"):
+                raise ValueError()
+        except (ValueError, TypeError, AttributeError):
+            raise GPUControlDenied("Fresh protected shared admission ID required") from None
         # Shared GPU admission must be granted by a separately protected
         # cross-feature controller. This flag is NOT itself an atomic lock.
         if runtime=="comfyui" and env.get("RETAIL_FEATURE35_EXCLUSIVE_ADMISSION_APPROVED")!="YES":
@@ -201,6 +210,19 @@ def execute(args, *, runner=subprocess.run, environ=None):
     if args.action == "start":
         if any(str(x.get("status", "")).lower() not in TERMINAL for x in running):
             raise GPUControlDenied("Current/pending or unknown GPU execution exists; refuse second billable start")
+        # An approval flag is not a lock. All F3/F5 launchers must adopt
+        # the same reviewed shared admission protocol before either can start.
+        try:
+            acquire(lambda argv: _az(argv,runner),sub,
+                    lease_id=env.get("RETAIL_FEATURE35_ADMISSION_ID",""))
+        except AdmissionDenied as exc:
+            raise GPUControlDenied(str(exc)) from None
+        # Re-read after acquisition to catch a competing start in the gap.
+        # Any uncertainty retains the lease and requires protected reconciliation.
+        if any(str(x.get("status", "")).lower() not in TERMINAL for x in _executions(args.job,sub,runner)):
+            raise GPUControlDenied("Execution appeared during admission; lease retained, no start")
+        # Retain the infinite lease on success, failure, or uncertain start.
+        # The protected cross-feature owner releases only after terminal readback.
         # Start is only one manual attempt: no new resource, image, args or
         # environment overrides; CLI execution can still incur storage/egress.
         result = _az(["containerapp", "job", "start", "--name", args.job,
@@ -218,7 +240,8 @@ def execute(args, *, runner=subprocess.run, environ=None):
         raise GPUControlDenied("Unsupported action")
     # No success claim until operator independently reads back execution state.
     return {**plan, "result": "COMMAND_SUBMITTED_NOT_VERIFIED",
-            "azure_receipt_returned": result is not None}
+            "azure_receipt_returned": result is not None,
+            "shared_admission_retained": args.action == "start"}
 
 
 def main(argv=None):
