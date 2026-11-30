@@ -24,6 +24,9 @@ param retailStorageConnection string
 @description('Dedicated RetailGrowthAI DEV Supabase service-role key, never a public client value.')
 param retailSupabaseServiceKey string
 
+@secure()
+param ghcrPullToken string
+
 @description('Billed CPU job name, reserved in RetailGrowthAI DEV only.')
 param jobName string = 'rgai-dev-y1-cpu-render-disabled'
 
@@ -48,9 +51,17 @@ resource cpuRender 'Microsoft.App/jobs@2026-01-01' = {
         parallelism: 1
         replicaCompletionCount: 1
       }
+      registries: [
+        {
+          server: 'ghcr.io'
+          username: 'saifsiddiqui59'
+          passwordSecretRef: 'retail-ghcr-pull'
+        }
+      ]
       secrets: [
         { name: 'retail-storage', value: retailStorageConnection }
         { name: 'retail-supabase-service', value: retailSupabaseServiceKey }
+        { name: 'retail-ghcr-pull', value: ghcrPullToken }
       ]
     }
     template: {
