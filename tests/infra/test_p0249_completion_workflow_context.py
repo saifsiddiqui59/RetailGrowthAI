@@ -140,3 +140,14 @@ class CompletionWorkflowContext(unittest.TestCase):
         self.assertIn('skip_app_build: true',text)
         self.assertIn('test "$FULL_ACCEPTANCE" = true',text)
         self.assertIn('test "$SWA_CUTOVER" = true',text)
+
+
+    def test_step_names_with_colon_space_are_quoted_yaml_scalars(self):
+        # GitHub rejected the merged workflow before any jobs started.
+        # YAML plain scalars cannot contain ': ' (mapping separator).
+        for line in WORKFLOW.read_text().splitlines():
+            match = re.match(r"^\s*-\s*name:\s+(.+)$", line)
+            if match:
+                value = match.group(1)
+                if ": " in value:
+                    self.assertTrue(value.startswith(("'", '"')) and value.endswith(value[0]), line)
