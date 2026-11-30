@@ -135,7 +135,10 @@ class CompletionWorkflowContext(unittest.TestCase):
 
     def test_swa_mutation_depends_on_same_run_private_acceptance(self):
         text=WORKFLOW.read_text()
-        self.assertIn("inputs.switch_frontend_after_acceptance && steps.long_cpu.outputs.full_acceptance == 'true'",text)
+        self.assertEqual(text.count("inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU' && steps.long_cpu.outputs.full_acceptance == 'true'"), 2)
+        self.assertNotIn("switch_frontend_after_acceptance", text)
+        self.assertNotIn("SWITCH_FRONTEND", text)
+        self.assertIn("inputs:\n      reviewed_main_sha:", text)
         self.assertIn('P0249_SWA_UPLOAD_UNCERTAIN=READONLY_RECONCILE_NO_REPLAY',text)
         self.assertIn('skip_app_build: true',text)
         self.assertIn('test "$FULL_ACCEPTANCE" = true',text)

@@ -416,3 +416,7 @@ Post-merge #1248 at 88f5e328: GitHub workflow definition run #46512279557 failed
 
 ## 2026-12-01 — owner cost correction: private GHCR, no paid ACR
 GHCR image storage/bandwidth currently free per GitHub billing docs; Azure Consumption usage may still incur charges. Supersedes ACR design. No ACR, managed identity or role assignment creation. Exact one-create Central India Consumption environment (logs none) after CPU consent; protected workflow uses repo GITHUB_TOKEN packages:write only for reviewed same-run image publish, separate persistent owner classic read:packages-only PAT in dev secret RGAI_GHCR_PULL_TOKEN, exact private package and independent immutable pull verification. Azure stores registry token as passwordSecretRef, never in runtime env or argv. Missing/expired token blocks before publish and provisioning. Existing 8+1 ownership, signed two-shop and SWA acceptance unchanged; no replay, no GPU. Hosted deployment still unverified.
+
+
+## 2026-12-01 — Mobile dispatch form
+Owner requested removal of the long Task 5 checkbox to allow SHA entry on iOS. SHA is first; the long CPU consolidated mode always requires same-run private acceptance and served Y1 verification for Task 5. Other modes remain unchanged. Explicit DEV Consumption cost consent remains unchecked by default; protected environment, exact main SHA, rollback and no-replay safeguards remain. No deployment triggered by this source change.
