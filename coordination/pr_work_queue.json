@@ -124,16 +124,17 @@
       "base_branch": "main",
       "work_owner": "manual-integration",
       "priority": "P0",
-      "phase": "needs-triage",
-      "claim": null,
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1206",
-      "checkpoint": {
-        "recorded_at": "2026-11-30T15:45:48.298Z",
+      "phase": "in-progress",
+      "claim": {
         "owner": "manual-integration-chat-feature5-native",
         "head_sha": "ee13228b43fc2fdea21480b44a9b1b693a26c80f",
-        "ci_reported": "Fresh reconciled CI started; previous A/C passed; D/E defects fixed",
-        "next_action": "Verify fresh CI; consolidate A/C/D/E into parent after review. B #1228 merged. Protected acceptance pending.",
-        "evidence_status": "worker-reported-unverified"
+        "claimed_at": "2026-11-30T20:00:59.975Z",
+        "expires_at": "2026-11-30T21:30:59.975Z"
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1206",
+      "checkpoint": {
+        "head_sha": "ee13228b43fc2fdea21480b44a9b1b693a26c80f",
+        "next_action": "Owner-directed single consolidated parent commit and complete GPU-off Feature5 acceptance, preserve protected live gates."
       }
     },
     {
@@ -202,16 +203,17 @@
       "base_branch": "feat/f5-wan-native-offline-recovery-20261129",
       "work_owner": "manual-integration",
       "priority": "P0",
-      "phase": "needs-triage",
-      "claim": null,
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1241",
-      "checkpoint": {
-        "recorded_at": "2026-11-30T15:45:48.298Z",
+      "phase": "in-progress",
+      "claim": {
         "owner": "manual-integration-chat-feature5-native",
         "head_sha": "106fd3b219f4e2600f0d73d9126ff43d95ce6cdc",
-        "ci_reported": "Fresh reconciled CI started; previous A/C passed; D/E defects fixed",
-        "next_action": "Verify fresh CI; consolidate A/C/D/E into parent after review. B #1228 merged. Protected acceptance pending.",
-        "evidence_status": "worker-reported-unverified"
+        "claimed_at": "2026-11-30T20:00:59.975Z",
+        "expires_at": "2026-11-30T21:30:59.975Z"
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1241",
+      "checkpoint": {
+        "head_sha": "106fd3b219f4e2600f0d73d9126ff43d95ce6cdc",
+        "next_action": "Owner-directed single consolidated parent commit and complete GPU-off Feature5 acceptance, preserve protected live gates."
       }
     },
     {
@@ -222,16 +224,17 @@
       "base_branch": "feat/f5-wan-native-offline-recovery-20261129",
       "work_owner": "manual-integration",
       "priority": "P0",
-      "phase": "needs-triage",
-      "claim": null,
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1242",
-      "checkpoint": {
-        "recorded_at": "2026-11-30T15:45:48.298Z",
+      "phase": "in-progress",
+      "claim": {
         "owner": "manual-integration-chat-feature5-native",
         "head_sha": "2e1dd6957a9fb9da308b50e9ad1092c040e6787f",
-        "ci_reported": "Fresh reconciled CI started; previous A/C passed; D/E defects fixed",
-        "next_action": "Verify fresh CI; consolidate A/C/D/E into parent after review. B #1228 merged. Protected acceptance pending.",
-        "evidence_status": "worker-reported-unverified"
+        "claimed_at": "2026-11-30T20:00:59.975Z",
+        "expires_at": "2026-11-30T21:30:59.975Z"
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1242",
+      "checkpoint": {
+        "head_sha": "2e1dd6957a9fb9da308b50e9ad1092c040e6787f",
+        "next_action": "Owner-directed single consolidated parent commit and complete GPU-off Feature5 acceptance, preserve protected live gates."
       }
     },
     {
@@ -242,12 +245,17 @@
       "base_branch": "feat/f5-wan-native-offline-recovery-20261129",
       "work_owner": "manual-integration",
       "priority": "P0",
-      "phase": "needs-triage",
-      "claim": null,
+      "phase": "in-progress",
+      "claim": {
+        "owner": "manual-integration-chat-feature5-native",
+        "head_sha": "84828303e8e10d3ea667b35790d25a3240554d64",
+        "claimed_at": "2026-11-30T20:00:59.975Z",
+        "expires_at": "2026-11-30T21:30:59.975Z"
+      },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1243",
       "checkpoint": {
-        "next_action": "Confirm existing manual owner before dispatch; no automatic merge",
-        "feature_done": false
+        "head_sha": "84828303e8e10d3ea667b35790d25a3240554d64",
+        "next_action": "Owner-directed single consolidated parent commit and complete GPU-off Feature5 acceptance, preserve protected live gates."
       }
     },
     {
@@ -258,12 +266,17 @@
       "base_branch": "feat/f5-wan-native-offline-recovery-20261129",
       "work_owner": "manual-integration",
       "priority": "P0",
-      "phase": "needs-triage",
-      "claim": null,
+      "phase": "in-progress",
+      "claim": {
+        "owner": "manual-integration-chat-feature5-native",
+        "head_sha": "2a93bb59f46656d7eef9f6a6cd7a466c8908489e",
+        "claimed_at": "2026-11-30T20:00:59.975Z",
+        "expires_at": "2026-11-30T21:30:59.975Z"
+      },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1244",
       "checkpoint": {
-        "next_action": "Confirm existing manual owner before dispatch; no automatic merge",
-        "feature_done": false
+        "head_sha": "2a93bb59f46656d7eef9f6a6cd7a466c8908489e",
+        "next_action": "Owner-directed single consolidated parent commit and complete GPU-off Feature5 acceptance, preserve protected live gates."
       }
     },
     {
