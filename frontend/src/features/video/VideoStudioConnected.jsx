@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRetailAuth } from '../../auth/AuthProvider.jsx'
 import VideoStudio from './VideoStudio.jsx'
 import Feature7ReviewerMount from './Feature7ReviewerMount.jsx'
+import { createFeature7ReviewAdapter } from './feature7-review-transport.mjs'
 import { canonicalVideoId, createVideoTransport, privateMediaPreviewUrl } from './video-transport.mjs'
 
 // Feature #4-owned authenticated bridge, NOT a mounted application route.
@@ -13,7 +14,7 @@ export default function VideoStudioConnected({
   shopId, campaignId, approvalId, mediaAssets = [], musicAssets = [],
   enabled = false, routes = null, pollMs = 3500, creativeDirection = null,
   feature7ReviewEnabled = false, feature7Review = null, feature7ReviewAdapter = null,
-  feature7ReviewerRole = null,
+  feature7ReviewerRole = null, feature7ReviewBinding = null,
 }) {
   const { client, user, configured, recoveryMode } = useRetailAuth()
   const [job, setJob] = useState(null)
@@ -32,6 +33,21 @@ export default function VideoStudioConnected({
     supabaseOrigin: import.meta.env?.VITE_SUPABASE_URL,
     routes,
   }), [routeReady, client, routes])
+  // Exact persisted review transport is default-off and never stages an edit
+  // or uses a service key. A trusted F4 producer must pass the durable binding.
+  const reviewAdapter = useMemo(() => {
+    if (!routeReady || feature7ReviewEnabled !== true || !feature7Review) return null
+    if (feature7ReviewAdapter) return feature7ReviewAdapter
+    if (!feature7ReviewBinding) return null
+    try {
+      return createFeature7ReviewAdapter({
+        enabled: true, review: feature7Review, binding: feature7ReviewBinding,
+        supabaseUrl: import.meta.env?.VITE_SUPABASE_URL,
+        publishableKey: import.meta.env?.VITE_SUPABASE_PUBLISHABLE_KEY,
+        tokenProvider: () => client.getAccessToken(),
+      })
+    } catch { return null }
+  }, [routeReady, client, feature7ReviewEnabled, feature7Review, feature7ReviewBinding, feature7ReviewAdapter])
   // The integration bridge is stricter than the local draft editor:
   // never even offer an asset belonging to a different selected shop.
   const shopMedia = useMemo(() => (Array.isArray(mediaAssets) ? mediaAssets : [])
@@ -165,10 +181,10 @@ export default function VideoStudioConnected({
         onRender={api ? submit : null} renderStatus={job}
         signedVideoUrl={ready ? signedUrl : null}
         onPrivateDownload={ready ? download : null} />
-      {feature7ReviewEnabled === true && routeReady && feature7Review && feature7ReviewAdapter &&
+      {feature7ReviewEnabled === true && routeReady && feature7Review && reviewAdapter &&
         <Feature7ReviewerMount key={shopKey} shopId={shopId} campaignId={campaignId}
           userId={user.id} role={feature7ReviewerRole} review={feature7Review}
-          adapter={feature7ReviewAdapter} enabled={true} />}
+          adapter={reviewAdapter} enabled={true} />}
     </div>
   )
 }
