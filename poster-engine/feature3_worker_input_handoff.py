@@ -228,6 +228,59 @@ def temporary_private_worker_inputs(*, expected_manifest, current_readers,
             pass
 
 
+def _require_vton_uses(manifest, readers):
+    """Separate purpose-specific source and model grants from video reference."""
+    shop=manifest["shop_id"]
+    for role in ("garment","model"):
+        source=manifest["sources"][role]
+        current,_=_approved_asset(shop,source["source_asset_id"],role,"try_on",
+            read_asset=readers["read_asset"],authorize_asset=readers["authorize_asset"],
+            read_private_bytes=readers["read_private_bytes"],
+            expected_model_id=manifest["model"]["model_id"] if role=="model" else None)
+        if current!=source:
+            _reject()
+    row=readers["read_model"](shop,manifest["model"]["model_id"])
+    uses=row.get("approved_uses") if type(row) is dict else None
+    if (type(uses) is not list or "try_on" not in uses
+            or row.get("owner_shop_id")!=shop
+            or row.get("model_id")!=manifest["model"]["model_id"]
+            or row.get("media_asset_id")!=manifest["sources"]["model"]["source_asset_id"]
+            or row.get("status")!="APPROVED" or row.get("rights_verified") is not True
+            or row.get("synthetic_adult") is not True
+            or type(row.get("rights_revision")) is not int
+            or row["rights_revision"]!=manifest["model"]["rights_revision"]
+            or row.get("image_sha256")!=manifest["sources"]["model"]["sha256"]):
+        from ai_providers_v2 import ProviderBlocked
+        raise ProviderBlocked("Current model try-on use not authorized")
+
+
+def prepare_vton_reservation_reference(*, shop_id, garment_asset_id, model_asset_id,
+                                       model_id, current_readers):
+    """Backend-only reservation preparation; no reserve, claim, or GPU call.
+
+    Accept source IDs, not a client-supplied manifest. The service must inject
+    genuine current DB/Storage authorities and separately authorize the actor
+    and spend before calling its existing atomic reserve RPC. No new route.
+    """
+    from fashion_reference_v1 import plan_virtual_try_on
+    if (type(current_readers) is not dict or set(current_readers)!=_FIELDS
+            or not all(callable(fn) for fn in current_readers.values())):
+        _reject()
+    readers=dict(current_readers)
+    options=dict(shop_id=shop_id,garment_asset_id=garment_asset_id,
+                 model_asset_id=model_asset_id,model_id=model_id,
+                 purpose="image_to_video",**readers)
+    manifest=prepare_fashion_references(**options)
+    plan_virtual_try_on(manifest=manifest)
+    if len(_ids(manifest))!=2:
+        _reject()
+    _require_vton_uses(manifest,readers)
+    if prepare_fashion_references(**options)!=manifest:
+        _reject()
+    _require_vton_uses(manifest,readers)
+    return manifest
+
+
 def bind_reviewed_try_on_inputs(*, job, inputs, expected_manifest, current_readers,
                                  verify_current_paid_claim):
     """Return a role-ordered adapter-only job and exact private bytes.
@@ -267,23 +320,10 @@ def bind_reviewed_try_on_inputs(*, job, inputs, expected_manifest, current_reade
                 and reference == fingerprint
                 and verify_current_paid_claim(shop, job.job_id, 1, ids, fingerprint) is True)
 
-    def require_try_on_use():
-        row = current_readers["read_model"](job.shop_id, expected_manifest["model"]["model_id"])
-        uses = row.get("approved_uses") if type(row) is dict else None
-        if (type(uses) is not list or "try_on" not in uses
-                or row.get("owner_shop_id") != job.shop_id
-                or row.get("model_id") != expected_manifest["model"]["model_id"]
-                or row.get("media_asset_id") != model
-                or row.get("status") != "APPROVED" or row.get("rights_verified") is not True
-                or row.get("synthetic_adult") is not True
-                or type(row.get("rights_revision")) is not int
-                or row["rights_revision"] != expected_manifest["model"]["rights_revision"]
-                or row.get("image_sha256") != expected_manifest["sources"]["model"]["sha256"]):
-            raise ProviderBlocked("Current model try-on use not authorized")
 
     if not current_claim(job.shop_id, ids, fingerprint):
         raise ProviderBlocked("Current paid lease not verified")
-    require_try_on_use()
+    _require_vton_uses(expected_manifest, current_readers)
     fresh = resolve_private_worker_inputs(expected_manifest=expected_manifest,
         current_readers=current_readers, verify_worker_job=current_claim)
     for role, asset in (("garment", garment), ("model", model)):
@@ -292,7 +332,7 @@ def bind_reviewed_try_on_inputs(*, job, inputs, expected_manifest, current_reade
         if (type(raw) is not bytes or item["source_asset_id"] != asset
                 or raw != item["image_bytes"] or sha256(raw).hexdigest() != item["sha256"]):
             raise ProviderBlocked("VTON private input changed before provider")
-    require_try_on_use()
+    _require_vton_uses(expected_manifest, current_readers)
     if not current_claim(job.shop_id, ids, fingerprint):
         raise ProviderBlocked("VTON paid lease changed before provider")
     # Only the adapter copy uses garment/person order. Never use this copy to

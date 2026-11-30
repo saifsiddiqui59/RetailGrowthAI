@@ -135,6 +135,25 @@ class FashionKurtiReferenceTests(unittest.TestCase):
         return prepare_fashion_references(**args)
 
 
+    def test_server_vton_preparation_requires_current_try_on_grants(self):
+        from feature3_worker_input_handoff import prepare_vton_reservation_reference
+        from ai_providers_v2 import ProviderBlocked
+        options=dict(shop_id=self.shop,garment_asset_id=self.garment,
+                     model_asset_id=self.model_asset,model_id=self.model_id,
+                     current_readers=self.readers())
+        manifest=prepare_vton_reservation_reference(**options)
+        self.assertEqual(manifest,self.prepare(model_asset_id=self.model_asset,model_id=self.model_id))
+        self.assertFalse(manifest["gpu_authorized"])
+        self.assertIn(("grant",self.shop,self.garment,"try_on"),self.calls)
+        readers=self.readers()
+        old=readers["authorize_asset"]
+        readers["authorize_asset"]=lambda shop,asset,purpose: None if purpose=="try_on" and asset==self.garment else old(shop,asset,purpose)
+        with self.assertRaises(FashionReferenceDenied):
+            prepare_vton_reservation_reference(**{**options,"current_readers":readers})
+        self.model_data["approved_uses"]=["poster","video_reference"]
+        with self.assertRaisesRegex(ProviderBlocked,"try-on use"):
+            prepare_vton_reservation_reference(**options)
+
     def test_vton_role_binding_preserves_durable_order_and_denies_stale_inputs(self):
         from ai_providers_v2 import InferenceJob, ProviderBlocked
         from feature3_worker_input_handoff import bind_reviewed_try_on_inputs
