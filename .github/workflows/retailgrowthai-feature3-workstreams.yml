@@ -330,7 +330,11 @@ jobs:
             tests/api/test_feature3_private_png_route_composed_two_shop.py \
             tests/infra/test_feature3_retained_source_pair.py \
             tests/media/test_feature3_gpu_lifecycle.py \
-            tests/media/test_feature3_gpu_job_contract.py
+            tests/media/test_feature3_gpu_job_contract.py \
+            tests/media/test_feature3_gpu_adapter_readiness.py \
+            tests/media/test_feature3_flux_t4.py \
+            tests/media/test_feature3_flux_t4_snapshot.py \
+            tests/media/test_feature3_flux_snapshot_candidate.py
       - uses: supabase/setup-cli@v3
         with:
           version: '2.84.2'
@@ -484,7 +488,9 @@ jobs:
             tests/api/test_feature3_prepaid_gpu_bridge.py \
             tests/api/test_worker_trace_spans.py \
             tests/media/test_feature3_private_output.py \
-            tests/media/test_feature3_private_evidence_io.py
+            tests/media/test_feature3_private_evidence_io.py \
+            tests/media/test_feature3_private_gpu_runtime.py \
+            tests/media/test_feature3_vton_candidate_review.py
       - name: Require zero skipped Python tests
         shell: bash
         run: |

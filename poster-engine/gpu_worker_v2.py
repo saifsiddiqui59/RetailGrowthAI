@@ -7,11 +7,13 @@ pre-cached by an approved deployment and network-disabled at inference time.
 from __future__ import annotations
 
 from io import BytesIO
+import hashlib
+import re
 from pathlib import Path
 from uuid import UUID
 
 from PIL import Image, UnidentifiedImageError
-from ai_providers_v2 import ProviderBlocked
+from ai_providers_v2 import ProviderBlocked, _verified_png, CATEGORIES
 from flux_t4_snapshot import verify_reviewed_flux_snapshot
 
 
@@ -20,7 +22,9 @@ def _image_bytes(raw):
         raise ProviderBlocked("Invalid authorized source image")
     try:
         with Image.open(BytesIO(raw)) as image:
-            if (image.width > 8192 or image.height > 8192
+            if (image.format not in ("PNG", "JPEG", "WEBP")
+                or image.width < 64 or image.height < 64
+                or image.width > 8192 or image.height > 8192
                 or image.width * image.height > 24_000_000
                 or getattr(image, "n_frames", 1) != 1):
                 raise ProviderBlocked("Unsafe image size or animation")
@@ -67,8 +71,9 @@ class OfflineFluxKlein4B:
         self.actual_cuda_verified = False
         if job.capability not in ("text_to_image", "image_edit", "human_model", "background"):
             raise ProviderBlocked("Unsupported FLUX worker mode")
-        if job.capability == "image_edit" and len(inputs) != 1:
-            raise ProviderBlocked("Image edit needs one authorized reference")
+        if (type(inputs) is not dict or set(inputs) != set(job.source_asset_ids)
+                or len(job.source_asset_ids) != (1 if job.capability == "image_edit" else 0)):
+            raise ProviderBlocked("Exact authorized FLUX source references required")
         if job.capability != "image_edit" and inputs:
             raise ProviderBlocked("Unexpected image references")
         if not job.prompt.strip():
@@ -135,36 +140,117 @@ class OfflineFluxKlein4B:
         return payload
 
 
-class ReviewedTryOn:
-    """FASHN-compatible custom worker with a *commercially reviewed parser*.
+def verify_try_on_runtime_artifacts(root, approval):
+    """Verify an independently reviewed, offline VTON distribution.
 
-    The upstream TryOnPipeline automatically loads NVIDIA-derived parser
-    weights. It is intentionally NOT instantiated here; a reviewed replacement
-    must be injected by the deployment team with matching label semantics.
+    The reviewed image must mount the runtime read-only for its lifetime.
+    A hash manifest proves byte identity, not legal rights or isolation.
     """
-    def __init__(self, reviewed_pipeline_factory=None, *, parser_approval=None):
-        if (not callable(reviewed_pipeline_factory)
-            or not isinstance(parser_approval, dict)
-            or parser_approval.get("commercial_use_approved") is not True
-            or not parser_approval.get("component_sha")
-            or not parser_approval.get("weight_license_evidence")):
+    if (type(approval) is not dict or set(approval) != {
+            "commercial_use_approved", "component_sha", "weight_license_evidence",
+            "offline_runtime_approved", "artifact_sha256"}
+            or approval.get("commercial_use_approved") is not True
+            or approval.get("offline_runtime_approved") is not True
+            or type(approval.get("component_sha")) is not str
+            or not re.fullmatch(r"[a-f0-9]{40}|[a-f0-9]{64}", approval["component_sha"])
+            or type(approval.get("weight_license_evidence")) is not str
+            or not 1 <= len(approval["weight_license_evidence"].strip()) <= 512):
+        raise ProviderBlocked("Compliant parser replacement/weights not approved")
+    root = Path(root)
+    if not root.is_absolute() or not root.is_dir() or root.resolve()!=root:
+        raise ProviderBlocked("Exact reviewed offline VTON runtime directory required")
+    inventory = approval["artifact_sha256"]
+    if (type(inventory) is not dict or not 1 <= len(inventory) <= 1024
+            or not all(type(name) is str and re.fullmatch(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*", name)
+                       and all(part not in (".","..") for part in name.split("/"))
+                       and type(digest) is str and re.fullmatch(r"[a-f0-9]{64}", digest)
+                       for name,digest in inventory.items())):
+        raise ProviderBlocked("Complete reviewed VTON artifact hash inventory required")
+    actual = set()
+    total = 0
+    for path in root.rglob("*"):
+        if path.is_symlink():
+            raise ProviderBlocked("Linked VTON runtime artifact denied")
+        if path.is_dir():
+            continue
+        if not path.is_file():
+            raise ProviderBlocked("Nonregular VTON runtime artifact denied")
+        relative = path.relative_to(root).as_posix()
+        if relative not in inventory:
+            raise ProviderBlocked("Unexpected unreviewed VTON runtime artifact")
+        stat = path.stat()
+        total += stat.st_size
+        if stat.st_nlink != 1 or stat.st_size <= 0 or total > 32*1024**3:
+            raise ProviderBlocked("VTON runtime artifact outside reviewed bounds")
+        with path.open("rb") as stream:
+            digest = hashlib.file_digest(stream,"sha256").hexdigest()
+        if digest != inventory[relative]:
+            raise ProviderBlocked("VTON runtime artifact hash mismatch")
+        actual.add(relative)
+    if actual != set(inventory):
+        raise ProviderBlocked("Reviewed VTON runtime artifact missing")
+    return {"artifact_count":len(actual),"artifact_bytes":total,"component_sha":approval["component_sha"]}
+
+
+class ReviewedTryOn:
+    """One-shot adapter for an independently reviewed FASHN-compatible pipeline.
+
+    No automatic upstream parser, package install, or weight download. The
+    reviewed factory must be supplied by immutable deployment code; it receives
+    only the verified local runtime root. No customer data goes to a URL.
+    """
+    def __init__(self, reviewed_pipeline_factory=None, *, parser_approval=None,
+                 runtime_root=None):
+        if not callable(reviewed_pipeline_factory) or runtime_root is None:
             raise ProviderBlocked("Compliant parser replacement/weights not approved")
+        self.runtime_root = Path(runtime_root)
+        self.runtime_receipt = verify_try_on_runtime_artifacts(self.runtime_root,parser_approval)
         self.pipeline_factory = reviewed_pipeline_factory
+        self._used = False
 
     def __call__(self, job, inputs):
-        if job.capability != "virtual_try_on" or len(job.source_asset_ids) != 2:
-            raise ProviderBlocked("Invalid try-on operation")
+        if (self._used or job.capability != "virtual_try_on"
+                or type(job.attempt) is not int or job.attempt != 1
+                or type(job.source_asset_ids) is not tuple
+                or len(job.source_asset_ids) != 2 or len(set(job.source_asset_ids)) != 2
+                or job.category not in CATEGORIES or type(inputs) is not dict
+                or set(inputs) != set(job.source_asset_ids)):
+            raise ProviderBlocked("Exact one-shot role-bound try-on operation required")
         garment, person = (_image_bytes(inputs[key]) for key in job.source_asset_ids)
-        pipeline = self.pipeline_factory()
+        self._used = True
+        pipeline = self.pipeline_factory(self.runtime_root)
         if not callable(pipeline):
             raise ProviderBlocked("Invalid patched VTON pipeline")
         result = pipeline(person_image=person, garment_image=garment,
                           category=job.category)
-        if not getattr(result, "images", None) or not isinstance(result.images[0], Image.Image):
-            raise ProviderBlocked("Try-on did not generate an image")
+        images = getattr(result,"images",None)
+        if (type(images) not in (list,tuple) or len(images)!=1
+                or not isinstance(images[0],Image.Image)):
+            raise ProviderBlocked("Exactly one try-on candidate image required")
+        image = images[0]
+        if (not 256<=image.width<=8192 or not 256<=image.height<=8192
+                or image.width*image.height>24_000_000
+                or getattr(image,"n_frames",1)!=1):
+            raise ProviderBlocked("Unsafe try-on output dimensions")
+        # Fresh image strips any provider-supplied text/EXIF/ICC metadata.
+        clean = Image.new("RGB",image.size)
+        clean.paste(image.convert("RGB"))
         buffer = BytesIO()
-        result.images[0].convert("RGB").save(buffer, "PNG")
-        return buffer.getvalue()
+        clean.save(buffer,"PNG")
+        return _verified_png(buffer.getvalue())
+
+
+def build_reviewed_try_on_provider(*, config, **runtime_options):
+    """Compose with existing durable private output, paid claim and role gates."""
+    from ai_providers_v2 import OptionalGPUProvider, FASHN_VTON_15
+    if (config.name != FASHN_VTON_15.name or config.version != FASHN_VTON_15.version
+            or config.capabilities != FASHN_VTON_15.capabilities
+            or config.code_license != "Apache-2.0" or config.weights_license != "Apache-2.0"
+            or config.max_attempts != 1):
+        raise ProviderBlocked("Exact reviewed VTON one-shot provider configuration required")
+    if not (config.dependency_licenses_approved and config.cost_approved and config.gpu_deployed):
+        return OptionalGPUProvider(config)
+    return OptionalGPUProvider(config,ReviewedTryOn(**runtime_options))
 
 
 class ReviewedBackgroundRemoval:
