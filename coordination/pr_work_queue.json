@@ -125,11 +125,16 @@
       "work_owner": "manual-f2-f4-integration-20261129",
       "priority": "P0",
       "phase": "blocked",
-      "claim": null,
+      "claim": {
+        "owner": "manual-f2-f4-integration-20261129",
+        "head_sha": "3076ecb4a2ec3312b6a30a5ee577df04300b2c2e",
+        "claimed_at": "2026-11-30T06:18:21.357Z",
+        "expires_at": "2026-11-30T07:48:21.361Z"
+      },
       "checkpoint": {
         "owner": "manual-f2-f4-integration-20261129",
         "ci": "#46255599102 PASS at 3076ecb4",
-        "next_action": "Y1 #1218 merged; consumer must independently recheck exact two retained current subscriptions and paid flags before Task5 POST. Attempted source update rejected by tool; no code change confirmed. Need reviewed implementation and fresh CI; do not dispatch until verified new stage and planner handoff.",
+        "next_action": "Align old inventory flag with actual completed fixture-only handoff #46311874968; subscription safeguard source remains separately blocked.",
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1193"
