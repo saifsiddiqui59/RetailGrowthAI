@@ -392,6 +392,14 @@ def run(env):
     require(owner == env.get("GITHUB_RUN_ID"), "CPU_RUN_SCOPE_INVALID")
     verify_receipt(env)
     h.guard.verify()
+    private_profile = None
+    if env.get("RGAI_P0249_CPU_OUTPUT_CONFIRM") == "YES-P0249-DEV-SUBMIT-LEGACY-OUTPUTS-ONCE":
+        sys.path[:0] = [str(h.ROOT / "tests/e2e"), str(h.ROOT / "ai-agents/src")]
+        import p0249_retained_output_acceptance as output
+        if env.get("RGAI_DEV_READONLY_MANAGEMENT_TOKEN"):
+            private_profile = output.billing_profile(lambda sql, params=(): output.private_query(sql, params, env=env))
+        else:
+            print("P0249_POSTER_PRIVATE_OUTBOX=INDEPENDENT_READBACK_REQUIRED", flush=True)
     sub = env["AZURE_SUBSCRIPTION_ID"]
     evidence = inventory()
     old, new = h.settings(FLEX), h.settings(Y1)
@@ -422,7 +430,7 @@ def run(env):
     print("P0249_CPU_MANUAL_STAGE=VERIFIED_INERT", flush=True)
     transfer(env, old, new, manual, active)
     if env.get("RGAI_P0249_CPU_OUTPUT_CONFIRM") == "YES-P0249-DEV-SUBMIT-LEGACY-OUTPUTS-ONCE":
-        accept_outputs(env, new, active)
+        accept_outputs(env, new, active, private_profile=private_profile)
 
 
 
@@ -453,7 +461,7 @@ def execution_snapshot(subscription, expected_image):
     return seen
 
 
-def accept_outputs(env, y1_settings, active):
+def accept_outputs(env, y1_settings, active, *, private_profile=None):
     """Same protected runner and live-canary lock; never replay handoff on failure."""
     from datetime import datetime, timezone
     sys.path[:0] = [str(h.ROOT / "tests/e2e"), str(h.ROOT / "ai-agents/src")]
@@ -483,7 +491,8 @@ def accept_outputs(env, y1_settings, active):
             "RGAI_P0249_REVOKED_VIEWER_CONFIRM": task3.revoked_viewer.CONFIRM},
             report=lambda line: print(line, flush=True),
             submit_outputs=lambda subjects, key: output.submit(subjects, key,
-                consent=output.CONFIRM, prove=prove))
+                consent=output.CONFIRM, prove=prove, private_profile=private_profile,
+                private_read=lambda sql, params=(): output.private_query(sql, params, env=env)))
         deadline=time.monotonic()+180
         while True:
             prove()
@@ -501,7 +510,7 @@ def accept_outputs(env, y1_settings, active):
         # Do not claim full Task4 from only a successful queue: poison and
         # rollback are covered offline, and private poster outbox/credit
         # acceptance must still be separately evidenced before issue closure.
-        print("P0249_FULL_TASK3_TASK4_ACCEPTANCE=false", flush=True)
+        print("P0249_FULL_TASK3_TASK4_ACCEPTANCE=" + ("REVIEW_HOSTED_RECEIPTS" if private_profile is not None else "INDEPENDENT_POSTER_READBACK_REQUIRED"), flush=True)
     except Exception:
         print("P0249_CPU_ACCEPTANCE_RECONCILE_ONLY_KEEP_EXCLUSIVE_OWNER", flush=True)
         raise RuntimeError("CPU_HOSTED_ACCEPTANCE_INCOMPLETE_NO_REPLAY") from None

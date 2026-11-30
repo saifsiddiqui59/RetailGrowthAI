@@ -41,7 +41,7 @@ class CompletionWorkflowContext(unittest.TestCase):
 
     def test_current_owner_requested_dispatch_defaults(self):
         text = WORKFLOW.read_text()
-        self.assertIn("default: YES-P0249-DEV-TASK3-TASK4-CONSOLIDATED-READBACK", text)
+        self.assertIn("default: YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU", text)
         self.assertIn("default: '46275139568'", text)
         self.assertIn("reviewed_main_sha:\n        description: Exact reviewed current main SHA\n        required: true\n        type: string", text)
 
@@ -75,7 +75,7 @@ class CompletionWorkflowContext(unittest.TestCase):
     def test_consolidated_mode_serializes_config_then_both_readbacks_without_planner_replay(self):
         text = WORKFLOW.read_text()
         mode = "YES-P0249-DEV-TASK3-TASK4-CONSOLIDATED-READBACK"
-        self.assertIn("default: " + mode, text)
+        self.assertIn("default: YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU", text)
         planner = text.split("  planner:\n", 1)[1].split("  task3:\n", 1)[0]
         self.assertNotIn(mode, planner)
         task3 = text.split("  task3:\n", 1)[1].split("  task4:\n", 1)[0]

@@ -51,3 +51,24 @@ class OutputAcceptanceTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError,"PRIOR_OUTPUT_RECONCILE_ONLY"):
                 m.assert_absent(({},{"id":SID},"a",""),{"campaign_id":JID,"day_id":AID},"key")
             admin.assert_not_called()
+
+    def test_private_profile_does_not_grant_browser_access_or_allow_pending(self):
+        row={"credit_installed":False,"browser_read":False,"anon_read":False,
+             "service_read":True,"pending":0}
+        self.assertIs(m.billing_profile(lambda sql:[row]),False)
+        self.assertIs(m.billing_profile(lambda sql:[{**row,"credit_installed":True}]),True)
+        for bad in ({**row,"browser_read":True},{**row,"anon_read":True},
+                    {**row,"pending":1},{**row,"service_read":False}):
+            with self.assertRaises(RuntimeError):
+                m.billing_profile(lambda sql:[bad])
+
+    def test_missing_management_secret_never_contacts_network(self):
+        with patch.object(m.fixtures.helper.NO_REDIRECT_OPENER,"open") as op:
+            with self.assertRaises(RuntimeError):
+                m.private_query(m.PROFILE_SQL,env={})
+            op.assert_not_called()
+
+    def test_private_outbox_sql_uses_readonly_fixed_project_parameter(self):
+        self.assertTrue(m.MANAGEMENT_URL.endswith("/jeearzffnjbvghwjjjrf/database/query/read-only"))
+        self.assertIn("job_id=$1::uuid",m.OUTBOX_SQL)
+        self.assertNotIn("claim_poster_outbox",m.OUTBOX_SQL)

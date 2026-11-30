@@ -6,6 +6,7 @@ A failed or uncertain submission is reconciled by read-only inventory, never
 blindly retried. Only the same-run CPU handoff lane can enable fresh submission.
 """
 import json
+import os
 import time
 import uuid
 from urllib.error import HTTPError
@@ -161,8 +162,119 @@ def render_ledger(key, subjects, pair, render_ids):
                            select="id",limit=1)==[],"OUTPUT_RENDER_POISON_PRESENT")
 
 
+
+# The private outbox is deliberately not exposed through PostgREST. Use only
+# the existing protected project-scoped PAT, with the read-only Management API.
+# Never grant browser access or call the mutating claim RPC to inspect it.
+MANAGEMENT_URL = "https://api.supabase.com/v1/projects/jeearzffnjbvghwjjjrf/database/query/read-only"
+PROFILE_SQL = """select
+  pg_catalog.to_regclass('retail_private.credit_controls') is not null as credit_installed,
+  pg_catalog.has_table_privilege('authenticated','retail_private.poster_outbox','SELECT') as browser_read,
+  pg_catalog.has_table_privilege('anon','retail_private.poster_outbox','SELECT') as anon_read,
+  pg_catalog.has_table_privilege('service_role','retail_private.poster_outbox','SELECT') as service_read,
+  (select count(*) from retail_private.poster_outbox where state in ('PENDING','CLAIMED')) as pending
+"""
+
+
+def private_query(sql, params=(), *, env=None):
+    token = (os.environ if env is None else env).get("RGAI_DEV_READONLY_MANAGEMENT_TOKEN","")
+    require(isinstance(token,str) and len(token)>=20 and "\n" not in token and "\r" not in token,
+            "POSTER_PRIVATE_READONLY_TOKEN_REQUIRED")
+    req=Request(MANAGEMENT_URL, method="POST",
+                data=json.dumps({"query":sql,"parameters":list(params)}).encode(),
+                headers={"Authorization":"Bearer "+token,"Content-Type":"application/json",
+                         "Accept":"application/json"})
+    try:
+        with fixtures.helper.NO_REDIRECT_OPENER.open(req,timeout=30) as res:
+            require(res.status in (200,201) and res.geturl()==req.full_url,
+                    "POSTER_PRIVATE_READONLY_RESPONSE_INVALID")
+            raw=res.read(65537)
+        require(len(raw)<=65536,"POSTER_PRIVATE_READONLY_RESPONSE_INVALID")
+        rows=json.loads(raw)
+        require(isinstance(rows,list) and len(rows)<=2 and all(isinstance(x,dict) for x in rows),
+                "POSTER_PRIVATE_READONLY_RESPONSE_INVALID")
+        return rows
+    except Exception:
+        raise RuntimeError("POSTER_PRIVATE_READONLY_UNAVAILABLE") from None
+
+
+def billing_profile(query=private_query):
+    row=downloads.exactly_one(query(PROFILE_SQL),"POSTER_BILLING_PROFILE_REQUIRED")
+    require(type(row.get("credit_installed")) is bool and row.get("browser_read") is False
+            and row.get("anon_read") is False and row.get("service_read") is True
+            and type(row.get("pending")) is int and row["pending"]==0,
+            "POSTER_PRIVATE_OUTBOX_SCOPE_UNVERIFIED")
+    return row["credit_installed"]
+
+
+OUTBOX_SQL = """select job_id,state,delivery_attempts,lease_token,lease_until,sent_at
+from retail_private.poster_outbox where job_id=$1::uuid limit 2"""
+CREDIT_SQL = """select operation,job_id,amount,state,quantity,finished_at
+from retail_private.credit_reservations where shop_id=$1::uuid and job_id=$2::uuid
+and operation='poster' limit 2"""
+CONTROL_SQL = """select enabled from retail_private.credit_controls where shop_id=$1::uuid limit 2"""
+
+
+def poster_ledger(key, subjects, pair, poster_ids, *, credit_installed, query=private_query):
+    require(billing_profile(query)==credit_installed,"POSTER_BILLING_SCHEMA_CHANGED")
+    for i,(bearer,shop,_,_) in enumerate(subjects):
+        sid=fixtures.canonical(shop["id"])
+        jid=fixtures.canonical(poster_ids[i])
+        item=downloads.exactly_one(admin_rows(key,"poster_jobs",id="eq."+jid,
+              select="id,shop_id,poster_id,requested_by,revision,status,attempts,claim_token,lease_until,output_asset_id,error_code",
+              limit=2),"POSTER_EXACT_JOB_REQUIRED")
+        pid=fixtures.canonical(item["poster_id"])
+        aid=fixtures.canonical(item["output_asset_id"])
+        require(item["id"]==jid and item["shop_id"]==sid and item["requested_by"]==shop["owner_user_id"]
+                and item["status"]=="SUCCEEDED" and item["attempts"]==1 and item["claim_token"] is None
+                and item["lease_until"] is None and item["error_code"] is None,
+                "POSTER_TERMINAL_CLAIM_UNVERIFIED")
+        draft=downloads.exactly_one(scoped_rows(subjects[i],pair[i],"poster_drafts",
+              select="id,revision,status,output_asset_id"),"POSTER_EXACT_DRAFT_REQUIRED")
+        require(draft=={"id":pid,"revision":item["revision"],"status":"READY","output_asset_id":aid},
+                "POSTER_DRAFT_JOB_MISMATCH")
+        require(get_rows(bearer,"poster_jobs",poster_id="eq."+pid,select="id",limit=2)==[{"id":jid}]
+                and get_rows(subjects[1-i][0],"poster_jobs",id="eq."+jid,select="id",limit=1)==[],
+                "POSTER_JOB_ISOLATION_UNVERIFIED")
+        sub=downloads.exactly_one(admin_rows(key,"shop_subscriptions",shop_id="eq."+sid,
+            select="shop_id,status,period_start",limit=2),"POSTER_SUBSCRIPTION_REQUIRED")
+        require(sub["shop_id"]==sid and sub["status"] in ("TRIAL","ACTIVE")
+                and isinstance(sub["period_start"],str)
+                and get_rows(bearer,"shop_subscriptions",shop_id="eq."+sid,
+                             select="shop_id,status,period_start",limit=2)==[sub],
+                "POSTER_SUBSCRIPTION_UNVERIFIED")
+        event=downloads.exactly_one(query(OUTBOX_SQL,(jid,)),"POSTER_SINGLE_OUTBOX_REQUIRED")
+        require(event["job_id"]==jid and event["state"]=="SENT" and event["delivery_attempts"]==1
+                and event["lease_token"] is None and event["lease_until"] is None
+                and isinstance(event["sent_at"],str),"POSTER_OUTBOX_NOT_CLEAN")
+        if credit_installed:
+            controls=query(CONTROL_SQL,(sid,))
+            require(controls in ([],[{"enabled":False}],[{"enabled":True}]),"POSTER_CREDIT_CONTROL_UNKNOWN")
+            rows=query(CREDIT_SQL,(sid,jid))
+            if controls==[{"enabled":True}]:
+                receipt=downloads.exactly_one(rows,"POSTER_SINGLE_CREDIT_REQUIRED")
+                summary=fixtures.user_call(bearer,"/rest/v1/rpc/retail_credit_owner_summary",
+                                           method="POST",data={"p_shop":sid})
+                require(isinstance(summary,dict) and summary.get("shop_id")==sid
+                        and summary.get("enabled") is True and summary.get("active") is True
+                        and type(summary.get("rates",{}).get("poster")) is int
+                        and receipt["operation"]=="poster" and receipt["job_id"]==jid
+                        and receipt["state"]=="CHARGED" and receipt["quantity"]==1
+                        and receipt["amount"]==summary["rates"]["poster"]
+                        and receipt["amount"]>0 and isinstance(receipt["finished_at"],str),
+                        "POSTER_CREDIT_SETTLEMENT_UNVERIFIED")
+                history=[x for x in summary.get("history",[]) if x.get("job_id")==jid
+                         and x.get("operation")=="poster"]
+                require(len(history)==1 and history[0].get("state")=="CHARGED"
+                        and history[0].get("amount")==receipt["amount"],"POSTER_SIGNED_CREDIT_MISMATCH")
+            else:
+                require(rows==[],"POSTER_DISABLED_CREDIT_CHARGED")
+        # Legacy subscription-gated poster rendering has no credit ledger.
+        # Do not treat an absent candidate migration as an enabled paid charge.
+    return "CREDIT_PROFILE_VERIFIED" if credit_installed else "LEGACY_SUBSCRIPTION_ONLY"
+
 def submit(subjects, key, *, consent, prove, report=print, send=post, permit=claim,
-           wait=wait_terminal, readback=downloads.verify):
+           wait=wait_terminal, readback=downloads.verify, private_profile=None, private_read=private_query):
     require(consent==CONFIRM and callable(prove),"OUTPUT_EXPLICIT_CONSENT_REQUIRED")
     tokens=denials.validate_subjects(subjects)
     pair=campaign.read_saved_pair(subjects)
@@ -218,4 +330,9 @@ def submit(subjects, key, *, consent, prove, report=print, send=post, permit=cla
     require(readback(subjects)=={"own_status":4,"own_download":4,"foreign_or_invalid_denials":24},
             "OUTPUT_PRIVATE_READBACK_INCOMPLETE")
     report("P0249_OUTPUT_LEGACY_RENDER_LEDGER_AND_PRIVATE_BYTES=PASS")
+    if private_profile is not None:
+        mode=poster_ledger(key,subjects,pair,poster_ids,credit_installed=private_profile,query=private_read)
+        report("P0249_POSTER_OUTBOX_AND_BILLING="+mode)
+    else:
+        report("P0249_POSTER_PRIVATE_OUTBOX=INDEPENDENT_READBACK_REQUIRED")
     return {"renders":2,"posters":2}
