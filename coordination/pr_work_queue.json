@@ -130,7 +130,7 @@
         "owner": "manual-f2-f4-task6-20261129",
         "ci": "#46374584404 exact 4/4, #46374584417 credit UI PASS; postmerge #46375828991 4/4 PASS",
         "merge_sha": "1c8afed37d53b782d2c320c18934c37a72ea5437",
-        "next_action": "Verified eight short workers. Current source native F4 package preparation follow-up #1240 created, builds and indexes real ZIP without cloud on existing consolidated Task6 workflow; original #1202 hosted remains blocked on authentic active release receipt and F4 Y1 flags/UI. #1238 separate legacy long CPU lane.",
+        "next_action": "Task5 live PASS; eight short Y1 exclusive PASS; #1240 current native candidate build/index PASS and merged 4feaeca4b2c788f8c91ea6d158beb550ea0bc08f. Current-source native F4 release/active receipt producer, actual Y1 F4 API flags and browser preview still required. Task6 hosted cannot be claimed from candidate CI.",
         "feature_done": false,
         "native_preparation_pr": 1240
       },
@@ -487,17 +487,13 @@
       "base_branch": "main",
       "work_owner": "manual-f2-f4-task6-20261129",
       "priority": "P0",
-      "phase": "merge",
-      "claim": {
-        "owner": "manual-f2-f4-task6-20261129",
-        "head_sha": "f6537ed0a900764a21d228f0324c880e608fadfd",
-        "claimed_at": "2026-11-30T15:22:02.865Z",
-        "expires_at": "2026-11-30T16:52:02.865Z"
-      },
+      "phase": "postmerge",
+      "claim": null,
       "checkpoint": {
         "owner": "manual-f2-f4-task6-20261129",
-        "ci": "#46447746989 4/4 PASS; #46447747039 real native package build/index/source parity PASS; artifact 15392046594",
-        "next_action": "Review exact source and serialize source merge; no live release or feature closure.",
+        "ci": "#46447746989 exact 4/4 PASS; #46447747039 native package/index PASS; artifact 15392046594",
+        "merge_sha": "4feaeca4b2c788f8c91ea6d158beb550ea0bc08f",
+        "next_action": "Fresh main CI #46449606972 queued. Current-source candidate completed, actual protected F4 native deployment + active receipt producer and live F4 flags/UI still required; #1238 legacy CPU remains separate. Then existing Task6 hosted acceptance; no duplicate workflow.",
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1240"
