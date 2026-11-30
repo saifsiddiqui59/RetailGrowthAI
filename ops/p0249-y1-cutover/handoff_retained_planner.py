@@ -151,7 +151,7 @@ def verify_active_sources(package, *, historical_blobs=None):
             if name in historical_blobs:
                 require(0 < info.file_size <= 2_000_000, "ACTIVE_PLANNER_SOURCE_DRIFT")
                 archived = z.read(name)
-                blob = hashlib.sha1(b"blob " + str(len(archived)).encode("ascii") + b"\\x00" + archived).hexdigest()
+                blob = hashlib.sha1(b"blob " + str(len(archived)).encode("ascii") + bytes([0]) + archived).hexdigest()
                 require(blob == historical_blobs[name], "ACTIVE_PLANNER_SOURCE_DRIFT")
             else:
                 require(info.file_size == len(data) and z.read(name) == data,

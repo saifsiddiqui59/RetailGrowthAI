@@ -333,7 +333,7 @@ class PlannerHandoff(unittest.TestCase):
             files["ai_agents/" + name] = (ROOT / "ai-agents/src/ai_agents" / name).read_bytes()
         key = "azure-functions/campaign-api/feature2_ai_budget_store.py"
         historical = b"old reviewed paid-disabled source"
-        blob = hashlib.sha1(b"blob " + str(len(historical)).encode("ascii") + b"\\x00" + historical).hexdigest()
+        blob = hashlib.sha1(b"blob " + str(len(historical)).encode("ascii") + bytes([0]) + historical).hexdigest()
         with tempfile.TemporaryDirectory() as root:
             path = Path(root) / "active.zip"
             def write(content):
