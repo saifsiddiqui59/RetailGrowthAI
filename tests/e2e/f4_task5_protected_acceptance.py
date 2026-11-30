@@ -86,7 +86,8 @@ def read_json(path):
 
 def check_inventory(proof, *, initial):
     require(proof.get("shared_exact_planning_storage") is True and
-            proof.get("y1_retained_planner_flags_set") is True and
+            proof.get("y1_fixture_only_planner_flags_set") is True and
+            proof.get("y1_retained_planner_flags_set") is False and
             proof.get("y1_exact_short_worker_index") is True and
             proof.get("y1_long_render_indexed") is False and
             proof.get("unknown_y1_index") is False and
