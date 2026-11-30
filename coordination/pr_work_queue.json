@@ -206,7 +206,7 @@
       "checkpoint": {
         "owner": "manual-f2-f4-task6-20261129",
         "ci": "Protected run #46525641079 passed SHA/build/OIDC and all snapshot scope/queue/schema/empty job checks; F4_BLOB_METADATA_READ failed before publish; main #46525311563 4/4 PASS.",
-        "next_action": "Owner explicitly stopped F4 ZIP deployment on 2026-12-01. Do not dispatch native refresh again. Plan private GHCR digest-pinned F4 container in shared Y1 Container Apps Consumption environment, preserving separate F4 queues and legacy lane, three handlers/reconciliation, idle exclusive handoff, image/rollback receipt and Task6 consumer. Reuse Y1 environment/pull-secret setup after verified availability; no ACR, no duplicate environment, no GPU, no cloud mutation or deletion until successful cutover. Existing FC1 worker retained inert with render ingress OFF; verify exclusive queue ownership before changing it.",
+        "next_action": "Owner stopped native ZIP. New #1256 builds OCI candidate; no ZIP rerun. Await image CI and protected container handoff.",
         "feature_done": false,
         "merge_sha": "d5c7b0e45f13633a5ad0b954965700e5563d6b78",
         "self_review_comment_id": 7290594489
@@ -311,7 +311,7 @@
       "checkpoint": {
         "owner": "manual-f2-f4-task6-20261129",
         "ci": "Protected run #46525641079 passed SHA/build/OIDC and all snapshot scope/queue/schema/empty job checks; F4_BLOB_METADATA_READ failed before publish; main #46525311563 4/4 PASS.",
-        "next_action": "Owner explicitly stopped F4 ZIP deployment on 2026-12-01. Do not dispatch native refresh again. Plan private GHCR digest-pinned F4 container in shared Y1 Container Apps Consumption environment, preserving separate F4 queues and legacy lane, three handlers/reconciliation, idle exclusive handoff, image/rollback receipt and Task6 consumer. Reuse Y1 environment/pull-secret setup after verified availability; no ACR, no duplicate environment, no GPU, no cloud mutation or deletion until successful cutover. Existing FC1 worker retained inert with render ingress OFF; verify exclusive queue ownership before changing it.",
+        "next_action": "Owner stopped native ZIP. New #1256 builds OCI candidate; no ZIP rerun. Await image CI and protected container handoff.",
         "feature_done": false,
         "merge_sha": "3cba3282ed6aef1ba9c1d2cc7fc967794968611c",
         "review_comment": 7293379714
@@ -337,6 +337,29 @@
         "evidence_status": "worker-reported-unverified",
         "feature_done": false
       }
+    },
+    {
+      "pr": 1256,
+      "title": "feat(F4): migrate CPU worker candidate to OCI/GHCR",
+      "feature": "F2-F4",
+      "head_sha": "4b44e55fe72b7952228a76a3b668049fb3c9648c",
+      "base_branch": "main",
+      "work_owner": "manual-f2-f4-task6-20261129",
+      "priority": "P0",
+      "phase": "test",
+      "claim": {
+        "owner": "manual-f2-f4-task6-20261129",
+        "head_sha": "4b44e55fe72b7952228a76a3b668049fb3c9648c",
+        "claimed_at": "2026-11-30T22:38:27.623Z",
+        "expires_at": "2026-12-01T00:08:27.623Z"
+      },
+      "checkpoint": {
+        "owner": "manual-f2-f4-task6-20261129",
+        "ci": "Actual OCI image candidate and mandatory CI pending",
+        "next_action": "Inspect OCI build/index, fix failures on same PR; then protected GHCR publish and ACA exclusive handoff with updated Task6 receipt.",
+        "feature_done": false
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1256"
     }
   ],
   "last_inventory_checked_at": "2026-11-30T19:56:21Z"
