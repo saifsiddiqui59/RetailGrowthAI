@@ -35,13 +35,16 @@ on:
       reviewed_bundle_sha256:
         type: string
         required: false
+        default: "96a0232b8a163d76f5a14d4124b100ee058ae68f1f39605f40b9b9ab94270e9d"
       reviewed_history_sha256:
         type: string
         required: false
+        default: "3acc98b596cbf1781229a124838e0ad51f9a08b377b901119cefc4664f75ddbe"
       verified_backup_reference:
         description: "logical:retailgrowth-dev for fresh private backup, or reviewed managed:<id>"
         type: string
         required: false
+        default: "logical:retailgrowth-dev"
 permissions:
   contents: read
 concurrency:

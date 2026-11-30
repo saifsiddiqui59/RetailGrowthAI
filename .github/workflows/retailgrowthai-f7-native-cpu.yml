@@ -3,6 +3,11 @@ name: RetailGrowthAI F7 synthetic native CPU acceptance
 # Branch-scoped disposable test only. No secrets, environments or deployments.
 # Supplements, never replaces, all four mandatory CI jobs.
 on:
+  workflow_call:
+    inputs:
+      consolidated:
+        type: boolean
+        default: false
   push:
     branches:
       - feat/f7-cpu-model-bundle-acceptance-20261129
@@ -20,7 +25,7 @@ jobs:
   native-trim:
     name: F7 reviewed trim to F4 actual portrait MP4
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:
@@ -84,7 +89,7 @@ jobs:
           test -s "$RUNNER_TEMP/f7-native-evidence/receipt.json"
           test -s "$RUNNER_TEMP/f7-native-evidence/synthetic-feature7-native.mp4"
       - name: Native fullscreen cutaway and caption proof
-        if: github.ref_name == 'feat/f7-native-broll-acceptance-20261129'
+        if: inputs.consolidated == true || github.ref_name == 'feat/f7-native-broll-acceptance-20261129'
         timeout-minutes: 10
         env:
           CUDA_VISIBLE_DEVICES: ""
@@ -97,7 +102,7 @@ jobs:
           test -s "$RUNNER_TEMP/f7-broll-evidence/receipt.json"
           test -s "$RUNNER_TEMP/f7-broll-evidence/synthetic-feature7-broll.mp4"
       - name: Native moving video cutaway and original audio proof
-        if: github.ref_name == 'feat/f7-broll-private-audio-handoff-20261129'
+        if: inputs.consolidated == true || github.ref_name == 'feat/f7-broll-private-audio-handoff-20261129'
         timeout-minutes: 10
         env:
           CUDA_VISIBLE_DEVICES: ""
