@@ -93,7 +93,7 @@ begin
   if matched<>0 then raise exception 'Revoked member private settlement query leaked'; end if;
   raise notice 'PASS actual F5 settlement reader SQL: owner, foreign user/shop and revoked membership';
  end if;
-end $;
+end $$;
 -- Separate shop has insufficient trial wallet for two motion jobs; grant a
 -- separate fixture shop in a future multi-job test. Reuse the first job only
 -- for success; the second case rolls back independently below.
