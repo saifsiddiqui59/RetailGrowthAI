@@ -114,7 +114,7 @@ def actual_worker_smoke():
             assert events[-1] == "complete"
             events.append("ack")
 
-    backing = private_media.PrivateMedia(origin, "offline-test-only", transport=transport)
+    backing = private_media.PrivateMedia(origin, "sb_secret_OFFLINE_SYNTHETIC_NOT_A_REAL_KEY", transport=transport)
     result = cpu_render_job.process_one(Queue(), Admin(), cpu_render_job.VerifiedPrivateMedia(backing),
                                         render_worker.process_render)
     assert result == "SUCCEEDED"
