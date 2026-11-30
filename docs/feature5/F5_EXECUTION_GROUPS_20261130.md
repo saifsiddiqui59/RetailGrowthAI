@@ -42,3 +42,6 @@ Native internal admission, bounded DB-ready lookup and claimed-worker constructi
 
 ### Restart-safe protected invocation
 Group B/C/E adds current-attempt reconstruction without lease reissue, bounded disabled-by-default runtime invocation and a mandatory real CPU MP4 full worker path with simulated DB/Comfy/Storage. Source readiness only; actual protected worker trigger, rights, runtime and hosted proof remain required.
+
+### Expired leases and protected runtime drift
+Group B/C now includes bounded expired-native maintenance via the existing shared UNKNOWN hold, plus runtime reauthorization before external I/O. Credit child #1228 remains draft (CI passed); actual protected deployment and authoritative authorization still pending.

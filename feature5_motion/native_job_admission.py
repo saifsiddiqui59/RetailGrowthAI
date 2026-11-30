@@ -25,6 +25,11 @@ JOB = """select id::text,shop_id::text,campaign_id::text,actor_id::text,
 READY = """select id::text from retail_private.feature57_jobs
  where shop_id=%s and operation='premium_motion_second' and status='QUEUED'
  and attempts<3 order by created_at,id limit %s"""
+EXPIRED = """select id::text from retail_private.feature57_jobs
+ where shop_id=%s and operation='premium_motion_second' and status='RUNNING'
+ and lease_until<=clock_timestamp() order by lease_until,id limit %s for update"""
+EXPIRY_STATE = """select status from retail_private.feature57_jobs
+ where shop_id=%s and id=%s and operation='premium_motion_second'"""
 _FIELDS = ("job_id","shop_id","campaign_id","actor_id","approval_id","binding_sha256","status")
 
 
@@ -133,6 +138,38 @@ class NativeJobAdmission:
                 ids.append(canonical_uuid(row[0]))
             if len(ids)!=len(set(ids)):
                 raise WanCompatibilityError("Duplicate queue identity")
+            return tuple(ids)
+        return self._transaction(action)
+
+    def expire_running(self, *, shop_id, limit=10):
+        """Move only locked expired RUNNING attempts to the existing UNKNOWN hold.
+
+        The shared claim primitive already expires a RUNNING lease without
+        issuing a new one. Serialize on its subscription lock, select only
+        expired native rows under lock, and verify UNKNOWN before commit.
+        No provider call, retry, refund, or new reservation is permitted.
+        """
+        shop=canonical_uuid(shop_id)
+        if type(limit) is not int or not 1<=limit<=20:
+            raise WanCompatibilityError("Invalid native expiry batch")
+        def action(cur):
+            self._lock(cur,shop)
+            cur.execute(EXPIRED,(shop,limit))
+            rows=cur.fetchall()
+            if type(rows) is not list or len(rows)>limit:
+                raise WanCompatibilityError("Invalid expiry result")
+            ids=[]
+            for row in rows:
+                if not isinstance(row,(tuple,list)) or len(row)!=1:
+                    raise WanCompatibilityError("Invalid expiry identity")
+                ids.append(canonical_uuid(row[0]))
+            if len(ids)!=len(set(ids)):
+                raise WanCompatibilityError("Duplicate expiry identity")
+            for job in ids:
+                if self._scalar(cur,CLAIM,(shop,job)) is not None:
+                    raise WanCompatibilityError("Expiry unexpectedly issued a claim")
+                if self._scalar(cur,EXPIRY_STATE,(shop,job))!="UNKNOWN":
+                    raise WanCompatibilityError("Expired native attempt not held")
             return tuple(ids)
         return self._transaction(action)
 

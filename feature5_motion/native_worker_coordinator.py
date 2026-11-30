@@ -207,7 +207,7 @@ class SharedNativeWorker:
     def recover_with_private_storage(self, *, transport, private_output_root,
                                      verify_runtime_output_scope, output_asset_id,
                                      storage_origin, approved_storage_origin,
-                                     backend_secret, storage_transport=None):
+                                     backend_secret, storage_transport=None, verify_runtime_scope=None):
         """Compose the existing recovery/import with concrete private Storage.
 
         All configuration is trusted server configuration, not a request body.
@@ -223,6 +223,8 @@ class SharedNativeWorker:
             if ((shop,job,attempt) != self.fence[:3] or bucket != BUCKET
                     or path != expected_path or expected is None):
                 return False
+            if verify_runtime_scope is not None:
+                verify_runtime_scope()
             def action(cursor):
                 self._current(cursor)
                 return self._one(cursor, IMPORT_DIGEST, self.fence+(path,)) == expected
