@@ -13,14 +13,14 @@
     "main_merge": "manual-integration only"
   },
   "summary": {
-    "open_prs": 10,
+    "open_prs": 25,
     "by_feature": {
-      "issue249": 5,
-      "shared": 1,
-      "F2-F4": 1,
-      "F5": 1,
-      "F7": 1,
-      "F3": null
+      "issue249": 8,
+      "shared": 3,
+      "F2-F4": 2,
+      "F5": 3,
+      "F7": 6,
+      "F3": 3
     }
   },
   "entries": [
@@ -144,19 +144,17 @@
       "base_branch": "main",
       "work_owner": "manual-integration",
       "priority": "P0",
-      "phase": "needs-triage",
-      "claim": null,
+      "phase": "in-progress",
+      "claim": {
+        "owner": "manual-integration-chat-feature5-native",
+        "head_sha": "8dc4d2b10d29a74b20fd24f32a8f719fd8b7e308",
+        "claimed_at": "2026-11-30T15:42:29.620Z",
+        "expires_at": "2026-11-30T17:12:29.620Z"
+      },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1206",
       "checkpoint": {
-        "recorded_at": "2026-11-30T15:01:22.671Z",
-        "owner": "manual-integration-chat-f1-credits",
         "head_sha": "8dc4d2b10d29a74b20fd24f32a8f719fd8b7e308",
-        "commits_reported": 1,
-        "tests_reported": "Added five offline expired lease/runtime revocation regressions; prior full actual CPU worker fixture passed",
-        "ci_reported": "Current parent exact 4/4 #46445445752 passed; child reconciled",
-        "next_action": "Coordinate child #1228 merge first; fresh exact-head parent CI, then main. No hosted deployment.",
-        "evidence_status": "worker-reported-unverified",
-        "feature_done": false
+        "next_action": "Consolidate passing group A/C and credit child B under reviewed source-only integration; no hosted deployment."
       }
     },
     {
@@ -443,16 +441,17 @@
       "base_branch": "feat/f5-wan-native-offline-recovery-20261129",
       "work_owner": "manual-integration",
       "priority": "P0",
-      "phase": "coding",
-      "claim": null,
+      "phase": "in-progress",
+      "claim": {
+        "owner": "manual-integration-chat-feature5-native",
+        "head_sha": "13dcc6978f893b8ebe67156ec7d4a96be3a20d0f",
+        "claimed_at": "2026-11-30T15:42:29.620Z",
+        "expires_at": "2026-11-30T17:12:29.620Z"
+      },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1228",
       "checkpoint": {
-        "owner": "manual-integration-chat-f1-credits",
         "head_sha": "13dcc6978f893b8ebe67156ec7d4a96be3a20d0f",
-        "feature_done": false,
-        "evidence_status": "worker-reported-unverified",
-        "ci_reported": "Latest dedicated 2/2 #46448161589 passed; mandatory push #46448144808 not yet all complete",
-        "next_action": "Verify remaining mandatory job; merge reviewed child into parent under CAS ownership, then fresh parent 4/4 before main."
+        "next_action": "Consolidate passing group A/C and credit child B under reviewed source-only integration; no hosted deployment."
       }
     },
     {
@@ -492,6 +491,48 @@
         "evidence_status": "worker-reported-unverified",
         "ci_reported": "CI #46448761484 failed before SQL: local Docker port conflict. Added bounded clean startup retry and reconciled latest main.",
         "next_action": "Verify fresh rehearsal and mandatory CI; no hosted E2E until owner resumes."
+      }
+    },
+    {
+      "pr": 1241,
+      "title": "feat(F5-A): current approved garment and first-frame source fence",
+      "feature": "F5",
+      "head_sha": "0814d9cf390f7acabcbf1cdb65dea9572584e991",
+      "base_branch": "feat/f5-wan-native-offline-recovery-20261129",
+      "work_owner": "manual-integration",
+      "priority": "P0",
+      "phase": "in-progress",
+      "claim": {
+        "owner": "manual-integration-chat-feature5-native",
+        "head_sha": "0814d9cf390f7acabcbf1cdb65dea9572584e991",
+        "claimed_at": "2026-11-30T15:42:29.620Z",
+        "expires_at": "2026-11-30T17:12:29.620Z"
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1241",
+      "checkpoint": {
+        "head_sha": "0814d9cf390f7acabcbf1cdb65dea9572584e991",
+        "next_action": "Consolidate passing group A/C and credit child B under reviewed source-only integration; no hosted deployment."
+      }
+    },
+    {
+      "pr": 1242,
+      "title": "feat(F5-C): current tenant private settlement read and review delivery",
+      "feature": "F5",
+      "head_sha": "f5ddeff23d9b87aac7b059b510a0aa8347ceb4bb",
+      "base_branch": "feat/f5-wan-native-offline-recovery-20261129",
+      "work_owner": "manual-integration",
+      "priority": "P0",
+      "phase": "in-progress",
+      "claim": {
+        "owner": "manual-integration-chat-feature5-native",
+        "head_sha": "f5ddeff23d9b87aac7b059b510a0aa8347ceb4bb",
+        "claimed_at": "2026-11-30T15:42:29.620Z",
+        "expires_at": "2026-11-30T17:12:29.620Z"
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1242",
+      "checkpoint": {
+        "head_sha": "f5ddeff23d9b87aac7b059b510a0aa8347ceb4bb",
+        "next_action": "Consolidate passing group A/C and credit child B under reviewed source-only integration; no hosted deployment."
       }
     }
   ],
