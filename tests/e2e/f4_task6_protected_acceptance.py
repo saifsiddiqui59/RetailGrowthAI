@@ -9,7 +9,6 @@ import sys
 import tempfile
 import uuid
 from datetime import datetime, timezone
-from zipfile import ZipFile
 from pathlib import Path
 from urllib.parse import urlencode
 from urllib.error import HTTPError
@@ -207,20 +206,8 @@ def verify_worker_blob(receipt, *, cli=az, runner=subprocess.run, verify=None):
     """
     if verify is None:
         sys.path.insert(0, str(ROOT / "scripts" / "deploy"))
-        from verify_feature4_cpu_release import verify_release
-        from package_feature4_cpu import sources
-        def verify(path):
-            result = verify_release(path)
-            # Same checked-in worker/renderer source bytes, including host
-            # concurrency, codec adapter and private review/claim implementation.
-            with ZipFile(path) as z:
-                for member, source in sources().items():
-                    info = z.getinfo(member)
-                    require(info.file_size == source.stat().st_size and
-                            info.file_size <= 16 * 1024 * 1024 and
-                            z.read(info) == source.read_bytes(),
-                            "CPU_RELEASE_SOURCE_DRIFT")
-            return result
+        from verify_feature4_cpu_candidate import verify_reviewed_native_package
+        verify = verify_reviewed_native_package
     args = ("--account-name", CPU_STORAGE, "--container-name", CPU_CONTAINER,
             "--name", CPU_BLOB, "--auth-mode", "login")
     try:
