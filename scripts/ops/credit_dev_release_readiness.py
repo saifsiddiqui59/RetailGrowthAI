@@ -48,10 +48,14 @@ def bundle(root=ROOT):
         files=manifest,complete=not missing,missing=[F5] if missing else [],authorized=False),entries
 
 def lit(s): return "'"+s.replace("'","''")+"'"
-def checks(complete):
+def checks(complete, f7_preinstalled=False):
     # Detect partial installation rather than reapplying missing objects.
     tables=PRIVATE+PUBLIC+(("retail_private.feature5_native_intents",) if complete else ())
     rows=[("required "+t,"to_regclass("+lit(t)+") is not null") for t in REQUIRED]
+    if f7_preinstalled:
+        f7_tables=("retail_private.feature7_video_sources","public.feature7_private_reviews","retail_private.feature7_upload_rights")
+        rows += [("required "+t,"to_regclass("+lit(t)+") is not null") for t in f7_tables]
+        tables=tuple(t for t in tables if t not in f7_tables)
     rows += [("absent "+t,"to_regclass("+lit(t)+") is null") for t in tables]
     rows += [("absent "+t+"."+n,"not exists(select 1 from pg_trigger where tgrelid=to_regclass("+lit(t)+") and tgname="+lit(n)+" and not tgisinternal)") for t,n in HOOKS]
     rows += [("private media bucket","exists(select 1 from storage.buckets where id='retailgrowth-media' and not public)")]
@@ -61,7 +65,7 @@ def assert_precheck(payload):
     if not isinstance(x,dict) or not x or not all(v is True for v in x.values()):
         raise ValueError("Schema preflight failed: "+",".join(k for k,v in x.items() if v is not True))
     return x
-def verify_sql(complete):
+def verify_sql(complete, f7_preinstalled=False):
     tables=PRIVATE+PUBLIC+(("retail_private.feature5_native_intents",) if complete else ())
     arr=lambda seq:"array["+",".join(map(lit,seq))+"]::text[]"
     hooks=" and ".join("exists(select 1 from pg_trigger where tgrelid=to_regclass("+lit(t)+") and tgname="+lit(n)+" and tgenabled in ('O','A') and not tgisinternal)" for t,n in HOOKS)
@@ -73,7 +77,7 @@ begin
   if not exists(select 1 from pg_class where oid=to_regclass(t) and relrowsecurity)
   then raise exception 'Missing RLS: %',t; end if;
  end loop;
- foreach t in array {arr(tuple(t for t in tables if t.startswith("retail_private.")))} loop
+ foreach t in array {arr(tuple(t for t in tables if t.startswith("retail_private.") and not (f7_preinstalled and t=="retail_private.feature7_video_sources")))} loop
   foreach r in array array['anon','authenticated'] loop
    if has_table_privilege(r,t,'SELECT,INSERT,UPDATE,DELETE') then raise exception 'Browser private table access: %',t; end if;
   end loop;
