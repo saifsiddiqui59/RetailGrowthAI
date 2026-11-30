@@ -24,3 +24,6 @@ Source baseline PR #1206 head a2a239f765fc1f7ad659b36417873469ef7839d8, CI 46374
 
 ### Worker continuation batch
 Previous 64-file source batch passed 46376381439. Group B/C/E worker restart-safe read-only history to scoped actual native inspection and private settlement composition now implemented; no credit-specific files changed because #1228/#1235 own them. Actual narrow runtime permissions, authenticated queue admission, protected output ownership, signed hosted delivery and genuine motion remain required.
+
+### Group D mount identity hardening
+Full six-file readback now fences the entire named checkpoint tree, including earlier hashes changing during a later read. Two small synthetic regressions; actual protected original weights remain unverified. No activation or new workflow.
