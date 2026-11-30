@@ -120,26 +120,21 @@
       "pr": 1206,
       "title": "feat(F5): consolidate GPU-off Wan, runtime, private jobs and F2/F3 producer integration",
       "feature": "F5",
-      "head_sha": "0c8547dca4761ad56f3b79016292b55c9026d616",
+      "head_sha": "f56c346749364318fa50c5f8e27b02838a6f190a",
       "base_branch": "main",
       "work_owner": "manual-integration",
       "priority": "P0",
       "phase": "needs-triage",
-      "claim": {
-        "owner": "manual-integration-chat-f1-credits",
-        "head_sha": "0c8547dca4761ad56f3b79016292b55c9026d616",
-        "claimed_at": "2026-11-30T21:33:11.104Z",
-        "expires_at": "2026-11-30T23:03:11.104Z"
-      },
+      "claim": null,
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1206",
       "checkpoint": {
         "recorded_at": "2026-11-30T20:03:18.795Z",
         "owner": "manual-integration-chat-f1-credits",
-        "head_sha": "0c8547dca4761ad56f3b79016292b55c9026d616",
+        "head_sha": "f56c346749364318fa50c5f8e27b02838a6f190a",
         "commits_reported": 1,
         "tests_reported": "Merged all four exact green child heads into parent and replaced credit-only workflow with full F5 source/media and actual disposable SQL query acceptance.",
-        "ci_reported": "Prior consolidated 3/3 #46503707064 and mandatory 4/4 #46503706770 passed; current main reconciliation preserving 86 file modes/blob IDs committed.",
-        "next_action": "Verify exact new consolidated/mandatory jobs, merge parent under CAS; protected release and test pilot #1251 follow.",
+        "ci_reported": "Prior exact head all jobs passed; latest unrelated main changes reconciled without overlap.",
+        "next_action": "Verify fresh CI, then merge under ownership; protected release not executed.",
         "evidence_status": "worker-reported-unverified"
       }
     },
@@ -267,25 +262,20 @@
       "pr": 1251,
       "title": "Credit DEV: protected 1,000-credit test pilot and usage reconciliation",
       "feature": "shared",
-      "head_sha": "bc846a781ecffc698d60d743c03de9e80aaf6dae",
+      "head_sha": "2d511d228365ab1dd9de12ccc28bbbfbce9562b5",
       "base_branch": "main",
       "work_owner": "manual-integration",
       "priority": "P0",
       "phase": "coding",
-      "claim": {
-        "owner": "manual-integration-chat-f1-credits",
-        "head_sha": "bc846a781ecffc698d60d743c03de9e80aaf6dae",
-        "claimed_at": "2026-11-30T21:33:11.104Z",
-        "expires_at": "2026-11-30T23:03:11.104Z"
-      },
+      "claim": null,
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1251",
       "checkpoint": {
         "owner": "manual-integration-chat-f1-credits",
-        "head_sha": "bc846a781ecffc698d60d743c03de9e80aaf6dae",
+        "head_sha": "2d511d228365ab1dd9de12ccc28bbbfbce9562b5",
         "feature_done": false,
         "evidence_status": "worker-reported-unverified",
-        "ci_reported": "Protected 1000-credit test pilot and local SQL acceptance committed",
-        "next_action": "Verify fresh CI, merge source, require actual verified migration/worker readiness before opt-in."
+        "ci_reported": "Prior exact head all jobs passed; latest unrelated main changes reconciled without overlap.",
+        "next_action": "Verify fresh CI, then merge under ownership; protected release not executed."
       }
     }
   ],
