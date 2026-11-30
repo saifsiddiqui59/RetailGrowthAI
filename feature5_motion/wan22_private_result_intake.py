@@ -16,7 +16,7 @@ from pathlib import Path, PurePosixPath
 
 from .wan22_motion_adapter import WanShotPackage, WanCompatibilityError, PROVIDER
 from .contracts import canonical_uuid
-from .wan22_clip_validation import inspect_native_mp4, pending_private_receipt
+from .wan22_clip_validation import inspect_native_mp4, pending_private_receipt, MAX_CLIP_BYTES
 from .wan22_frame_screening import screen_motion_frames
 
 SAFE_PREFIX=re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]*(?:/[A-Za-z0-9][A-Za-z0-9_-]*){0,3}$")
@@ -91,7 +91,7 @@ def find_single_private_wan_mp4(*, shot, private_output_root):
             if entries>MAX_ENTRIES:
                 raise WanCompatibilityError("Too many private Comfy results")
             info=_owned_regular(candidate)
-            if info.st_size==0 or info.st_size>80*1024*1024:
+            if info.st_size==0 or info.st_size>MAX_CLIP_BYTES:
                 raise WanCompatibilityError("Empty or oversized private Comfy result")
             if candidate.parent!=expected_dir:
                 raise WanCompatibilityError("Unexpected file in private attempt output")
