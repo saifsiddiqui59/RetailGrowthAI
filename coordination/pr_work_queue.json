@@ -284,19 +284,14 @@
       "work_owner": "manual-feature7-20261129",
       "priority": "P0",
       "phase": "postmerge",
-      "claim": {
-        "owner": "manual-integration-chat-feature7",
-        "head_sha": "85e43dcbf39b94840ad8cda33a377aa331bd9000",
-        "claimed_at": "2026-11-29T21:41:22.286Z",
-        "expires_at": "2026-11-29T23:11:22.286Z"
-      },
+      "claim": null,
       "checkpoint": {
-        "recorded_at": "2026-11-29T21:42:21.132Z",
+        "recorded_at": "2026-11-30T06:39:38.801Z",
         "owner": "manual-integration-chat-feature7",
         "head_sha": "85e43dcbf39b94840ad8cda33a377aa331bd9000",
-        "ci_reported": "Exact PR 4/4; 134 browser and 1118 media tests passed; merged; fresh main #46313609859",
+        "ci_reported": "Exact PR #46311800496 4/4; exact postmerge #46313609859 all four successful after cancelled frontend rerun",
         "self_review_comment_id": 7263076165,
-        "next_action": "Verify exact fresh main 4/4; live authenticated adapter and durable approval still pending.",
+        "next_action": "Reviewer source verified; real hosted registry/adapter and model acceptance pending.",
         "evidence_status": "worker-reported-unverified",
         "merge_sha": "0f049aff2278f8a707fbac49434699a4fd14d7ce"
       },
@@ -407,14 +402,19 @@
       "base_branch": "main",
       "work_owner": "manual-feature7-20261129",
       "priority": "P0",
-      "phase": "test",
-      "claim": null,
-      "checkpoint": {
-        "recorded_at": "2026-11-30T06:32:25.069Z",
+      "phase": "coding",
+      "claim": {
         "owner": "manual-feature7-20261129",
         "head_sha": "62dd7343ac234b2d37e8bb54c8ab8bb318a9fdf9",
-        "ci_reported": "#46367003413 in_progress",
-        "next_action": "Verify actual disposable Postgres test, inspect exact schema/role/locks and four mandatory jobs. Requires review of shared SQL and CI paths; no hosted migration or deploy. Follow with real worker registration, authenticated review transport and render/download rights recheck.",
+        "claimed_at": "2026-11-30T06:39:38.801Z",
+        "expires_at": "2026-11-30T08:09:38.801Z"
+      },
+      "checkpoint": {
+        "recorded_at": "2026-11-30T06:39:38.801Z",
+        "owner": "manual-feature7-20261129",
+        "head_sha": "62dd7343ac234b2d37e8bb54c8ab8bb318a9fdf9",
+        "ci_reported": "#46367003413 4/4 PASS; source review found unnamed RPC wrapper arguments and missing expected object generation CAS",
+        "next_action": "Consolidated source fixes for named PostgREST arguments, preflight generation CAS and actual pinned model vocabulary inventory; no hosted mutation.",
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1226"
