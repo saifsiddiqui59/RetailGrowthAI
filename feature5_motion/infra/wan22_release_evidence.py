@@ -26,7 +26,19 @@ def validate_release_evidence(*, package, runtime_lock, approved_image_digest, a
                           reviewed_wheel_sha256=reviewed_wheel_sha256)
     if type(mounted_hashes) is not dict or mounted_hashes!={k:v[1] for k,v in EXPECTED.items()}:
         raise WanCompatibilityError("All six original model hashes required")
-    validate_native_graph_against_object_info(package.graph,object_info)
+    try:
+        graph_digest=_digest(package.graph)
+        negative=package.graph["prompt"]["5"]["inputs"]["text"]
+        filename=package.graph["prompt"]["6"]["inputs"]["image"]
+        if (_digest({"positive":package.graph["prompt"]["4"]["inputs"]["text"],
+                     "negative":negative})!=package.prompt_sha256
+                or _digest(package.lineage)!=package.lineage_sha256
+                or package.graph["prompt"]["4"]["inputs"]["text"]!=package.prompt):
+            raise WanCompatibilityError("Unapproved creative graph digest")
+    except (KeyError,TypeError,ValueError) as exc:
+        raise WanCompatibilityError("Invalid approved native graph") from exc
+    validate_native_graph_against_object_info(package.graph,object_info,
+        expected_input_filename=filename,expected_negative_prompt=negative)
     expected={"schema":"retailgrowth.f5-runtime-evidence.v1","image":approved_image_digest,
         "base_image":approved_base_image,"runtime_lock_sha256":_digest(runtime_lock),
         "model_hashes_sha256":_digest(mounted_hashes),"object_info_sha256":_digest(object_info),
@@ -43,7 +55,8 @@ def validate_release_evidence(*, package, runtime_lock, approved_image_digest, a
         raise WanCompatibilityError("Protected runtime attestation denied")
     if (evidence!=expected or _digest(runtime_lock)!=expected["runtime_lock_sha256"]
             or _digest(mounted_hashes)!=expected["model_hashes_sha256"]
-            or _digest(object_info)!=expected["object_info_sha256"]):
+            or _digest(object_info)!=expected["object_info_sha256"]
+            or _digest(package.graph)!=graph_digest):
         raise WanCompatibilityError("Runtime evidence changed during attestation")
     return {"schema":"retailgrowth.f5-runtime-source-preflight.v1",
         "evidence_sha256":_digest(expected),"image":approved_image_digest,
