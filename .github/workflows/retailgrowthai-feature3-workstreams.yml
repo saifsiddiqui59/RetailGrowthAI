@@ -388,6 +388,7 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f tests/security/poster_feature3_operator_evidence_proposal_negative.sql
           psql -X -v ON_ERROR_STOP=1 -f tests/security/poster_feature3_pending_import_negative.sql
           psql -X -v ON_ERROR_STOP=1 -f tests/security/poster_feature3_v2_negative.sql
+          python3 tests/security/feature3_transactional_release_rehearsal.py
       - name: Stop disposable local database
         if: always()
         run: supabase stop --no-backup || true

@@ -92,7 +92,7 @@ begin
  if not exists(select 1 from pg_class where oid='retail_private.feature3_vton_job_pins'::regclass and relrowsecurity)
  then raise exception 'Missing pin RLS'; end if;
  foreach r in array array['anon','authenticated','service_role'] loop
-   if has_table_privilege(r,'retail_private.feature3_vton_job_pins','SELECT,INSERT,UPDATE,DELETE')
+   if has_table_privilege(r,'retail_private.feature3_vton_job_pins','SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
    then raise exception 'Unexpected direct table access'; end if;
  end loop;
  foreach f in array {functions} loop
