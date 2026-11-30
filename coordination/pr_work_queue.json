@@ -120,26 +120,21 @@
       "pr": 1206,
       "title": "feat(F5): consolidate GPU-off Wan, runtime, private jobs and F2/F3 producer integration",
       "feature": "F5",
-      "head_sha": "45e5f584e10b8575693c5df3edfb274a111e5a8a",
+      "head_sha": "bcbe274722e19a2c8c1cdd4949aa2a9f2bd6342c",
       "base_branch": "main",
       "work_owner": "manual-integration",
       "priority": "P0",
       "phase": "needs-triage",
-      "claim": {
-        "owner": "manual-integration-chat-f1-credits",
-        "head_sha": "45e5f584e10b8575693c5df3edfb274a111e5a8a",
-        "claimed_at": "2026-11-30T20:12:40.500Z",
-        "expires_at": "2026-11-30T21:42:40.500Z"
-      },
+      "claim": null,
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1206",
       "checkpoint": {
         "recorded_at": "2026-11-30T20:03:18.795Z",
-        "owner": "manual-integration-chat-feature5-native",
-        "head_sha": "45e5f584e10b8575693c5df3edfb274a111e5a8a",
+        "owner": "manual-integration-chat-f1-credits",
+        "head_sha": "bcbe274722e19a2c8c1cdd4949aa2a9f2bd6342c",
         "commits_reported": 1,
         "tests_reported": "Merged all four exact green child heads into parent and replaced credit-only workflow with full F5 source/media and actual disposable SQL query acceptance.",
-        "ci_reported": "All child CI passed before consolidation; new #46501824759 consolidated and #46501824739 mandatory queued",
-        "next_action": "Verify both exact-head runs. Review source combined diff and merge to main only if gates pass and latest-main compatibility confirmed. Protected runtime/actual hosted evidence still pending.",
+        "ci_reported": "Fixed malformed SQL fixture delimiter after consolidated and mandatory isolation failures. Fresh CI required.",
+        "next_action": "Verify fresh consolidated/mandatory CI, then serialized main merge.",
         "evidence_status": "worker-reported-unverified"
       }
     },
@@ -191,20 +186,15 @@
       "work_owner": "manual-integration",
       "priority": "P0",
       "phase": "coding",
-      "claim": {
-        "owner": "manual-integration-chat-f1-credits",
-        "head_sha": "f33c27e2dcaf756a5059d08c08f678820ee8d517",
-        "claimed_at": "2026-11-30T20:12:40.500Z",
-        "expires_at": "2026-11-30T21:42:40.500Z"
-      },
+      "claim": null,
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1239",
       "checkpoint": {
         "owner": "manual-integration-chat-f1-credits",
         "head_sha": "f33c27e2dcaf756a5059d08c08f678820ee8d517",
         "feature_done": false,
         "evidence_status": "worker-reported-unverified",
-        "ci_reported": "Prior rehearsal 46453331984 passed. New exact merged F7 predecessor release and wrong-receipt rollback rehearsal committed.",
-        "next_action": "Verify new mandatory/rehearsal CI, then source merge; full F5 parent must merge before protected credit release. Live E2E deferred."
+        "ci_reported": "Merged at 28161704b8243186da6efa12e4c97947bd4fdb4 after actual rehearsal and mandatory 4/4; fresh main CI required.",
+        "next_action": "Verify exact main CI and full F5 parent merge; protected F7 prerequisite and verified backup/history gate."
       }
     },
     {
