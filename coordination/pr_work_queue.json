@@ -365,8 +365,14 @@
       "base_branch": "main",
       "work_owner": "manual-feature7-20261129",
       "priority": "P0",
-      "phase": "test",
-      "claim": null,
+      "phase": "review",
+      "claim": {
+        "owner": "manual-feature7-20261129",
+        "head_sha": "b0a3ecc51a74fff0c891b93b0e3f8a2fdf993f30",
+        "claimed_at": "2026-11-30T06:59:41.344Z",
+        "expires_at": "2026-11-30T08:29:41.344Z",
+        "next_action": "Source-only self review and merge if safe; no hosted activation"
+      },
       "checkpoint": {
         "recorded_at": "2026-11-30T06:53:43.450Z",
         "owner": "manual-feature7-20261129",
