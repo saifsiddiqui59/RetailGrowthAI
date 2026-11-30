@@ -401,25 +401,20 @@
       "pr": 1231,
       "title": "Credit UI acceptance: button coverage, responsive layouts and ledger validation",
       "feature": "shared",
-      "head_sha": "552b9165e176f7f1c2ccfcd49d38a353ceb5b459",
+      "head_sha": "be65c0af7bf77235c9487d19ffb8a048035b724b",
       "base_branch": "main",
       "work_owner": "manual-integration",
       "priority": "P2",
       "phase": "coding",
-      "claim": {
-        "owner": "manual-integration-chat-f1-credits",
-        "head_sha": "552b9165e176f7f1c2ccfcd49d38a353ceb5b459",
-        "claimed_at": "2026-11-30T06:58:23.600Z",
-        "expires_at": "2026-11-30T08:28:23.600Z"
-      },
+      "claim": null,
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1231",
       "checkpoint": {
         "owner": "manual-integration-chat-f1-credits",
-        "head_sha": "552b9165e176f7f1c2ccfcd49d38a353ceb5b459",
+        "head_sha": "be65c0af7bf77235c9487d19ffb8a048035b724b",
         "feature_done": false,
         "evidence_status": "worker-reported-unverified",
-        "ci_reported": "46369442702 ledger PASS; browser npm ci failed before testing due missing frontend lockfile. Applied existing Part 1 install policy.",
-        "next_action": "Verify dedicated Chromium and ledger run, mandatory 4/4 and F2/F4 acceptance; fix real UI errors without weakening tests."
+        "ci_reported": "46369782600 ledger passed, browser 5/6; mobile login helper expected desktop sidebar; fixed viewport order",
+        "next_action": "Verify exact-head browser (including F4 CPU), ledger, mandatory CI and supplementary acceptance."
       }
     }
   ],
