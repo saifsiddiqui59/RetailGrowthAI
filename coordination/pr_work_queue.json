@@ -241,6 +241,30 @@
         "next_action": "Add actual native CPU INT8 compatibility and signed persisted-review workspace connection; no credit overlap.",
         "evidence_status": "worker-reported-unverified"
       }
+    },
+    {
+      "pr": 1250,
+      "title": "feat(#249): private GHCR zero-registry-fee consolidated Tasks 3/4/5 release",
+      "feature": "issue249",
+      "head_sha": "4db89fef13268d6ba8eaa6b70062400183f8b858",
+      "base_branch": "main",
+      "work_owner": "manual-integration-chat-y1-cpu",
+      "priority": "P0",
+      "phase": "implementation",
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1250",
+      "claim": {
+        "owner": "manual-integration-chat-y1-cpu",
+        "head_sha": "4db89fef13268d6ba8eaa6b70062400183f8b858",
+        "claimed_at": "2026-11-30T21:18:38.813Z",
+        "expires_at": "2026-11-30T22:48:38.817Z"
+      },
+      "checkpoint": {
+        "owner": "manual-integration-chat-y1-cpu",
+        "head_sha": "4db89fef13268d6ba8eaa6b70062400183f8b858",
+        "ci_reported": "GHCR replacement pushed; all seven pinned source hashes independently verified",
+        "next_action": "Exact-head 4/4 and supplementary CI, review and merge; require owner classic read:packages-only dev secret RGAI_GHCR_PULL_TOKEN before protected release.",
+        "evidence_status": "worker-reported-unverified"
+      }
     }
   ],
   "last_inventory_checked_at": "2026-11-30T19:56:21Z"
