@@ -125,7 +125,12 @@
       "work_owner": "manual-integration",
       "priority": "P0",
       "phase": "needs-triage",
-      "claim": null,
+      "claim": {
+        "owner": "manual-integration-chat-f1-credits",
+        "head_sha": "0c8547dca4761ad56f3b79016292b55c9026d616",
+        "claimed_at": "2026-11-30T21:33:11.104Z",
+        "expires_at": "2026-11-30T23:03:11.104Z"
+      },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1206",
       "checkpoint": {
         "recorded_at": "2026-11-30T20:03:18.795Z",
@@ -267,7 +272,12 @@
       "work_owner": "manual-integration",
       "priority": "P0",
       "phase": "coding",
-      "claim": null,
+      "claim": {
+        "owner": "manual-integration-chat-f1-credits",
+        "head_sha": "bc846a781ecffc698d60d743c03de9e80aaf6dae",
+        "claimed_at": "2026-11-30T21:33:11.104Z",
+        "expires_at": "2026-11-30T23:03:11.104Z"
+      },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1251",
       "checkpoint": {
         "owner": "manual-integration-chat-f1-credits",
