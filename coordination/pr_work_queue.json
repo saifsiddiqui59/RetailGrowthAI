@@ -130,8 +130,9 @@
         "owner": "manual-f2-f4-task6-20261129",
         "ci": "#46374584404 exact 4/4, #46374584417 credit UI PASS; postmerge #46375828991 4/4 PASS",
         "merge_sha": "1c8afed37d53b782d2c320c18934c37a72ea5437",
-        "next_action": "Y1 eight short workers actual #46389977083 SUCCESS. Legacy long CPU #1238 owned by manual-integration-chat-y1-cpu; local image smoke #46445185860 PASS, not F4 native worker. Historical native F4 stage #45088986500 at fb22d392 logged SHA256 9acd3f7e95b5b64cabfb336f1d204c3951ebd1b309cc0b29fb5b4f57853df88a, 354320080 bytes; native admin_store and tenant_store exact source blobs changed on current main ac2bfda2, old ZIP must not be reused. Runtime release requirement communicated to #1238 comment 7282380521: current reviewed F4 native package, genuine active receipt, flags and frontend. Once ready execute one existing protected Task6 acceptance. No duplicate Task5/short handoff or source PR.",
-        "feature_done": false
+        "next_action": "Verified eight short workers. Current source native F4 package preparation follow-up #1240 created, builds and indexes real ZIP without cloud on existing consolidated Task6 workflow; original #1202 hosted remains blocked on authentic active release receipt and F4 Y1 flags/UI. #1238 separate legacy long CPU lane.",
+        "feature_done": false,
+        "native_preparation_pr": 1240
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1202"
     },
@@ -476,6 +477,24 @@
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1238"
+    },
+    {
+      "pr": 1240,
+      "title": "test(F2-F4): consolidate current native CPU package preparation in Task 6",
+      "feature": "F2-F4",
+      "head_sha": "f6537ed0a900764a21d228f0324c880e608fadfd",
+      "base_branch": "main",
+      "work_owner": "manual-f2-f4-task6-20261129",
+      "priority": "P0",
+      "phase": "test",
+      "claim": null,
+      "checkpoint": {
+        "owner": "manual-f2-f4-task6-20261129",
+        "ci": "#46447746989 in_progress; #46447747039 in_progress",
+        "next_action": "Exact mandatory 4/4 and actual full native ZIP build + sealed 0/3 index + current source candidate receipt; review and serialized merge. Genuine protected native runtime release and active package evidence remain separate; no Azure/GPU mutation from candidate.",
+        "feature_done": false
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1240"
     }
   ],
   "last_inventory_checked_at": "2026-11-29T11:57:34Z"
