@@ -218,30 +218,6 @@
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1245"
     },
     {
-      "pr": 1248,
-      "title": "feat(#249): consolidated CPU infrastructure, Tasks 3/4 live acceptance and Task 5 frontend release",
-      "feature": "issue249",
-      "head_sha": "8184f36e9a42581fadc34ad2e25da4c74e2af3c8",
-      "base_branch": "main",
-      "work_owner": "manual-integration-chat-y1-cpu",
-      "priority": "P0",
-      "phase": "implementation",
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1248",
-      "claim": {
-        "owner": "manual-integration-chat-y1-cpu",
-        "head_sha": "8184f36e9a42581fadc34ad2e25da4c74e2af3c8",
-        "claimed_at": "2026-11-30T20:16:49.731Z",
-        "expires_at": "2026-11-30T21:46:49.736Z"
-      },
-      "checkpoint": {
-        "owner": "manual-integration-chat-y1-cpu",
-        "head_sha": "8184f36e9a42581fadc34ad2e25da4c74e2af3c8",
-        "ci_reported": "Same PR now includes source-only protected provisioning, private SELECT fallback, parallel dual frontend artifacts and gated same-run SWA upload. Exact-head mandatory CI pending; CPU image passed.",
-        "next_action": "Verify all mandatory and supplemental CI, inspect current main compatibility, review source and merge; user must explicitly approve Basic ACR recurring charge, protected deployment only; do not replay uncertain writes.",
-        "evidence_status": "worker-reported-unverified"
-      }
-    },
-    {
       "pr": 1247,
       "title": "F7 runtime security and release compatibility",
       "feature": "F7",
