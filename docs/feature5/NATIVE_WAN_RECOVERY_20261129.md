@@ -77,3 +77,7 @@ Previous exact head 785b00260b5e849f41d7358854955d5e76b45dd0 passed four-job CI 
 ## Group D — complete mount scan identity fence
 
 The existing shared read-only six-checkpoint scan verified each open descriptor but did not recheck previously hashed named paths after later files were read. Retain initial file/ancestor identities, compare every descriptor before reading and revalidate the full tree after scanning. Two tiny CPU-only tests deny same-byte path replacement and earlier-file rewrite with restored mtime. No actual 34 GB scan, Azure storage read, GPU or paid operation performed. Group D remains pending actual protected mounted-byte proof. Existing full scan stays explicitly opt-in. Prior recovery head a026f5ca0eb79ec23759372b9780c686b9d4d339 CI in progress at patch time; fresh exact-head CI required.
+
+## Group C — JWT-scoped review delivery
+
+Prior exact head d1c60761 passed four jobs in 46378260536. Add disabled-by-default F5 review-link adapter reusing existing tenant_store member/feature4_media/sign_download contract and user JWT. Requires independently verified identity, current role, settled job/charged reservation/rights, exact generated object and matching HTTPS origin/path; rechecks after signing, never exposes a public URL or certifies visual QA. Six offline tests. Existing bucket RLS is not changed; signed links retain existing 60-second expiry, not instant revocation. Actual hosted handler, authoritative settlement reader, signed two-shop test remain pending. No credit-owned changes, GPU or deployment.

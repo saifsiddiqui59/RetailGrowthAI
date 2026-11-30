@@ -27,3 +27,6 @@ Previous 64-file source batch passed 46376381439. Group B/C/E worker restart-saf
 
 ### Group D mount identity hardening
 Full six-file readback now fences the entire named checkpoint tree, including earlier hashes changing during a later read. Two small synthetic regressions; actual protected original weights remain unverified. No activation or new workflow.
+
+### Group C review delivery
+Source-only adapter now binds user JWT, current review role and settled private asset to the existing 60-second signer; six offline denial/positive tests. Hosted handler and real cross-tenant/revocation tests still required.
