@@ -217,7 +217,7 @@ jobs:
         with:
           name: p0249-swa-dual-${{ github.run_id }}
           path: .p0249-swa-release
-      - name: Task 5 gate: recheck same-run complete acceptance, original Free SWA and rollback candidate
+      - name: "Task 5 gate: recheck same-run complete acceptance, original Free SWA and rollback candidate"
         id: swa_gate
         if: inputs.switch_frontend_after_acceptance && steps.long_cpu.outputs.full_acceptance == 'true'
         env:
