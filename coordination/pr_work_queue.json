@@ -120,21 +120,16 @@
       "pr": 1202,
       "title": "test(F2-F4): consolidate protected Task 6 end-to-end acceptance",
       "feature": "F2-F4",
-      "head_sha": "9ce081d03cf3f8b88aadda4e33f782bce985a6a0",
+      "head_sha": "e346326c92c0e2dc162da25282d91ce23ae746bd",
       "base_branch": "main",
       "work_owner": "manual-f2-f4-task6-20261129",
       "priority": "P0",
-      "phase": "blocked",
-      "claim": {
-        "owner": "manual-f2-f4-task6-20261129",
-        "head_sha": "9ce081d03cf3f8b88aadda4e33f782bce985a6a0",
-        "claimed_at": "2026-11-30T07:29:08.921Z",
-        "expires_at": "2026-11-30T08:59:08.922Z"
-      },
+      "phase": "test",
+      "claim": null,
       "checkpoint": {
         "owner": "manual-f2-f4-task6-20261129",
-        "ci": "#46254375446 exact head 4/4 PASS",
-        "next_action": "Task5 actual acceptance #46372132782 passed. Consolidate exact Task5 executed job/step proof, CPU release provenance/size consistency, bounded safe revoke reconciliation and regression tests in one Task6 commit. No deployment or new workflow.",
+        "ci": "#46374584404 in_progress; #46374584417 in_progress",
+        "next_action": "Task5 hosted #46372132782 PASS. Task6 single consolidated commit with exact Task5 job provenance, first-attempt CPU receipt, sealed package bound, persisted backend proof before markers, no-replay revoke reconciliation. Fresh 4/4 and serialized source merge; active native worker release receipt and live F4 routes/UI remain required. No repeat Task5 or new workflow.",
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1202"
