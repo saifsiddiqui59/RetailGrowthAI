@@ -205,12 +205,12 @@
       "base_branch": "main",
       "work_owner": "manual-f2-f4-task6-20261129",
       "priority": "P0",
-      "phase": "postmerge",
+      "phase": "blocked",
       "claim": null,
       "checkpoint": {
         "owner": "manual-f2-f4-task6-20261129",
-        "ci": "Exact #46500976546 4/4 PASS; native #46500976269 PASS; main #46503875778 pending",
-        "next_action": "Verify main CI then protected manual native refresh using current reviewed main SHA; obtain active receipt, then Y1 F4 flags/SWA and protected Task6 acceptance.",
+        "ci": "Exact PR #46500976546 4/4 PASS; native #46500976269 PASS; postmerge #46503875778 4/4 PASS; latest main #46512282623 success",
+        "next_action": "Protected native release dispatch requires authorized GitHub workflow trigger; no cloud deployment or active receipt. Owner delegated request; no alteration to target approval gates.",
         "feature_done": false,
         "merge_sha": "d5c7b0e45f13633a5ad0b954965700e5563d6b78",
         "self_review_comment_id": 7290594489
