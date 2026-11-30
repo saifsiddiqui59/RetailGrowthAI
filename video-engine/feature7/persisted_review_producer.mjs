@@ -3,6 +3,7 @@
  * current inputs, never pass browser draft/hash/rights directly.
  */
 import {prepareAuthoritativePrivateReview} from './authoritative_private_review.mjs'
+import {prepareAuthoritativeManualReview} from './manual_private_review.mjs'
 import {createReviewSession} from './review_actions.mjs'
 import {draftHashHint} from './autobroll_semantics.mjs'
 import {createHash} from 'node:crypto'
@@ -11,13 +12,18 @@ const SHA=/^[a-f0-9]{64}$/
 const need=ok=>{if(!ok)throw Error('F7_STAGE_CURRENT_REVIEW_DENIED')}
 const hash=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex')
 export function assemblePersistedReview({f4View,verifiedProposal,actor_id,role}={}){
+ const manual=verifiedProposal?.review_mode==='MANUAL_NO_ASR'
+ const evidenceOK=manual?verifiedProposal.transcript_evidence_verified===false&&
+  verifiedProposal.actual_cpu_model_inference_executed===false&&verifiedProposal.model_calls===0&&
+  ['captions_advisory','broll_advisory','owned_cutaways_advisory','silence_advisory','silence_jump_cut_advisory','retakes_advisory'].every(k=>Array.isArray(verifiedProposal[k])&&verifiedProposal[k].length===0)&&
+  verifiedProposal.media_evidence?.every(x=>x.transcript_sha256==null):verifiedProposal?.transcript_evidence_verified===true
  const draft=f4View?.draft
  need(draft&&[draft.shop_id,draft.campaign_id,actor_id].every(x=>typeof x==='string'&&ID.test(x))&&
   ['OWNER','EDITOR'].includes(role)&&SHA.test(f4View.canonical_draft_sha256??'')&&
   f4View.approved===false&&f4View.renderable===false&&f4View.requires_authoritative_db_persistence===true&&
   verifiedProposal?.media_rights_evidence_verified===true&&
   verifiedProposal.rights_rechecked_against_authoritative_registry===true&&
-  verifiedProposal.frozen_media_snapshot_verified===true&&verifiedProposal.transcript_evidence_verified===true&&
+  verifiedProposal.frozen_media_snapshot_verified===true&&evidenceOK&&
   verifiedProposal.approved===false&&verifiedProposal.renderable===false&&
   verifiedProposal.draft_sha256_hint===draftHashHint(draft))
  const proposal=JSON.parse(JSON.stringify({...verifiedProposal,review_draft:draft}))
@@ -31,11 +37,13 @@ export function assemblePersistedReview({f4View,verifiedProposal,actor_id,role}=
   canonical_draft_sha256:f4View.canonical_draft_sha256,candidate_sha256:hash(proposal),
   proposal,source_ids:ids}}
 }
-export async function stageAuthoritativeF4Review({f4View,actor_id,role,workerInput,transport}={}){
+export async function stageAuthoritativeF4Review({f4View,actor_id,role,workerInput,transport,reviewMode='SIGNED_ASR'}={}){
+ need(['SIGNED_ASR','MANUAL_NO_ASR'].includes(reviewMode))
  need(typeof transport?.stageVerifiedReview==='function'&&f4View?.draft&&workerInput)
  // Override identity and draft with server-derived F4 values. The existing
  // private worker verifies actual bytes, signed ASR and current rights.
- const verifiedProposal=prepareAuthoritativePrivateReview({...workerInput,
+ const prepare=reviewMode==='MANUAL_NO_ASR'?prepareAuthoritativeManualReview:prepareAuthoritativePrivateReview
+ const verifiedProposal=prepare({...workerInput,
   shop_id:f4View.draft.shop_id,campaign_id:f4View.draft.campaign_id,draft:f4View.draft})
  const {review,request}=assemblePersistedReview({f4View,verifiedProposal,actor_id,role})
  const row=await transport.stageVerifiedReview(request)
