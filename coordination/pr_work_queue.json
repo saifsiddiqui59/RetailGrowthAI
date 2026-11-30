@@ -124,11 +124,16 @@
       "work_owner": "manual-f2-f4-integration-20261129",
       "priority": "P0",
       "phase": "blocked",
-      "claim": null,
+      "claim": {
+        "owner": "manual-f2-f4-integration-20261129",
+        "head_sha": "785c49a2db1d7bdacb3762d67bf118249fa76d0b",
+        "claimed_at": "2026-11-30T06:44:18.156Z",
+        "expires_at": "2026-11-30T08:14:18.158Z"
+      },
       "checkpoint": {
         "owner": "manual-f2-f4-integration-20261129",
         "ci": "#46365519537 exact head 4/4 PASS",
-        "next_action": "Owner requires single Task5 PR #1193 and one consolidated remaining batch, no small source pushes or extra hosted workflow. Verified planner #46311874968, stage #46275139568; no repeat deployment. Remaining batch: reviewed current exact retained-subscription recheck before each new POST and metered/paid flag denial; regressions and scoped documentation together. Earlier privileged source update blocked; obtain safe existing read-only guard integration from authorized Y1 maintainer. Then exact-head CI, serialized source merge, fresh main CI and one protected Task5 acceptance. Do not dispatch incomplete candidate.",
+        "next_action": "Single batch using merged #1225 historical package verifier and existing stricter read-only idle/scope guard, sequential signed draft settlement and regression tests; no new privileged client.",
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1193"
