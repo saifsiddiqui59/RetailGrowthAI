@@ -8,13 +8,19 @@ on:
       - 'video-engine/feature7/private_final_delivery.mjs'
       - 'frontend/src/features/video/feature7-review-transport.mjs'
       - 'scripts/deploy/feature7_protected_dev_release.py'
+      - 'video-engine/feature7/**'
+      - 'frontend/src/features/video/**'
+      - 'frontend/e2e/feature7-private-review.spec.mjs'
+      - 'tests/security/feature7_private*'
+      - 'tests/infra/feature7*'
+      - 'supabase/candidates/feature7_private*'
   workflow_dispatch:
     inputs:
       release_mode:
         description: "Offline plan by default; apply requires protected DEV review"
         type: choice
         default: plan
-        options: [plan, YES-F7-DEV-APPLY]
+        options: [plan, verify, YES-F7-DEV-APPLY]
       reviewed_main_sha:
         type: string
         required: false
@@ -79,9 +85,34 @@ jobs:
           python3 scripts/deploy/feature7_protected_dev_release.py | tee -a "$GITHUB_STEP_SUMMARY"
           python3 -m unittest discover -s tests/infra -p test_feature7_private_release_bundle.py
           python3 -m unittest discover -s tests/infra -p test_feature7_protected_dev_release.py
+  database-rehearsal:
+    name: E — exact atomic release and tenant compatibility
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: supabase/setup-cli@v3
+        with:
+          version: '2.84.2'
+      - name: Start only disposable local Supabase
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -f supabase/config.toml ]; then supabase init --yes; fi
+          supabase db start
+          psql --version
+      - name: Execute exact release transaction, deny stale history/replay, run RLS negatives
+        env:
+          F7_DISPOSABLE_REHEARSAL: "1"
+        run: python3 tests/infra/feature7_disposable_release_rehearsal.py
+      - name: Stop disposable local database
+        if: always()
+        run: supabase stop --no-backup
   protected-db-release:
-    needs: [editor-and-delivery, cpu-speech-source, native-media, plan]
-    if: github.repository == 'saifsiddiqui59/RetailGrowthAI' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.release_mode == 'YES-F7-DEV-APPLY'
+    needs: [editor-and-delivery, cpu-speech-source, native-media, plan, database-rehearsal]
+    if: github.repository == 'saifsiddiqui59/RetailGrowthAI' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && (inputs.release_mode == 'YES-F7-DEV-APPLY' || inputs.release_mode == 'verify')
     environment: dev
     concurrency:
       group: rgai-dev-supabase-migration
@@ -104,7 +135,7 @@ jobs:
           run_id="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/frontend-bootstrap.yml/runs?branch=main&event=push&head_sha=$GITHUB_SHA" --jq '.workflow_runs | sort_by(.id) | last | select(.status=="completed" and .conclusion=="success") | .id')"
           [[ "$run_id" =~ ^[0-9]+$ ]]
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/jobs" | jq -e '.jobs | length == 4 and all(.[]; .status=="completed" and .conclusion=="success") and ([.[].name]|sort) == (["Frontend build + contract tests","FFmpeg codecs + renderer tests","Python / uv + campaign contract tests","Supabase isolation + authentication client tests"]|sort)'
-      - name: Apply only reviewed DEV bundle and verify ACL and ledger
+      - name: Inspect protected DEV prerequisites or apply exact reviewed bundle
         env:
           F7_CONFIRM: ${{ inputs.release_mode }}
           F7_MAIN_SHA: ${{ inputs.reviewed_main_sha }}
@@ -112,12 +143,19 @@ jobs:
           F7_HISTORY_SHA: ${{ inputs.reviewed_history_sha256 }}
           F7_BACKUP_REF: ${{ inputs.verified_backup_reference }}
           RETAIL_SUPABASE_DB_URL: ${{ secrets.RETAIL_SUPABASE_DB_URL }}
-        run: python3 scripts/deploy/feature7_protected_dev_release.py --apply
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$F7_CONFIRM" = verify ]; then
+            python3 scripts/deploy/feature7_protected_dev_release.py --inspect | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            python3 scripts/deploy/feature7_protected_dev_release.py --apply
+          fi
 
   summary:
     name: Consolidated F7 checklist
     if: always()
-    needs: [editor-and-delivery, cpu-speech-source, native-media, plan, protected-db-release]
+    needs: [editor-and-delivery, cpu-speech-source, native-media, plan, database-rehearsal, protected-db-release]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     env:
@@ -126,6 +164,7 @@ jobs:
       MEDIA: ${{ needs.native-media.result }}
       PLAN: ${{ needs.plan.result }}
       DB: ${{ needs.protected-db-release.result }}
+      REHEARSAL: ${{ needs.database-rehearsal.result }}
       MODE: ${{ inputs.release_mode || 'plan' }}
     defaults:
       run:
@@ -142,8 +181,9 @@ jobs:
             echo "| Signed F4 editor and final delivery adapter | $EDITOR | NOT RUN |"
             echo "| CPU speech integrity tests | $SPEECH | Approved weights and speech cohort NOT RUN |"
             echo "| Native synthetic trim, image and video cutaways | $MEDIA | Hosted final MP4 NOT RUN |"
-            echo "| DEV migration plan/guards | $PLAN | Protected apply: $DB |"
+            echo "| DEV migration plan/guards | $PLAN | Protected mode $MODE: $DB |"
+            echo "| Atomic migration and tenant compatibility | $REHEARSAL | Disposable only |"
             echo 'Mandatory Part 1 CI remains separate and required. No credit or hosted E2E work in this workflow.'
           } >> "$GITHUB_STEP_SUMMARY"
-          test "$EDITOR" = success && test "$SPEECH" = success && test "$MEDIA" = success && test "$PLAN" = success
-          if [ "$MODE" = YES-F7-DEV-APPLY ]; then test "$DB" = success; else test "$DB" = skipped; fi
+          test "$EDITOR" = success && test "$SPEECH" = success && test "$MEDIA" = success && test "$PLAN" = success && test "$REHEARSAL" = success
+          if [ "$MODE" = YES-F7-DEV-APPLY ] || [ "$MODE" = verify ]; then test "$DB" = success; else test "$DB" = skipped; fi

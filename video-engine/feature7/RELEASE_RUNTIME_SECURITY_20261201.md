@@ -1,0 +1,7 @@
+# F7 consolidated runtime/security follow-on
+Base #1233 merged 133a03ce7604fdaa6f4a4f51a0ffea088aae4be4; exact PR CI 4/4 and native synthetic acceptance passed. Hosted DEV migration not performed. Single follow-on batch, no credit changes and no new workflow. 
+- E: execute exact protected transaction against disposable canonical Supabase, stale-history rollback, migration ledger, duplicate denial, negative cross-tenant/rights tests after exact apply. Existing mandatory CI remains unchanged.
+- Protect private footage from stale authorization on focus/visibility and every 10 seconds while mounted; revoke object URLs and dispose on failed verification. Regression in real Chromium.
+- Decouple signed persisted F7 review-only editor from F4 render activation, preserving actor/shop/campaign/role checks. No customer render/quota start.
+- Existing protected workflow now has read-only verify mode, showing exact main, bundle/history and base/schema readiness without credentials or customer data. Protected dev environment, reviewed main CI and backup gate unchanged. Apply must use freshly reviewed inputs; no unverified backup claim.
+- Still required: actual trusted F4 snapshot producer and live mount, authoritative terminal worker output registry and storage signer, independently verified DEV backup and protected apply, approved offline Faster-Whisper runtime/weights plus consented cohort actual benchmark, hosted acceptance by E2E owner. No GPU, paid inference, PROD or WineShopPOS. Source CI does not close these items.

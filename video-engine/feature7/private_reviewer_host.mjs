@@ -44,11 +44,14 @@ export function mountPrivateReviewHost({target,review,read_current_review,
   }
   const controller=new AbortController();
   const urls=Object.create(null);
-  let disposed=false,panel=null,forwarded=false,checking=false;
+  let disposed=false,panel=null,forwarded=false,checking=false,watching=false,timer=null;
   const alive=()=>need(!disposed&&!controller.signal.aborted,'Review context expired');
   function destroy(){
     if(disposed)return;
     disposed=true;controller.abort();
+    if(timer!==null)clearInterval(timer);
+    globalThis.removeEventListener?.('focus',watch);
+    globalThis.document?.removeEventListener('visibilitychange',watch);
     panel?.destroy();
     for(const url of Object.values(urls))URL.revokeObjectURL(url);
     target.replaceChildren();
@@ -63,6 +66,16 @@ export function mountPrivateReviewHost({target,review,read_current_review,
       [...assets].every(([id,sha])=>a.assets.filter(x=>x?.asset_id===id&&
         x.source_sha256===sha&&x.rights_current===true).length===1),
       'Review context or media rights no longer current');
+  }
+  // Recheck while a private preview remains mounted. On revoked rights,
+  // expired session, or an unverifiable read, revoke object URLs and clear
+  // the panel; never preserve cached private footage until the next click.
+  async function watch(){
+    if(disposed||!panel||watching||checking||forwarded)return;
+    watching=true;
+    try{await current();}
+    catch{if(!disposed){destroy();on_invalidated?.();}}
+    finally{watching=false;}
   }
   async function dispatch(packet,caption=false){
     alive();
@@ -119,6 +132,9 @@ export function mountPrivateReviewHost({target,review,read_current_review,
       panel=mountFeature7ReviewPanel({target,draft,proposal,media_evidence,reviewer_view,
         trusted_media_object_urls:urls,onReviewRequest:p=>dispatch(p),
         caption_correction_input,onCaptionReviewRequest:p=>dispatch(p,true)});
+      timer=setInterval(watch,10000);
+      globalThis.addEventListener?.('focus',watch);
+      globalThis.document?.addEventListener('visibilitychange',watch);
       return true;
     }catch(e){destroy();throw e;}
   })();

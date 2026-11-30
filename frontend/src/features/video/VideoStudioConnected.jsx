@@ -35,8 +35,17 @@ export default function VideoStudioConnected({
   }), [routeReady, client, routes])
   // Exact persisted review transport is default-off and never stages an edit
   // or uses a service key. A trusted F4 producer must pass the durable binding.
+  // Review-only access is independent of render activation; a persisted
+  // review cannot start rendering or charge quota. Still require exact
+  // selected authenticated actor, campaign and role before constructing it.
+  const view=feature7Review?.reviewer_view
+  const reviewReady=feature7ReviewEnabled===true && Boolean(configured && user && !recoveryMode &&
+    feature7Review?.draft?.shop_id===shopId && feature7Review?.draft?.campaign_id===campaignId &&
+    view?.shop_id===shopId && view?.campaign_id===campaignId && view?.reviewer_id===user.id &&
+    view?.role===feature7ReviewerRole && view?.active_membership===true &&
+    ['OWNER','EDITOR'].includes(feature7ReviewerRole))
   const reviewAdapter = useMemo(() => {
-    if (!routeReady || feature7ReviewEnabled !== true || !feature7Review) return null
+    if (!reviewReady) return null
     if (feature7ReviewAdapter) return feature7ReviewAdapter
     if (!feature7ReviewBinding) return null
     try {
@@ -47,7 +56,7 @@ export default function VideoStudioConnected({
         tokenProvider: () => client.getAccessToken(),
       })
     } catch { return null }
-  }, [routeReady, client, feature7ReviewEnabled, feature7Review, feature7ReviewBinding, feature7ReviewAdapter])
+  }, [reviewReady, client, feature7Review, feature7ReviewBinding, feature7ReviewAdapter])
   // The integration bridge is stricter than the local draft editor:
   // never even offer an asset belonging to a different selected shop.
   const shopMedia = useMemo(() => (Array.isArray(mediaAssets) ? mediaAssets : [])
@@ -181,7 +190,7 @@ export default function VideoStudioConnected({
         onRender={api ? submit : null} renderStatus={job}
         signedVideoUrl={ready ? signedUrl : null}
         onPrivateDownload={ready ? download : null} />
-      {feature7ReviewEnabled === true && routeReady && feature7Review && reviewAdapter &&
+      {reviewReady && reviewAdapter &&
         <Feature7ReviewerMount key={shopKey} shopId={shopId} campaignId={campaignId}
           userId={user.id} role={feature7ReviewerRole} review={feature7Review}
           adapter={reviewAdapter} enabled={true} />}
