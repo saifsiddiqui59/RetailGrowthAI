@@ -143,18 +143,17 @@
       "base_branch": "main",
       "work_owner": "manual-integration",
       "priority": "P0",
-      "phase": "needs-triage",
-      "claim": null,
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1206",
-      "checkpoint": {
-        "recorded_at": "2026-11-30T11:30:16.140Z",
+      "phase": "in-progress",
+      "claim": {
         "owner": "manual-integration-chat-feature5-native",
         "head_sha": "3d30f208eab70f34c19723f442381e639acd4e66",
-        "commits_reported": 1,
-        "tests_reported": "Added restart regressions and mandatory actual CPU MP4 full native worker fixture acceptance; not live",
-        "ci_reported": "Previous 4/4 #46407305596; fresh CI pending",
-        "next_action": "Verify exact-head CI and integrate #1228 review; protected runtime registration and authoritative rights/budget/permissions remain.",
-        "evidence_status": "worker-reported-unverified"
+        "claimed_at": "2026-11-30T14:59:59.539Z",
+        "expires_at": "2026-11-30T16:29:59.539Z"
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1206",
+      "checkpoint": {
+        "head_sha": "3d30f208eab70f34c19723f442381e639acd4e66",
+        "next_action": "Bounded expired native attempts and runtime authorization rechecks; credit child remains draft."
       }
     },
     {
