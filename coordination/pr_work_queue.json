@@ -433,13 +433,16 @@
       "work_owner": "manual-integration",
       "priority": "P0",
       "phase": "review",
-      "claim": {
+      "claim": null,
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1235",
+      "checkpoint": {
         "owner": "manual-integration-chat-f1-credits",
         "head_sha": "b59e3ef590c08d7e7be713182d911d9c21f4a7cf",
-        "claimed_at": "2026-11-30T08:23:14.742Z",
-        "expires_at": "2026-11-30T09:53:14.742Z"
-      },
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1235"
+        "feature_done": false,
+        "evidence_status": "worker-reported-unverified",
+        "ci_reported": "Consolidated P0 4/4, mandatory 4/4, supplemental UI 2/2 and F7 1/1 passed; merged 7482929b",
+        "next_action": "Verify exact merged main 4/4; then close source checkpoint. Actual trusted recovery worker/alerts, F5 native integration, protected DEV activation, signed two-shop testing remain."
+      }
     }
   ],
   "last_inventory_checked_at": "2026-11-29T11:57:34Z"
