@@ -8,11 +8,18 @@ from faster_whisper_preflight import preflight_real_cpu_model
 from faster_whisper_cohort import run_cohort
 from faster_whisper_cpu import LocalFasterWhisperError
 
+MODEL_IDENTITY = ("model_project", "model_revision", "model_bin_sha256",
+                  "model_manifest_sha256", "model_inventory_sha256")
+
 def execute(*,root,manifest,model_dir,model_manifest):
     before=preflight_real_cpu_model(model_dir,model_manifest)
     result=run_cohort(root=root,manifest=manifest,model_dir=model_dir,model_manifest=model_manifest)
     after=preflight_real_cpu_model(model_dir,model_manifest)
-    if before!=after or result.get("actual_cpu_cohort_executed") is not True or result.get("model",{}).get("model_bin_sha256")!=before["model_bin_sha256"]:
+    model = result.get("model")
+    if (before != after or result.get("actual_cpu_cohort_executed") is not True
+            or not isinstance(model, dict)
+            or any(not isinstance(before.get(key), str) or not before[key]
+                   or model.get(key) != before[key] for key in MODEL_IDENTITY)):
         raise LocalFasterWhisperError("CPU runtime or checkpoint evidence changed")
     return {"schema":"feature7_cpu_release_validation_v1","preflight":before,
             "cohort":result,"hosted_release_approved":False,
