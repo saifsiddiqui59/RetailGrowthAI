@@ -14,6 +14,7 @@ WORKERS = QUEUE_FUNCTIONS | TIMER_FUNCTIONS | {"render_campaign_reel"}
 
 STORAGE = "rgaid4e5ddbdf0d21d96"
 PLANNING_QUEUES = ("retail-campaign-planning", "retail-campaign-planning-poison")
+MIGRATION_QUEUES = ("retail-reel-render", "retail-reel-render-poison", "retail-poster-render")
 UUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 
 def exact_storage_connection(value):
@@ -45,7 +46,7 @@ def planner_flag(settings, name):
     return values == ["true"]
 
 def queue_resource_id(subscription, queue):
-    if not isinstance(subscription, str) or not UUID.fullmatch(subscription) or queue not in PLANNING_QUEUES:
+    if not isinstance(subscription, str) or not UUID.fullmatch(subscription) or queue not in (*PLANNING_QUEUES, *MIGRATION_QUEUES):
         raise RuntimeError("PLANNER_QUEUE_SCOPE_INVALID")
     return ("/subscriptions/" + subscription + "/resourceGroups/" + RG
             + "/providers/Microsoft.Storage/storageAccounts/" + STORAGE

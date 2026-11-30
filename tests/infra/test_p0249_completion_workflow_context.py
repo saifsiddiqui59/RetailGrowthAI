@@ -86,3 +86,14 @@ class CompletionWorkflowContext(unittest.TestCase):
             self.assertIn(mode, line)
         self.assertIn("Require full Task 3 hosted acceptance (not yet implemented)", text)
         self.assertIn("Require full Task 4 hosted acceptance (not yet implemented)", text)
+
+    def test_remaining_short_batch_reuses_config_and_never_replays_planner(self):
+        text = WORKFLOW.read_text()
+        mode = "YES-P0249-DEV-TASK3-TASK4-HANDOFF-REMAINING-SHORT"
+        config = text.split("  config:\n",1)[1].split("  planner:\n",1)[0]
+        self.assertIn("environment: dev",config)
+        self.assertIn("Transfer remaining six short listeners after protected Task5 and drain",config)
+        self.assertIn("if: inputs.confirm == '" + mode + "'",config)
+        self.assertIn("actions: read",config)
+        self.assertNotIn(mode,text.split("  planner:\n",1)[1].split("  task3:\n",1)[0])
+        self.assertIn("All eight short listeners transferred; long CPU and Tasks 3/4 remain OPEN.",text)
