@@ -145,22 +145,18 @@
       "work_owner": "manual-integration",
       "priority": "P0",
       "phase": "needs-triage",
-      "claim": {
-        "owner": "manual-integration-chat-f1-credits",
-        "head_sha": "8dc4d2b10d29a74b20fd24f32a8f719fd8b7e308",
-        "claimed_at": "2026-11-30T15:14:45.736Z",
-        "expires_at": "2026-11-30T16:44:45.736Z"
-      },
+      "claim": null,
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1206",
       "checkpoint": {
         "recorded_at": "2026-11-30T15:01:22.671Z",
-        "owner": "manual-integration-chat-feature5-native",
+        "owner": "manual-integration-chat-f1-credits",
         "head_sha": "8dc4d2b10d29a74b20fd24f32a8f719fd8b7e308",
         "commits_reported": 1,
         "tests_reported": "Added five offline expired lease/runtime revocation regressions; prior full actual CPU worker fixture passed",
-        "ci_reported": "Prior 4/4 #46409749011; new CI pending",
-        "next_action": "Verify exact-head CI; credit child #1228 draft despite passing, coordinate readiness with F1 owner. Protected runtime registration and signed authorization pending.",
-        "evidence_status": "worker-reported-unverified"
+        "ci_reported": "Current parent exact 4/4 #46445445752 passed; child reconciled",
+        "next_action": "Coordinate child #1228 merge first; fresh exact-head parent CI, then main. No hosted deployment.",
+        "evidence_status": "worker-reported-unverified",
+        "feature_done": false
       }
     },
     {
@@ -448,20 +444,15 @@
       "work_owner": "manual-integration",
       "priority": "P0",
       "phase": "coding",
-      "claim": {
-        "owner": "manual-integration-chat-f1-credits",
-        "head_sha": "13dcc6978f893b8ebe67156ec7d4a96be3a20d0f",
-        "claimed_at": "2026-11-30T15:14:45.736Z",
-        "expires_at": "2026-11-30T16:44:45.736Z"
-      },
+      "claim": null,
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1228",
       "checkpoint": {
         "owner": "manual-integration-chat-f1-credits",
-        "head_sha": "d1d62c10bd52008204c0ba7e3733e4f3e53368e3",
+        "head_sha": "13dcc6978f893b8ebe67156ec7d4a96be3a20d0f",
         "feature_done": false,
         "evidence_status": "worker-reported-unverified",
-        "ci_reported": "Prior #46406822518 both jobs passed; reconciled current parent 3d30f208 including native admission and real CPU fixture. Parent #46409749011 4/4.",
-        "next_action": "Verify fresh child CI; parent currently claimed by F5 chat. Integrate coordinated child after parent owner releases/reconciles; no hosted changes."
+        "ci_reported": "Latest dedicated 2/2 #46448161589 passed; mandatory push #46448144808 not yet all complete",
+        "next_action": "Verify remaining mandatory job; merge reviewed child into parent under CAS ownership, then fresh parent 4/4 before main."
       }
     },
     {
@@ -510,18 +501,21 @@
       "pr": 1239,
       "title": "Credit DEV release: atomic schema rehearsal and protected read-only preflight",
       "feature": "shared",
-      "head_sha": "7e309ccfbb1442af09e45d3fd0a1a3199cb6a09b",
+      "head_sha": "b07ef3b71fae1d4ed97766631b7f5576a336fabe",
       "base_branch": "main",
       "work_owner": "manual-integration",
       "priority": "P0",
       "phase": "coding",
-      "claim": {
+      "claim": null,
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1239",
+      "checkpoint": {
         "owner": "manual-integration-chat-f1-credits",
-        "head_sha": "7e309ccfbb1442af09e45d3fd0a1a3199cb6a09b",
-        "claimed_at": "2026-11-30T15:15:36.638Z",
-        "expires_at": "2026-11-30T16:45:36.638Z"
-      },
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1239"
+        "head_sha": "b07ef3b71fae1d4ed97766631b7f5576a336fabe",
+        "feature_done": false,
+        "evidence_status": "worker-reported-unverified",
+        "ci_reported": "Protected atomic apply/postdeploy source pushed; exact CI #46448761484 and #46448761303 running",
+        "next_action": "Verify new atomic rehearsal and four mandatory jobs; merge source, then protected F7 prerequisite and credit preflight with verified backup. No opt-in."
+      }
     }
   ],
   "last_inventory_checked_at": "2026-11-29T11:57:34Z"
