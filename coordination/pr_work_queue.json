@@ -206,7 +206,7 @@
       "checkpoint": {
         "owner": "manual-f2-f4-task6-20261129",
         "ci": "Protected run #46525641079 passed SHA/build/OIDC and all snapshot scope/queue/schema/empty job checks; F4_BLOB_METADATA_READ failed before publish; main #46525311563 4/4 PASS.",
-        "next_action": "Verify Entra data-plane read access of exact DEV release identity to retaiIgrowth-f4cpu-packages (actual spelling retailgrowth-f4cpu-packages) / released-package.zip; distinguish missing RBAC, missing blob, or network denial using authorized Azure diagnostics. No guessed grant, account-key fallback, public container, or retry until fixed.",
+        "next_action": "Owner explicitly stopped F4 ZIP deployment on 2026-12-01. Do not dispatch native refresh again. Plan private GHCR digest-pinned F4 container in shared Y1 Container Apps Consumption environment, preserving separate F4 queues and legacy lane, three handlers/reconciliation, idle exclusive handoff, image/rollback receipt and Task6 consumer. Reuse Y1 environment/pull-secret setup after verified availability; no ACR, no duplicate environment, no GPU, no cloud mutation or deletion until successful cutover. Existing FC1 worker retained inert with render ingress OFF; verify exclusive queue ownership before changing it.",
         "feature_done": false,
         "merge_sha": "d5c7b0e45f13633a5ad0b954965700e5563d6b78",
         "self_review_comment_id": 7290594489
@@ -311,7 +311,7 @@
       "checkpoint": {
         "owner": "manual-f2-f4-task6-20261129",
         "ci": "Protected run #46525641079 passed SHA/build/OIDC and all snapshot scope/queue/schema/empty job checks; F4_BLOB_METADATA_READ failed before publish; main #46525311563 4/4 PASS.",
-        "next_action": "Verify Entra data-plane read access of exact DEV release identity to retaiIgrowth-f4cpu-packages (actual spelling retailgrowth-f4cpu-packages) / released-package.zip; distinguish missing RBAC, missing blob, or network denial using authorized Azure diagnostics. No guessed grant, account-key fallback, public container, or retry until fixed.",
+        "next_action": "Owner explicitly stopped F4 ZIP deployment on 2026-12-01. Do not dispatch native refresh again. Plan private GHCR digest-pinned F4 container in shared Y1 Container Apps Consumption environment, preserving separate F4 queues and legacy lane, three handlers/reconciliation, idle exclusive handoff, image/rollback receipt and Task6 consumer. Reuse Y1 environment/pull-secret setup after verified availability; no ACR, no duplicate environment, no GPU, no cloud mutation or deletion until successful cutover. Existing FC1 worker retained inert with render ingress OFF; verify exclusive queue ownership before changing it.",
         "feature_done": false,
         "merge_sha": "3cba3282ed6aef1ba9c1d2cc7fc967794968611c",
         "review_comment": 7293379714
