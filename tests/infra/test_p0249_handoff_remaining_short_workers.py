@@ -39,6 +39,41 @@ class RemainingShortTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             m.validate_configuration(old,new,{**e,"duplicate_potential_consumers":["render_poison"]})
 
+    def test_existing_free_rss_is_preserved_without_new_sources(self):
+        old,new,e=baseline()
+        old.update({m.COLLECT:"true",m.RSS:"true"})
+        self.assertEqual(m.trend_handoff_plan(old,new),{m.COLLECT:"true",m.RSS:"true"})
+        m.validate_configuration(old,new,e)
+        for patch in ({m.YOUTUBE:"true"},{m.EMAIL:"true"},{m.COLLECT:"1"},
+                      {"RETAIL_YOUTUBE_DATA_API_KEY":"synthetic"}):
+            with self.assertRaises(RuntimeError):
+                m.trend_handoff_plan(old,{**new,**patch})
+        with self.assertRaises(RuntimeError):
+            m.trend_handoff_plan({**old,m.RSS:"false"},new)
+        with self.assertRaises(RuntimeError):
+            m.trend_handoff_plan(baseline()[0],{**new,m.COLLECT:"true"})
+
+    def test_free_rss_flags_only_written_with_target_listener_after_drain(self):
+        old,new,_=baseline()
+        old.update({m.COLLECT:"true",m.RSS:"true"})
+        state={m.FLEX:dict(old),m.Y1:dict(new)}
+        events=[]
+        def mutate(app,values,remove=()):
+            events.append((app,dict(values)))
+            state[app].update(values)
+            for k in remove: state[app].pop(k)
+        with patch.object(m,"settings",side_effect=lambda app:dict(state[app])), \
+             patch.object(m,"change",side_effect=mutate), \
+             patch.object(m,"drain",side_effect=lambda *a,**kw:events.append(("drain",a[1]))), \
+             patch.object(m.h.guard,"probe"),patch.object(m,"inventory"), \
+             patch.object(m,"validate_configuration"),patch.object(m,"idle"):
+            m.transfer({},"999",old,new)
+        self.assertNotIn(m.COLLECT,events[0][1])
+        self.assertEqual(events[1],("drain",1800))
+        self.assertEqual(events[2][1][m.COLLECT],"true")
+        self.assertEqual(events[2][1][m.RSS],"true")
+        self.assertEqual(events[2][1]["AzureWebJobs.feature2_collect_india_trends.Disabled"],"false")
+
     def test_no_mutation_of_planner_long_or_unknown_setting(self):
         cli=Mock()
         for key in (*m.h.DISABLE,"AzureWebJobs.render_campaign_reel.Disabled","RETAIL_STORAGE"):
