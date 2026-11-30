@@ -38,6 +38,7 @@ on:
         type: string
         required: false
       verified_backup_reference:
+        description: "Reviewed completed DEV backup ID, managed:<id>, within 24 hours"
         type: string
         required: false
 permissions:
@@ -516,6 +517,8 @@ jobs:
           persist-credentials: false
       - name: Validate immutable transactional bundle (no hosted connection)
         run: python3 scripts/ops/feature3_dev_candidate_release.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Exercise backup evidence and release denial regressions
+        run: python3 -m unittest discover -s tests/infra -p test_feature3_dev_candidate_release.py
   protected-db-release:
     name: F protected — apply reviewed DEV database bundle
     needs: [a-python, a, b, c, d, container-build, db-release-plan]
@@ -541,6 +544,7 @@ jobs:
           F3_BUNDLE_SHA: ${{ inputs.reviewed_bundle_sha256 }}
           F3_HISTORY_SHA: ${{ inputs.reviewed_history_sha256 }}
           F3_BACKUP_REF: ${{ inputs.verified_backup_reference }}
+          F3_BACKUP_READ_TOKEN: ${{ secrets.RETAIL_SUPABASE_BACKUP_READ_TOKEN }}
           RETAIL_SUPABASE_DB_URL: ${{ secrets.RETAIL_SUPABASE_DB_URL }}
         run: python3 scripts/ops/feature3_dev_candidate_release.py --apply
   summary:
