@@ -45,3 +45,12 @@ Group B/C/E adds current-attempt reconstruction without lease reissue, bounded d
 
 ### Expired leases and protected runtime drift
 Group B/C now includes bounded expired-native maintenance via the existing shared UNKNOWN hold, plus runtime reauthorization before external I/O. Credit child #1228 remains draft (CI passed); actual protected deployment and authoritative authorization still pending.
+
+## Parallel group integration — 2026-11-30
+
+- A #1241 initial exact-head CI 4/4; source lease and manifest mutation fence.
+- B #1228 dedicated 2/2 and mandatory 4/4; source-only merged into parent at 1994557812f9a3f4609529a967722fcdedb53489; not hosted activation.
+- C #1242 initial exact-head CI 4/4; concrete settled/charged tenant read, trusted source-rights callback still required.
+- D #1243 first CI failed canonical negative prompt check; fixed original positive/negative/lineage binding, rerun required.
+- E #1244 first media CI failed legacy synthetic fixture missing creative lineage; corrected fixture, no weakening of review gate; rerun required.
+- F #1206 consolidated parent; all remaining children must reconcile latest parent, pass fresh exact-head mandatory checks, and integrate under serialized ownership. No GPU or cloud work; genuine protected artifacts, rights, live service registration and two-shop acceptance remain outstanding.
