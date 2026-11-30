@@ -124,13 +124,13 @@
       "base_branch": "main",
       "work_owner": "manual-f2-f4-task6-20261129",
       "priority": "P0",
-      "phase": "postmerge",
+      "phase": "blocked",
       "claim": null,
       "checkpoint": {
         "owner": "manual-f2-f4-task6-20261129",
-        "ci": "#46374584404 exact 4/4, #46374584417 credit UI PASS",
+        "ci": "#46374584404 exact 4/4, #46374584417 credit UI PASS; postmerge #46375828991 4/4 PASS",
         "merge_sha": "1c8afed37d53b782d2c320c18934c37a72ea5437",
-        "next_action": "Verify exact fresh main CI; single existing protected Task6 workflow uses actual Task5 #46372132782. Y1 owns active native CPU release receipt, live API flags/worker readiness and frontend cutover. No new workflow, no repeat Task5 or planner. Source integrated, hosted pending.",
+        "next_action": "Source integrated and postmerge verified. Task5 hosted #46372132782 passed. Await genuine protected active CPU release receipt and live F4 Y1 API/UI; Y1 short-worker handoff #46379857201 failed. Execute single existing Task6 hosted workflow only when ready. No duplicate PR or workflow.",
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1202"
