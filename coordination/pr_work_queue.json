@@ -559,14 +559,14 @@
       "claim": {
         "owner": "manual-integration-chat-y1-cpu",
         "head_sha": "6603ea30259f80d4f216c04089acdc68165300d9",
-        "claimed_at": "2026-11-30T18:24:02.768Z",
-        "expires_at": "2026-11-30T19:54:02.771Z"
+        "claimed_at": "2026-11-30T19:21:58.721Z",
+        "expires_at": "2026-11-30T20:51:58.725Z"
       },
       "checkpoint": {
         "owner": "manual-integration-chat-y1-cpu",
         "head_sha": "6603ea30259f80d4f216c04089acdc68165300d9",
-        "ci_reported": "b612135c exact CI 4/4 plus CPU/HTTP pass; premerge detected stale read-only ownership helper pin, fixed and added all-pin test",
-        "next_action": "Verify final head CI 4/4 and both supplemental; merge with exact audit title; check bridge, inventory run and exact resource gaps.",
+        "ci_reported": "Final exact head mandatory #46493611945 4/4; CPU #46493612254 and HTTP #46493612003 passed; all seven pins match.",
+        "next_action": "Source review and merge; exact main CI then protected read-only inventory bridge",
         "evidence_status": "worker-reported-unverified"
       }
     }
