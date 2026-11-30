@@ -11,25 +11,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 # Release build requires a fixed dated Debian archive, retaining apt signature verification.
 # GPU codecs, proprietary models and customer media are not installed.
 RUN test -n "$DEBIAN_SNAPSHOT" \
-    && test "$(printf '%s' "$DEBIAN_SNAPSHOT" | grep -Ec '^[0-9]{8}T[0-9]{6}Z
-    && DEBIAN_FRONTEND=noninteractive apt-get install -y \
-       --no-install-recommends ffmpeg ca-certificates fontconfig fonts-dejavu-core \
-    && rm -rf /var/lib/apt/lists/* \
-    && ffmpeg -hide_banner -encoders 2>/dev/null | grep -Eq 'libx264([[:space:]]|$)' \
-    && ffmpeg -hide_banner -encoders 2>/dev/null | grep -Eq '[[:space:]]aac([[:space:]]|$)' \
-    && ffmpeg -hide_banner -filters 2>/dev/null | grep -Eq '[[:space:]]drawtext[[:space:]]'
-
-COPY azure-functions/campaign-api/requirements.txt /tmp/rgai-worker-requirements.txt
-RUN pip install --no-cache-dir -r /tmp/rgai-worker-requirements.txt \
-    && rm -f /tmp/rgai-worker-requirements.txt
-
-WORKDIR /app
-COPY azure-functions/campaign-api /app/azure-functions/campaign-api
-COPY video-engine /app/video-engine
-COPY ops/p0249-y1-cutover/cpu_render_job.py /app/ops/p0249-y1-cutover/cpu_render_job.py
-USER 65532:65532
-ENTRYPOINT ["python","/app/ops/p0249-y1-cutover/cpu_render_job.py"]
-)" = 1 \
+    && printf '%s' "$DEBIAN_SNAPSHOT" | grep -Eq '^[0-9]{8}T[0-9]{6}Z$' \
     && rm -f /etc/apt/sources.list /etc/apt/sources.list.d/debian.sources \
     && printf 'deb [check-valid-until=no] https://snapshot.debian.org/archive/debian/%s/ bookworm main\ndeb [check-valid-until=no] https://snapshot.debian.org/archive/debian/%s/ bookworm-updates main\ndeb [check-valid-until=no] https://snapshot.debian.org/archive/debian-security/%s/ bookworm-security main\n' "$DEBIAN_SNAPSHOT" "$DEBIAN_SNAPSHOT" "$DEBIAN_SNAPSHOT" > /etc/apt/sources.list \
     && apt-get -o Acquire::Retries=2 update -qq \

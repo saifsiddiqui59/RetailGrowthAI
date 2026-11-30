@@ -118,7 +118,7 @@ def discover(subscription):
             and reg.get("provisioningState") == "Succeeded"
             and reg.get("adminUserEnabled") is False
             and reg.get("publicNetworkAccess") == "Enabled"
-            and re.fullmatch(r"[a-z0-9]{5,50}\\.azurecr\\.io", server or "") is not None,
+            and re.fullmatch(r"[a-z0-9]{5,50}\.azurecr\.io", server or "") is not None,
             "CPU_REGISTRY_CONFIGURATION_UNVERIFIED")
     mi = az_json("identity", "show", "-g", RG, "-n", identity["name"])
     principal = mi.get("principalId", "")
@@ -174,7 +174,7 @@ def image_archive(folder, sha):
     image_id = read("image-id.txt")
     line = read("image-archive.sha256")
     require(DIGEST.fullmatch(image_id) is not None
-            and re.fullmatch(r"[a-f0-9]{64}  cpu-image\\.tar\\.gz", line) is not None,
+            and re.fullmatch(r"[a-f0-9]{64}  cpu-image\.tar\.gz", line) is not None,
             "CPU_IMAGE_EVIDENCE_INVALID")
     archive = folder / "cpu-image.tar.gz"
     require(archive.is_file() and not archive.is_symlink() and 0 < archive.stat().st_size <= 2_000_000_000,
@@ -197,7 +197,8 @@ def publish(env, registry, server):
     try:
         command(["docker", "tag", local, tag])
         command(["docker", "push", tag], timeout=600)
-        meta = az_json("acr", "manifest", "show-metadata", tag)
+        meta = az_json("acr", "manifest", "show-metadata", "--registry", registry,
+                       "--name", REPOSITORY + ":" + env["GITHUB_SHA"] + "-" + env["GITHUB_RUN_ID"])
         digest = meta.get("digest", "")
         require(DIGEST.fullmatch(digest) is not None, "CPU_REGISTRY_DIGEST_UNVERIFIED")
         immutable = server + "/" + REPOSITORY + "@" + digest
