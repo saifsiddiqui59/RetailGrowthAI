@@ -429,8 +429,8 @@
       "checkpoint": {
         "owner": "manual-feature7-20261129",
         "head_sha": "2a0af11ace5c7c78e4589c246167cb8fc7a352bb",
-        "ci_reported": "Prior ca1663ff 4/4 run 46388421433. New protected migration + F4 signed adapter head 2a0af11a mandatory CI #46446603784 queued.",
-        "next_action": "Verify exact CI and review; serialize main merge. Protected DEV workflow now source-defined; require verified backup/history and environment gates before apply. F4 needs trusted staged-review producer; final F7 output needs durable authorized job/output binding and worker; approved local CPU runtime/model/cohort absent. Credit/E2E untouched.",
+        "ci_reported": "Exact CI 46446603784 four mandatory jobs success",
+        "next_action": "Consolidate native CPU acceptance, editor and private output guard, release plan and protected migration in existing PR; no credit or hosted E2E.",
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1233"
