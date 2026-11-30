@@ -426,18 +426,18 @@
       "pr": 1233,
       "title": "feat(F7): consolidated private media transport and atomic release fences",
       "feature": "F7",
-      "head_sha": "1d667de966d681b6b230da3a77bffaa79143e7d8",
+      "head_sha": "ac065f634bc80abe614d703f0f905295a5297bcf",
       "base_branch": "main",
       "work_owner": "manual-feature7-20261129",
       "priority": "P0",
       "phase": "test",
       "claim": null,
       "checkpoint": {
-        "recorded_at": "2026-11-30T07:13:16.843Z",
+        "recorded_at": "2026-11-30T07:14:38.784Z",
         "owner": "manual-feature7-20261129",
-        "head_sha": "1d667de966d681b6b230da3a77bffaa79143e7d8",
-        "ci_reported": "Consolidated final batch includes signed preview and source staging; exact CI [{\"id\":46372016952,\"status\":\"pending\",\"conclusion\":null}]",
-        "next_action": "Inspect all four CI jobs; source integration review. No E2E/credit. Protected candidate migration, F4 route mount, output delivery and actual approved CPU model/cohort remain unverified.",
+        "head_sha": "ac065f634bc80abe614d703f0f905295a5297bcf",
+        "ci_reported": "Initial SQL failure diagnosed and fixed; final exact CI [{\"id\":46372186635,\"status\":\"pending\",\"conclusion\":null}]",
+        "next_action": "Verify exact four jobs, source self-review and merge if safe. Protected candidate-pair migration, actual F4 mounted transport, final signed output and approved speech cohort outstanding. No credits/E2E.",
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1233"
