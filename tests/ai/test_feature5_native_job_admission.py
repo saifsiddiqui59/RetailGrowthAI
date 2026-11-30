@@ -82,6 +82,7 @@ class NativeJobAdmissionTests(unittest.TestCase):
             a.READY:lambda args:[(self.job,)],
             a.CLAIM:lambda args:(self.claim,),
             a.CURRENT:lambda args:(self.claim,),
+            a.SUBMISSION_EXISTS:lambda args:(args==(self.shop,self.job,self.token,self.binding),),
         })
     def guard(self,cursor,scope,package,binding,receipt):
         self.guards.append((scope,binding,receipt))
@@ -139,3 +140,24 @@ class NativeJobAdmissionTests(unittest.TestCase):
         with self.assertRaises(WanCompatibilityError):
             self.admission.claim(shop_id=self.shop,job_id=self.job)
         self.assertFalse(any(sql==a.CLAIM for sql,args in self.db.calls))
+
+    def test_restart_reconstructs_existing_submission_without_claim(self):
+        self.row=(*self.row[:6],"RUNNING")
+        worker=self.admission.resume_existing(shop_id=self.shop,job_id=self.job,attempt_token=self.token)
+        self.assertEqual(worker.fence,(self.shop,self.job,self.token,self.binding))
+        self.assertEqual(self.guards[-1][-1],self.credit)
+        self.assertFalse(any(sql in (a.CLAIM,a.ADMIT) for sql,args in self.db.calls))
+    def test_restart_rejects_wrong_attempt_missing_intent_or_unknown(self):
+        self.row=(*self.row[:6],"RUNNING")
+        self.assertIsNone(self.admission.resume_existing(shop_id=self.shop,job_id=self.job,attempt_token=str(uuid4())))
+        self.db.responses[a.SUBMISSION_EXISTS]=lambda args:(False,)
+        self.assertIsNone(self.admission.resume_existing(shop_id=self.shop,job_id=self.job,attempt_token=self.token))
+        self.row=(*self.row[:6],"UNKNOWN")
+        self.assertIsNone(self.admission.resume_existing(shop_id=self.shop,job_id=self.job,attempt_token=self.token))
+        self.assertFalse(any(sql in (a.CLAIM,a.ADMIT) for sql,args in self.db.calls))
+    def test_restart_revoked_budget_denies_without_new_claim(self):
+        self.row=(*self.row[:6],"RUNNING")
+        self.amount=None
+        with self.assertRaises(WanCompatibilityError):
+            self.admission.resume_existing(shop_id=self.shop,job_id=self.job,attempt_token=self.token)
+        self.assertFalse(any(sql in (a.CLAIM,a.ADMIT) for sql,args in self.db.calls))

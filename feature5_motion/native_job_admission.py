@@ -14,7 +14,7 @@ from .shared_credit_bridge import (
     OPERATION, native_credit_binding, native_claim_from_shared_coordinator,
 )
 from .wan22_motion_adapter import WanCompatibilityError
-from .native_worker_coordinator import SharedNativeWorker, CURRENT
+from .native_worker_coordinator import SharedNativeWorker, CURRENT, SUBMISSION_EXISTS
 
 LOCK_SHOP = "select shop_id::text from public.shop_subscriptions where shop_id=%s for update"
 ADMIT = "select retail_private.feature57_admit(%s,%s,%s,%s,%s,%s,%s)::text"
@@ -178,12 +178,57 @@ class NativeJobAdmission:
                     cur,scope,package,binding,args[-1]))
             if native["credit_reservation_id"]!=claim.get("credit_reservation_id"):
                 raise WanCompatibilityError("Shared claim receipt changed")
-            def worker_guard(cursor,fence,receipt):
-                if fence!=(shop,job,attempt,binding):
-                    raise WanCompatibilityError("Foreign worker scope")
-                return self._proof(cursor,scope,package,binding,receipt)
-            return SharedNativeWorker(package=package,shop_id=shop,
-                campaign_id=scope["campaign_id"],approval_id=scope["approval_id"],
-                job_id=job,attempt_token=attempt,connection_factory=self._factory,
-                authoritative_guard=worker_guard,enabled=True)
+            return self._worker(scope,package,binding,attempt)
+        return self._transaction(action)
+
+    def _worker(self,scope,package,binding,attempt):
+        shop,job=scope["shop_id"],scope["job_id"]
+        def worker_guard(cursor,fence,receipt):
+            if fence!=(shop,job,attempt,binding):
+                raise WanCompatibilityError("Foreign worker scope")
+            return self._proof(cursor,scope,package,binding,receipt)
+        return SharedNativeWorker(package=package,shop_id=shop,
+            campaign_id=scope["campaign_id"],approval_id=scope["approval_id"],
+            job_id=job,attempt_token=attempt,connection_factory=self._factory,
+            authoritative_guard=worker_guard,enabled=True)
+
+    def resume_existing(self, *, shop_id, job_id, attempt_token):
+        """Reconstruct a current submitted attempt without issuing a new lease.
+
+        Only a trusted protected runtime may supply its existing attempt ID.
+        Import-in-progress/UNKNOWN/terminal jobs are not replayable; their
+        separate reconciliation path must establish actual terminal evidence.
+        """
+        shop,job,attempt=map(canonical_uuid,(shop_id,job_id,attempt_token))
+        def action(cur):
+            self._lock(cur,shop)
+            row=self._one(cur,JOB,(shop,job))
+            if row is None:
+                return None
+            if not isinstance(row,(tuple,list)) or len(row)!=len(_FIELDS):
+                raise WanCompatibilityError("Malformed native queue row")
+            scope=dict(zip(_FIELDS,row))
+            if (scope["shop_id"],scope["job_id"])!=(shop,job):
+                raise WanCompatibilityError("Foreign native queue row")
+            if scope["status"]!="RUNNING":
+                return None
+            for key in _FIELDS[:5]:
+                canonical_uuid(scope[key])
+            package,binding=self._load(cur,scope)
+            if scope["binding_sha256"]!=binding:
+                raise WanCompatibilityError("Existing approved package changed")
+            fence=(shop,job,attempt,binding)
+            # An existing durable submission CAS must have been consumed.
+            # A claimed-only job or uncertain import must never replay POST.
+            if self._scalar(cur,SUBMISSION_EXISTS,fence) is not True:
+                return None
+            native_claim_from_shared_coordinator(
+                package=package,job_id=job,authoritative_shop_id=shop,
+                authoritative_campaign_id=scope["campaign_id"],
+                authoritative_approval_id=scope["approval_id"],
+                expected_attempt_token=attempt,
+                read_current_shared_claim=lambda *args:self._scalar(cur,CURRENT,args),
+                verify_current_rights_and_budget=lambda *args:self._proof(
+                    cur,scope,package,binding,args[-1]))
+            return self._worker(scope,package,binding,attempt)
         return self._transaction(action)
