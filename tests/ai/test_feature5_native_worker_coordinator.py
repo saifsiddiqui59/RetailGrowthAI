@@ -1,5 +1,10 @@
 """Worker wiring tests: fake DB-API transactions only, never hosted credentials."""
 import unittest
+from hashlib import sha256
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from io import BytesIO
+import json
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 from uuid import uuid4
@@ -210,3 +215,59 @@ class SharedNativeWorkerTests(unittest.TestCase):
                     verify_runtime_output_scope=lambda *a:False,output_asset_id=self.output,
                     upload_private_once=lambda *a:None,read_back_private_chunks=lambda *a:())
             imp.assert_not_called()
+
+    def test_concrete_storage_requires_exact_durable_digest_and_current_rights(self):
+        raw=b"fixture only"*200
+        digest=sha256(raw).hexdigest()
+        key=f"{self.shop}/renders/{self.job}/{self.token}.mp4"
+        origin="https://fixture.supabase.co"
+        calls=[]
+        class Response(BytesIO):
+            def __init__(self,body,url):
+                super().__init__(body)
+                self.url=url
+            def geturl(self):
+                return self.url
+            def getcode(self):
+                return 200
+        def transport(req,timeout):
+            calls.append(req.method)
+            content=json.dumps({"Key":worker.BUCKET+"/"+key}).encode() if req.method=="POST" else raw
+            return Response(content,req.full_url)
+        self.db.responses[worker.IMPORT_DIGEST]=lambda args:digest
+        with TemporaryDirectory() as root:
+            path=Path(root)/"clip.mp4"
+            path.write_bytes(raw)
+            path.chmod(0o600)
+            def continuation(**kwargs):
+                upload=kwargs["upload_private_once"]
+                read=kwargs["read_back_private_chunks"]
+                self.assertEqual(upload(self.shop,self.job,self.token,path,key,digest)["sha256"],digest)
+                self.assertEqual(b"".join(read(self.shop,self.job,self.token,worker.BUCKET,key)),raw)
+                self.db.responses[worker.IMPORT_DIGEST]=lambda args:"f"*64
+                with self.assertRaises(WanCompatibilityError):
+                    list(read(self.shop,self.job,self.token,worker.BUCKET,key))
+                return "fixture"
+            params=dict(transport=lambda *a:None,private_output_root=root,
+                verify_runtime_output_scope=lambda *a:True,output_asset_id=self.output,
+                storage_origin=origin,approved_storage_origin=origin,
+                backend_secret="sb_secret_fixture_not_real",storage_transport=transport)
+            with patch.object(self.w,"recover_and_import_once",side_effect=continuation):
+                self.assertEqual(self.w.recover_with_private_storage(**params),"fixture")
+            self.assertEqual(calls,["POST","GET"])
+            self.assertTrue(all(args==self.w.fence+(key,) for sql,args in self.db.calls
+                                if sql==worker.IMPORT_DIGEST))
+            def denied(**kwargs):
+                return kwargs["upload_private_once"](self.shop,self.job,self.token,path,key,digest)
+            with patch.object(self.w,"recover_and_import_once",side_effect=denied):
+                with self.assertRaises(WanCompatibilityError):
+                    self.w.recover_with_private_storage(**params)
+            self.assertEqual(calls,["POST","GET"])
+
+    def test_concrete_storage_disabled_before_configuration_or_io(self):
+        disabled=worker.SharedNativeWorker(**self.params)
+        with self.assertRaises(WanCompatibilityError):
+            disabled.recover_with_private_storage(transport=None,private_output_root="/fixture",
+                verify_runtime_output_scope=None,output_asset_id=self.output,
+                storage_origin=None,approved_storage_origin=None,backend_secret=None)
+        self.assertEqual(self.db.calls,[])

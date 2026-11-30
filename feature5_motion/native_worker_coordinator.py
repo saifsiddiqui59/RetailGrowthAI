@@ -17,6 +17,7 @@ from .wan22_motion_adapter import WanCompatibilityError
 from .wan22_comfy_execution import WanPrivateComfyDispatcher, SubmittedWanAttempt
 from .wan22_private_result_intake import inspect_single_private_wan_output
 from .part3_private_import_bridge import import_wan_into_existing_part3, BUCKET
+from .native_private_storage import NativePrivateStorage
 
 
 # Fixed parameterized statements; never accept a client-chosen function name.
@@ -28,6 +29,9 @@ ERROR = "select retail_private.feature5_finish_error(%s,%s,%s,%s,%s,%s)"
 SUBMISSION_EXISTS = """select exists(select 1 from retail_private.feature5_native_intents
  where shop_id=%s and job_id=%s and attempt_token=%s and binding_sha256=%s
  and phase='SUBMISSION_INTENT')"""
+IMPORT_DIGEST = """select media_sha256 from retail_private.feature5_native_intents
+ where shop_id=%s and job_id=%s and attempt_token=%s and binding_sha256=%s
+ and phase='IMPORT_INTENT' and object_path=%s"""
 ACTOR = "select actor_id from retail_private.feature57_jobs where shop_id=%s and id=%s and operation='premium_motion_second'"
 REGISTER = """insert into public.media_assets
  (id,shop_id,created_by,storage_bucket,object_path,mime_type,source)
@@ -199,6 +203,48 @@ class SharedNativeWorker:
             read_back_private_chunks=read_back_private_chunks)
         return {"state": "PRIVATE_IMPORTED_PENDING_HUMAN_REVIEW",
                 "private_import_approved": False, "storage_receipt": receipt}
+
+    def recover_with_private_storage(self, *, transport, private_output_root,
+                                     verify_runtime_output_scope, output_asset_id,
+                                     storage_origin, approved_storage_origin,
+                                     backend_secret, storage_transport=None):
+        """Compose the existing recovery/import with concrete private Storage.
+
+        All configuration is trusted server configuration, not a request body.
+        Bind upload/readback to the exact digest already committed by the
+        import CAS. No direct upload on restart, replay, or existing intent.
+        """
+        if self._enabled is not True:
+            raise WanCompatibilityError("Native worker disabled")
+        expected_path = f"{self.shop}/renders/{self.job}/{self.attempt}.mp4"
+        expected = None
+
+        def guard(shop, job, attempt, bucket, path):
+            if ((shop,job,attempt) != self.fence[:3] or bucket != BUCKET
+                    or path != expected_path or expected is None):
+                return False
+            def action(cursor):
+                self._current(cursor)
+                return self._one(cursor, IMPORT_DIGEST, self.fence+(path,)) == expected
+            return self._transaction(action)
+
+        storage = NativePrivateStorage(
+            origin=storage_origin, approved_origin=approved_storage_origin,
+            backend_secret=backend_secret, verify_current_import=guard,
+            transport=storage_transport, enabled=True)
+
+        def upload(shop, job, attempt, path, key, digest):
+            nonlocal expected
+            if expected is not None:
+                raise WanCompatibilityError("Native Storage attempt already consumed")
+            expected = digest
+            return storage.upload_private_once(shop,job,attempt,path,key,digest)
+
+        return self.recover_and_import_once(
+            transport=transport, private_output_root=private_output_root,
+            verify_runtime_output_scope=verify_runtime_output_scope,
+            output_asset_id=output_asset_id, upload_private_once=upload,
+            read_back_private_chunks=storage.read_back_private_chunks)
 
     def import_private(self, *, inspection, private_file, trusted_attempt_root,
                        output_asset_id, upload_private_once, read_back_private_chunks):

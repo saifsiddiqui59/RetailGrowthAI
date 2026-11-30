@@ -33,3 +33,6 @@ Source-only adapter now binds user JWT, current review role and settled private 
 
 ### Group C storage transport
 Concrete private upload and byte-stream callbacks now implemented and covered by seven offline tests, using existing bucket and guard, no new ledger. Real authorized worker deployment and hosted acceptance remain pending. Shared credit P0 #1235 merged; child #1228 remains credit-owned.
+
+### Worker-to-Storage binding
+Group B/C composition uses exact durable import digest and current rights/lease at every Storage boundary. No duplicate ledger, no new public route. Actual trusted runtime configuration and hosted acceptance still pending.
