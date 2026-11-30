@@ -20,7 +20,7 @@ import p0249_retained_revoked_viewer as revoked_viewer
 CONFIRM = "YES-P0249-DEV-TASK3-TASK4"
 
 
-def verify_checks(subjects, report, key=None, allow_patch=False, allow_revoke=False):
+def verify_checks(subjects, report, key=None, allow_patch=False, allow_revoke=False, submit_outputs=None):
     denials.validate_subjects(subjects)
     checks = (
         ("SIGNED_AUTH", lambda: parity.verify_auth_before_campaigns(subjects, report),
@@ -60,6 +60,12 @@ def verify_checks(subjects, report, key=None, allow_patch=False, allow_revoke=Fa
             record("REVOKED_VIEWER",
                    lambda: revoked_viewer.verify(subjects, consent=revoked_viewer.CONFIRM, report=report),
                    {"active_viewer": 1, "same_jwt_revoked_denial": 1, "cleaned": 1})
+    if submit_outputs is not None:
+        if failed or key is None or not allow_patch or not allow_revoke:
+            failed.append("OUTPUT_SUBMISSION")
+            report("P0249_TASK3_OUTPUT_SUBMISSION=BLOCKED_SECURITY_PREFLIGHT")
+        else:
+            record("OUTPUT_SUBMISSION", lambda: submit_outputs(subjects, key), {"renders": 2, "posters": 2})
     # Missing render outputs must not prevent an otherwise safe earlier
     # membership check, and no mutation follows an uncertain revoke.
     record("RENDERED_DOWNLOADS", lambda: rendered_downloads.verify(subjects),
@@ -67,7 +73,7 @@ def verify_checks(subjects, report, key=None, allow_patch=False, allow_revoke=Fa
     fixtures.require(not failed, "TASK3_READBACK_INCOMPLETE")
 
 
-def run(env, report=lambda _: None):
+def run(env, report=lambda _: None, submit_outputs=None):
     sha = env.get("GITHUB_SHA", "")
     fixtures.require(env.get("RGAI_P0249_TASK3_TASK4_CONFIRM") == CONFIRM and
                      bool(re.fullmatch(r"[0-9a-f]{40}", sha)) and
@@ -97,7 +103,10 @@ def run(env, report=lambda _: None):
             # Existing request inspection reuses the persisted start date.
             subjects.append((bearer, fixtures.expected_shop(slot, name, uid),
                              slot, date.today().isoformat()))
-        verify_checks(subjects, report, key=key, allow_patch=allow_patch, allow_revoke=allow_revoke)
+        kwargs = {"key": key, "allow_patch": allow_patch, "allow_revoke": allow_revoke}
+        if submit_outputs is not None:
+            kwargs["submit_outputs"] = submit_outputs
+        verify_checks(subjects, report, **kwargs)
     finally:
         primary_failed = sys.exc_info()[0] is not None
         cleanup_failed = False
