@@ -21,7 +21,7 @@ Installer for a *dedicated, separately provisioned offline CPU worker*
 (operator-reviewed; NOT a CI dependency):
 
 ~~~sh
-uv venv /opt/retailgrowth-asr-env
+python3 -m venv --copies /opt/retailgrowth-asr-env
 uv pip install --python /opt/retailgrowth-asr-env/bin/python "faster-whisper==1.2.1"
 ~~~
 
@@ -167,3 +167,5 @@ The previously tested private original-audio helper remains in the same PR; thre
 #1210 merged 77d8c5d31a456bac9b2e784d8b0961bdb9c88a62. Exact #46266419457 4/4 PASS (1108 media passed, 11 skipped); native #46266415005 PASS (15s 1080x1920 24fps H264/AAC; actual blue/cyan moving cutaway, original source tone energy >100x competing cutaway tone, visible caption region, render 88.024s). Exact fresh main #46267507490 pending at checkpoint.
 
 New private inset video preview uses actual existing AutoBroll source-time proposal, existing verified private-video snapshots and fixed FFmpeg overlay rectangle. Both source and cutaway require current tenant/campaign/job/lease/review/hash/rights-revision lookup before and after processing. Restrict one source scene and one inset video, 15/30/60-second portrait preview, original audio only, no arbitrary filters. Recheck both sources and output probe; return derived bytes and a review-only receipt that requires authorized registration, separate caption and storyboard review before F4 can consume it as a normal registered video asset. Actual CI test decodes both underlying original and moving inset pixels, audio before/during/after and unchanged input hashes, plus denial for foreign/stale/revoked/VIEWER/alias/clock. This is not an inset-aware shared F4 native renderer contract or hosted approval; no caption burn-in in this derived preview, no image inset or multiple inset cues yet. GPU OFF. Hosted two-shop testing and actual multilingual CPU model cohort still pending.
+
+2026-12-01: CI now probes the native CTranslate2 4.6.2 Linux x86-64 CPython 3.12 ABI/INT8 capability using hash-pinned CI-only wheels and restricted affinity. This tests a real CPU runtime, NOT the full Faster-Whisper dependency set, actual model inference, or Azure worker capacity. Use copied venv interpreter (the trusted launcher refuses symlinked executable paths).

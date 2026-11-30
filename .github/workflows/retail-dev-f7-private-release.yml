@@ -49,15 +49,39 @@ jobs:
         with:
           node-version: '22'
           package-manager-cache: false
-      - run: node --test tests/frontend/feature7-review-transport.test.mjs tests/frontend/feature7-private-final-delivery.test.mjs
+      - run: node --test tests/frontend/feature7-review-transport.test.mjs tests/frontend/feature7-private-final-delivery.test.mjs tests/frontend/feature7-persisted-review-discovery.test.mjs
   cpu-speech-source:
     name: B — offline CPU speech and provenance regression
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install hash-pinned CI-only CPU runtime wheels
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m venv --copies "$RUNNER_TEMP/f7-cpu-abi"
+          "$RUNNER_TEMP/f7-cpu-abi/bin/python" -m pip --isolated --disable-pip-version-check install --index-url https://pypi.org/simple --only-binary=:all: --require-hashes -r video-engine/feature7/cpu_runtime_ci_requirements.txt
+          "$RUNNER_TEMP/f7-cpu-abi/bin/python" -m pip check
+      - name: Real native INT8 CPU runtime and restricted affinity probe
+        env:
+          CUDA_VISIBLE_DEVICES: ""
+          HF_HUB_OFFLINE: "1"
+          TRANSFORMERS_OFFLINE: "1"
+          PIP_NO_INDEX: "1"
+          OMP_NUM_THREADS: "2"
+          OPENBLAS_NUM_THREADS: "2"
+          FEATURE7_GPU_ENABLED: "0"
+          FEATURE7_ALLOW_PAID_INFERENCE: "0"
+          FEATURE7_NETWORK_MODELS: "0"
+        run: |
+          set -o pipefail
+          "$RUNNER_TEMP/f7-cpu-abi/bin/python" video-engine/feature7/cpu_runtime_compatibility.py | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Run source-only CPU validation wrapper checks
         env:
           CUDA_VISIBLE_DEVICES: ""
@@ -179,7 +203,7 @@ jobs:
             echo '| Gate | Result | Live acceptance |'
             echo '| --- | --- | --- |'
             echo "| Signed F4 editor and final delivery adapter | $EDITOR | NOT RUN |"
-            echo "| CPU speech integrity tests | $SPEECH | Approved weights and speech cohort NOT RUN |"
+            echo "| Native CPU ABI/INT8 and speech integrity tests | $SPEECH | Approved weights and speech cohort NOT RUN |"
             echo "| Native synthetic trim, image and video cutaways | $MEDIA | Hosted final MP4 NOT RUN |"
             echo "| DEV migration plan/guards | $PLAN | Protected mode $MODE: $DB |"
             echo "| Atomic migration and tenant compatibility | $REHEARSAL | Disposable only |"

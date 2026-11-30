@@ -10,6 +10,7 @@ import { Button } from '../../components/ui/button.jsx'
 import { Card } from '../../components/ui/card.jsx'
 import { Skeleton } from '../../components/ui/skeleton.jsx'
 import CreativePlanReview from '../video/CreativePlanReview.jsx'
+import Feature7PersistedReviews from '../video/Feature7PersistedReviews.jsx'
 const VideoStudioConnected = lazy(() => import('../video/VideoStudioConnected.jsx'))
 
 const STAGES = [
@@ -107,6 +108,7 @@ export default function CreativeLaunchpad() {
     {configured && user && <CreativePlanReview key={JSON.stringify([user.id, shopId, shops.find(item => item.id === shopId)?.membership?.role || null])}
       client={client} user={user} shopId={shopId}
       role={shops.find(item => item.id === shopId)?.membership?.role || null} />}
+    {configured && user && Boolean(shopId) && <Feature7PersistedReviews key={JSON.stringify([user.id,shopId,shops.find(item=>item.id===shopId)?.membership?.role])} shopId={shopId} role={shops.find(item=>item.id===shopId)?.membership?.role} />}
     {configured && user && Boolean(shopId) && <Card className="panel rg-local-video-access">
       <h2>Professional Reel storyboard editor</h2>
       <p>Review and edit a local scene timeline for your selected business. A
