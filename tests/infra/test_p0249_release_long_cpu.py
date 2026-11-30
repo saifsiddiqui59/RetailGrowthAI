@@ -94,3 +94,13 @@ class CpuReleaseTests(unittest.TestCase):
                 m.transfer(env,{}, {},body(),body(True))
             change.assert_called_once()
             self.assertEqual(change.call_args.args[0][m.FLAG],"true")
+
+    def test_execution_provenance_never_accepts_foreign_image(self):
+        path=m.runtime.job_id(SUB)+"/executions/test-one"
+        row={"id":path,"name":"test-one","properties":{"status":"Succeeded",
+             "startTime":"2026-11-30T11:00:00Z","endTime":"2026-11-30T11:04:00Z",
+             "template":{"containers":[{"image":IMAGE}]}}}
+        with patch.object(m,"arm",return_value={"value":[row]}):
+            self.assertEqual(set(m.execution_snapshot(SUB,IMAGE)),{"test-one"})
+            with self.assertRaises(RuntimeError):
+                m.execution_snapshot(SUB,IMAGE.replace("a"*64,"b"*64))

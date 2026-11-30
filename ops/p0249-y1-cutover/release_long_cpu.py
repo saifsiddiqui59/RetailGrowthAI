@@ -421,6 +421,90 @@ def run(env):
     no_executions(sub)
     print("P0249_CPU_MANUAL_STAGE=VERIFIED_INERT", flush=True)
     transfer(env, old, new, manual, active)
+    if env.get("RGAI_P0249_CPU_OUTPUT_CONFIRM") == "YES-P0249-DEV-SUBMIT-LEGACY-OUTPUTS-ONCE":
+        accept_outputs(env, new, active)
+
+
+
+def execution_snapshot(subscription, expected_image):
+    from datetime import datetime
+    data = arm(runtime.job_id(subscription) + "/executions")
+    require(isinstance(data.get("value"), list) and not data.get("nextLink"),
+            "CPU_EXECUTION_INVENTORY_INCOMPLETE")
+    seen = {}
+    prefix = runtime.job_id(subscription).lower() + "/executions/"
+    for row in data["value"]:
+        rid = row.get("id", "")
+        name = row.get("name", "")
+        props = row.get("properties", {})
+        containers = (props.get("template") or {}).get("containers")
+        require(rid.lower() == prefix + name.lower() and bool(name) and name not in seen
+                and isinstance(containers, list) and len(containers) == 1
+                and containers[0].get("image") == expected_image, "CPU_EXECUTION_PROVENANCE_UNVERIFIED")
+        state = props.get("status")
+        started = datetime.fromisoformat(props.get("startTime", "").replace("Z", "+00:00"))
+        require(started.tzinfo is not None and state in ("Running","Processing","Succeeded","Failed",
+                "Stopped","Degraded","Unknown"), "CPU_EXECUTION_STATE_UNVERIFIED")
+        if state == "Succeeded":
+            ended = datetime.fromisoformat(props.get("endTime", "").replace("Z", "+00:00"))
+            require(ended.tzinfo is not None and 0 <= (ended-started).total_seconds() <= 1500,
+                    "CPU_EXECUTION_BOUND_UNVERIFIED")
+        seen[name] = (state, started)
+    return seen
+
+
+def accept_outputs(env, y1_settings, active):
+    """Same protected runner and live-canary lock; never replay handoff on failure."""
+    from datetime import datetime, timezone
+    sys.path[:0] = [str(h.ROOT / "tests/e2e"), str(h.ROOT / "ai-agents/src")]
+    import p0249_task3_consolidated_readback as task3
+    import p0249_retained_output_acceptance as output
+    sub = env["AZURE_SUBSCRIPTION_ID"]
+    image = active["properties"]["template"]["containers"][0]["image"]
+
+    def prove():
+        require(h.settings(FLEX).get(OWNER) == env["GITHUB_RUN_ID"]
+                and h.settings(FLEX).get(FLAG) == "true", "CPU_LIVE_OWNER_CHANGED")
+        h.prove_exact(Y1, y1_settings)
+        runtime.validate_ownership(inventory())
+        verify_job(arm(runtime.job_id(sub)), active, sub)
+        check_jobs(sub, expect_target=True)
+
+    try:
+        prove()
+        before = execution_snapshot(sub, image)
+        require(not before, "CPU_PREEXISTING_EXECUTIONS_RECONCILE_ONLY")
+        start = datetime.now(timezone.utc)
+        # This callback runs only after both signed auth, media, saved PATCH
+        # and revoke checks pass. No submission on a failed security check.
+        task3.run({**env, "RGAI_P0249_TASK3_TASK4_CONFIRM": task3.CONFIRM,
+            "RGAI_REVIEWED_MAIN_SHA": env["GITHUB_SHA"],
+            "RGAI_P0249_SAVED_WRITE_CONFIRM": "YES-P0249-DEV-VERIFY-SAVED-WRITES",
+            "RGAI_P0249_REVOKED_VIEWER_CONFIRM": task3.revoked_viewer.CONFIRM},
+            report=lambda line: print(line, flush=True),
+            submit_outputs=lambda subjects, key: output.submit(subjects, key,
+                consent=output.CONFIRM, prove=prove))
+        deadline=time.monotonic()+180
+        while True:
+            prove()
+            observed=execution_snapshot(sub,image)
+            require(all(state in ("Running","Processing","Succeeded") and started>=start
+                        for state,started in observed.values()),"CPU_EXECUTION_FAILURE_OR_DRIFT")
+            if len(observed)>=2 and all(state=="Succeeded" for state,_ in observed.values()):
+                break
+            require(time.monotonic()<deadline,"CPU_EXECUTION_RECEIPT_MISSING")
+            time.sleep(15)
+        short.idle(env)
+        await_job(sub, active)
+        prove()
+        print("P0249_CPU_SAME_RUN_EXECUTIONS_AND_PRIVATE_MP4=PASS", flush=True)
+        # Do not claim full Task4 from only a successful queue: poison and
+        # rollback are covered offline, and private poster outbox/credit
+        # acceptance must still be separately evidenced before issue closure.
+        print("P0249_FULL_TASK3_TASK4_ACCEPTANCE=false", flush=True)
+    except Exception:
+        print("P0249_CPU_ACCEPTANCE_RECONCILE_ONLY_KEEP_EXCLUSIVE_OWNER", flush=True)
+        raise RuntimeError("CPU_HOSTED_ACCEPTANCE_INCOMPLETE_NO_REPLAY") from None
 
 
 if __name__ == "__main__":

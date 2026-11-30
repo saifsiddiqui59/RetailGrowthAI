@@ -375,3 +375,21 @@ Hosted #46389977083 passed at ac2bfda26a6aa152a5e0e06bf2b23e0eb9ed2140: exact st
 
 ## 2026-11-30 — Actual-image legacy CPU worker acceptance, offline
 Existing #1238 now requires the real 30-second 1080x1920 H.264/AAC renderer and real private-media upload/checksum readback adapter inside the nonroot, network-disabled image, with 1 CPU/2 GiB and synthetic in-memory queue, claims and object transport. Verify exact upload→readback→fenced completion→ACK order and output codecs. This is offline only; does not create fixture media in DEV or reserve quota, and does not replace protected CPU handoff, actual signed hosted POST/PATCH, private download or Task 6 native-F4 proof. No new workflow; current CI is pending for this candidate.
+
+## 2026-11-30 — Single consolidated release sheet (Tasks 3 and 4)
+One existing PR #1238, one existing protected workflow, no extra PR or workflow. Do not replay completed stage/planner/short-worker/Task5 steps. This candidate requires source CI and image smoke green before protected dispatch.
+
+| Sequence | Work item and acceptance | Evidence/status at this checkpoint |
+|---|---|---|
+| 1 | 38 HTTP, secure connections, planner and six remaining short workers | Existing live receipts #46234022837, #46311874968, #46389977083; preserve all eight workers. |
+| 2 | Exact-head four jobs, source archive, actual nonroot 30s CPU image smoke under 1 CPU/2 GiB | Previous head smoke #46445185860 passed; rerun all on final combined head. |
+| 3 | Dedicated tagged DEV Central India Consumption environment, existing ACR and pull identity/RBAC, exact secrets, digest publish | Protected preflight; stop before cloud writes if any required resource absent. No resource provisioning by this lane. |
+| 4 | Inert exact job, Flex disable, 1800s drain, zero queues/leases, single event consumer | Existing release code; same-run guarded activation and rollback before uncertain event write; never replay uncertain mutation. |
+| 5 | Signed two-shop auth, private source PNG, positive saved campaign, same-day PATCH, reciprocal denials and temporary viewer revoke | Existing Task3 runner invoked once inside same protected config job, after CPU activation. |
+| 6 | Valid signed legacy render, CPU poster draft and poster job per shop; foreign POST denial; durable job IDs | New bounded one-shot retained-pair acceptance. Create-only private permits, no duplicate attempts, no preexisting render reservation; preserve second render unit for native F4. |
+| 7 | Actual two MP4 and two PNG outputs, status, private signed vs authenticated byte digest, codec/size/tenant checks | Same protected job, bounded GET polling; no public media. |
+| 8 | Legacy render single quota, exact SENT outbox, cleared claim, one attempt/no poison, exact CPU execution digest and end state, final queue/ownership/credential readbacks | Same protected job. Execution inventory checked against Microsoft ARM Jobs Executions List 2026-01-01; correlation by newly activated exclusive worker and exact retained scope, not a per-message ARM log. |
+| 9 | Full closure evidence | Still require actual protected run, private poster outbox/credit evidence and explicit final review of safe rollback/poison controls (offline negative tests, not deliberately injecting live failures). Native F4 release/Task6 and frontend cutover are separate from legacy Task4. |
+| 10 | Azure handoff | Only after fresh final-head CI and protected DEV approval; existing HANDOFF-LONG-CPU mode carries build, deployment and signed acceptance in one run. If stage or post-activation acceptance fails, retain exact owner markers and reconcile read-only before any retry. |
+
+No automatic reactivation of Flex after a possible event write. No hosted task completion claimed by source tests, no GPU, paid models, PROD or WineShopPOS. No new workflow. 

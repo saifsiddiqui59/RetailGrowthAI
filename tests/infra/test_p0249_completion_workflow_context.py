@@ -102,7 +102,9 @@ class CompletionWorkflowContext(unittest.TestCase):
         for job, end in (("task3","task4"),("task4","completion")):
             self.assertIn("inputs.confirm != '" + mode + "'",
                           text.split("  " + job + ":\n",1)[1].split("  " + end + ":\n",1)[0])
-        self.assertIn("hosted private output execution and full Tasks 3/4 remain OPEN",text)
+        self.assertIn("same-run hosted signed POST/PATCH",text)
+        self.assertIn("RGAI_P0249_CPU_OUTPUT_CONFIRM: YES-P0249-DEV-SUBMIT-LEGACY-OUTPUTS-ONCE",config)
+        self.assertIn("Install FFprobe for consolidated hosted private output checks",config)
 
     def test_remaining_short_batch_reuses_config_and_never_replays_planner(self):
         text = WORKFLOW.read_text()

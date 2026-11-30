@@ -56,6 +56,7 @@ jobs:
           python3 -m unittest discover -s tests/infra -p 'test_p0249_retained_revoked_viewer.py' -v
           python3 -m unittest discover -s tests/infra -p 'test_p0249_completion_workflow_context.py' -v
           python3 -m unittest discover -s tests/infra -p 'test_p0249_release_long_cpu.py' -v
+          python3 -m unittest discover -s tests/infra -p 'test_p0249_retained_output_acceptance.py' -v
   cpu_build:
     needs: preflight
     if: inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU'
@@ -84,7 +85,7 @@ jobs:
       group: rgai-dev-live-canary
       cancel-in-progress: false
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 110
     permissions:
       contents: read
       actions: read
@@ -129,10 +130,18 @@ jobs:
         with:
           name: p0249-cpu-local-image-${{ github.run_id }}
           path: ${{ runner.temp }}/cpu-image-evidence
+      - name: Install FFprobe for consolidated hosted private output checks
+        if: inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          ffprobe -version
       - name: Publish tested digest and transfer only the long CPU renderer
         if: inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU'
         env:
           RGAI_P0249_CPU_CONFIRM: ${{ inputs.confirm }}
+          RGAI_P0249_CPU_OUTPUT_CONFIRM: YES-P0249-DEV-SUBMIT-LEGACY-OUTPUTS-ONCE
+          PYTHONPATH: ai-agents/src
           RGAI_P0249_CPU_IMAGE_DIR: ${{ runner.temp }}/cpu-image-evidence
           RGAI_P0249_STAGE_RUN_ID: ${{ inputs.stage_run_id }}
           RGAI_ACTIONS_READ_TOKEN: ${{ github.token }}
@@ -309,7 +318,7 @@ jobs:
             test "$PLANNER" = skipped
             test "$TASK3" = skipped
             test "$TASK4" = skipped
-            echo "Exclusive long CPU configuration handoff passed; hosted private output execution and full Tasks 3/4 remain OPEN." >> "$GITHUB_STEP_SUMMARY"
+            echo "Exclusive long CPU handoff and same-run hosted signed POST/PATCH, revoke, private outputs, legacy render ledger and execution readbacks passed; full Tasks 3/4 remain OPEN pending private poster outbox/credit and independent final evidence." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           test "$CPU_BUILD" = skipped
