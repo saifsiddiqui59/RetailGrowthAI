@@ -114,7 +114,7 @@ def read_bytes(url, mime, headers=None):
                 digest.update(block)
                 if mime == "video/mp4":
                     local.write(block)
-        require(total >= 100 and (prefix.startswith(b"\\x89PNG\\r\\n\\x1a\\n") if mime == "image/png"
+        require(total >= 100 and (prefix.startswith(b"\x89PNG\r\n\x1a\n") if mime == "image/png"
                                   else prefix[4:8] == b"ftyp"), "PRIVATE_OUTPUT_SIGNATURE_INVALID")
         if mime == "video/mp4":
             verify_mp4_codec(path)

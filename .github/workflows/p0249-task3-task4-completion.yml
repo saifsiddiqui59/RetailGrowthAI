@@ -184,7 +184,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends ffmpeg
-          ffprobe -version | head -n 1
+          ffprobe -version
       - name: Live signed auth, private media, API denials and positive saved campaign parity
         env:
           RGAI_P0249_TASK3_TASK4_CONFIRM: YES-P0249-DEV-TASK3-TASK4

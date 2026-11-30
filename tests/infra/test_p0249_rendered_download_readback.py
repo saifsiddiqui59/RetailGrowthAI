@@ -1,4 +1,6 @@
 """Synthetic private output fences; no real storage requests."""
+import hashlib
+import io
 import json
 import sys
 from types import SimpleNamespace
@@ -52,6 +54,29 @@ class RenderedDownloadTests(unittest.TestCase):
                         probe([video,audio],code=1)):
             with self.assertRaises(RuntimeError):
                 m.verify_mp4_codec(Path("/tmp/private.mp4"), invalid)
+
+    def test_actual_readback_checks_png_and_probes_exact_mp4_bytes(self):
+        class Response(io.BytesIO):
+            status = 200
+            def geturl(self):
+                return "https://example.invalid/private"
+        png = b"\x89PNG\r\n\x1a\n" + b"x"*128
+        mp4 = b"\x00\x00\x00\x18ftyp" + b"y"*128
+        url = "https://example.invalid/private"
+        opener = m.fixtures.helper.NO_REDIRECT_OPENER
+        with patch.object(opener, "open", return_value=Response(png)), \
+             patch.object(m, "verify_mp4_codec") as codec:
+            self.assertEqual(m.read_bytes(url, "image/png"), (len(png),hashlib.sha256(png).hexdigest()))
+            codec.assert_not_called()
+        seen = []
+        def probe(path):
+            seen.append(path)
+            self.assertEqual(path.read_bytes(), mp4)
+        with patch.object(opener, "open", return_value=Response(mp4)), \
+             patch.object(m, "verify_mp4_codec", side_effect=probe):
+            self.assertEqual(m.read_bytes(url, "video/mp4"), (len(mp4),hashlib.sha256(mp4).hexdigest()))
+        self.assertEqual(len(seen), 1)
+        self.assertFalse(seen[0].exists())
 
     def test_no_download_without_saved_pair(self):
         fetch = Mock()
