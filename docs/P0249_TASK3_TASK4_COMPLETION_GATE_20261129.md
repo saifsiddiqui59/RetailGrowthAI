@@ -420,3 +420,7 @@ GHCR image storage/bandwidth currently free per GitHub billing docs; Azure Consu
 
 ## 2026-12-01 — Mobile dispatch form
 Owner requested removal of the long Task 5 checkbox to allow SHA entry on iOS. SHA is first; the long CPU consolidated mode always requires same-run private acceptance and served Y1 verification for Task 5. Other modes remain unchanged. Explicit DEV Consumption cost consent remains unchecked by default; protected environment, exact main SHA, rollback and no-replay safeguards remain. No deployment triggered by this source change.
+
+
+## 2026-12-01 — Actual consolidated run frontend dependency failure
+Run #46521469453 on 70598273 passed preflight but frontend build failed npm EUSAGE: frontend/package-lock.json does not exist on main. No protected config can run with failed frontend build. Correct by resolving one run-local lock when missing, npm ci from that lock, retain lock with both verified origin artifacts and require no lock drift; this is same-run dependency consistency, not a committed reproducibility lock. Reuse the consolidated workflow on PRs for the credential-free actual dual build only; all protected and CPU release jobs remain dispatch-only. This closes the missing real-build CI gap previously identified by open #1177; do not merge its stale duplicate workflow. No changes to cost consent, mobile form, acceptance, rollback or GHCR.

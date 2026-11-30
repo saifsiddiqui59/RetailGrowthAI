@@ -22,10 +22,18 @@ on:
         required: false
         type: string
         default: '46275139568'
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/p0249-task3-task4-completion.yml'
+      - 'tests/infra/test_p0249_completion_workflow_context.py'
+      - 'scripts/deploy/verify_p0249_local_swa_build.py'
+      - 'scripts/deploy/verify_p0249_swa_origin.py'
+      - 'frontend/**'
 permissions:
   contents: read
 concurrency:
-  group: rgai-p0249-y1-five-get-release
+  group: ${{ github.event_name == 'pull_request' && format('rgai-p0249-offline-{0}', github.event.pull_request.number) || 'rgai-p0249-y1-five-get-release' }}
   cancel-in-progress: false
 jobs:
   preflight:
@@ -65,7 +73,7 @@ jobs:
           python3 -m unittest discover -s tests/infra -p 'test_p0249_swa_release_gate.py' -v
   cpu_build:
     needs: preflight
-    if: inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU'
+    if: github.event_name == 'workflow_dispatch' && inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU'
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     permissions:
@@ -85,7 +93,7 @@ jobs:
           compression-level: 0
   frontend_build:
     needs: preflight
-    if: inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU'
+    if: ${{ !cancelled() && ((github.event_name == 'pull_request' && needs.preflight.result == 'skipped') || (github.event_name == 'workflow_dispatch' && needs.preflight.result == 'success' && inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -104,10 +112,20 @@ jobs:
         working-directory: frontend
         run: |
           set -euo pipefail
+          # The main frontend currently has no committed lockfile. Resolve once in
+          # this credential-free job, then install from that lock for BOTH builds.
+          if [ ! -f package-lock.json ]; then
+            npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          fi
+          test -s package-lock.json
           npm ci --no-audit --no-fund
+          mkdir -p "$RUNNER_TEMP/p0249-swa"
+          cp package-lock.json "$RUNNER_TEMP/p0249-swa/dependencies.lock.json"
+          sha256sum "$RUNNER_TEMP/p0249-swa/dependencies.lock.json"
           VITE_CAMPAIGN_API_BASE_URL=https://rgai-dev-y1-p0249-d4e5ddbd.azurewebsites.net npm run build -- --outDir "$RUNNER_TEMP/p0249-swa/y1" --emptyOutDir
           VITE_CAMPAIGN_API_BASE_URL=https://rgai-dev-functions-d4e5ddbd.azurewebsites.net npm run build -- --outDir "$RUNNER_TEMP/p0249-swa/flex" --emptyOutDir
-          git diff --exit-code -- .env.production
+          cmp package-lock.json "$RUNNER_TEMP/p0249-swa/dependencies.lock.json"
+          git diff --exit-code -- .env.production package.json
       - name: Verify both artifact graphs and retain source SHA
         run: |
           set -euo pipefail
@@ -128,7 +146,7 @@ jobs:
           retention-days: 1
   config:
     needs: [preflight, cpu_build, frontend_build]
-    if: ${{ !cancelled() && needs.preflight.result == 'success' && ((inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU' && needs.cpu_build.result == 'success' && needs.frontend_build.result == 'success') || (inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU' && needs.cpu_build.result == 'skipped' && needs.frontend_build.result == 'skipped')) && (inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-STAGE-PROVIDER') }}
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && needs.preflight.result == 'success' && ((inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU' && needs.cpu_build.result == 'success' && needs.frontend_build.result == 'success') || (inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU' && needs.cpu_build.result == 'skipped' && needs.frontend_build.result == 'skipped')) && (inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-STAGE-PROVIDER') }}
     environment: dev
     outputs:
       full_acceptance: ${{ steps.long_cpu.outputs.full_acceptance }}
@@ -297,7 +315,7 @@ jobs:
         run: az logout
   planner:
     needs: preflight
-    if: ${{ !cancelled() && needs.preflight.result == 'success' && (inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER' || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE' || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-STAGE-PROVIDER') }}
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && needs.preflight.result == 'success' && (inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER' || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE' || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-STAGE-PROVIDER') }}
     environment: dev
     concurrency:
       group: rgai-dev-live-canary
@@ -355,7 +373,7 @@ jobs:
         run: az logout
   task3:
     needs: [preflight, config, planner]
-    if: ${{ !cancelled() && needs.preflight.result == 'success' && (inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-REMAINING-SHORT' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-STAGE-PROVIDER') }}
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && needs.preflight.result == 'success' && (inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-REMAINING-SHORT' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-STAGE-PROVIDER') }}
     environment: dev
     concurrency:
       group: rgai-dev-live-canary
@@ -391,7 +409,7 @@ jobs:
           exit 1
   task4:
     needs: [preflight, config, planner]
-    if: ${{ !cancelled() && needs.preflight.result == 'success' && (inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-REMAINING-SHORT' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-STAGE-PROVIDER') }}
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && needs.preflight.result == 'success' && (inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-REMAINING-SHORT' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-STAGE-PROVIDER') }}
     environment: dev
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -424,7 +442,7 @@ jobs:
         if: always()
         run: az logout
   completion:
-    if: always()
+    if: ${{ always() && github.event_name == 'workflow_dispatch' }}
     needs: [preflight, cpu_build, frontend_build, config, planner, task3, task4]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
