@@ -36,3 +36,10 @@ class CpuSmokeContract(unittest.TestCase):
         for expected in ("cpu_render_job.preflight({})", "render_worker.process_render", "fc-match",
                          "libx264", "aac", "1080x1920", "ffprobe", "P0249_CPU_IMAGE_HOSTED_ACTIVATION=false"):
             self.assertIn(expected, smoke)
+
+    def test_real_worker_smoke_uses_production_render_and_private_readback(self):
+        smoke = (ROOT / "ops/p0249-y1-cutover/cpu_image_smoke.py").read_text()
+        build = (ROOT / "ops/p0249-y1-cutover/build_cpu_release_image.sh").read_text()
+        for expected in ("actual_worker_smoke()", "cpu_render_job.process_one", "cpu_render_job.VerifiedPrivateMedia", "render_worker.process_render", "P0249_CPU_ACTUAL_30S_WORKER_UPLOAD_READBACK_ACK=OFFLINE_PASS", 'events[-1] == "complete"', 'events[-1] == "readback"'):
+            self.assertIn(expected, smoke)
+        self.assertIn("--cpus 1 --memory 2g", build)
