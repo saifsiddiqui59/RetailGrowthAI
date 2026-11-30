@@ -553,7 +553,7 @@
       "pr": 1246,
       "title": "audit(dev): #249 CPU infrastructure discovery and release preflight",
       "feature": "issue249",
-      "head_sha": "b612135c6e7b7dfce69b7a36d2d74c4c2f650e79",
+      "head_sha": "6603ea30259f80d4f216c04089acdc68165300d9",
       "base_branch": "main",
       "work_owner": "manual-integration-chat-y1-cpu",
       "priority": "P0",
@@ -561,15 +561,15 @@
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1246",
       "claim": {
         "owner": "manual-integration-chat-y1-cpu",
-        "head_sha": "b612135c6e7b7dfce69b7a36d2d74c4c2f650e79",
+        "head_sha": "6603ea30259f80d4f216c04089acdc68165300d9",
         "claimed_at": "2026-11-30T18:24:02.768Z",
         "expires_at": "2026-11-30T19:54:02.771Z"
       },
       "checkpoint": {
         "owner": "manual-integration-chat-y1-cpu",
-        "head_sha": "b612135c6e7b7dfce69b7a36d2d74c4c2f650e79",
-        "ci_reported": "Previous CI #46483842580 failed only existing manual-only test; CPU and HTTP passed. Restored protected manual-only lane, reused existing exact-CI read-only dispatch bridge; fresh CI pending.",
-        "next_action": "Check exact head 4/4; merge using audit(dev): #249 CPU infrastructure discovery and release preflight title; inspect bridge and protected inventory actual receipts before further release",
+        "head_sha": "6603ea30259f80d4f216c04089acdc68165300d9",
+        "ci_reported": "b612135c exact CI 4/4 plus CPU/HTTP pass; premerge detected stale read-only ownership helper pin, fixed and added all-pin test",
+        "next_action": "Verify final head CI 4/4 and both supplemental; merge with exact audit title; check bridge, inventory run and exact resource gaps.",
         "evidence_status": "worker-reported-unverified"
       }
     }
