@@ -8,6 +8,11 @@ on:
         type: choice
         default: YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU
         options: [NO, YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU, YES-P0249-DEV-TASK3-TASK4-HANDOFF-REMAINING-SHORT, YES-P0249-DEV-TASK3-TASK4-CONSOLIDATED-READBACK, YES-P0249-DEV-TASK3-TASK4, YES-P0249-DEV-TASK3-TASK4-STAGE-PARITY, YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER, YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE, YES-P0249-DEV-TASK3-TASK4-STAGE-PROVIDER, YES-P0249-DEV-TASK3-TASK4-VERIFY-SAVED-WRITES, YES-P0249-DEV-TASK3-TASK4-VERIFY-REVOKED-VIEWER]
+      approve_new_cpu_infra:
+        description: "Approve new Basic ACR (recurring charge), Consumption-only CPU env, pull identity and two registry-scoped roles"
+        required: true
+        type: boolean
+        default: false
       stage_run_id:
         description: Successful inert-46 staging run (default is current verified DEV stage)
         required: false
@@ -77,15 +82,52 @@ jobs:
           if-no-files-found: error
           retention-days: 1
           compression-level: 0
+  frontend_build:
+    needs: preflight
+    if: inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Verify offline cutover and rollback contracts
+        run: python3 -m unittest discover -s tests/infra -p 'test_p0249_local_swa_build.py' -v
+      - name: Build both exact DEV origins with locked dependencies
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          VITE_CAMPAIGN_API_BASE_URL=https://rgai-dev-y1-p0249-d4e5ddbd.azurewebsites.net npm run build -- --outDir "$RUNNER_TEMP/p0249-swa/y1" --emptyOutDir
+          VITE_CAMPAIGN_API_BASE_URL=https://rgai-dev-functions-d4e5ddbd.azurewebsites.net npm run build -- --outDir "$RUNNER_TEMP/p0249-swa/flex" --emptyOutDir
+          git diff --exit-code -- .env.production
+      - name: Verify both artifact graphs and retain source SHA
+        run: |
+          set -euo pipefail
+          python3 scripts/deploy/verify_p0249_local_swa_build.py --dist "$RUNNER_TEMP/p0249-swa/y1" --expected y1
+          python3 scripts/deploy/verify_p0249_local_swa_build.py --dist "$RUNNER_TEMP/p0249-swa/flex" --expected flex
+          printf '%s\n' "$GITHUB_SHA" > "$RUNNER_TEMP/p0249-swa/source.sha"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: p0249-swa-dual-${{ github.run_id }}
+          path: ${{ runner.temp }}/p0249-swa
+          if-no-files-found: error
+          retention-days: 1
   config:
-    needs: [preflight, cpu_build]
-    if: ${{ !cancelled() && needs.preflight.result == 'success' && ((inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU' && needs.cpu_build.result == 'success') || (inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU' && needs.cpu_build.result == 'skipped')) && (inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-STAGE-PROVIDER') }}
+    needs: [preflight, cpu_build, frontend_build]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && ((inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU' && needs.cpu_build.result == 'success' && needs.frontend_build.result == 'success') || (inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU' && needs.cpu_build.result == 'skipped' && needs.frontend_build.result == 'skipped')) && (inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-STAGE-PROVIDER') }}
     environment: dev
     concurrency:
       group: rgai-dev-live-canary
       cancel-in-progress: false
     runs-on: ubuntu-24.04
-    timeout-minutes: 110
+    timeout-minutes: 150
     permissions:
       contents: read
       actions: read
@@ -140,6 +182,9 @@ jobs:
         if: inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU'
         env:
           RGAI_P0249_CPU_CONFIRM: ${{ inputs.confirm }}
+          RGAI_P0249_NEW_INFRA_CONFIRM: ${{ inputs.approve_new_cpu_infra && 'YES-P0249-DEV-BASIC-ACR-AND-CONSUMPTION-CPU' || 'NO' }}
+          RGAI_CPU_AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          RGAI_CPU_AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
           RGAI_P0249_CPU_OUTPUT_CONFIRM: YES-P0249-DEV-SUBMIT-LEGACY-OUTPUTS-ONCE
           RGAI_DEV_READONLY_MANAGEMENT_TOKEN: ${{ secrets.RETAIL_SUPABASE_ACCESS_TOKEN }}
           PYTHONPATH: ai-agents/src
@@ -282,13 +327,14 @@ jobs:
         run: az logout
   completion:
     if: always()
-    needs: [preflight, cpu_build, config, planner, task3, task4]
+    needs: [preflight, cpu_build, frontend_build, config, planner, task3, task4]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     env:
       PREFLIGHT: ${{ needs.preflight.result }}
       CONFIG: ${{ needs.config.result }}
       CPU_BUILD: ${{ needs.cpu_build.result }}
+      FRONTEND_BUILD: ${{ needs.frontend_build.result }}
       PLANNER: ${{ needs.planner.result }}
       CONFIRM: ${{ inputs.confirm }}
       TASK3: ${{ needs.task3.result }}
@@ -315,6 +361,7 @@ jobs:
           fi
           if [ "$CONFIRM" = YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU ]; then
             test "$CPU_BUILD" = success
+            test "$FRONTEND_BUILD" = success
             test "$CONFIG" = success
             test "$PLANNER" = skipped
             test "$TASK3" = skipped

@@ -158,3 +158,32 @@ class CpuReleaseTests(unittest.TestCase):
                 m.inspect_cpu_infra({**env,"GITHUB_EVENT_NAME":"pull_request"})
             with self.assertRaisesRegex(RuntimeError,"CPU_INVENTORY_SCOPE_INVALID"):
                 m.inspect_cpu_infra({**env,"GITHUB_EVENT_NAME":"push"})
+
+
+    def test_provisioning_preview_requires_exact_three_resources_and_two_registry_roles(self):
+        registry, expected=m.creation_names(SUB)
+        scope=m.resource_id(SUB,"Microsoft.ContainerRegistry/registries",registry)
+        rows=[{"resourceId":r,"changeType":"Create"} for r in expected]
+        for i,role in enumerate((m.PULL_ROLE,m.PUSH_ROLE)):
+            rows.append({"resourceId":scope+"/providers/Microsoft.Authorization/roleAssignments/00000000-0000-4000-8000-00000000000"+str(i+2),
+                         "changeType":"Create","after":{"properties":{"roleDefinitionId":"/subscriptions/"+SUB+"/providers/Microsoft.Authorization/roleDefinitions/"+role}}})
+        m.verify_preview({"changes":rows},expected,scope,SUB)
+        for invalid in (rows[:-1], rows+[{"resourceId":ENV,"changeType":"Delete"}],
+                        [{**rows[0],"changeType":"Modify"},*rows[1:]]):
+            with self.assertRaises(RuntimeError):
+                m.verify_preview({"changes":invalid},expected,scope,SUB)
+
+    def test_missing_infrastructure_requires_explicit_cost_approval_and_no_partial_replay(self):
+        env={"AZURE_SUBSCRIPTION_ID":SUB}
+        rows={kind:[] for kind,_ in m.INFRA_TYPES}
+        with patch.object(m,"command") as command,patch.object(m,"verify_inventory_receipt") as receipt:
+            with self.assertRaisesRegex(RuntimeError,"CPU_NEW_BASIC_ACR_COST_APPROVAL_REQUIRED"):
+                m.provision_if_missing(env,rows)
+            command.assert_not_called()
+            receipt.assert_not_called()
+        kind=m.INFRA_TYPES[1][0]
+        rows[kind]=[{"id":m.resource_id(SUB,kind,"otherregistry"),"name":"otherregistry","type":kind,"location":"centralindia","tags":{}}]
+        with patch.object(m,"command") as command:
+            with self.assertRaisesRegex(RuntimeError,"CPU_INFRA_PARTIAL_OR_FOREIGN_RECONCILE_ONLY"):
+                m.provision_if_missing({**env,"RGAI_P0249_NEW_INFRA_CONFIRM":m.INFRA_CONFIRM},rows)
+            command.assert_not_called()

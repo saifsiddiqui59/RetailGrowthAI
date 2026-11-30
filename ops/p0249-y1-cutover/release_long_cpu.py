@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Protected DEV-only publication, inert stage and single-owner long render handoff.
 
-Never provisions a registry, environment, identity, role or queue. No GPU.
+New dedicated CPU infrastructure only with explicit cost approval. No GPU.
 Every cloud write is one attempt, with exact readback or fail-closed markers.
 """
 import hashlib
@@ -204,6 +204,137 @@ def discover(subscription, *, rows=None):
         and not row.get("condition") for row in roles), "CPU_EXISTING_ACRPULL_NOT_PROVEN")
     print("P0249_CPU_EXISTING_INFRA=VERIFIED", flush=True)
     return env["id"], acr["name"], server, identity["id"]
+
+
+
+# New provisioning remains separately cost-authorized inside the same
+# protected release. No automatic adoption or partial-creation retry.
+INFRA_CONFIRM = "YES-P0249-DEV-BASIC-ACR-AND-CONSUMPTION-CPU"
+INVENTORY_RUN = "46501659830"
+INVENTORY_SHA = "133a03ce7604fdaa6f4a4f51a0ffea088aae4be4"
+INFRA_PATH = ".github/workflows/p0249-y1-worker-ownership-readonly.yml"
+ENV_NAME = "rgai-dev-p0249-cpu-env"
+IDENTITY_NAME = "rgai-dev-p0249-cpu-pull"
+PULL_ROLE = "7f951dda-4ed3-4680-a7ca-43fe172d538d"
+PUSH_ROLE = "8311e382-0749-4cb8-b61a-304f252e45ec"
+
+
+def verify_inventory_receipt(env):
+    row = short.github_read(env, "/actions/runs/" + INVENTORY_RUN)
+    short.successful_run(row, INVENTORY_RUN, INFRA_PATH)
+    require(row.get("head_sha") == INVENTORY_SHA, "CPU_INVENTORY_RECEIPT_SHA_MISMATCH")
+    short.successful_step(row, short.github_read(env, "/actions/runs/" + INVENTORY_RUN +
+        "/attempts/1/jobs?per_page=30"), "inventory",
+        "Inspect CPU environment, registry and identity (read only)")
+
+
+def publisher_principal(env):
+    # ARM bearer is never printed or passed to another service. Bind oid to the
+    # exact configured OIDC application/tenant in the existing Azure session.
+    import base64
+    token = az_json("account","get-access-token","--resource","https://management.azure.com/").get("accessToken","")
+    parts = token.split(".")
+    require(len(parts)==3, "CPU_PUBLISHER_TOKEN_SHAPE_INVALID")
+    payload = json.loads(base64.urlsafe_b64decode(parts[1]+"="*(-len(parts[1])%4)))
+    expected=env.get("RGAI_CPU_AZURE_CLIENT_ID","")
+    tenant=env.get("RGAI_CPU_AZURE_TENANT_ID","")
+    oid=payload.get("oid","")
+    require(all(isinstance(v,str) and runtime.UUID.fullmatch(v) for v in (expected,tenant,oid))
+            and payload.get("appid",payload.get("azp"))==expected and payload.get("tid")==tenant
+            and payload.get("aud") in ("https://management.azure.com","https://management.azure.com/",
+                                       "https://management.core.windows.net/"),
+            "CPU_PUBLISHER_IDENTITY_UNVERIFIED")
+    return oid
+
+
+def creation_names(subscription):
+    # Fixed per-subscription name, not random retries on global-name conflict.
+    registry="rgaip0249cpu"+hashlib.sha256(subscription.lower().encode()).hexdigest()[:12]
+    return registry, {
+        resource_id(subscription,"Microsoft.App/managedEnvironments",ENV_NAME).lower(),
+        resource_id(subscription,"Microsoft.ContainerRegistry/registries",registry).lower(),
+        resource_id(subscription,"Microsoft.ManagedIdentity/userAssignedIdentities",IDENTITY_NAME).lower(),
+    }
+
+
+def verify_preview(preview, expected, registry_id, subscription):
+    changes = preview.get("changes") if isinstance(preview,dict) else None
+    if changes is None and isinstance(preview,dict):
+        changes=(preview.get("properties") or {}).get("changes")
+    require(isinstance(changes,list), "CPU_INFRA_PREVIEW_INVALID")
+    seen=set()
+    roles=set()
+    role_prefix=registry_id.lower()+"/providers/microsoft.authorization/roleassignments/"
+    for change in changes:
+        require(isinstance(change,dict), "CPU_INFRA_PREVIEW_INVALID")
+        rid=str(change.get("resourceId","")).lower()
+        typ=change.get("changeType")
+        if typ in ("Ignore","NoChange") and rid not in expected and not rid.startswith(role_prefix):
+            continue
+        require(typ=="Create" and rid not in seen, "CPU_INFRA_PREVIEW_UNSAFE_CHANGE")
+        seen.add(rid)
+        if rid in expected:
+            continue
+        require(rid.startswith(role_prefix) and runtime.UUID.fullmatch(rid[len(role_prefix):]),
+                "CPU_INFRA_PREVIEW_FOREIGN_RESOURCE")
+        props=(change.get("after") or {}).get("properties") or {}
+        role=str(props.get("roleDefinitionId","")).lower()
+        prefix="/subscriptions/"+subscription.lower()+"/providers/microsoft.authorization/roledefinitions/"
+        require(role in (prefix+PULL_ROLE,prefix+PUSH_ROLE), "CPU_INFRA_PREVIEW_ROLE_UNVERIFIED")
+        roles.add(role)
+    require(expected.issubset(seen) and len(seen)==5 and len(roles)==2,
+            "CPU_INFRA_PREVIEW_NOT_EXACT_FIVE_CREATES")
+
+
+def provision_if_missing(env, rows):
+    sub=env["AZURE_SUBSCRIPTION_ID"]
+    kinds=[kind for kind,_ in INFRA_TYPES]
+    profiles={kind:classified_rows(rows[kind],sub,kind) for kind in kinds}
+    counts=[sum(row["eligible"] for row in profiles[kind]) for kind in kinds]
+    if counts==[1,1,1]:
+        return
+    require(counts==[0,0,0] and not rows[kinds[1]] and not rows[kinds[2]]
+            and all(row["name"]=="rgai-f5-gpu-canary-eastus" and not row["central_india"]
+                    and not row["cpu_purpose"] for row in profiles[kinds[0]]),
+            "CPU_INFRA_PARTIAL_OR_FOREIGN_RECONCILE_ONLY")
+    require(env.get("RGAI_P0249_NEW_INFRA_CONFIRM")==INFRA_CONFIRM,
+            "CPU_NEW_BASIC_ACR_COST_APPROVAL_REQUIRED")
+    verify_inventory_receipt(env)
+    registry, expected=creation_names(sub)
+    registry_id=resource_id(sub,"Microsoft.ContainerRegistry/registries",registry)
+    # Do not touch an existing global name or modify another feature's env.
+    available=az_json("acr","check-name","--name",registry)
+    require(available.get("nameAvailable") is True, "CPU_REGISTRY_GLOBAL_NAME_UNAVAILABLE")
+    principal=publisher_principal(env)
+    template=str(h.ROOT/"infra/azure/p0249-cpu-infrastructure.bicep")
+    args=("-g",RG,"--name","p0249-cpu-infra-"+env["GITHUB_RUN_ID"],
+          "--template-file",template,"--parameters","registryName="+registry,
+          "publisherPrincipalId="+principal,"--mode","Incremental")
+    validation=json.loads(command(["az","deployment","group","validate",*args,"--output","json","--only-show-errors"],timeout=240))
+    require(isinstance(validation,dict) and not validation.get("error"),
+            "CPU_INFRA_ARM_VALIDATION_FAILED")
+    preview=json.loads(command(["az","deployment","group","what-if",*args,"--result-format","FullResourcePayloads",
+                                "--no-pretty-print","--output","json","--only-show-errors"],timeout=300))
+    verify_preview(preview,expected,registry_id,sub)
+    # Reconfirm absence immediately before the only infrastructure mutation.
+    require(read_infra_inventory(sub)==rows, "CPU_INFRA_INVENTORY_CHANGED")
+    print("P0249_CPU_INFRA_PREVIEW=EXACT_FIVE_CREATES_APPROVED",flush=True)
+    try:
+        result=json.loads(command(["az","deployment","group","create",*args,
+                                  "--output","json","--only-show-errors"],timeout=1800))
+        require((result.get("properties") or {}).get("provisioningState")=="Succeeded",
+                "CPU_INFRA_DEPLOYMENT_UNVERIFIED")
+    except Exception:
+        print("P0249_CPU_INFRA_RECONCILE=NO_BLIND_REPLAY",flush=True)
+        raise RuntimeError("CPU_INFRA_CREATE_UNCERTAIN") from None
+    print("P0249_CPU_INFRA_CREATED=VERIFY_EXISTING_DISCOVERY_NEXT",flush=True)
+
+
+def release_infrastructure(env):
+    sub=env["AZURE_SUBSCRIPTION_ID"]
+    rows=read_infra_inventory(sub)
+    provision_if_missing(env,rows)
+    return discover(sub)
 
 
 def job_list(subscription):
@@ -485,8 +616,9 @@ def run(env):
             and old.get("RETAIL_SUPABASE_URL") == new.get("RETAIL_SUPABASE_URL") == SUPABASE,
             "CPU_EXACT_DEV_CREDENTIALS_UNVERIFIED")
     short.idle(env)
-    env_id, registry, server, identity = discover(sub)
     check_jobs(sub, expect_target=False)
+    image_archive(env["RGAI_P0249_CPU_IMAGE_DIR"], env["GITHUB_SHA"])
+    env_id, registry, server, identity = release_infrastructure(env)
     image = publish(env, registry, server)
     manual, active = (job_body(env_id, server, identity, image, storage, service,
                               env["GITHUB_SHA"], owner, active=enabled) for enabled in (False, True))
@@ -501,6 +633,10 @@ def run(env):
     transfer(env, old, new, manual, active)
     if env.get("RGAI_P0249_CPU_OUTPUT_CONFIRM") == "YES-P0249-DEV-SUBMIT-LEGACY-OUTPUTS-ONCE":
         accept_outputs(env, new, active, private_profile=private_profile)
+        # Only a full private billing/outbox proof permits the same-run frontend gate.
+        if private_profile is not None and env.get("GITHUB_OUTPUT"):
+            with open(env["GITHUB_OUTPUT"], "a", encoding="utf-8") as receipt:
+                receipt.write("full_acceptance=true\n")
 
 
 
