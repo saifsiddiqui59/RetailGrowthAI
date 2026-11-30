@@ -1,0 +1,2 @@
+# F7 credit acceptance
+Child of #1226. Reuse shared credit coordinator and exact durable review/source snapshot, one approved edit per receipt. Private admit, claim and finish transactions. Unknown holds; no success without current approval and registered private output. Trusted runtime still must verify byte readback and compute authorization; no hosted RPC or dispatch enabled. CI disposable source only. Keep F4 render billing distinct; never charge the same dispatch twice.

@@ -1,7 +1,10 @@
 -- Disposable local Supabase only. No hosted writes. Storage rows and source
 -- digests are synthetic DB fixtures, not actual verified media.
 \set ON_ERROR_STOP on
+\i supabase/candidates/feature1_credit_pilot_20261129.sql
+\i supabase/candidates/feature57_credit_coordinator_20261129.sql
 \i supabase/candidates/feature7_private_video_review_20261130.sql
+\i supabase/candidates/feature7_credit_dispatch_20261130.sql
 begin;
 insert into auth.users(id,instance_id,aud,role,email,encrypted_password,created_at,updated_at)
 values
@@ -93,6 +96,26 @@ begin
   if public.feature7_decide_private_review(current_setting('f7.review')::uuid,0,repeat('d',64),current_setting('f7.digest'),'APPROVE',true) is not null then raise exception 'FAIL: duplicate decision'; end if;
 end $$;
 reset role;
+insert into retail_private.credit_controls(shop_id,enabled) values('f7000000-0000-4000-8000-000000000001',true);
+insert into retail_private.feature57_controls(shop_id,enabled) values('f7000000-0000-4000-8000-000000000001',true);
+do $credit$
+declare s uuid:='f7000000-0000-4000-8000-000000000001'; j uuid:=gen_random_uuid(); r uuid:=current_setting('f7.review')::uuid; claim jsonb; t uuid;
+begin
+ if has_function_privilege('service_role','retail_private.feature7_credit_admit(uuid,uuid,uuid)','EXECUTE')
+ or has_function_privilege('authenticated','retail_private.feature7_credit_claim(uuid,uuid)','EXECUTE') then raise exception 'Direct credit access'; end if;
+ begin
+  perform retail_private.feature7_credit_admit(s,current_setting('f7.second')::uuid,gen_random_uuid());
+  raise exception 'Unapproved admission';
+ exception when insufficient_privilege then null; end;
+ if retail_private.feature7_credit_admit(s,r,j) is distinct from j or retail_private.feature7_credit_admit(s,r,j) is distinct from j then raise exception 'Admission or replay'; end if;
+ claim:=retail_private.feature7_credit_claim(s,j); t:=(claim->>'attempt_token')::uuid;
+ if t is null or retail_private.feature7_credit_claim(s,j) is not null then raise exception 'Claim fence'; end if;
+ if retail_private.feature7_credit_finish(s,j,t,'SUCCEEDED',gen_random_uuid(),repeat('a',64)) then raise exception 'Absent output accepted'; end if;
+ if retail_private.feature7_credit_finish(s,j,gen_random_uuid(),'FAILED',null,repeat('a',64)) then raise exception 'Stale token accepted'; end if;
+ if not retail_private.feature7_credit_finish(s,j,t,'UNKNOWN',null,null) then raise exception 'Unknown transition denied'; end if;
+ if not exists(select 1 from retail_private.credit_reservations where job_id=j and operation='intelligent_edit' and state='RESERVED')
+ or retail_private.feature7_credit_claim(s,j) is not null then raise exception 'Unknown hold lost'; end if;
+end $credit$;
 update retail_private.feature7_video_sources set revoked_at=now(),rights_revision=rights_revision+1 where asset_id=current_setting('f7.asset')::uuid;
 set local role authenticated;
 select set_config('request.jwt.claims','{"role":"authenticated","sub":"f7010000-0000-4000-8000-000000000001","is_anonymous":false}',true);
