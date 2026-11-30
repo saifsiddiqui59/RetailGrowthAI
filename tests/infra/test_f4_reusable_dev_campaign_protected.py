@@ -29,7 +29,8 @@ class ProtectedTask5(unittest.TestCase):
              "steps":[{"name":t.HANDOFF_STEP,"status":"completed","conclusion":"success"}] if name=="planner" else []}
             for name in ("preflight","planner")]}
         self.inventory = {"shared_exact_planning_storage": True,
-                          "y1_retained_planner_flags_set": True,
+                          "y1_retained_planner_flags_set": False,
+                          "y1_fixture_only_planner_flags_set": True,
                           "y1_exact_short_worker_index": True,
                           "y1_long_render_indexed": False, "unknown_y1_index": False,
                           "duplicate_potential_consumers": [],
@@ -73,7 +74,9 @@ class ProtectedTask5(unittest.TestCase):
     def test_inventory_rejects_duplicate_consumer_or_missing_fixture_flags(self):
         t.check_inventory(self.inventory, initial=True)
         for patch in ({"duplicate_potential_consumers": ["plan_campaign"]},
-                      {"y1_retained_planner_flags_set": False},
+                      {"y1_retained_planner_flags_set": True},
+                      {"y1_fixture_only_planner_flags_set": False},
+                      {"y1_fixture_only_planner_flags_set": None},
                       {"y1_exact_short_worker_index": False},
                       {"flex_worker_flags": {}}):
             with self.assertRaises(RuntimeError):
