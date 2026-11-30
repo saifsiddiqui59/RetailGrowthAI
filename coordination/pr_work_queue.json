@@ -373,8 +373,8 @@
       "checkpoint": {
         "owner": "manual-integration-chat-y1",
         "head_sha": "f9df150f9ab1805d8288d58bce8a2199b0cbd882",
-        "ci_reported": "Exact 4/4 and offline package passed; merged e32be6a05006ec3ee2ff4577a077d6c5ae47894b",
-        "next_action": "Verify fresh main CI then existing protected handoff mode, stage #46275139568. Full Task3/4 pending remaining signed POST and worker+CPU live acceptance.",
+        "ci_reported": "Merged e32be6a0; main 4/4 #46299554710; protected planner #46311874968 SUCCESS with full drain, exclusive pair and exact retained scope",
+        "next_action": "Do not repeat planner. F2-F4 #1193 consumer fix and protected signed POST, remaining six short workers and isolated CPU release; consolidated full Task3/4 acceptance pending.",
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1223"
