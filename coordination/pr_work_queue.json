@@ -427,18 +427,21 @@
       "pr": 1228,
       "title": "F5 credit integration: native worker acceptance (GPU off)",
       "feature": "shared",
-      "head_sha": "d5a0bdf9e07e3493c72b966b31ac741c24c38acb",
+      "head_sha": "0eb242181b074b6c109ebe11dd122cd3b5dabf90",
       "base_branch": "feat/f5-wan-native-offline-recovery-20261129",
       "work_owner": "manual-integration",
       "priority": "P0",
       "phase": "coding",
-      "claim": {
+      "claim": null,
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1228",
+      "checkpoint": {
         "owner": "manual-integration-chat-f1-credits",
-        "head_sha": "d5a0bdf9e07e3493c72b966b31ac741c24c38acb",
-        "claimed_at": "2026-11-30T11:08:43.747Z",
-        "expires_at": "2026-11-30T12:38:43.747Z"
-      },
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1228"
+        "head_sha": "0eb242181b074b6c109ebe11dd122cd3b5dabf90",
+        "feature_done": false,
+        "evidence_status": "worker-reported-unverified",
+        "ci_reported": "Parent #1206 reconciled at 4c232ca3. F5 private metadata and opt-out UNKNOWN fence hardened; extended native Python/SQL CI.",
+        "next_action": "Verify exact-head dedicated CI, mandatory CI; integrate only after parent merge/reconciliation."
+      }
     }
   ],
   "last_inventory_checked_at": "2026-11-29T11:57:34Z"
