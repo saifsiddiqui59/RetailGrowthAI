@@ -1,0 +1,68 @@
+name: Feature7 consolidated protected DEV private release
+on:
+  workflow_dispatch:
+    inputs:
+      release_mode:
+        description: "Offline plan by default; apply requires protected DEV review"
+        type: choice
+        default: plan
+        options: [plan, YES-F7-DEV-APPLY]
+      reviewed_main_sha:
+        type: string
+        required: false
+      reviewed_bundle_sha256:
+        type: string
+        required: false
+      reviewed_history_sha256:
+        type: string
+        required: false
+      verified_backup_reference:
+        type: string
+        required: false
+permissions:
+  contents: read
+  actions: read
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Offline exact two-candidate bundle plan
+        run: python3 scripts/deploy/feature7_protected_dev_release.py | tee -a "$GITHUB_STEP_SUMMARY"
+  protected-db-release:
+    needs: plan
+    if: github.repository == 'saifsiddiqui59/RetailGrowthAI' && github.ref == 'refs/heads/main' && inputs.release_mode == 'YES-F7-DEV-APPLY'
+    environment: dev
+    concurrency:
+      group: rgai-dev-supabase-migration
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Verify current main and exact completed four-job main CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVIEWED_SHA: ${{ inputs.reviewed_main_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$REVIEWED_SHA" =~ ^[a-f0-9]{40}$ && "$REVIEWED_SHA" == "$GITHUB_SHA" ]]
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+          run_id="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/frontend-bootstrap.yml/runs?branch=main&event=push&head_sha=$GITHUB_SHA" --jq '.workflow_runs | sort_by(.id) | last | select(.status=="completed" and .conclusion=="success") | .id')"
+          [[ "$run_id" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/jobs" | jq -e '.jobs | length == 4 and all(.[]; .status=="completed" and .conclusion=="success") and ([.[].name]|sort) == (["Frontend build + contract tests","FFmpeg codecs + renderer tests","Python / uv + campaign contract tests","Supabase isolation + authentication client tests"]|sort)'
+      - name: Apply only reviewed DEV bundle and verify ACL and ledger
+        env:
+          F7_CONFIRM: ${{ inputs.release_mode }}
+          F7_MAIN_SHA: ${{ inputs.reviewed_main_sha }}
+          F7_BUNDLE_SHA: ${{ inputs.reviewed_bundle_sha256 }}
+          F7_HISTORY_SHA: ${{ inputs.reviewed_history_sha256 }}
+          F7_BACKUP_REF: ${{ inputs.verified_backup_reference }}
+          RETAIL_SUPABASE_DB_URL: ${{ secrets.RETAIL_SUPABASE_DB_URL }}
+        run: python3 scripts/deploy/feature7_protected_dev_release.py --apply
