@@ -416,14 +416,19 @@
       "base_branch": "main",
       "work_owner": "manual-feature7-20261129",
       "priority": "P0",
-      "phase": "ready-for-review",
-      "claim": null,
+      "phase": "review",
+      "claim": {
+        "owner": "manual-integration",
+        "head_sha": "f5b972aa128896ef2575d8149853c5408cf19607",
+        "claimed_at": "2026-11-30T19:22:21.629Z",
+        "expires_at": "2026-11-30T20:52:21.629Z"
+      },
       "checkpoint": {
         "recorded_at": "2026-11-30T19:19:00Z",
         "owner": "manual-feature7-20261129",
         "head_sha": "f5b972aa128896ef2575d8149853c5408cf19607",
         "ci_reported": "46456107515 mandatory 4/4; 46456107512 A/B/C/D + summary PASS, protected apply skipped. Native artifact 15395348292 retained. Mergeable, main cf7257ac, behind 0.",
-        "next_action": "Serialized manual-integration source review/merge, fresh main CI. Observed DEV history and bundle fingerprints in PR comment 7289238347; independently verified backup and protected approval required. F4 stage producer, final output runtime binding, actual approved CPU speech cohort still missing; no credit/E2E.",
+        "next_action": "Owner explicitly requested merge into main and close PR; serialized exact-head source review and post-merge CI. No hosted release.",
         "evidence_status": "worker-reported-unverified",
         "feature_done": false
       },
