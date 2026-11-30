@@ -415,22 +415,22 @@
       "pr": 1233,
       "title": "feat(F7): consolidated private media transport and atomic release fences",
       "feature": "F7",
-      "head_sha": "2a0af11ace5c7c78e4589c246167cb8fc7a352bb",
+      "head_sha": "273c985d85eee354ebe2f8a86e539a942878479d",
       "base_branch": "main",
       "work_owner": "manual-feature7-20261129",
       "priority": "P0",
       "phase": "implementation",
       "claim": {
         "owner": "manual-feature7-20261129",
-        "head_sha": "2a0af11ace5c7c78e4589c246167cb8fc7a352bb",
+        "head_sha": "273c985d85eee354ebe2f8a86e539a942878479d",
         "claimed_at": "2026-11-30T15:00:00Z",
         "expires_at": "2026-11-30T16:30:00Z"
       },
       "checkpoint": {
         "owner": "manual-feature7-20261129",
-        "head_sha": "2a0af11ace5c7c78e4589c246167cb8fc7a352bb",
-        "ci_reported": "Exact CI 46446603784 four mandatory jobs success",
-        "next_action": "Consolidate native CPU acceptance, editor and private output guard, release plan and protected migration in existing PR; no credit or hosted E2E.",
+        "head_sha": "273c985d85eee354ebe2f8a86e539a942878479d",
+        "ci_reported": "Previous 2a0af11a mandatory run 46446603784 4/4 verified. New consolidated source CI push and mandatory exact-head PR CI require verification.",
+        "next_action": "Verify new exact-head mandatory and consolidated native workflow, review/serialized main merge, fresh main CI and protected deployment. F4 trusted producer, final output authority and actual approved CPU model/cohort still required. No credit/E2E.",
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1233"
