@@ -1,85 +1,58 @@
-name: RetailGrowthAI F4 DEV sealed native CPU ZIP (protected stage only)
-# Re-stage after checking complete local import closure, security.py and 0/3 offline functions.
-# One-shot deployment of a validated, separate F4 worker package to the
-# *already present*, isolated and still disabled DEV Functions app.
-# No worker trigger indexing, customer rendering, new IAM or Y1/Flex changes.
+name: RetailGrowthAI F4 DEV sealed native CPU ZIP (protected manual refresh)
+# Historical one-shot push deployment is replaced by an explicit protected
+# refresh. No deploy on merge, no new resource, no setting/tenant mutation.
 on:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/retail-dev-feature4-cpu-zip-once.yml'
+  workflow_dispatch:
+    inputs:
+      confirm:
+        required: true
+        type: choice
+        options: [NO, YES-RETAILGROWTHAI-DEV-F4-NATIVE-REFRESH]
+      reviewed_main_sha:
+        required: true
+        type: string
+      expected_previous_sha256:
+        description: Exact reviewed prior native ZIP digest, not the legacy CPU image.
+        required: true
+        type: string
+        default: "9acd3f7e95b5b64cabfb336f1d204c3951ebd1b309cc0b29fb5b4f57853df88a"
 permissions:
   contents: read
 concurrency:
-  group: rgai-dev-f4cpu-native-zip-staging-once
+  group: rgai-dev-live-canary
   cancel-in-progress: false
 jobs:
-  stage-native-cpu-zip:
-    if: github.repository == 'saifsiddiqui59/RetailGrowthAI' && github.ref == 'refs/heads/main' && github.event_name == 'push'
+  refresh-native-cpu-zip:
+    if: github.repository == 'saifsiddiqui59/RetailGrowthAI' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
     environment: dev
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     permissions:
       contents: read
       id-token: write
     env:
-      RGAI_DEV_RG: rg-retailgrowth-dev
-      RGAI_F4_APP: rgai-dev-f4cpu-d4e5ddbd
-      RGAI_F4_STORAGE: rgaid4e5ddbdf0d21d96
-      AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      RGAI_F4_RELEASE_CONFIRM: ${{ inputs.confirm }}
+      RGAI_REVIEWED_MAIN_SHA: ${{ inputs.reviewed_main_sha }}
+      RGAI_F4_PREVIOUS_SHA: ${{ inputs.expected_previous_sha256 }}
+      PYTHONPATH: ${{ github.workspace }}/scripts/deploy:${{ github.workspace }}/ops/p0249-y1-cutover
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Login using exact protected DEV Azure OIDC
-        uses: azure/login@v3
-        with:
-          client-id: ${{ secrets.AZURE_CLIENT_ID }}
-          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
-          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-      - name: Verify pre-created isolated CPU worker stays OFF
+      - name: Validate exact main and explicit DEV native release
+        env:
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
-          test -n "$AZURE_SUBSCRIPTION_ID"
-          test "$(az account show --query id -o tsv)" = "$AZURE_SUBSCRIPTION_ID"
-          az resource show -g "$RGAI_DEV_RG" --resource-type Microsoft.Web/sites \
-              --name "$RGAI_F4_APP" --api-version 2024-11-01 \
-              -o json > "$RUNNER_TEMP/f4cpu-pre-app.json"
-          az functionapp config appsettings list -g "$RGAI_DEV_RG" \
-              -n "$RGAI_F4_APP" -o json > "$RUNNER_TEMP/f4cpu-pre-settings.json"
-          python3 - <<'PY'
-          import os,json,pathlib
-          root=pathlib.Path(os.environ['RUNNER_TEMP'])
-          app=json.loads((root/'f4cpu-pre-app.json').read_text())
-          settings={x.get('name'):x.get('value') for x in json.loads((root/'f4cpu-pre-settings.json').read_text())}
-          tags={str(k).lower():str(v).lower() for k,v in (app.get('tags') or {}).items()}
-          config=(app.get('properties') or {}).get('functionAppConfig') or {}
-          scale=config.get('scaleAndConcurrency') or {}
-          if app.get('name')!='rgai-dev-f4cpu-d4e5ddbd' or tags.get('app')!='retailgrowthai' or tags.get('environment')!='dev' or tags.get('purpose')!='feature4-cpu-private-worker':
-              raise SystemExit('BLOCKED: foreign or untagged F4 DEV host')
-          if scale.get('maximumInstanceCount') != 1 or scale.get('instanceMemoryMB') != 2048:
-              raise SystemExit('BLOCKED: unsafe CPU worker scale')
-          if str(settings.get('RETAIL_FEATURE4_CPU_WORKER_ENABLED','')).lower()!='false' or str(settings.get('RETAIL_FEATURE4_CPU_RENDER_ENABLED','')).lower()!='false':
-              raise SystemExit('BLOCKED: existing worker is already enabled')
-          if 'RETAIL_SUPABASE_SERVICE_ROLE_KEY' in settings:
-              raise SystemExit('BLOCKED: protected worker credential remains after failed trigger rollback')
-          runtime=config.get('runtime') or {}
-          if runtime.get('name')!='python' or runtime.get('version')!='3.11':
-              raise SystemExit('BLOCKED: unexpected F4 Flex runtime')
-          print('PASS: exact protected DEV F4 CPU app verified OFF at 1x2048MiB')
-          PY
-          for queue in retail-feature4-cpu-render retail-feature4-cpu-render-poison; do
-            if ! az storage queue exists --name "$queue" --account-name "$RGAI_F4_STORAGE" --auth-mode login -o json > "$RUNNER_TEMP/f4cpu-queue-check.json" 2>/dev/null; then
-              echo 'BLOCKED: private queue unreadable; no ZIP deployment'; exit 3
-            fi
-            python3 - <<'PY'
-          import json,os,pathlib
-          d=json.loads((pathlib.Path(os.environ['RUNNER_TEMP'])/'f4cpu-queue-check.json').read_text())
-          if d.get('exists') is not True:
-              raise SystemExit('BLOCKED: required dedicated DEV F4 queue missing')
-          PY
-          done
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$RGAI_F4_RELEASE_CONFIRM" = YES-RETAILGROWTHAI-DEV-F4-NATIVE-REFRESH
+          [[ "$RGAI_REVIEWED_MAIN_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$RGAI_F4_PREVIOUS_SHA" =~ ^[0-9a-f]{64}$ ]]
+          test "$RGAI_REVIEWED_MAIN_SHA" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(gh api repos/saifsiddiqui59/RetailGrowthAI/git/ref/heads/main --jq .object.sha)" = "$GITHUB_SHA"
+          install -d -m 700 "$RUNNER_TEMP/f4-native-private"
       - name: Install pinned Node 22 and uv Python 3.11
         uses: actions/setup-node@v7
         with:
@@ -150,34 +123,85 @@ jobs:
           "$py" scripts/deploy/probe_feature4_cpu_native_index.py \
             --zip "$RUNNER_TEMP/rgai-f4cpu-sealed-private-worker.zip"
           # No archive artifact uploads or public/private source copying.
-          echo 'PASS: private F4 CPU ZIP sealed and import-indexed on exact runner' >> "$GITHUB_STEP_SUMMARY"
-      - name: Publish only to already-disabled isolated F4 DEV app
+          echo 'PASS: exact current-source native F4 ZIP sealed and import-indexed; no deployment yet' >> "$GITHUB_STEP_SUMMARY"
+      - name: Login using exact protected DEV Azure OIDC
+        uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Verify exact isolated idle host, closed render ingress and reviewed rollback ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          RETAIL_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.RETAIL_SUPABASE_SERVICE_ROLE_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(gh api repos/saifsiddiqui59/RetailGrowthAI/git/ref/heads/main --jq .object.sha)" = "$GITHUB_SHA"
+          python3 scripts/deploy/feature4_native_idle_release.py prepare \
+            --directory "$RUNNER_TEMP/f4-native-private" \
+            --zip "$RUNNER_TEMP/rgai-f4cpu-sealed-private-worker.zip"
+      - name: Publish exact reviewed ZIP only to existing idle isolated F4 DEV worker
+        id: publish
         uses: Azure/functions-action@c5060b3b8bb1ebbcb531abd00c822ecbaa8ea656
         with:
           app-name: rgai-dev-f4cpu-d4e5ddbd
           package: ${{ runner.temp }}/rgai-f4cpu-sealed-private-worker.zip
-      - name: Verify app identity and CPU worker stays disabled after ZIP publish
+      - name: Verify successful OneDeploy, exact active bytes and exclusive private index
+        id: verify
+        env:
+          AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          RETAIL_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.RETAIL_SUPABASE_SERVICE_ROLE_KEY }}
         shell: bash
         run: |
           set -euo pipefail
-          az resource show -g "$RGAI_DEV_RG" --resource-type Microsoft.Web/sites \
-            --name "$RGAI_F4_APP" --api-version 2024-11-01 -o json > "$RUNNER_TEMP/f4cpu-post-app.json"
-          az functionapp config appsettings list -g "$RGAI_DEV_RG" \
-            -n "$RGAI_F4_APP" -o json > "$RUNNER_TEMP/f4cpu-post-settings.json"
-          python3 - <<'PY'
-          import os,json,pathlib
-          root=pathlib.Path(os.environ['RUNNER_TEMP'])
-          app=json.loads((root/'f4cpu-post-app.json').read_text())
-          settings={x.get('name'):x.get('value') for x in json.loads((root/'f4cpu-post-settings.json').read_text())}
-          tags={str(k).lower():str(v).lower() for k,v in (app.get('tags') or {}).items()}
-          if (app.get('name')!='rgai-dev-f4cpu-d4e5ddbd'
-              or tags.get('purpose')!='feature4-cpu-private-worker'
-              or str(settings.get('RETAIL_FEATURE4_CPU_WORKER_ENABLED','')).lower()!='false'
-              or str(settings.get('RETAIL_FEATURE4_CPU_RENDER_ENABLED','')).lower()!='false'):
-              raise SystemExit('BLOCKED: post-package F4 worker identity or OFF flags mismatch')
-          if 'RETAIL_SUPABASE_SERVICE_ROLE_KEY' in settings:
-              raise SystemExit('BLOCKED: unexpected privileged worker secret after ZIP stage')
-          print('PASS: isolated CPU artifact staged with F4 triggers and customer render still OFF')
-          PY
-          rm -f "$RUNNER_TEMP/rgai-f4cpu-sealed-private-worker.zip"
-          echo 'Sealed native ZIP staged; service-role runtime settings, three trigger indexing, private MP4 and two-shop E2E still NOT completed.' >> "$GITHUB_STEP_SUMMARY"
+          umask 077
+          # The pinned Functions action reports successful platform deployment;
+          # sync metadata for the same app before verifying the live index.
+          test "$(az account show --query id -o tsv)" = "$AZURE_SUBSCRIPTION_ID"
+          url="https://management.azure.com/subscriptions/$AZURE_SUBSCRIPTION_ID/resourceGroups/rg-retailgrowth-dev/providers/Microsoft.Web/sites/rgai-dev-f4cpu-d4e5ddbd/syncfunctiontriggers?api-version=2024-11-01"
+          timeout --signal=TERM --kill-after=5s 60s az rest --method post --url "$url" --only-show-errors -o none >/dev/null 2>&1
+          python3 scripts/deploy/feature4_native_idle_release.py verify \
+            --directory "$RUNNER_TEMP/f4-native-private" \
+            --zip "$RUNNER_TEMP/rgai-f4cpu-sealed-private-worker.zip"
+      - name: Retain genuine active CPU release receipt only
+        uses: actions/upload-artifact@v4
+        with:
+          name: f4-active-cpu-release-receipt-${{ github.run_id }}
+          path: ${{ runner.temp }}/f4-native-private/active-cpu-release.json
+          retention-days: 14
+          if-no-files-found: error
+      - name: Verify rollback is safe after known successful publish and failed readback
+        if: failure() && steps.publish.outcome == 'success' && steps.verify.outcome == 'failure'
+        id: rollback-check
+        env:
+          AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          RETAIL_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.RETAIL_SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          python3 scripts/deploy/feature4_native_idle_release.py rollback-check \
+            --directory "$RUNNER_TEMP/f4-native-private" \
+            --zip "$RUNNER_TEMP/rgai-f4cpu-sealed-private-worker.zip"
+      - name: Restore exact prior verified ZIP only when rollback scope is confirmed
+        if: failure() && steps.rollback-check.outcome == 'success'
+        id: rollback
+        uses: Azure/functions-action@c5060b3b8bb1ebbcb531abd00c822ecbaa8ea656
+        with:
+          app-name: rgai-dev-f4cpu-d4e5ddbd
+          package: ${{ runner.temp }}/f4-native-private/previous.zip
+      - name: Verify restored package and unchanged closed ingress
+        if: failure() && steps.rollback.outcome == 'success'
+        env:
+          AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          RETAIL_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.RETAIL_SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          python3 scripts/deploy/feature4_native_idle_release.py verify-rollback \
+            --directory "$RUNNER_TEMP/f4-native-private" \
+            --zip "$RUNNER_TEMP/rgai-f4cpu-sealed-private-worker.zip"
+      - name: Delete private runner package bytes and local evidence
+        if: always()
+        shell: bash
+        run: |
+          rm -rf -- "$RUNNER_TEMP/f4-native-private"
+          rm -f -- "$RUNNER_TEMP/rgai-f4cpu-sealed-private-worker.zip" "$RUNNER_TEMP/f4cpu-zip-verification.json"

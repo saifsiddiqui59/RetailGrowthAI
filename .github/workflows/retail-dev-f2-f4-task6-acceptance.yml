@@ -188,6 +188,7 @@ jobs:
           gh api "repos/saifsiddiqui59/RetailGrowthAI/actions/runs/$RGAI_TASK5_RUN_ID/attempts/1/jobs?per_page=30" > "$RUNNER_TEMP/task5-jobs.json"
           [[ "$RGAI_TASK6_CPU_RUN_ID" =~ ^[1-9][0-9]{0,19}$ ]]
           gh api "repos/saifsiddiqui59/RetailGrowthAI/actions/runs/$RGAI_TASK6_CPU_RUN_ID" > "$RUNNER_TEMP/task6-cpu-run.json"
+          gh api "repos/saifsiddiqui59/RetailGrowthAI/actions/runs/$RGAI_TASK6_CPU_RUN_ID/attempts/1/jobs?per_page=30" > "$RUNNER_TEMP/task6-cpu-jobs.json"
           RGAI_TASK5_RUN_JSON="$RUNNER_TEMP/task5-run.json" RGAI_TASK5_JOBS_JSON="$RUNNER_TEMP/task5-jobs.json" python3 - <<'PY'
           import json, os
           from f4_task6_protected_acceptance import guard, validate_task5, read_receipt
@@ -206,6 +207,7 @@ jobs:
       - name: Validate active CPU release provenance
         env:
           RGAI_TASK6_CPU_RUN_JSON: ${{ runner.temp }}/task6-cpu-run.json
+          RGAI_TASK6_CPU_JOBS_JSON: ${{ runner.temp }}/task6-cpu-jobs.json
           RGAI_TASK6_CPU_RECEIPT: ${{ runner.temp }}/task6-cpu-release/active-cpu-release.json
         run: |
           python3 - <<'PY'
@@ -238,5 +240,6 @@ jobs:
           RGAI_TASK5_RUN_JSON: ${{ runner.temp }}/task5-run.json
           RGAI_TASK5_JOBS_JSON: ${{ runner.temp }}/task5-jobs.json
           RGAI_TASK6_CPU_RUN_JSON: ${{ runner.temp }}/task6-cpu-run.json
+          RGAI_TASK6_CPU_JOBS_JSON: ${{ runner.temp }}/task6-cpu-jobs.json
           RGAI_TASK6_CPU_RECEIPT: ${{ runner.temp }}/task6-cpu-release/active-cpu-release.json
         run: python3 -u tests/e2e/f4_task6_protected_acceptance.py

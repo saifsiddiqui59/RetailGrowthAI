@@ -109,18 +109,30 @@ class Task6(unittest.TestCase):
 
 
     def test_active_worker_release_not_offline_or_inert_stage(self):
-        run={**self.run_info,"path":t.CPU_RELEASE_PATH,"event":"push","head_sha":"a"*40}
+        run={**self.run_info,"path":t.CPU_RELEASE_PATH,"event":"workflow_dispatch","head_sha":"a"*40}
+        jobs={"total_count":1,"jobs":[{"name":t.CPU_RELEASE_JOB,"run_id":123,
+             "head_sha":"a"*40,"run_attempt":1,"status":"completed","conclusion":"success",
+             "steps":[{"name":name,"status":"completed","conclusion":"success"} for name in t.CPU_RELEASE_STEPS]}]}
         proof={"schema_version":1,"run_id":"123","source_sha":"a"*40,
                "worker_app":t.WORKER,"package_sha256":"b"*64,"deployment_storage_sha256":"c"*64,
                "blob_etag":"0x8ABC","blob_size":1000,"active_package_verified":True,"cpu_only_verified":True}
-        self.assertEqual(t.validate_worker_release(run,proof,"123"),proof)
-        for bad in ({"path":t.TASK5_PATH},{"conclusion":"failure"},{"event":"pull_request"},{"run_attempt":2}):
+        self.assertEqual(t.validate_worker_release(run,proof,"123",jobs),proof)
+        for bad in ({"path":t.TASK5_PATH},{"conclusion":"failure"},{"event":"pull_request"},{"event":"push"},{"run_attempt":2}):
             with self.assertRaises(RuntimeError):
-                t.validate_worker_release({**run,**bad},proof,"123")
+                t.validate_worker_release({**run,**bad},proof,"123",jobs)
+        for step in range(len(t.CPU_RELEASE_STEPS)):
+            invalid=copy.deepcopy(jobs)
+            invalid["jobs"][0]["steps"][step]["conclusion"]="skipped"
+            with self.assertRaisesRegex(RuntimeError,"CPU_RELEASE_EXECUTED_STEP_REQUIRED"):
+                t.validate_worker_release(run,proof,"123",invalid)
+        invalid=copy.deepcopy(jobs)
+        invalid["jobs"][0]["steps"].reverse()
+        with self.assertRaisesRegex(RuntimeError,"CPU_RELEASE_EXECUTED_STEP_REQUIRED"):
+            t.validate_worker_release(run,proof,"123",invalid)
         for bad in ({"active_package_verified":False},{"cpu_only_verified":1},{"schema_version":True},
                     {"worker_app":"legacy-worker"},{"blob_size":0},{"blob_size":t.MAX_CPU_PACKAGE_BYTES+1},{"blob_etag":"unknown"}):
             with self.assertRaises(RuntimeError):
-                t.validate_worker_release(run,{**proof,**bad},"123")
+                t.validate_worker_release(run,{**proof,**bad},"123",jobs)
 
     def test_render_receipts_require_one_actual_usage_reservation(self):
         import json
