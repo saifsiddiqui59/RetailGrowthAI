@@ -5,8 +5,14 @@ select (:'HOST'='127.0.0.1' and :'PORT'='54322' and :'DBNAME'='postgres') as dis
 \else
 select 1/0;
 \endif
+select to_regclass('retail_private.credit_controls') is null as credit_missing \gset
+\if :credit_missing
 \i supabase/candidates/feature1_credit_pilot_20261129.sql
+\endif
+select to_regclass('retail_private.feature57_jobs') is null as coordinator_missing \gset
+\if :coordinator_missing
 \i supabase/candidates/feature57_credit_coordinator_20261129.sql
+\endif
 -- Disposable local Supabase only. No hosted writes. Storage rows and source
 -- digests are synthetic DB fixtures, not actual verified media.
 \set ON_ERROR_STOP on
@@ -120,6 +126,9 @@ begin
  if (select count(*) from retail_private.credit_reservations where job_id=j and operation='intelligent_edit' and state='RESERVED')<>1 then raise exception 'Credit hold not unique'; end if;
  claim:=retail_private.feature7_credit_claim(s,j); token:=(claim->>'attempt_token')::uuid;
  if token is null or retail_private.feature7_credit_claim(s,j) is not null then raise exception 'Claim not fenced'; end if;
+ update retail_private.credit_controls set enabled=false where shop_id=s;
+ if retail_private.feature7_credit_record_dispatch(s,j,token) then raise exception 'Dispatch during opt-out'; end if;
+ update retail_private.credit_controls set enabled=true where shop_id=s;
  if retail_private.feature7_credit_record_dispatch(s,j,gen_random_uuid())
  or not retail_private.feature7_credit_record_dispatch(s,j,token)
  or retail_private.feature7_credit_record_dispatch(s,j,token) then raise exception 'Dispatch not one-shot'; end if;

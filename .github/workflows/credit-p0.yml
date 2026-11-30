@@ -1,0 +1,108 @@
+name: Credit P0 consolidated security and E2E hardening
+on:
+  pull_request:
+    branches: [main]
+    paths: ['supabase/candidates/*credit*','tests/security/*credit*','frontend/e2e/**','docs/feature1/CREDIT_P0_RELEASE_20261130.md','.github/workflows/credit-p0.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  security:
+    name: P0 security and authorization
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: supabase/setup-cli@v3
+        with:
+          version: '2.84.2'
+      - run: supabase db start
+      - name: Tenant roles, grant/rate CAS, unsupported voiceover and quota
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 54322 -U postgres -d postgres -f tests/security/poster_feature1_credit_pilot_negative.sql
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 54322 -U postgres -d postgres -f tests/security/poster_feature1_feature57_credit_binding_negative.sql
+      - if: always()
+        run: supabase stop --no-backup
+  recovery:
+    name: P0 reliability, recovery and concurrent holds
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: supabase/setup-cli@v3
+        with:
+          version: '2.84.2'
+      - run: supabase db start
+      - name: Fenced attempts, lost ACK, refund, rollback and two-session overspend
+        env:
+          PGPASSWORD: postgres
+          PGHOST: 127.0.0.1
+          PGPORT: '54322'
+          PGDATABASE: postgres
+          PGUSER: postgres
+          RETAIL_DISPOSABLE_POSTGRES: '1'
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 -f tests/security/poster_feature1_feature57_coordinator_negative.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/security/poster_reel_intent_negative.sql
+          python3 tests/security/poster_reel_intent_concurrency.py
+      - if: always()
+        run: supabase stop --no-backup
+  cross-feature:
+    name: P0 cross-feature real SQL lifecycle suite (no model inference)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: supabase/setup-cli@v3
+        with:
+          version: '2.84.2'
+      - run: supabase db start
+      - name: F2 campaign and prompt, F3 poster/GPU metadata, F4 CPU, F5/F7 shared coordinator and signed F7 review
+        env:
+          PGPASSWORD: postgres
+          PGHOST: 127.0.0.1
+          PGPORT: '54322'
+          PGDATABASE: postgres
+          PGUSER: postgres
+        run: |
+          set -euo pipefail
+          for file in tests/security/poster_feature1_credit_pilot_negative.sql tests/security/poster_jobs_negative.sql tests/security/poster_feature3_gpu_output_cas_negative.sql tests/security/poster_feature1_f4_credit_integration.sql tests/security/poster_feature1_feature57_coordinator_negative.sql tests/security/feature7_credit_integration_negative.sql; do
+            psql -X -v ON_ERROR_STOP=1 -f "$file"
+          done
+      - if: always()
+        run: supabase stop --no-backup
+  browser:
+    name: P0 browser credit control regression
+    runs-on: ubuntu-24.04
+    container: mcr.microsoft.com/playwright:v1.56.1-noble
+    timeout-minutes: 18
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: /ms-playwright
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - working-directory: frontend
+        shell: bash
+        run: |
+          if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+      - working-directory: frontend/e2e
+        run: npm install --no-audit --no-fund
+      - working-directory: frontend/e2e
+        run: npx --no-install playwright test --config playwright.config.mjs platform-admin.spec.mjs campaign-journey.spec.mjs --grep credit
+      - working-directory: frontend/e2e
+        run: npx --no-install playwright test --config feature4-offline.playwright.config.mjs --grep credit

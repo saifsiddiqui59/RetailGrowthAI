@@ -177,7 +177,7 @@ create function public.retail_credit_reserve(p_shop uuid,p_actor uuid,p_operatio
 returns bigint language plpgsql security definer set search_path=''
 as $$
 begin
- if p_operation in ('premium_motion_second','intelligent_edit') then
+ if p_operation in ('premium_motion_second','intelligent_edit','voiceover') then
    raise exception 'Feature job requires atomic private binding' using errcode='42501'; end if;
  return retail_private.credit_reserve(p_shop,p_actor,p_operation,p_job,p_quantity);
 end $$;
@@ -185,7 +185,7 @@ create function public.retail_credit_finish(p_shop uuid,p_operation text,p_job u
 returns boolean language plpgsql security definer set search_path=''
 as $$
 begin
- if p_operation in ('premium_motion_second','intelligent_edit') then
+ if p_operation in ('premium_motion_second','intelligent_edit','voiceover') then
    raise exception 'Feature job requires atomic private settlement' using errcode='42501'; end if;
  return retail_private.credit_finish(p_shop,p_operation,p_job,p_success);
 end $$;
