@@ -1,0 +1,2 @@
+# F5 credit acceptance
+Owns only the credit integration acceptance layered on #1206 at 30a9a555. Reuses its real shared-credit bridge and native-intent transaction, no new ledger. Dedicated CI exercises native claim binding and disposable SQL for one-shot submission, private output metadata settlement, safe retry and unknown hold. No GPU or provider call. Actual hosted authorized admission, byte readback and worker deployment remain gated. Parent may continue independently; reconcile on latest parent before integration.

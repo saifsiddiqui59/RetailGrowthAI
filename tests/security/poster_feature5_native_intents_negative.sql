@@ -91,6 +91,14 @@ declare s constant uuid:='f5500000-0000-4000-8000-000000000013'; a constant uuid
 begin
  perform retail_private.feature57_admit(j,s,c,a,'premium_motion_second','f5500000-0000-4000-8000-000000000032',b);
  row:=retail_private.feature57_claim(s,j); tok:=(row->>'attempt_token')::uuid;
+ -- Before any submission intent, an authoritative retry keeps the same hold.
+ if not retail_private.feature5_finish_error(s,j,tok,b,'RETRYABLE',repeat('c',64)) then
+  raise exception 'Safe pre-submission retry denied'; end if;
+ if not exists(select 1 from retail_private.credit_reservations where job_id=j and state='RESERVED') then
+  raise exception 'Retry lost credit hold'; end if;
+ row:=retail_private.feature57_claim(s,j);
+ if row is null or (row->>'attempt_token')::uuid=tok then raise exception 'Retry reused old lease'; end if;
+ tok:=(row->>'attempt_token')::uuid;
  if not retail_private.feature5_record_submission(s,j,tok,b) then raise exception 'Initial submission missing'; end if;
  if not retail_private.feature5_finish_error(s,j,tok,b,'RETRYABLE',repeat('c',64)) then raise exception 'Unknown transition denied'; end if;
  if retail_private.feature57_claim(s,j) is not null
