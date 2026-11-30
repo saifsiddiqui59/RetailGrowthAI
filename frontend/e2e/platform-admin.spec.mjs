@@ -560,8 +560,9 @@ test('credit support reconciliation uses read-only exact receipt and period requ
 
 for (const width of [390,1280]) {
  test('credit rate update, refresh and panel layout at '+width+'px',async({page})=>{
-  await page.setViewportSize({width,height:900})
+  // Verify desktop login before narrowing to the intentionally collapsed mobile navigation.
   await loginAs(page,'ROOT')
+  await page.setViewportSize({width,height:900})
   const mutations=[]
   let rate=10
   await page.route(SUPABASE+'/rest/v1/rpc/retail_credit_admin_summary',route=>fulfill(route,creditFixture({rates:{campaign:rate,poster:5,premium_motion_second:15}})))
