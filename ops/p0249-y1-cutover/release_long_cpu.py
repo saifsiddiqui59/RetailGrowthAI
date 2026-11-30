@@ -143,7 +143,7 @@ def inspect_cpu_infra(env):
     require(env.get("GITHUB_ACTIONS")=="true" and
             env.get("GITHUB_REPOSITORY")=="saifsiddiqui59/RetailGrowthAI" and
             env.get("GITHUB_REF")=="refs/heads/main" and
-            env.get("GITHUB_EVENT_NAME") in ("push","workflow_dispatch") and
+            env.get("GITHUB_EVENT_NAME")=="workflow_dispatch" and
             env.get("GITHUB_SHA")==env.get("REVIEWED_MAIN_SHA") and
             re.fullmatch(r"[0-9a-f]{40}",env.get("GITHUB_SHA","")) is not None and
             env.get("RGAI_CPU_INFRA_INVENTORY_ONLY")=="YES",

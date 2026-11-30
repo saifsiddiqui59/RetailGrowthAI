@@ -141,7 +141,7 @@ class CpuReleaseTests(unittest.TestCase):
 
     def test_inventory_never_invokes_mutation_and_requires_exact_context(self):
         env={"GITHUB_ACTIONS":"true","GITHUB_REPOSITORY":"saifsiddiqui59/RetailGrowthAI",
-             "GITHUB_REF":"refs/heads/main","GITHUB_EVENT_NAME":"push",
+             "GITHUB_REF":"refs/heads/main","GITHUB_EVENT_NAME":"workflow_dispatch",
              "GITHUB_SHA":"a"*40,"REVIEWED_MAIN_SHA":"a"*40,
              "RGAI_CPU_INFRA_INVENTORY_ONLY":"YES","AZURE_SUBSCRIPTION_ID":SUB}
         with patch.object(m.h.guard,"group_scoped",return_value=SUB), \
@@ -156,3 +156,5 @@ class CpuReleaseTests(unittest.TestCase):
             arm.assert_not_called()
             with self.assertRaisesRegex(RuntimeError,"CPU_INVENTORY_SCOPE_INVALID"):
                 m.inspect_cpu_infra({**env,"GITHUB_EVENT_NAME":"pull_request"})
+            with self.assertRaisesRegex(RuntimeError,"CPU_INVENTORY_SCOPE_INVALID"):
+                m.inspect_cpu_infra({**env,"GITHUB_EVENT_NAME":"push"})
