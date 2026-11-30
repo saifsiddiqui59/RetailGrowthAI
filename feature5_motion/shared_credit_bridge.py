@@ -142,7 +142,7 @@ def native_claim_from_shared_coordinator(
         first = read()
         amount = verify_current_rights_and_budget(shop, job, attempt, approval, binding,
                     first["credit_reservation_id"])
-        if type(amount) is not str or not re.fullmatch(r"[0-9]{1,4}(?:\\.[0-9]{1,4})?", amount):
+        if type(amount) is not str or not re.fullmatch(r"[0-9]{1,4}(?:[.][0-9]{1,4})?", amount):
             raise ValueError("No authoritative reserved USD amount")
         usd = Decimal(amount)
         if not usd.is_finite() or not Decimal("0") < usd <= Decimal("1000"):
