@@ -252,8 +252,8 @@
       "checkpoint": {
         "owner": "manual-integration-chat-y1-cpu",
         "head_sha": "1ebc9586b634214522e62a384af183d3119bd6e1",
-        "ci_reported": "4/4 #46515811522, HTTP #46515811728, CPU #46515812056 passed; merged eddc002eed3b94def94779de1fceb7ccb1911363; main CI unverified",
-        "next_action": "Refresh open inventory; verify exact-main CI before protected dispatch. Owner reports GHCR secret added; live token verification and Tasks 3/4/5 pending.",
+        "ci_reported": "4/4 PR #46515811522 + HTTP #46515811728 + CPU #46515812056; merged eddc002eed3b94def94779de1fceb7ccb1911363; verified postmerge main #46517832315 4/4",
+        "next_action": "Owner dispatch existing consolidated protected main workflow with exact SHA and explicit Consumption approval; token and Tasks3/4/5 live acceptance pending. No replay.",
         "evidence_status": "worker-reported-unverified",
         "feature_done": false
       }
