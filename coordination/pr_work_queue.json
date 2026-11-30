@@ -13,11 +13,11 @@
     "main_merge": "manual-integration only"
   },
   "summary": {
-    "open_prs": 14,
+    "open_prs": 10,
     "by_feature": {
       "issue249": 4,
       "shared": 2,
-      "F5": 5,
+      "F5": 1,
       "F7": 1,
       "F3": 1,
       "F2-F4": 1
@@ -120,21 +120,22 @@
       "pr": 1206,
       "title": "feat(F5): consolidate GPU-off Wan, runtime, private jobs and F2/F3 producer integration",
       "feature": "F5",
-      "head_sha": "ee13228b43fc2fdea21480b44a9b1b693a26c80f",
+      "head_sha": "45e5f584e10b8575693c5df3edfb274a111e5a8a",
       "base_branch": "main",
       "work_owner": "manual-integration",
       "priority": "P0",
-      "phase": "in-progress",
-      "claim": {
-        "owner": "manual-integration-chat-feature5-native",
-        "head_sha": "ee13228b43fc2fdea21480b44a9b1b693a26c80f",
-        "claimed_at": "2026-11-30T20:00:59.975Z",
-        "expires_at": "2026-11-30T21:30:59.975Z"
-      },
+      "phase": "needs-triage",
+      "claim": null,
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1206",
       "checkpoint": {
-        "head_sha": "ee13228b43fc2fdea21480b44a9b1b693a26c80f",
-        "next_action": "Owner-directed single consolidated parent commit and complete GPU-off Feature5 acceptance, preserve protected live gates."
+        "recorded_at": "2026-11-30T20:03:18.795Z",
+        "owner": "manual-integration-chat-feature5-native",
+        "head_sha": "45e5f584e10b8575693c5df3edfb274a111e5a8a",
+        "commits_reported": 1,
+        "tests_reported": "Merged all four exact green child heads into parent and replaced credit-only workflow with full F5 source/media and actual disposable SQL query acceptance.",
+        "ci_reported": "All child CI passed before consolidation; new #46501824759 consolidated and #46501824739 mandatory queued",
+        "next_action": "Verify both exact-head runs. Review source combined diff and merge to main only if gates pass and latest-main compatibility confirmed. Protected runtime/actual hosted evidence still pending.",
+        "evidence_status": "worker-reported-unverified"
       }
     },
     {
@@ -194,90 +195,6 @@
         "evidence_status": "worker-reported-unverified",
         "ci_reported": "Prior rehearsal 46453331984 passed. New exact merged F7 predecessor release and wrong-receipt rollback rehearsal committed.",
         "next_action": "Verify new mandatory/rehearsal CI, then source merge; full F5 parent must merge before protected credit release. Live E2E deferred."
-      }
-    },
-    {
-      "pr": 1241,
-      "title": "feat(F5-A): current approved garment and first-frame source fence",
-      "feature": "F5",
-      "head_sha": "106fd3b219f4e2600f0d73d9126ff43d95ce6cdc",
-      "base_branch": "feat/f5-wan-native-offline-recovery-20261129",
-      "work_owner": "manual-integration",
-      "priority": "P0",
-      "phase": "in-progress",
-      "claim": {
-        "owner": "manual-integration-chat-feature5-native",
-        "head_sha": "106fd3b219f4e2600f0d73d9126ff43d95ce6cdc",
-        "claimed_at": "2026-11-30T20:00:59.975Z",
-        "expires_at": "2026-11-30T21:30:59.975Z"
-      },
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1241",
-      "checkpoint": {
-        "head_sha": "106fd3b219f4e2600f0d73d9126ff43d95ce6cdc",
-        "next_action": "Owner-directed single consolidated parent commit and complete GPU-off Feature5 acceptance, preserve protected live gates."
-      }
-    },
-    {
-      "pr": 1242,
-      "title": "feat(F5-C): current tenant private settlement read and review delivery",
-      "feature": "F5",
-      "head_sha": "2e1dd6957a9fb9da308b50e9ad1092c040e6787f",
-      "base_branch": "feat/f5-wan-native-offline-recovery-20261129",
-      "work_owner": "manual-integration",
-      "priority": "P0",
-      "phase": "in-progress",
-      "claim": {
-        "owner": "manual-integration-chat-feature5-native",
-        "head_sha": "2e1dd6957a9fb9da308b50e9ad1092c040e6787f",
-        "claimed_at": "2026-11-30T20:00:59.975Z",
-        "expires_at": "2026-11-30T21:30:59.975Z"
-      },
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1242",
-      "checkpoint": {
-        "head_sha": "2e1dd6957a9fb9da308b50e9ad1092c040e6787f",
-        "next_action": "Owner-directed single consolidated parent commit and complete GPU-off Feature5 acceptance, preserve protected live gates."
-      }
-    },
-    {
-      "pr": 1243,
-      "title": "feat(F5-D): bind reviewed OCI, model and runtime release evidence",
-      "feature": "F5",
-      "head_sha": "84828303e8e10d3ea667b35790d25a3240554d64",
-      "base_branch": "feat/f5-wan-native-offline-recovery-20261129",
-      "work_owner": "manual-integration",
-      "priority": "P0",
-      "phase": "in-progress",
-      "claim": {
-        "owner": "manual-integration-chat-feature5-native",
-        "head_sha": "84828303e8e10d3ea667b35790d25a3240554d64",
-        "claimed_at": "2026-11-30T20:00:59.975Z",
-        "expires_at": "2026-11-30T21:30:59.975Z"
-      },
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1243",
-      "checkpoint": {
-        "head_sha": "84828303e8e10d3ea667b35790d25a3240554d64",
-        "next_action": "Owner-directed single consolidated parent commit and complete GPU-off Feature5 acceptance, preserve protected live gates."
-      }
-    },
-    {
-      "pr": 1244,
-      "title": "fix(F5-E): enforce immutable native media and reviewed Feature4 handoff",
-      "feature": "F5",
-      "head_sha": "2a93bb59f46656d7eef9f6a6cd7a466c8908489e",
-      "base_branch": "feat/f5-wan-native-offline-recovery-20261129",
-      "work_owner": "manual-integration",
-      "priority": "P0",
-      "phase": "in-progress",
-      "claim": {
-        "owner": "manual-integration-chat-feature5-native",
-        "head_sha": "2a93bb59f46656d7eef9f6a6cd7a466c8908489e",
-        "claimed_at": "2026-11-30T20:00:59.975Z",
-        "expires_at": "2026-11-30T21:30:59.975Z"
-      },
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1244",
-      "checkpoint": {
-        "head_sha": "2a93bb59f46656d7eef9f6a6cd7a466c8908489e",
-        "next_action": "Owner-directed single consolidated parent commit and complete GPU-off Feature5 acceptance, preserve protected live gates."
       }
     },
     {
