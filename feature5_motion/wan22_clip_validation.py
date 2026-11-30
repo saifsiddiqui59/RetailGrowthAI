@@ -15,7 +15,7 @@ from pathlib import Path
 
 from .wan22_motion_adapter import WanShotPackage, WanCompatibilityError
 
-MAX_CLIP_BYTES = 80 * 1024 * 1024
+MAX_CLIP_BYTES = 50 * 1024 * 1024
 
 
 @dataclass(frozen=True)

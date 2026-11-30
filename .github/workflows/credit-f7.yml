@@ -1,0 +1,26 @@
+name: Credit integration F7 - private edit acceptance
+on:
+  pull_request:
+    branches: ['feat/f7-durable-private-review-20261130', main]
+    paths: ['supabase/candidates/feature7*','supabase/candidates/feature*credit*','tests/security/feature7*','.github/workflows/credit-f7.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  private-edit-credit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: supabase/setup-cli@v3
+        with:
+          version: '2.84.2'
+      - run: supabase db start
+      - name: Signed review, tenant, credit admission, fenced edit settlement
+        env:
+          PGPASSWORD: postgres
+        run: psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 54322 -U postgres -d postgres -f tests/security/feature7_credit_integration_negative.sql
+      - if: always()
+        run: supabase stop --no-backup

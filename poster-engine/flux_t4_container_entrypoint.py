@@ -16,7 +16,8 @@ from time import monotonic
 from uuid import UUID
 
 from ai_providers_v2 import InferenceJob, ProviderBlocked, _verified_png
-from gpu_worker_v2 import OfflineFluxKlein4B
+from gpu_worker_v2 import OfflineFluxKlein4B, ComfyFluxKlein4B, COMFY_MOUNT
+from flux_t4_snapshot import _load_strict_json
 
 MAX_JOB_BYTES = 4096
 MAX_SECONDS = 600
@@ -56,7 +57,7 @@ def _private_dir(value):
 def _read_job(path):
     if not path.is_absolute() or not path.is_file() or path.is_symlink() or path.stat().st_size > MAX_JOB_BYTES:
         raise ProviderBlocked("A bounded private job JSON file is required")
-    data = json.loads(path.read_text(encoding="utf-8"))
+    data = _load_strict_json(path.read_text(encoding="utf-8"))
     if (not isinstance(data, dict) or set(data) !=
         {"schema", "shop_id", "job_id", "capability", "prompt"}
         or data["schema"] != "retailgrowth.feature3.flux-single-sample.v1"
@@ -121,15 +122,70 @@ def run_one(*, weights, approval, request, output):
     return receipt
 
 
+def run_one_comfy(*, weights, approval, request, output):
+    """Explicit synthetic DEV canary, not the durable retailer queue worker.
+
+    Reuse the shared mounted ComfyUI model inventory. The canary does not
+    register media, claim actual CUDA proof, or publish anything. The
+    protected shared GPU admission authority is external and must serialize
+    Feature3 and Feature5 starts; environment flags are not a distributed lock.
+    """
+    if (os.environ.get("RETAIL_FEATURE3_GPU_ENABLED")!="1"
+            or os.environ.get("RETAIL_FEATURE3_COMFY_SHARED_MODELS_APPROVED")!="YES"
+            or os.environ.get("RETAIL_FEATURE3_FLUX_START_APPROVED")!="YES"
+            or os.environ.get("RETAIL_FEATURE35_EXCLUSIVE_ADMISSION_APPROVED")!="YES"):
+        raise ProviderBlocked("Explicit protected shared GPU canary gates absent")
+    worst=_verify_one_shot_budget()
+    if Decimal(worst)>Decimal("2.50"):
+        raise ProviderBlocked("Shared FLUX canary exceeds $2.50 estimate")
+    if Path(weights)!=Path(COMFY_MOUNT):
+        raise ProviderBlocked("Existing shared model mount required")
+    job=_read_job(Path(request))
+    path=Path(approval)
+    if (not path.is_absolute() or path.is_symlink() or not path.is_file()
+            or not 0<path.stat().st_size<=16384):
+        raise ProviderBlocked("Bounded reviewed runtime approval required")
+    approved=_load_strict_json(path.read_text(encoding="utf-8"))
+    if type(approved) is not dict or set(approved)!={
+            "comfy_revision","dependency_use_approved","private_container_isolation",
+            "readonly_mount_verified","synthetic_dev_canary_only"} or approved.get(
+            "synthetic_dev_canary_only") is not True:
+        raise ProviderBlocked("Synthetic DEV-only reviewed runtime required")
+    dest=_private_dir(output)
+    worker=ComfyFluxKlein4B(comfy_root="/opt/ComfyUI",model_root=weights,
+                          runtime_approval=approved,width=512,height=512,
+                          timeout_seconds=MAX_SECONDS-10)
+    t0=monotonic()
+    payload=_verified_png(worker(job,{}))
+    seconds=monotonic()-t0
+    if seconds>MAX_SECONDS:
+        raise ProviderBlocked("ComfyUI exceeded the approved canary deadline")
+    with (dest/"flux-unreviewed.png").open("xb") as fd:
+        fd.write(payload)
+    receipt={"schema":"retailgrowth.feature3.comfyui-dev-canary.v1",
+        "shop_id":job.shop_id,"job_id":job.job_id,
+        "image_sha256":sha256(payload).hexdigest(),"image_size":len(payload),
+        "inference_seconds":round(seconds,3),"generation_executed":True,
+        "runtime_reported_cuda_device":True,"actual_cuda_verified":False,
+        "model_receipt":worker.model_receipt,"human_reviewed":False,
+        "registered_private_media":False,"commercial_publishing_allowed":False,
+        "operator_estimated_max_process_compute_usd":worst}
+    with (dest/"unreviewed-receipt.json").open("x",encoding="utf-8") as fd:
+        json.dump(receipt,fd,indent=2)
+    return receipt
+
+
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument("--runtime",choices=("comfyui","diffusers"),default="diffusers")
     parser.add_argument("--weights", type=Path, required=True)
     parser.add_argument("--approval", type=Path, required=True)
     parser.add_argument("--request", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     a = parser.parse_args()
-    print(json.dumps(run_one(weights=a.weights, approval=a.approval,
-                             request=a.request, output=a.output)))
+    runner=run_one_comfy if a.runtime=="comfyui" else run_one
+    print(json.dumps(runner(weights=a.weights, approval=a.approval,
+                            request=a.request, output=a.output)))
     return 0
 
 

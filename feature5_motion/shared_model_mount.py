@@ -194,6 +194,29 @@ def _checked_stat(fd, relative, expected_size):
     return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
 
 
+def _mounted_identity_snapshot(root):
+    """Pin every named checkpoint and ancestor for a complete local scan."""
+    base = Path(root)
+    directories = {base}
+    files = {}
+    for relative, (size, _, _) in EXPECTED.items():
+        path = base / relative
+        directories.update(parent for parent in path.parents if parent == base or base in parent.parents)
+        fd = _open_model_fd(root, relative)
+        try:
+            files[relative] = _checked_stat(fd, relative, size)
+        finally:
+            os.close(fd)
+    directory_ids = {}
+    for directory in directories:
+        info = directory.stat(follow_symlinks=False)
+        if not stat.S_ISDIR(info.st_mode):
+            raise PreflightError("Mounted checkpoint ancestor changed")
+        directory_ids[directory] = (info.st_dev, info.st_ino, info.st_mode,
+                                    info.st_mtime_ns, info.st_ctime_ns)
+    return files, directory_ids
+
+
 def check_mounted_files(root):
     """Cheap, optional filesystem STAT check only; no large file re-read."""
     base = Path(root)
@@ -224,11 +247,17 @@ def verify_mounted_sha256(root):
     from CI, GPU start, metadata preflight or a paid cloud operation.
     """
     check_mounted_files(root)  # preserve current parent symlink/hardlink guards
+    try:
+        initial_files, initial_dirs = _mounted_identity_snapshot(root)
+    except OSError as exc:
+        raise PreflightError("Mounted model snapshot unavailable") from exc
     verified = {}
     for relative, (expected_size, expected_digest, _) in EXPECTED.items():
         fd = _open_model_fd(root, relative)
         try:
             original = _checked_stat(fd, relative, expected_size)
+            if original != initial_files[relative]:
+                raise PreflightError("Mounted model changed before SHA-256 scan: " + relative)
             digest = sha256()
             total = 0
             while True:
@@ -248,6 +277,14 @@ def verify_mounted_sha256(root):
             raise PreflightError("Mounted model read failed: " + relative) from exc
         finally:
             os.close(fd)
+    # A descriptor can remain valid after its named path is replaced. Also
+    # reject a previously hashed checkpoint changing while later files scan.
+    try:
+        final_files, final_dirs = _mounted_identity_snapshot(root)
+    except OSError as exc:
+        raise PreflightError("Mounted model snapshot unavailable after scan") from exc
+    if final_files != initial_files or final_dirs != initial_dirs:
+        raise PreflightError("Mounted model or ancestor changed during complete SHA-256 scan")
     return verified
 
 

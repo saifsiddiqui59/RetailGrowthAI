@@ -17,7 +17,7 @@ from .wan22_motion_adapter import WanShotPackage, WanCompatibilityError, PROVIDE
 from .wan22_clip_validation import NativeClipInspection, inspect_native_mp4
 from .wan22_feature4_handoff import RECEIPT_KEYS
 
-MAX_MEDIA = 80 * 1024 * 1024
+MAX_MEDIA = 50 * 1024 * 1024
 BUCKET = "retailgrowth-media"
 
 

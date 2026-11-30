@@ -127,6 +127,49 @@ class GPUServiceTransportTests(unittest.TestCase):
                 reader(self.shop,self.job,self.token)
             self.store.db.request.assert_called_once()
 
+    def test_vton_reserve_and_read_use_real_service_transport(self):
+        from io import BytesIO
+        from copy import deepcopy
+        pin=self._manifest()
+        calls=[]
+        class Response(BytesIO):
+            pass
+        def transport(req,timeout):
+            self.assertEqual(timeout,10)
+            self.assertEqual(req.get_method(),"POST")
+            self.assertEqual(req.get_header("Apikey"),"sb_secret_test_backend")
+            self.assertIsNone(req.get_header("Authorization"))
+            payload=json.loads(req.data)
+            calls.append(req.full_url)
+            if req.full_url.endswith("/rpc/feature3_reserve_vton_job"):
+                self.assertEqual(payload["p_manifest"],pin)
+                self.assertEqual(payload["p_shop_id"],self.shop)
+                self.assertEqual(payload["p_actor_id"],self.actor)
+                return Response(json.dumps({"shop_id":self.shop,"job_id":self.job,
+                    "reservation_id":self.reservation,"reserved_usd":"0.050000",
+                    "status":"QUEUED","gpu_started":False}).encode())
+            self.assertTrue(req.full_url.endswith("/rpc/feature3_read_vton_pin"))
+            self.assertEqual(payload,{"p_shop_id":self.shop,"p_job_id":self.job,
+                                     "p_claim_token":self.token})
+            return Response(json.dumps({"shop_id":self.shop,"job_id":self.job,
+                    "claim_token":self.token,"attempt":1,"manifest":pin}).encode())
+        actual=Feature3GPUServiceStore("https://fixture.supabase.co",
+            "sb_secret_test_backend",transport=transport)
+        receipt=actual.reserve(shop_id=self.shop,actor_id=self.actor,design_id=self.design,
+            revision=1,design_sha256="a"*64,request_id=self.request_id,
+            upper_cost_usd="0.05",trusted_vton_manifest=pin)
+        self.assertEqual(receipt["job_id"],self.job)
+        readers={key:Mock() for key in ("read_asset","authorize_asset",
+            "read_private_bytes","read_garment_metadata","read_model","read_review")}
+        manifest,_=actual.try_on_reference_reader(readers)(self.shop,self.job,self.token)
+        self.assertEqual(manifest,pin)
+        self.assertEqual(len(calls),2)
+        for rpc in ("rpc/feature3_reserve_vton_job","rpc/feature3_read_vton_pin"):
+            for method in ("GET","PATCH","DELETE"):
+                with self.assertRaises(ValueError):
+                    actual.db.request(rpc,method=method)
+        self.assertEqual(len(calls),2)
+
     def test_claim_first_attempt_and_fencing(self):
         self.store.db.request.return_value = {
             "shop_id":self.shop,"job_id":self.job,"attempt":1,

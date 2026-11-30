@@ -14,7 +14,32 @@ on:
       - 'poster-engine/feature3*'
       - 'azure-functions/campaign-api/feature3*'
       - 'supabase/migrations/*feature3*'
+      - 'supabase/candidates/*feature3*'
+      - 'supabase/proposals/*feature3*'
+      - 'infra/azure/feature3-comfyui/**'
+      - 'scripts/ops/feature3*'
+      - 'poster-engine/gpu_worker_v2.py'
+      - 'poster-engine/flux_t4_container_entrypoint.py'
+      - 'azure-functions/campaign-api/admin_store.py'
   workflow_dispatch:
+    inputs:
+      release_mode:
+        description: "Default source and container validation; protected DEV apply only after separate release review"
+        type: choice
+        default: source
+        options: [source, YES-F3-DEV-APPLY]
+      reviewed_main_sha:
+        type: string
+        required: false
+      reviewed_bundle_sha256:
+        type: string
+        required: false
+      reviewed_history_sha256:
+        type: string
+        required: false
+      verified_backup_reference:
+        type: string
+        required: false
 permissions:
   contents: read
 concurrency:
@@ -470,10 +495,58 @@ jobs:
           PY
       - name: Source checkpoint only
         run: echo 'SOURCE_TESTS_PASS; HOSTED_ACCEPTANCE=NOT_RUN; GPU=OFF' >> "$GITHUB_STEP_SUMMARY"
+  container-build:
+    name: E — actual CUDA-target ComfyUI image build and CPU graph smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build and smoke candidate without GPU, secrets or registry push
+        shell: bash
+        run: bash infra/azure/feature3-comfyui/build-ci-candidate.sh
+  db-release-plan:
+    name: F — exact Feature3 database release bundle fingerprint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Validate immutable transactional bundle (no hosted connection)
+        run: python3 scripts/ops/feature3_dev_candidate_release.py | tee -a "$GITHUB_STEP_SUMMARY"
+  protected-db-release:
+    name: F protected — apply reviewed DEV database bundle
+    needs: [a-python, a, b, c, d, container-build, db-release-plan]
+    if: >-
+      github.repository == 'saifsiddiqui59/RetailGrowthAI' &&
+      github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_dispatch' &&
+      inputs.release_mode == 'YES-F3-DEV-APPLY'
+    environment: dev
+    concurrency:
+      group: rgai-dev-supabase-migration
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Apply only exact approved DEV bundle, verify ACL and migration ledger
+        env:
+          F3_CONFIRM: ${{ inputs.release_mode }}
+          F3_MAIN_SHA: ${{ inputs.reviewed_main_sha }}
+          F3_BUNDLE_SHA: ${{ inputs.reviewed_bundle_sha256 }}
+          F3_HISTORY_SHA: ${{ inputs.reviewed_history_sha256 }}
+          F3_BACKUP_REF: ${{ inputs.verified_backup_reference }}
+          RETAIL_SUPABASE_DB_URL: ${{ secrets.RETAIL_SUPABASE_DB_URL }}
+        run: python3 scripts/ops/feature3_dev_candidate_release.py --apply
   summary:
-    name: Workstream acceptance summary (hosted not run)
+    name: Consolidated acceptance summary (source, image and protected DB)
     if: always()
-    needs: [a-python, a, b, c, d]
+    needs: [a-python, a, b, c, d, container-build, db-release-plan, protected-db-release]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     env:
@@ -482,6 +555,10 @@ jobs:
       B: ${{ needs.b.result }}
       C: ${{ needs.c.result }}
       D: ${{ needs.d.result }}
+      IMAGE: ${{ needs.container-build.result }}
+      DB_PLAN: ${{ needs.db-release-plan.result }}
+      DB_RELEASE: ${{ needs.protected-db-release.result }}
+      MODE: ${{ inputs.release_mode || 'source' }}
     steps:
       - name: Record actual job outcomes and distinct hosted gate
         shell: bash
@@ -496,7 +573,11 @@ jobs:
             echo "| B product and model library | $B | NOT RUN |"
             echo "| C queue and security | $C | NOT RUN |"
             echo "| D cross-feature and usage | $D | NOT RUN |"
-            echo '| E GPU generation and virtual try-on | NOT RUN | GPU OFF |'
+            echo "| E CUDA-target container candidate build | $IMAGE | GPU OFF |"
+            echo "| F database candidate validation | $DB_PLAN | Protected release: $DB_RELEASE |"
+            echo '| Actual GPU generation and virtual try-on | NOT RUN | GPU OFF |'
             echo 'A green source workflow is not hosted acceptance or feature DONE. Required live tests remain in the workstream acceptance plan.'
           } >> "$GITHUB_STEP_SUMMARY"
           test "$A_PYTHON" = success && test "$A" = success && test "$B" = success && test "$C" = success && test "$D" = success
+          test "$IMAGE" = success && test "$DB_PLAN" = success
+          if [ "$MODE" = YES-F3-DEV-APPLY ]; then test "$DB_RELEASE" = success; else test "$DB_RELEASE" = skipped; fi

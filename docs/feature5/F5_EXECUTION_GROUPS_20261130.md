@@ -1,0 +1,38 @@
+# F5 consolidated execution groups — 2026-11-30
+
+Source baseline PR #1206 head a2a239f765fc1f7ad659b36417873469ef7839d8, CI 46374303263 successful. All 22 original F5 IDs preserved; statuses below describe source or external acceptance, not integrated DONE. Group tasks can advance in independent file scopes; actual parallel agents are not claimed. One consolidated PR/CI, no alternate wallet, GPU OFF.
+
+| Group | Task IDs | Current evidence | Remaining acceptance and ownership |
+|---|---|---|---|
+| A — editorial/media | 01,02 | original F2 producer on main, F5 tests in PR | verify actual 15/30/60 Node runs without skips; merge source |
+| A — retailer rights | 03,04,05 | F3 private resolver and staged image bridge; original-byte demo bridge | F3 owner actual worn SKU, signed likeness/commercial rights and current private hash, hosted lease |
+| B — native engine | 06 | native compiler and strict Wan2.2 claim | deploy distinct provider, never legacy Wan2.7 |
+| B — authorization | 07,08 | shared F1 coordinator and native claim/rights guard | authoritative hosted JWT roles, signed approval and separate USD authorization; no duplicate credit system |
+| B — durable work | 09,10 | atomic SQL intent and worker adapter; UNKNOWN holds | guarded release, real queue/outbox registration, duplicate and lost-ACK acceptance |
+| C — delivery | 11,12 | private import, real byte verification and settlement adapters | actual storage client, signed URL/RLS two-shop acceptance and revocation |
+| D — runtime | 13,14,15 | reviewed source/build guards, shared model mount, cost preflight | immutable reviewed OCI CUDA/ABI/SBOM/licence, full six-model hash readback, protected real Comfy object_info |
+| D — budget | 16 | offline cost guards; GPU OFF | operator-approved capped spend, provider-side teardown; do not activate without explicit approval |
+| E — output | 17,18,19 | CPU-only native acceptance and F4 review handoff | genuine five-second Wan MP4, independent human QA, native clip included in F4 final reel |
+| F — release | 20,21,22 | Y1 owned by separate workstream, F5 PR open | real two-shop E2E, verified Y1 integration, exact-head 4/4 and fresh postmerge main 4/4; canonical receipts |
+
+## Batch boundaries
+- A: restore actual F3 original-byte demo producer contract (no new external downloads or customer media).
+- B/C: maintain existing shared worker and align native intake/inspection/import to existing 50 MiB bucket. Next: service-owned guarded job admission/queue and narrow DB access, coordinated with F1/F4/Y1.
+- D: recover read-only pricing and external quote evaluation, conservative upward rounding and CPU-first delivery routing; no spend action.
+- E: restore strict fail-on-skip four real CPU FFmpeg test runner via existing media CI discovery. Synthetic output not native AI proof.
+- F: no manual release or independent approval bypass, no PROD/WineShopPOS. Use existing feature PR, no new tiny workflow. Final status after CI evidence.
+
+### Worker continuation batch
+Previous 64-file source batch passed 46376381439. Group B/C/E worker restart-safe read-only history to scoped actual native inspection and private settlement composition now implemented; no credit-specific files changed because #1228/#1235 own them. Actual narrow runtime permissions, authenticated queue admission, protected output ownership, signed hosted delivery and genuine motion remain required.
+
+### Group D mount identity hardening
+Full six-file readback now fences the entire named checkpoint tree, including earlier hashes changing during a later read. Two small synthetic regressions; actual protected original weights remain unverified. No activation or new workflow.
+
+### Group C review delivery
+Source-only adapter now binds user JWT, current review role and settled private asset to the existing 60-second signer; six offline denial/positive tests. Hosted handler and real cross-tenant/revocation tests still required.
+
+### Group C storage transport
+Concrete private upload and byte-stream callbacks now implemented and covered by seven offline tests, using existing bucket and guard, no new ledger. Real authorized worker deployment and hosted acceptance remain pending. Shared credit P0 #1235 merged; child #1228 remains credit-owned.
+
+### Worker-to-Storage binding
+Group B/C composition uses exact durable import digest and current rights/lease at every Storage boundary. No duplicate ledger, no new public route. Actual trusted runtime configuration and hosted acceptance still pending.

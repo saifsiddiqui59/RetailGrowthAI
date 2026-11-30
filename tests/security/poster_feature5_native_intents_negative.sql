@@ -57,10 +57,11 @@ begin
  then raise exception 'Import CAS invalid'; end if;
  if retail_private.feature5_settle_private(s,j,tok,b,asset,hash,1000,evidence) then raise exception 'Settled absent private media'; end if;
  -- Disposable metadata only; not actual Storage byte readback.
- insert into storage.objects(bucket_id,name) values('retailgrowth-media',path);
+ insert into storage.objects(bucket_id,name,metadata) values('retailgrowth-media',path,'{"mimetype":"video/mp4","size":1000}');
  insert into public.media_assets(id,shop_id,created_by,storage_bucket,object_path,mime_type,source)
  values(asset,s,a,'retailgrowth-media',path,'video/mp4','GENERATED');
  if retail_private.feature5_settle_private(s,j,tok,b,asset,repeat('d',64),1000,evidence)
+ or retail_private.feature5_settle_private(s,j,tok,b,asset,hash,1001,evidence)
  or retail_private.feature5_settle_private(s,j,tok,b,asset,hash,52428801,evidence)
  or not retail_private.feature5_settle_private(s,j,tok,b,asset,hash,1000,evidence)
  then raise exception 'Invalid private settlement'; end if;
@@ -91,7 +92,6 @@ declare s constant uuid:='f5500000-0000-4000-8000-000000000013'; a constant uuid
 begin
  perform retail_private.feature57_admit(j,s,c,a,'premium_motion_second','f5500000-0000-4000-8000-000000000032',b);
  row:=retail_private.feature57_claim(s,j); tok:=(row->>'attempt_token')::uuid;
- -- Before any submission intent, an authoritative retry keeps the same hold.
  if not retail_private.feature5_finish_error(s,j,tok,b,'RETRYABLE',repeat('c',64)) then
   raise exception 'Safe pre-submission retry denied'; end if;
  if not exists(select 1 from retail_private.credit_reservations where job_id=j and state='RESERVED') then
@@ -100,7 +100,16 @@ begin
  if row is null or (row->>'attempt_token')::uuid=tok then raise exception 'Retry reused old lease'; end if;
  tok:=(row->>'attempt_token')::uuid;
  if not retail_private.feature5_record_submission(s,j,tok,b) then raise exception 'Initial submission missing'; end if;
- if not retail_private.feature5_finish_error(s,j,tok,b,'RETRYABLE',repeat('c',64)) then raise exception 'Unknown transition denied'; end if;
+ update retail_private.credit_controls set enabled=false where shop_id=s;
+ if retail_private.feature5_current_claim(s,j,tok,b) is not null
+ or retail_private.feature5_record_submission(s,j,tok,b)
+ or retail_private.feature5_record_import(s,j,tok,b,s::text||'/renders/'||j::text||'/'||tok::text||'.mp4',repeat('b',64))
+ or retail_private.feature5_finish_error(s,j,gen_random_uuid(),b,'FAILED',repeat('c',64))
+ then raise exception 'Rollback or stale token fence bypassed'; end if;
+ if not retail_private.feature5_finish_error(s,j,tok,b,'RETRYABLE',repeat('c',64)) then raise exception 'Unknown transition denied during opt-out'; end if;
+ update retail_private.credit_controls set enabled=true where shop_id=s;
+ if not exists(select 1 from retail_private.feature57_attempt_history where job_id=j and attempt_token=tok and outcome='UNKNOWN') then
+ raise exception 'Unknown attempt audit missing'; end if;
  if retail_private.feature57_claim(s,j) is not null
  or not exists(select 1 from retail_private.feature57_jobs where id=j and status='UNKNOWN')
  or not exists(select 1 from retail_private.credit_reservations where job_id=j and state='RESERVED')

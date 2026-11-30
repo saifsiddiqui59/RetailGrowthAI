@@ -557,3 +557,40 @@ test('credit support reconciliation uses read-only exact receipt and period requ
  await support.getByRole('button',{name:'Reconcile current credit period'}).click()
  await expect(support.getByText(/Wallet totals reconcile/)).toBeVisible()
 })
+
+for (const width of [390,1280]) {
+ test('credit rate update, refresh and panel layout at '+width+'px',async({page})=>{
+  // Verify desktop login before narrowing to the intentionally collapsed mobile navigation.
+  await loginAs(page,'ROOT')
+  await page.setViewportSize({width,height:900})
+  const mutations=[]
+  let rate=10
+  await page.route(SUPABASE+'/rest/v1/rpc/retail_credit_admin_summary',route=>fulfill(route,creditFixture({rates:{campaign:rate,poster:5,premium_motion_second:15}})))
+  await page.route(SUPABASE+'/rest/v1/rpc/retail_credit_admin_set_rate',route=>{
+   const body=route.request().postDataJSON()
+   expect(body).toEqual({p_operation:'campaign',p_expected:10,p_credits:11,p_reason:'Synthetic approved rate update'})
+   mutations.push(body);rate=11;return fulfill(route,true)
+  })
+  await page.goto('/platform-admin')
+  await page.getByRole('table').getByRole('button',{name:'Manage plan'}).click()
+  const panel=page.getByRole('region',{name:'AI credit pilot'})
+  await panel.getByRole('button',{name:'View AI credits'}).click()
+  await expect(panel.getByText('40 available credits')).toBeVisible()
+  const update=panel.getByRole('button',{name:'Update rate'})
+  await expect(update).toBeDisabled()
+  await panel.getByLabel('Rate operation').selectOption('campaign')
+  await panel.getByLabel('New credit rate').fill('11')
+  await panel.getByLabel('Credit audit reason').fill('Synthetic approved rate update')
+  await update.click()
+  await expect(panel.getByText('campaign: 11 credits',{exact:true})).toBeVisible()
+  expect(mutations).toHaveLength(1)
+  await panel.getByRole('button',{name:'Refresh credit information'}).click()
+  await expect(panel.getByText('campaign: 11 credits',{exact:true})).toBeVisible()
+  const layout=await panel.evaluate(el=>({panel:el.getBoundingClientRect().width,client:el.clientWidth,scroll:el.scrollWidth,viewport:document.documentElement.clientWidth,document:document.documentElement.scrollWidth}))
+  expect(layout.scroll).toBeLessThanOrEqual(layout.client+1)
+  expect(layout.document).toBeLessThanOrEqual(layout.viewport+1)
+  await panel.getByRole('button',{name:'Hide AI credits'}).click()
+  await expect(panel.getByRole('button',{name:'View AI credits'})).toBeVisible()
+  expect(mutations).toHaveLength(1)
+ })
+}

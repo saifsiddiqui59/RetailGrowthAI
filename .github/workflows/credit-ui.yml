@@ -1,0 +1,56 @@
+name: Credit UI - browser and disposable ledger acceptance
+on:
+  pull_request:
+    branches: [main]
+    paths: ['frontend/src/features/subscription/**','frontend/e2e/**','supabase/candidates/feature1*credit*','tests/security/poster_feature1*','.github/workflows/credit-ui.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    container: mcr.microsoft.com/playwright:v1.56.1-noble
+    timeout-minutes: 18
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: /ms-playwright
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Install frontend dependencies using existing Part 1 lockfile policy
+        working-directory: frontend
+        shell: bash
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci --no-audit --no-fund
+          else
+            echo "::warning::frontend/package-lock.json not committed; using npm install until lockfile is reviewed"
+            npm install --no-audit --no-fund
+          fi
+      - run: npm install --no-audit --no-fund
+        working-directory: frontend/e2e
+      - run: npx playwright test --config playwright.config.mjs platform-admin.spec.mjs campaign-journey.spec.mjs --grep credit
+        working-directory: frontend/e2e
+      - run: npx playwright test --config feature4-offline.playwright.config.mjs --grep credit
+        working-directory: frontend/e2e
+  ledger:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: supabase/setup-cli@v3
+        with:
+          version: '2.84.2'
+      - run: supabase db start
+      - name: Real local wallet, quota, refund and tenant assertions
+        env:
+          PGPASSWORD: postgres
+        run: psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 54322 -U postgres -d postgres -f tests/security/poster_feature1_credit_pilot_negative.sql
+      - if: always()
+        run: supabase stop --no-backup

@@ -17,7 +17,7 @@ jobs:
       - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884
         with:
           version: '0.13.1'
-      - run: uv run --project ai-agents --with pytest --with 'Pillow==13.0.0' -- python -m pytest -q tests/ai/test_feature5_shared_credit_bridge.py
+      - run: uv run --project ai-agents --with pytest --with 'Pillow==13.0.0' -- python -m pytest -q tests/ai/test_feature5_shared_credit_bridge.py tests/ai/test_feature5_native_worker_coordinator.py tests/ai/test_feature5_native_private_storage.py
   durable-credit:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
