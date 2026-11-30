@@ -12,6 +12,7 @@ prepared SHA256 plus reviewed Feature3 reference fingerprint.
 from __future__ import annotations
 
 from contextlib import contextmanager
+from copy import deepcopy
 from hashlib import sha256
 from io import BytesIO
 import os
@@ -46,6 +47,8 @@ def stage_approved_fashion_first_frame(
         not callable(verify_worker_job) or
         not callable(resolve_first_frame)):
         raise WanCompatibilityError("Feature3 current read-only bundle required")
+    original_manifest = deepcopy(expected_manifest)
+    expected_manifest = deepcopy(original_manifest)
     # A model-library photo next to a kurti photo is NOT a garment try-on.
     has_reviewed_worn_frame = (
         type(expected_manifest.get("model")) is dict and
@@ -63,6 +66,8 @@ def stage_approved_fashion_first_frame(
         current_readers=current_readers,
         verify_worker_job=verify_worker_job,
     )
+    if expected_manifest != original_manifest:
+        raise WanCompatibilityError("Feature3 approved source changed during resolution")
     frame=expected_manifest["sources"]["first_frame"]
     if (type(source) is not dict or
         source.get("shop_id") != expected_manifest.get("shop_id") or
@@ -98,6 +103,16 @@ def stage_approved_fashion_first_frame(
             prepared_bytes=result.getvalue()
     except (OSError,UnidentifiedImageError,Image.DecompressionBombError,ValueError) as exc:
         raise WanCompatibilityError("Unable to prepare authorized private first frame") from exc
+    # The actual approved garment/model/frame may have been revoked while
+    # Pillow prepared the portrait. Recheck the original exact source scope.
+    try:
+        ids=tuple(sorted({item["source_asset_id"] for item in
+            original_manifest["sources"].values() if isinstance(item,dict)}))
+        if verify_worker_job(original_manifest["shop_id"],ids,
+                original_manifest["reference_fingerprint"]) is not True:
+            raise WanCompatibilityError("Feature3 source lease revoked during preparation")
+    except (KeyError,TypeError) as exc:
+        raise WanCompatibilityError("Incomplete approved Feature3 sources") from exc
     root=Path(private_job_dir)
     if root.is_symlink() or not root.is_dir():
         raise WanCompatibilityError("Missing non-symlink private leased work directory")

@@ -58,6 +58,8 @@ def preflight_real_cpu_model(model_dir: str, manifest_path: str) -> dict:
         "model_project": provenance["model_project"],
         "model_revision": provenance["model_revision"],
         "model_bin_sha256": provenance["model_bin_sha256"],
+        "model_manifest_sha256": provenance["model_manifest_sha256"],
+        "model_inventory_sha256": provenance["model_inventory_sha256"],
         "local_manifest_sha256_verified": True,
         "offline_cpu_int8_supported": True,
         "model_weights_actual_inference_executed": False,

@@ -18,7 +18,7 @@ jobs:
       github.repository == 'saifsiddiqui59/RetailGrowthAI' &&
       github.event_name == 'push' &&
       github.ref == 'refs/heads/main' &&
-      github.event.head_commit.message == 'ops(#249): owner-delegated Y1 denial media retry'
+      startsWith(github.event.head_commit.message, 'audit(dev): #249 CPU infrastructure discovery and release preflight')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -31,8 +31,10 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           pin() { test "$(git rev-parse "HEAD:$1")" = "$2"; }
-          pin .github/workflows/p0249-y1-worker-ownership-readonly.yml af895526e1520ca327be152a3e85f8d63fd02e3c
-          pin ops/p0249-y1-cutover/inspect_worker_ownership.py 2071f20040971adedbf9686a8be3405a021b75a8
+          pin .github/workflows/p0249-y1-worker-ownership-readonly.yml 3b117a2649e04d201c8b85c0db7ba1407bb4bb5d
+          pin ops/p0249-y1-cutover/release_long_cpu.py f608eee7c6ba81f3126e81d1d130a447909b6b6a
+          pin tests/infra/test_p0249_release_long_cpu.py 05b6213fee3d925553a076841e2afe0f3729b0cc
+          pin ops/p0249-y1-cutover/inspect_worker_ownership.py ef8a9795b1ac8c7c11342fe1fd6860325e5956b8
           pin ops/p0249-y1-cutover/inspect_azure_connections_readonly.py 73a6a51f429f37a92c3ef01d81de0bd22393bfe2
           pin ops/p0249-y1-cutover/retirement_gate.py 14506fd139a61b4850a32839615fd74b0f889c30
           pin tests/infra/test_p0249_worker_ownership_inventory.py 060e1381482d98472721d888d8e4b54a4bfac4cb
@@ -68,11 +70,13 @@ jobs:
           set -euo pipefail
           target=p0249-y1-worker-ownership-readonly.yml
           prior="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$target/runs?event=workflow_dispatch&per_page=100")"
-          jq -e '.total_count == 1 and (.workflow_runs | length == 1) and
-            (.workflow_runs[0] | .id == 46237445568 and .run_attempt == 1 and
-             .head_sha == "78778350e58451e89124c1eacaed57b71c2a1ee1" and
-             .event == "workflow_dispatch" and .status == "completed" and .conclusion == "success")' <<< "$prior" >/dev/null
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/46237445568/jobs?per_page=100" | jq -e '
+          jq -e '.total_count == 2 and (.workflow_runs | length == 2) and
+            ([.workflow_runs[] | .id] | sort) == [46237445568,46244543579] and
+            all(.workflow_runs[]; .run_attempt == 1 and .event == "workflow_dispatch" and
+              .status == "completed" and .conclusion == "success") and
+            any(.workflow_runs[]; .id == 46237445568 and .head_sha == "78778350e58451e89124c1eacaed57b71c2a1ee1") and
+            any(.workflow_runs[]; .id == 46244543579 and .head_sha == "4a5a1c6902af4101de51f85724b23c83faed203f")' <<< "$prior" >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/46244543579/jobs?per_page=100" | jq -e '
             [.jobs[] | select(.name=="inventory" and .conclusion=="success")] |
             length==1 and (.[0].steps |
               any(.[]; .name=="Inspect exact DEV sites and nine worker registrations (read only)" and .conclusion=="success"))' >/dev/null

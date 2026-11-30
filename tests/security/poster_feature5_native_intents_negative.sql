@@ -15,6 +15,9 @@ select to_regclass('retail_private.feature57_jobs') is null as missing_jobs \gse
 \endif
 \ir ../../supabase/candidates/feature5_native_intents_20261130.sql
 begin;
+\if :{?f5_review_query}
+select set_config('rgai.f5_review_query', :'f5_review_query', true) is not null as f5_query_supplied \gset
+\endif
 insert into auth.users(id,instance_id,aud,role,email,encrypted_password,created_at,updated_at)
 values('f5500000-0000-4000-8000-000000000001','00000000-0000-0000-0000-000000000000','authenticated','authenticated','native-f5-fixture@example.invalid','!',now(),now());
 set local role authenticated;
@@ -38,7 +41,7 @@ do $$
 declare s constant uuid:='f5500000-0000-4000-8000-000000000011'; a constant uuid:='f5500000-0000-4000-8000-000000000001'; c constant uuid:='f5500000-0000-4000-8000-000000000012';
  j constant uuid:='f5500000-0000-4000-8000-000000000021'; k constant uuid:='f5500000-0000-4000-8000-000000000022'; asset constant uuid:='f5500000-0000-4000-8000-000000000041';
  b constant text:=repeat('a',64); hash constant text:=repeat('b',64); evidence constant text:=repeat('c',64);
- row jsonb; tok uuid; path text;
+ row jsonb; tok uuid; path text; review record; matched bigint; review_query text;
 begin
  perform retail_private.feature57_admit(j,s,c,a,'premium_motion_second','f5500000-0000-4000-8000-000000000031',b);
  row:=retail_private.feature57_claim(s,j); tok:=(row->>'attempt_token')::uuid;
@@ -69,7 +72,28 @@ begin
  or not exists(select 1 from retail_private.credit_reservations where job_id=j and state='CHARGED')
  or not exists(select 1 from retail_private.feature5_native_intents where job_id=j and phase='SETTLED' and output_asset_id=asset)
  then raise exception 'Settlement replay or charge state invalid'; end if;
-end $$;
+ -- Dedicated consolidated workflow supplies the actual worker query. The
+ -- standard local SQL test still runs all native transaction checks.
+ review_query:=current_setting('rgai.f5_review_query',true);
+ if review_query is not null and review_query<>'' then
+  execute review_query into review using a,s,j;
+  get diagnostics matched=row_count;
+  if matched<>1 or review.output_asset_id is distinct from asset::text
+     or review.media_sha256 is distinct from hash then
+   raise exception 'Current owner private settlement query failed'; end if;
+  execute review_query into review using gen_random_uuid(),s,j;
+  get diagnostics matched=row_count;
+  if matched<>0 then raise exception 'Foreign user private settlement query leaked'; end if;
+  execute review_query into review using a,gen_random_uuid(),j;
+  get diagnostics matched=row_count;
+  if matched<>0 then raise exception 'Foreign shop private settlement query leaked'; end if;
+  update public.shop_memberships set active=false where shop_id=s and user_id=a;
+  execute review_query into review using a,s,j;
+  get diagnostics matched=row_count;
+  if matched<>0 then raise exception 'Revoked member private settlement query leaked'; end if;
+  raise notice 'PASS actual F5 settlement reader SQL: owner, foreign user/shop and revoked membership';
+ end if;
+end $;
 -- Separate shop has insufficient trial wallet for two motion jobs; grant a
 -- separate fixture shop in a future multi-job test. Reuse the first job only
 -- for success; the second case rolls back independently below.

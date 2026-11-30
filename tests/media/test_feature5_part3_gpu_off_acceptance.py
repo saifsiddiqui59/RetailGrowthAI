@@ -10,6 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from threading import Lock
 from dataclasses import replace
 import hashlib
+import json
 import hmac
 import os
 from pathlib import Path
@@ -148,11 +149,20 @@ class Feature5Part3OfflineAcceptanceTests(unittest.TestCase):
     def setup_case(self):
         shop,source,job,token,asset,user,foreign_user=[
             str(uuid4()) for _ in range(7)]
-        package=WanShotPackage(
-            PROVIDER,"image_to_video",{},"TEST_ONLY_CPU_NO_WAN",
-            "a"*64,{"shop_id":shop,"shot_id":"test-shot",
-                     "source_asset_id":source,"source_sha256":"c"*64},
-            "b"*64)
+        # Explicitly synthetic creative metadata, not a signed source grant.
+        prompt="TEST_ONLY_CPU_NO_WAN"
+        negative="TEST_ONLY_NEGATIVE"
+        lineage={"shop_id":shop,"shot_id":"test-shot","scene_id":"test-scene",
+            "campaign_id":str(uuid4()),"approval_id":str(uuid4()),
+            "source_asset_id":source,"source_sha256":"c"*64,
+            "staged_first_frame_sha256":"d"*64,"reference_facts_sha256":"e"*64,
+            "model_revision":"a"*40,"upstream_commit":"b"*40}
+        def digest(value):
+            return hashlib.sha256(json.dumps(value,sort_keys=True,
+                separators=(",",":"),allow_nan=False).encode()).hexdigest()
+        package=WanShotPackage(PROVIDER,"image_to_video",
+            {"prompt":{"4":{"inputs":{"text":prompt}},"5":{"inputs":{"text":negative}}}},
+            prompt,digest({"positive":prompt,"negative":negative}),lineage,digest(lineage))
         info=inspect_native_mp4(package,staged_file=self.video)
         private=tempfile.TemporaryDirectory()
         self.addCleanup(private.cleanup)
