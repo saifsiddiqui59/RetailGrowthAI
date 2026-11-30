@@ -180,25 +180,20 @@
       "pr": 1239,
       "title": "Credit DEV release: atomic schema rehearsal and protected read-only preflight",
       "feature": "shared",
-      "head_sha": "17ee952157b890886eb1cdeb588cac107796769a",
+      "head_sha": "f33c27e2dcaf756a5059d08c08f678820ee8d517",
       "base_branch": "main",
       "work_owner": "manual-integration",
       "priority": "P0",
       "phase": "coding",
-      "claim": {
-        "owner": "manual-integration-chat-f1-credits",
-        "head_sha": "17ee952157b890886eb1cdeb588cac107796769a",
-        "claimed_at": "2026-11-30T20:01:26.270Z",
-        "expires_at": "2026-11-30T21:31:26.270Z"
-      },
+      "claim": null,
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1239",
       "checkpoint": {
         "owner": "manual-integration-chat-f1-credits",
-        "head_sha": "17ee952157b890886eb1cdeb588cac107796769a",
+        "head_sha": "f33c27e2dcaf756a5059d08c08f678820ee8d517",
         "feature_done": false,
         "evidence_status": "worker-reported-unverified",
-        "ci_reported": "CI #46448761484 failed before SQL: local Docker port conflict. Added bounded clean startup retry and reconciled latest main.",
-        "next_action": "Verify fresh rehearsal and mandatory CI; no hosted E2E until owner resumes."
+        "ci_reported": "Prior rehearsal 46453331984 passed. New exact merged F7 predecessor release and wrong-receipt rollback rehearsal committed.",
+        "next_action": "Verify new mandatory/rehearsal CI, then source merge; full F5 parent must merge before protected credit release. Live E2E deferred."
       }
     },
     {
