@@ -66,6 +66,10 @@ declare s constant uuid:='fc000000-0000-4000-8000-000000000011';
  a constant uuid:='fc000000-0000-4000-8000-000000000001';
  j constant uuid:='fc000000-0000-4000-8000-000000000021';
 begin
+ begin
+  perform public.retail_credit_reserve(s,a,'voiceover',j,1);
+  raise exception 'Unintegrated voiceover admitted';
+ exception when insufficient_privilege then null; end;
  if public.retail_credit_reserve(s,a,'campaign',j,1)<>10 then raise exception 'bad reserve'; end if;
  if public.retail_credit_reserve(s,a,'campaign',j,1)<>10 then raise exception 'bad replay'; end if;
  begin
