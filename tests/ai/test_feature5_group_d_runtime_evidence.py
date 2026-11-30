@@ -36,3 +36,16 @@ class RuntimeEvidenceTests(TestCase):
             self.hashes[next(iter(self.hashes))]="f"*64
             return True
         with self.assertRaises(WanCompatibilityError): self.check(verify_protected_evidence=mutate)
+    def test_attestation_lineage_drift_denied(self):
+        def mutate(*a):
+            self.pkg.lineage["source_sha256"]="f"*64
+            return True
+        with self.assertRaises(WanCompatibilityError):
+            self.check(verify_protected_evidence=mutate)
+
+    def test_attestation_malformed_metadata_denied(self):
+        def mutate(*a):
+            self.info["unserializable"]=object()
+            return True
+        with self.assertRaises(WanCompatibilityError):
+            self.check(verify_protected_evidence=mutate)

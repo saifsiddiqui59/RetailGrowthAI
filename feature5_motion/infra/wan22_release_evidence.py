@@ -28,11 +28,12 @@ def validate_release_evidence(*, package, runtime_lock, approved_image_digest, a
         raise WanCompatibilityError("All six original model hashes required")
     try:
         graph_digest=_digest(package.graph)
+        lineage_digest=_digest(package.lineage)
         negative=package.graph["prompt"]["5"]["inputs"]["text"]
         filename=package.graph["prompt"]["6"]["inputs"]["image"]
         if (_digest({"positive":package.graph["prompt"]["4"]["inputs"]["text"],
                      "negative":negative})!=package.prompt_sha256
-                or _digest(package.lineage)!=package.lineage_sha256
+                or lineage_digest!=package.lineage_sha256
                 or package.graph["prompt"]["4"]["inputs"]["text"]!=package.prompt):
             raise WanCompatibilityError("Unapproved creative graph digest")
     except (KeyError,TypeError,ValueError) as exc:
@@ -53,10 +54,17 @@ def validate_release_evidence(*, package, runtime_lock, approved_image_digest, a
         expected[key]=val
     if evidence!=expected or verify_protected_evidence(deepcopy(expected)) is not True:
         raise WanCompatibilityError("Protected runtime attestation denied")
-    if (evidence!=expected or _digest(runtime_lock)!=expected["runtime_lock_sha256"]
-            or _digest(mounted_hashes)!=expected["model_hashes_sha256"]
-            or _digest(object_info)!=expected["object_info_sha256"]
-            or _digest(package.graph)!=graph_digest):
+    try:
+        unchanged = (evidence == expected
+            and _digest(runtime_lock) == expected["runtime_lock_sha256"]
+            and _digest(mounted_hashes) == expected["model_hashes_sha256"]
+            and _digest(object_info) == expected["object_info_sha256"]
+            and _digest(package.graph) == graph_digest
+            and _digest(package.lineage) == lineage_digest
+            and package.lineage_sha256 == lineage_digest)
+    except (TypeError, ValueError, OverflowError, RecursionError) as exc:
+        raise WanCompatibilityError("Runtime evidence changed during attestation") from exc
+    if not unchanged:
         raise WanCompatibilityError("Runtime evidence changed during attestation")
     return {"schema":"retailgrowth.f5-runtime-source-preflight.v1",
         "evidence_sha256":_digest(expected),"image":approved_image_digest,
