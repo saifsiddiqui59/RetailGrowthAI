@@ -240,6 +240,30 @@
         "next_action": "Complete same-workflow frontend switch gate, protect cost approval, verify final exact head CI.",
         "evidence_status": "worker-reported-unverified"
       }
+    },
+    {
+      "pr": 1247,
+      "title": "F7 runtime security and release compatibility",
+      "feature": "F7",
+      "head_sha": "6dd126c9e93764ecb54abf99ccdb5d1bcb144358",
+      "base_branch": "main",
+      "work_owner": "manual-feature7-20261129",
+      "priority": "P0",
+      "phase": "implementation",
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1247",
+      "claim": {
+        "owner": "manual-feature7-20261129",
+        "head_sha": "6dd126c9e93764ecb54abf99ccdb5d1bcb144358",
+        "claimed_at": "2026-11-30T20:15:21.400Z",
+        "expires_at": "2026-11-30T21:45:21.400Z"
+      },
+      "checkpoint": {
+        "owner": "manual-feature7-20261129",
+        "head_sha": "6dd126c9e93764ecb54abf99ccdb5d1bcb144358",
+        "ci_reported": "Mandatory 46500939537 4/4; consolidated 46500939539 A-E + summary PASS, apply skipped",
+        "next_action": "Add actual native CPU INT8 compatibility and signed persisted-review workspace connection; no credit overlap.",
+        "evidence_status": "worker-reported-unverified"
+      }
     }
   ],
   "last_inventory_checked_at": "2026-11-30T19:56:21Z"
