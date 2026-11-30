@@ -147,6 +147,51 @@ class SharedComfyFluxTests(unittest.TestCase):
             self.assertFalse(provider.status()["enabled"])
             runner.assert_not_called()
 
+    def test_comfy_canary_uses_existing_mount_and_never_claims_cuda_proof(self):
+        from tempfile import TemporaryDirectory
+        from flux_t4_container_entrypoint import run_one_comfy
+        from gpu_worker_v2 import COMFY_REVISION
+        import json
+        import os
+        with TemporaryDirectory() as td:
+            root=Path(td)
+            request=root/"request.json"
+            request.write_text(json.dumps({"schema":"retailgrowth.feature3.flux-single-sample.v1",
+                "shop_id":SHOP,"job_id":JOB,"capability":"text_to_image","prompt":"Synthetic product studio"}))
+            approval=root/"approval.json"
+            approval.write_text(json.dumps({"comfy_revision":COMFY_REVISION,
+                "dependency_use_approved":True,"private_container_isolation":True,
+                "readonly_mount_verified":True,"synthetic_dev_canary_only":True}))
+            env={"RETAIL_FEATURE3_GPU_ENABLED":"1",
+                "RETAIL_FEATURE3_COMFY_SHARED_MODELS_APPROVED":"YES",
+                "RETAIL_FEATURE3_FLUX_START_APPROVED":"YES",
+                "RETAIL_FEATURE35_EXCLUSIVE_ADMISSION_APPROVED":"YES",
+                "RETAIL_FLUX_PAID_ONE_SHOT_APPROVED":"1",
+                "RETAIL_FLUX_TOTAL_RATE_USD_PER_SECOND":"0.001",
+                "RETAIL_FLUX_MAX_USD_PER_RUN":"1"}
+            args=dict(weights="/mnt/retailgrowth-models",approval=approval,
+                request=request,output=root/"out")
+            with patch.dict(os.environ,env,clear=True),patch(
+                "flux_t4_container_entrypoint.ComfyFluxKlein4B") as runner:
+                runner.return_value.return_value=png()
+                runner.return_value.model_receipt={"mounted_sizes_verified":True}
+                with patch.dict(os.environ,{"RETAIL_FEATURE35_EXCLUSIVE_ADMISSION_APPROVED":"NO"}):
+                    with self.assertRaises(ProviderBlocked):run_one_comfy(**args)
+                    runner.assert_not_called()
+                receipt=run_one_comfy(**args)
+                self.assertFalse(receipt["actual_cuda_verified"])
+                self.assertFalse(receipt["registered_private_media"])
+                self.assertFalse(receipt["commercial_publishing_allowed"])
+                self.assertEqual((root/"out"/"flux-unreviewed.png").read_bytes(),png())
+                self.assertEqual(runner.call_args.kwargs["model_root"],"/mnt/retailgrowth-models")
+    def test_comfy_recipe_offline_pinned_and_no_duplicate_weights(self):
+        recipe=(Path(__file__).resolve().parents[2]/"infra/azure/feature3-comfyui/Dockerfile").read_text()
+        for required in ("--network=none","--require-hashes","git get-tar-commit-id",
+                         "79cf64c21a1dba50749945ba9fe2e3a692f45438",
+                         "/mnt/retailgrowth-models","--runtime","comfyui","USER 10001:10001"):
+            self.assertIn(required,recipe)
+        self.assertNotIn("FLUX.2-klein-4B",recipe)
+
     def test_private_runner_one_post_and_cleanup_on_success_or_uncertain_ack(self):
         from gpu_worker_v2 import ComfyFluxKlein4B
         from types import SimpleNamespace

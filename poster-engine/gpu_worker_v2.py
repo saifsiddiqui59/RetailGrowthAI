@@ -205,7 +205,8 @@ def build_comfy_flux_graph(job, *, width=768, height=768, edit=False):
     """
     from ai_providers_v2 import FLUX_KLEIN_4B
     job.validate(FLUX_KLEIN_4B)
-    if (width not in (512,768,1024) or height not in (512,768,1024)
+    if (type(width) is not int or type(height) is not int
+            or width not in (512,768,1024) or height not in (512,768,1024)
             or type(edit) is not bool or edit != (job.capability=="image_edit")
             or len(job.source_asset_ids)!=(1 if edit else 0)
             or not job.prompt.strip()):
