@@ -187,3 +187,279 @@ class ReviewedBackgroundRemoval:
         buffer = BytesIO()
         output.save(buffer, "PNG")
         return buffer.getvalue()
+
+
+# Restored shared ComfyUI lane: no second Diffusers snapshot required.
+COMFY_REVISION = "79cf64c21a1dba50749945ba9fe2e3a692f45438"
+COMFY_TEMPLATE_REVISION = "e7cd011d4ded3411c2f481200544f0be6fdc962e"
+COMFY_MOUNT = "/mnt/retailgrowth-models"
+COMFY_MODELS = ("flux-2-klein-4b.safetensors", "qwen_3_4b.safetensors", "flux2-vae.safetensors")
+
+
+def build_comfy_flux_graph(job, *, width=768, height=768, edit=False):
+    """Native API graph, flattened from pinned official distilled templates.
+
+    Never accepts arbitrary client graphs, filenames, custom nodes or model
+    overrides. Full precision staged weights replace the edit template's FP8
+    filename; actual hardware compatibility/quality remains a paid canary.
+    """
+    from ai_providers_v2 import FLUX_KLEIN_4B
+    job.validate(FLUX_KLEIN_4B)
+    if (width not in (512,768,1024) or height not in (512,768,1024)
+            or type(edit) is not bool or edit != (job.capability=="image_edit")
+            or len(job.source_asset_ids)!=(1 if edit else 0)
+            or not job.prompt.strip()):
+        raise ProviderBlocked("Unsupported fixed ComfyUI FLUX job")
+    brief=job.prompt.strip()
+    if job.capability=="human_model":
+        brief="Photorealistic synthetic adult fashion model. "+brief
+    def node(kind, **inputs):
+        return {"class_type":kind,"inputs":inputs}
+    graph={
+        "1":node("UNETLoader",unet_name=COMFY_MODELS[0],weight_dtype="default"),
+        "2":node("CLIPLoader",clip_name=COMFY_MODELS[1],type="flux2",device="default"),
+        "3":node("VAELoader",vae_name=COMFY_MODELS[2]),
+        "4":node("CLIPTextEncode",clip=["2",0],text=brief),
+        "5":node("ConditioningZeroOut",conditioning=["4",0]),
+        "6":node("RandomNoise",noise_seed=int(UUID(job.job_id))%(2**31)),
+        "7":node("KSamplerSelect",sampler_name="euler"),
+        "8":node("Flux2Scheduler",steps=4,width=width,height=height),
+        "9":node("EmptyFlux2LatentImage",width=width,height=height,batch_size=1),
+        "10":node("CFGGuider",model=["1",0],positive=["4",0],negative=["5",0],cfg=1.0),
+        "11":node("SamplerCustomAdvanced",noise=["6",0],guider=["10",0],
+                  sampler=["7",0],sigmas=["8",0],latent_image=["9",0]),
+        "12":node("VAEDecode",samples=["11",0],vae=["3",0]),
+        "13":node("SaveImage",images=["12",0],filename_prefix="rgai-result"),
+    }
+    if edit:
+        graph.update({
+            "14":node("LoadImage",image="reference.png"),
+            "15":node("VAEEncode",pixels=["14",0],vae=["3",0]),
+            "16":node("ReferenceLatent",conditioning=["4",0],latent=["15",0]),
+            "17":node("ReferenceLatent",conditioning=["5",0],latent=["15",0]),
+        })
+        graph["10"]["inputs"].update(positive=["16",0],negative=["17",0])
+    return graph
+
+
+def _comfy_json(port, route, body=None, *, timeout=5):
+    """Fixed loopback only, no proxy, redirect, secrets or arbitrary URL."""
+    import json
+    from urllib.request import Request, HTTPRedirectHandler, ProxyHandler, build_opener
+    class NoRedirect(HTTPRedirectHandler):
+        def redirect_request(self,*args,**kwargs):
+            return None
+    url="http://127.0.0.1:"+str(port)+route
+    data=None if body is None else json.dumps(body,separators=(",",":")).encode()
+    req=Request(url,data=data,headers={"Content-Type":"application/json",
+                                     "Accept":"application/json","Accept-Encoding":"identity"})
+    with build_opener(ProxyHandler({}),NoRedirect()).open(req,timeout=timeout) as response:
+        if (response.geturl()!=url or response.getcode()!=200
+                or response.headers.get("Content-Encoding","identity").lower()!="identity"):
+            raise ProviderBlocked("Unexpected ComfyUI response")
+        raw=response.read(1024*1024+1)
+    if len(raw)>1024*1024:
+        raise ProviderBlocked("Oversized ComfyUI response")
+    from flux_t4_snapshot import _load_strict_json
+    out=_load_strict_json(raw.decode("utf-8"))
+    if type(out) is not dict:
+        raise ProviderBlocked("Malformed ComfyUI response")
+    return out
+
+
+class ComfyFluxKlein4B:
+    """One private, supervised process per durable job, using existing share.
+
+    Construct only in the reviewed GPU image; no launch on import/construct.
+    The outer OptionalGPUProvider enforces current rights, claim, quota and
+    private settlement. The operator must isolate the container network,
+    verify its immutable image and read-only mount, and use an approved cost
+    quote. No actual CUDA/quality evidence is inferred from a PNG response.
+    """
+    def __init__(self, *, comfy_root, model_root=COMFY_MOUNT,
+                 runtime_approval=None, width=768,height=768,timeout_seconds=240):
+        import os
+        if (type(runtime_approval) is not dict
+                or runtime_approval.get("comfy_revision")!=COMFY_REVISION
+                or runtime_approval.get("dependency_use_approved") is not True
+                or runtime_approval.get("private_container_isolation") is not True
+                or runtime_approval.get("readonly_mount_verified") is not True
+                or type(timeout_seconds) is not int or not 30<=timeout_seconds<=720
+                or width not in (512,768,1024) or height not in (512,768,1024)):
+            raise ProviderBlocked("Reviewed isolated ComfyUI runtime required")
+        self.root=Path(comfy_root)
+        self.models=Path(model_root)
+        if (not self.root.is_absolute() or self.root.is_symlink()
+                or not (self.root/"main.py").is_file() or (self.root/"main.py").is_symlink()
+                or not self.models.is_absolute() or self.models.is_symlink()
+                or self.models!=Path(COMFY_MOUNT)):
+            raise ProviderBlocked("Exact private ComfyUI model mount required")
+        # Reuse the existing six-file inventory and secure manifest/stat
+        # verifier; no model transfer and no automatic 34 GB rehash.
+        from feature5_motion.shared_model_mount import (
+            read_private_manifest,validate_manifest,check_mounted_files,PreflightError)
+        try:
+            revisions=validate_manifest(read_private_manifest(self.models/"models-sha256-manifest.json"))
+            check_mounted_files(self.models)
+        except (PreflightError,OSError,ValueError) as exc:
+            raise ProviderBlocked("Existing shared model manifest/mount invalid") from exc
+        # An approved image must not contain alternate checkpoints or a
+        # default extra-model-path config that can shadow the shared names.
+        if (self.root/"extra_model_paths.yaml").exists() or (self.root/"extra_model_paths.yaml").is_symlink():
+            raise ProviderBlocked("Unexpected ComfyUI default model configuration")
+        for path in (self.root/"models").rglob("*"):
+            if path.is_symlink() or (path.is_file() and path.suffix.lower() in
+                    (".safetensors",".bin",".pt",".pth",".ckpt",".gguf")):
+                raise ProviderBlocked("Unexpected bundled checkpoint or linked model directory")
+        self.width,self.height,self.timeout_seconds=width,height,timeout_seconds
+        self._used=False
+        self._model_receipt={"manifest_metadata_verified":True,
+            "mounted_sizes_verified":True,"model_bodies_rehashed":False,
+            "revisions":dict(revisions),"gpu_execution_verified":False}
+
+    @property
+    def model_receipt(self):
+        from copy import deepcopy
+        return deepcopy(self._model_receipt)
+
+    def __call__(self,job,inputs):
+        import os,signal,socket,subprocess,sys,tempfile,time
+        from uuid import uuid4
+        from urllib.error import URLError
+        from ai_providers_v2 import _verified_png
+        if self._used:
+            raise ProviderBlocked("One isolated ComfyUI job per runner")
+        edit=job.capability=="image_edit"
+        graph=build_comfy_flux_graph(job,width=self.width,height=self.height,edit=edit)
+        if type(inputs) is not dict or set(inputs)!=set(job.source_asset_ids):
+            raise ProviderBlocked("Unexpected private ComfyUI input set")
+        self._used=True
+        with tempfile.TemporaryDirectory(prefix="rgai-f3-comfy-") as temp:
+            folder=Path(temp)
+            for name in ("input","output","temp","user","home"):
+                (folder/name).mkdir(mode=0o700)
+            if edit:
+                source=_image_bytes(inputs[job.source_asset_ids[0]])
+                source.thumbnail((1024,1024),Image.Resampling.LANCZOS)
+                source.save(folder/"input"/"reference.png","PNG")
+            # Only the F3 paths are visible to the F3 process. No model copies.
+            config=folder/"models.yaml"
+            config.write_text("retailgrowth_feature3:\n"
+                "  base_path: /mnt/retailgrowth-models/feature3\n"
+                "  is_default: true\n"
+                "  diffusion_models: diffusion_models\n"
+                "  text_encoders: text_encoders\n"
+                "  vae: vae\n",encoding="utf-8")
+            with socket.socket(socket.AF_INET,socket.SOCK_STREAM) as sock:
+                sock.bind(("127.0.0.1",0))
+                port=sock.getsockname()[1]
+            command=[sys.executable,str(self.root/"main.py"),"--listen","127.0.0.1",
+                "--port",str(port),"--disable-auto-launch","--disable-all-custom-nodes","--offline",
+                "--extra-model-paths-config",str(config),"--input-directory",str(folder/"input"),
+                "--output-directory",str(folder/"output"),"--temp-directory",str(folder/"temp"),
+                "--user-directory",str(folder/"user")]
+            # Do not hand database, storage or provider credentials to ComfyUI.
+            env={key:value for key,value in os.environ.items() if key in (
+                "PATH","LD_LIBRARY_PATH","CUDA_VISIBLE_DEVICES","NVIDIA_VISIBLE_DEVICES",
+                "NVIDIA_DRIVER_CAPABILITIES","LANG","LC_ALL")}
+            env.update(HOME=str(folder/"home"),HF_HUB_OFFLINE="1",TRANSFORMERS_OFFLINE="1",
+                       HF_DATASETS_OFFLINE="1",PYTHONNOUSERSITE="1",PYTHONDONTWRITEBYTECODE="1")
+            deadline=time.monotonic()+self.timeout_seconds
+            process=subprocess.Popen(command,cwd=self.root,env=env,
+                stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,
+                start_new_session=True)
+            def remaining():
+                seconds=deadline-time.monotonic()
+                if seconds<=0 or process.poll() is not None:
+                    raise ProviderBlocked("ComfyUI worker exited or exceeded deadline")
+                return min(5,seconds)
+            try:
+                while True:
+                    try:
+                        status=_comfy_json(port,"/system_stats",timeout=remaining())
+                    except (OSError,URLError):
+                        time.sleep(0.25)
+                        continue
+                    if type(status.get("devices")) is not list or not any(
+                        type(d) is dict and d.get("type")=="cuda" for d in status["devices"]):
+                        raise ProviderBlocked("ComfyUI did not report a CUDA device")
+                    break
+                # POST exactly once. A lost ACK is uncertain and NEVER retried.
+                ack=_comfy_json(port,"/prompt",{"prompt":graph,"client_id":str(uuid4())},
+                                timeout=remaining())
+                prompt_id=ack.get("prompt_id")
+                try:
+                    if type(prompt_id) is not str or str(UUID(prompt_id))!=prompt_id or ack.get("node_errors")!={}:
+                        raise ValueError()
+                except (ValueError,TypeError,AttributeError) as exc:
+                    raise ProviderBlocked("ComfyUI prompt ACK unconfirmed") from exc
+                while True:
+                    history=_comfy_json(port,"/history/"+prompt_id,timeout=remaining())
+                    if history=={}:
+                        time.sleep(0.25)
+                        continue
+                    if set(history)!={prompt_id} or type(history[prompt_id]) is not dict:
+                        raise ProviderBlocked("Foreign ComfyUI history")
+                    record=history[prompt_id]
+                    state=record.get("status")
+                    if type(state) is not dict or state.get("completed") is not True or state.get("status_str")!="success":
+                        raise ProviderBlocked("ComfyUI inference not confirmed successful")
+                    outputs=record.get("outputs")
+                    if type(outputs) is not dict or set(outputs)!={"13"}:
+                        raise ProviderBlocked("Unexpected ComfyUI output nodes")
+                    images=outputs["13"].get("images") if type(outputs["13"]) is dict else None
+                    if type(images) is not list or len(images)!=1 or type(images[0]) is not dict:
+                        raise ProviderBlocked("Exactly one private PNG required")
+                    item=images[0]
+                    import re
+                    name=item.get("filename")
+                    if (item.get("type")!="output" or item.get("subfolder")!=""
+                            or type(name) is not str or not re.fullmatch(r"rgai-result_[0-9]{5}_.png",name)):
+                        raise ProviderBlocked("Untrusted ComfyUI output path")
+                    path=folder/"output"/name
+                    # The worker owns this isolated directory. No symlink or
+                    # unbounded read; canonicalize the PNG to strip graph metadata.
+                    fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+                    with os.fdopen(fd,"rb") as stream:
+                        import stat
+                        info=os.fstat(stream.fileno())
+                        if not stat.S_ISREG(info.st_mode) or info.st_nlink!=1 or not 64<info.st_size<=25*1024*1024:
+                            raise ProviderBlocked("Invalid private ComfyUI file")
+                        raw=stream.read(25*1024*1024+1)
+                    raw=_verified_png(raw)
+                    with Image.open(BytesIO(raw)) as im:
+                        if im.size!=(self.width,self.height):
+                            raise ProviderBlocked("Unexpected generated dimensions")
+                        out=BytesIO()
+                        im.convert("RGB").save(out,"PNG")
+                    return _verified_png(out.getvalue())
+            finally:
+                # Always terminate the private process group, including after
+                # timeout or uncertain ACK; never reuse caches across tenants.
+                try:
+                    os.killpg(process.pid,signal.SIGTERM)
+                except ProcessLookupError:
+                    pass
+                try:
+                    process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    try:
+                        os.killpg(process.pid,signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                    process.wait(timeout=5)
+
+
+def build_comfy_flux_provider(*, config, **runtime_options):
+    """Compose with the existing one-shot durable provider, default OFF."""
+    from ai_providers_v2 import OptionalGPUProvider, FLUX_KLEIN_4B
+    if (config.name!="flux2-klein-4b-comfyui" or config.code_license!="GPL-3.0"
+            or config.weights_license!="Apache-2.0" or config.capabilities!=FLUX_KLEIN_4B.capabilities
+            or config.max_attempts!=1):
+        raise ProviderBlocked("Exact reviewed ComfyUI FLUX provider configuration required")
+    # Disabled config stays disabled without reading a real mount or spawning.
+    if not (config.dependency_licenses_approved and config.cost_approved and config.gpu_deployed):
+        return OptionalGPUProvider(config)
+    if config.max_execution_seconds<runtime_options.get("timeout_seconds",240)+10:
+        raise ProviderBlocked("Durable time budget must cover worker cleanup")
+    return OptionalGPUProvider(config,ComfyFluxKlein4B(**runtime_options))

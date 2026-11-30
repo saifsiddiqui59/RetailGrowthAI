@@ -21,6 +21,8 @@ ENVIRONMENT = "rgai-f5-gpu-canary-eastus"
 MODEL_BINDING = "rgai-models-readonly"
 MODEL_ACCOUNT = "rgaimodelseastus26"
 MODEL_SHARE = "retailgrowth-models"
+COMFY_MOUNT = "/mnt/retailgrowth-models"
+DIFFUSERS_MOUNT = "/mnt/private/models"
 MAX_SECONDS = 900
 MAX_CAP_USD = Decimal("2.5")
 TERMINAL = {"succeeded", "failed", "stopped", "cancelled", "canceled", "completed"}
@@ -93,7 +95,7 @@ def _job(job, sub, runner):
     return data
 
 
-def _start_readiness(data, sub, runner, reviewed_image):
+def _start_readiness(data, sub, runner, reviewed_image, runtime):
     """Read-only Azure configuration check, NOT proof of staged model bytes."""
     template = data["properties"]["template"]
     container = template["containers"][0]
@@ -105,17 +107,18 @@ def _start_readiness(data, sub, runner, reviewed_image):
     mounts, volumes = container.get("volumeMounts"), template.get("volumes")
     if not isinstance(mounts, list) or not isinstance(volumes, list):
         raise GPUControlDenied("Private read-only model mount missing")
+    mount_path = COMFY_MOUNT if runtime == "comfyui" else DIFFUSERS_MOUNT
     candidates = [m for m in mounts if isinstance(m, dict)
-                  and m.get("mountPath") == "/mnt/private/models"]
+                  and m.get("mountPath") == mount_path]
     if len(candidates)!=1 or not isinstance(candidates[0].get("volumeName"), str):
         raise GPUControlDenied("Exact private model mount required")
     chosen = candidates[0]
     if chosen.get("subPath"):
         raise GPUControlDenied("Unexpected model mount subpath")
     if any(not isinstance(m,dict) or not isinstance(m.get("mountPath"),str)
-           or (m is not chosen and (m["mountPath"] == "/mnt/private/models"
-               or m["mountPath"].startswith("/mnt/private/models/")
-               or "/mnt/private/models".startswith(m["mountPath"].rstrip("/")+"/")))
+           or (m is not chosen and (m["mountPath"] == mount_path
+               or m["mountPath"].startswith(mount_path+"/")
+               or mount_path.startswith(m["mountPath"].rstrip("/")+"/")))
            for m in mounts):
         raise GPUControlDenied("Overlapping model mount not allowed")
     matches = [v for v in volumes if isinstance(v,dict) and v.get("name")==chosen["volumeName"]]
@@ -131,7 +134,7 @@ def _start_readiness(data, sub, runner, reviewed_image):
             (file.get("accountName"),file.get("shareName"),file.get("accessMode")) !=
             (MODEL_ACCOUNT,MODEL_SHARE,"ReadOnly")):
         raise GPUControlDenied("Model share is not the verified DEV read-only binding")
-    return {"reviewed_image_matches":True,"model_binding_readonly":True,
+    return {"runtime":runtime,"reviewed_image_matches":True,"model_binding_readonly":True,
             "model_mount_matches":True,"model_snapshot_bytes_verified":False,
             "gpu_started":False,"provider_call_permitted":False}
 
@@ -152,6 +155,10 @@ def execute(args, *, runner=subprocess.run, environ=None):
     plan = {"action": args.action, "job": args.job, "resource_group": GROUP,
             "environment": ENVIRONMENT, "subscription": sub,
             "gpu_off_by_default": True, "mode": "DRY_RUN" if not args.execute else "LIVE"}
+    runtime = getattr(args,"runtime","comfyui")
+    if runtime not in ("comfyui","diffusers"):
+        raise GPUControlDenied("Unknown FLUX runtime")
+    plan["runtime"]=runtime
     if args.action == "start":
         rate = _money(args.rate_usd_per_sec)
         cap = _money(args.max_usd)
@@ -163,8 +170,10 @@ def execute(args, *, runner=subprocess.run, environ=None):
         # Exact reviewed digest + read-only mount only prove configuration.
         # A separate protected staged snapshot approval is required before
         # starting an expensive process; runtime still rehashes every file.
-        if env.get("RETAIL_FEATURE3_FLUX_SNAPSHOT_STAGED_APPROVED") != "YES":
-            raise GPUControlDenied("Verified staged Diffusers snapshot approval absent")
+        gate = ("RETAIL_FEATURE3_COMFY_SHARED_MODELS_APPROVED" if runtime=="comfyui"
+                else "RETAIL_FEATURE3_FLUX_SNAPSHOT_STAGED_APPROVED")
+        if env.get(gate) != "YES":
+            raise GPUControlDenied("Runtime-specific staged model approval absent")
     if args.action == "stop" and not args.execution:
         raise GPUControlDenied("Stop requires an explicit execution name; never stop another feature's jobs")
     if not args.execute:
@@ -181,7 +190,7 @@ def execute(args, *, runner=subprocess.run, environ=None):
     # Start requires the identical configuration check. Stop must never
     # depend on model readiness; it remains available for cost containment.
     if args.action in ("inspect","start"):
-        readiness = _start_readiness(data, sub, runner, env.get("RETAIL_FEATURE3_FLUX_REVIEWED_IMAGE"))
+        readiness = _start_readiness(data, sub, runner, env.get("RETAIL_FEATURE3_FLUX_REVIEWED_IMAGE"), runtime)
         if args.action == "inspect":
             return {**plan, **readiness, "mode":"READ_ONLY", "result":"CONFIG_VERIFIED_ONLY"}
     running = _executions(args.job, sub, runner)
@@ -216,6 +225,8 @@ def main(argv=None):
     parser.add_argument("--execution", help="Required exact job execution name for stop")
     parser.add_argument("--rate-usd-per-sec", help="Current reviewed all-in rate, start only")
     parser.add_argument("--max-usd", help="Explicit upper per-run estimate <=2.50 USD, start only")
+    parser.add_argument("--runtime",choices=("comfyui","diffusers"),default="comfyui",
+                        help="Reuse shared ComfyUI weights by default; Diffusers only explicit legacy lane")
     parser.add_argument("--execute", action="store_true", help="Otherwise print dry-run, no Azure calls")
     args = parser.parse_args(argv)
     try:
