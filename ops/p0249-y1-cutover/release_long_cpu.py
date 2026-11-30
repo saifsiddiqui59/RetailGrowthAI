@@ -1,0 +1,434 @@
+#!/usr/bin/env python3
+"""Protected DEV-only publication, inert stage and single-owner long render handoff.
+
+Never provisions a registry, environment, identity, role or queue. No GPU.
+Every cloud write is one attempt, with exact readback or fail-closed markers.
+"""
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import time
+
+import handoff_retained_planner as h
+import handoff_remaining_short_workers as short
+import verify_task4_runtime_config as runtime
+from inspect_worker_ownership import exact_storage_connection, inventory
+from retirement_gate import RG, FLEX, Y1, SUPABASE
+
+CONFIRM = "YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU"
+SHORT_RUN = "46389977083"
+SHORT_SHA = "ac2bfda26a6aa152a5e0e06bf2b23e0eb9ed2140"
+FLAG = "AzureWebJobs.render_campaign_reel.Disabled"
+OWNER = "RGAI_P0249_LONG_HANDOFF_RUN_ID"
+BACKUP = "RGAI_P0249_LONG_HANDOFF_BASELINE"
+PURPOSE = "p0249-cpu-render"
+BASE = "python@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64"
+SNAPSHOT = "20261130T000000Z"
+REPOSITORY = "retailgrowthai/p0249-cpu-render"
+DIGEST = re.compile(r"sha256:[a-f0-9]{64}")
+require = h.require
+
+
+def command(args, *, timeout=60, runner=subprocess.run):
+    # Do not print subprocess output: Azure responses can contain secrets.
+    result = runner(args, capture_output=True, text=True, timeout=timeout, check=False)
+    require(result.returncode == 0, "CPU_COMMAND_FAILED")
+    require(len(result.stdout) <= 2_000_000, "CPU_RESPONSE_TOO_LARGE")
+    return result.stdout
+
+
+def az_json(*args):
+    return json.loads(command(["az", *args, "--output", "json", "--only-show-errors"]))
+
+
+def arm(resource, method="get", body=None):
+    # Only callers construct exact same-subscription resource paths.
+    args = ["az", "rest", "--method", method, "--url",
+            "https://management.azure.com" + resource + "?api-version=" + runtime.API_VERSION,
+            "--output", "json", "--only-show-errors"]
+    if body is not None:
+        with tempfile.TemporaryDirectory(prefix="rgai-cpu-arm-") as folder:
+            path = Path(folder) / "body.json"
+            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            with os.fdopen(fd, "w") as file:
+                json.dump(body, file)
+            raw = command([*args, "--body", "@" + str(path)], timeout=180)
+    else:
+        raw = command(args)
+    return json.loads(raw) if raw.strip() else {}
+
+
+def root(subscription):
+    require(runtime.UUID.fullmatch(subscription) is not None, "CPU_SUBSCRIPTION_INVALID")
+    return "/subscriptions/" + subscription + "/resourceGroups/" + RG
+
+
+def resource_id(subscription, kind, name):
+    require(re.fullmatch(r"[a-zA-Z0-9-]{1,80}", name) is not None,
+            "CPU_RESOURCE_NAME_INVALID")
+    return root(subscription) + "/providers/" + kind + "/" + name
+
+
+def selected_resource(rows, subscription, kind, label):
+    require(isinstance(rows, list), "CPU_RESOURCE_LIST_INVALID")
+    candidates = []
+    for row in rows:
+        if not isinstance(row, dict):
+            raise RuntimeError("CPU_RESOURCE_LIST_INVALID")
+        tags = row.get("tags") or {}
+        if (tags.get("app", "").lower() == "retailgrowthai"
+                and tags.get("environment", "").lower() == "dev"
+                and tags.get("purpose") == PURPOSE
+                and row.get("location", "").replace(" ", "").lower() == "centralindia"):
+            candidates.append(row)
+    require(len(candidates) == 1, "CPU_EXISTING_" + label + "_NOT_UNIQUE")
+    row = candidates[0]
+    expected = resource_id(subscription, kind, row.get("name", ""))
+    require(row.get("id", "").lower() == expected.lower()
+            and row.get("type", "").lower() == kind.lower(), "CPU_RESOURCE_SCOPE_MISMATCH")
+    return row
+
+
+def discover(subscription):
+    # Dedicated resources must already exist with reviewed tags. No fallback
+    # to the East US GPU environment or another project's registry.
+    def select(kind, label):
+        return selected_resource(az_json("resource", "list", "-g", RG, "--resource-type", kind),
+                                 subscription, kind, label)
+    env = select("Microsoft.App/managedEnvironments", "ENVIRONMENT")
+    acr = select("Microsoft.ContainerRegistry/registries", "REGISTRY")
+    identity = select("Microsoft.ManagedIdentity/userAssignedIdentities", "PULL_IDENTITY")
+    live = az_json("resource", "show", "--ids", env["id"], "--api-version", runtime.API_VERSION)
+    props = live.get("properties", {})
+    profiles = props.get("workloadProfiles")
+    require(live.get("id", "").lower() == env["id"].lower()
+            and props.get("provisioningState") == "Succeeded"
+            and isinstance(profiles, list) and len(profiles) == 1
+            and profiles[0].get("workloadProfileType") == "Consumption"
+            and (props.get("appLogsConfiguration") or {}).get("destination") == "none",
+            "CPU_ENVIRONMENT_NOT_CONSUMPTION_ONLY")
+    reg = az_json("acr", "show", "-g", RG, "-n", acr["name"])
+    server = reg.get("loginServer")
+    require(reg.get("id", "").lower() == acr["id"].lower()
+            and reg.get("provisioningState") == "Succeeded"
+            and reg.get("adminUserEnabled") is False
+            and reg.get("publicNetworkAccess") == "Enabled"
+            and re.fullmatch(r"[a-z0-9]{5,50}\\.azurecr\\.io", server or "") is not None,
+            "CPU_REGISTRY_CONFIGURATION_UNVERIFIED")
+    mi = az_json("identity", "show", "-g", RG, "-n", identity["name"])
+    principal = mi.get("principalId", "")
+    require(mi.get("id", "").lower() == identity["id"].lower()
+            and runtime.UUID.fullmatch(principal) is not None, "CPU_PULL_IDENTITY_UNVERIFIED")
+    roles = az_json("role", "assignment", "list", "--scope", acr["id"],
+                    "--assignee-object-id", principal)
+    # Existing registry-scoped AcrPull only. No role creation or admin key.
+    require(isinstance(roles, list) and any(
+        row.get("principalId", "").lower() == principal.lower()
+        and row.get("scope", "").lower() == acr["id"].lower()
+        and row.get("roleDefinitionId", "").lower().endswith("/7f951dda-4ed3-4680-a7ca-43fe172d538d")
+        and not row.get("condition") for row in roles), "CPU_EXISTING_ACRPULL_NOT_PROVEN")
+    print("P0249_CPU_EXISTING_INFRA=VERIFIED", flush=True)
+    return env["id"], acr["name"], server, identity["id"]
+
+
+def job_list(subscription):
+    data = arm(root(subscription) + "/providers/Microsoft.App/jobs")
+    require(isinstance(data.get("value"), list) and not data.get("nextLink"),
+            "CPU_JOB_INVENTORY_INCOMPLETE")
+    return data["value"]
+
+
+def check_jobs(subscription, *, expect_target):
+    target = []
+    for row in job_list(subscription):
+        require(isinstance(row, dict), "CPU_JOB_INVENTORY_INCOMPLETE")
+        if row.get("id", "").lower() == runtime.job_id(subscription).lower():
+            target.append(row)
+            continue
+        cfg = (row.get("properties") or {}).get("configuration")
+        require(isinstance(cfg, dict), "CPU_OTHER_JOB_CONFIGURATION_UNVERIFIED")
+        if cfg.get("triggerType") == "Event":
+            rules = ((cfg.get("eventTriggerConfig") or {}).get("scale") or {}).get("rules")
+            require(isinstance(rules, list), "CPU_OTHER_JOB_RULES_UNVERIFIED")
+            require(not any((rule.get("metadata") or {}).get("queueName") == "retail-reel-render"
+                            for rule in rules), "CPU_OTHER_RENDER_CONSUMER")
+    require(len(target) == int(expect_target), "CPU_PRIOR_JOB_RECONCILIATION_REQUIRED")
+
+
+def image_archive(folder, sha):
+    folder = Path(folder)
+    def read(name):
+        file = folder / name
+        require(file.is_file() and not file.is_symlink() and file.stat().st_size <= 2_000_000,
+                "CPU_IMAGE_EVIDENCE_INVALID")
+        return file.read_text().strip()
+    require(read("source.sha") == sha and read("base-image.txt") == BASE
+            and read("debian-snapshot.txt") == SNAPSHOT, "CPU_IMAGE_SOURCE_UNVERIFIED")
+    require(bool(read("debian-packages.txt")) and bool(read("python-packages.txt")),
+            "CPU_IMAGE_PACKAGE_INVENTORY_MISSING")
+    image_id = read("image-id.txt")
+    line = read("image-archive.sha256")
+    require(DIGEST.fullmatch(image_id) is not None
+            and re.fullmatch(r"[a-f0-9]{64}  cpu-image\\.tar\\.gz", line) is not None,
+            "CPU_IMAGE_EVIDENCE_INVALID")
+    archive = folder / "cpu-image.tar.gz"
+    require(archive.is_file() and not archive.is_symlink() and 0 < archive.stat().st_size <= 2_000_000_000,
+            "CPU_IMAGE_ARCHIVE_INVALID")
+    with archive.open("rb") as file:
+        actual = hashlib.file_digest(file, "sha256").hexdigest()
+    require(actual == line[:64], "CPU_IMAGE_ARCHIVE_DIGEST_MISMATCH")
+    return archive, image_id
+
+
+def publish(env, registry, server):
+    archive, expected = image_archive(env["RGAI_P0249_CPU_IMAGE_DIR"], env["GITHUB_SHA"])
+    local = "rgai-p0249-cpu-smoke:local"
+    command(["docker", "load", "--input", str(archive)], timeout=300)
+    def image_id(name):
+        return command(["docker", "image", "inspect", name, "--format", "{{.Id}}"]).strip()
+    require(image_id(local) == expected, "CPU_LOCAL_IMAGE_ID_MISMATCH")
+    tag = server + "/" + REPOSITORY + ":" + env["GITHUB_SHA"] + "-" + env["GITHUB_RUN_ID"]
+    command(["az", "acr", "login", "--name", registry, "--only-show-errors"], timeout=120)
+    try:
+        command(["docker", "tag", local, tag])
+        command(["docker", "push", tag], timeout=600)
+        meta = az_json("acr", "manifest", "show-metadata", tag)
+        digest = meta.get("digest", "")
+        require(DIGEST.fullmatch(digest) is not None, "CPU_REGISTRY_DIGEST_UNVERIFIED")
+        immutable = server + "/" + REPOSITORY + "@" + digest
+        command(["docker", "pull", immutable], timeout=300)
+        require(image_id(immutable) == expected, "CPU_PUBLISHED_IMAGE_ID_MISMATCH")
+    finally:
+        command(["docker", "logout", server])
+    print("P0249_CPU_REGISTRY_IMAGE=" + immutable, flush=True)
+    return immutable
+
+
+def job_body(env_id, server, identity, image, storage, service, sha, run, *, active):
+    config = {"triggerType": "Event" if active else "Manual", "replicaTimeout": 1380,
+              "replicaRetryLimit": 0,
+              "registries": [{"server": server, "identity": identity}],
+              "secrets": [{"name": "retail-storage", "value": storage},
+                          {"name": "retail-supabase-service", "value": service}]}
+    parallel = {"parallelism": 1, "replicaCompletionCount": 1}
+    if active:
+        config["eventTriggerConfig"] = {**parallel, "scale": {
+            "minExecutions": 0, "maxExecutions": 1, "pollingInterval": 60,
+            "rules": [{"name": "retail-reel-render", "type": "azure-queue",
+                       "metadata": {"accountName": runtime.STORAGE, "queueName": "retail-reel-render",
+                                    "queueLength": "1"},
+                       "auth": [{"triggerParameter": "connection", "secretRef": "retail-storage"}]}]}}
+    else:
+        config["manualTriggerConfig"] = parallel
+    env = [{"name": k, **v} for k,v in {
+        "RETAIL_STORAGE": {"secretRef": "retail-storage"},
+        "RETAIL_SUPABASE_SERVICE_ROLE_KEY": {"secretRef": "retail-supabase-service"},
+        "RETAIL_SUPABASE_URL": {"value": SUPABASE},
+        "RGAI_CPU_RENDER_HOSTING": {"value": "azure-container-apps-job"},
+        "RGAI_CPU_RENDER_RG": {"value": RG},
+        "RGAI_CPU_RENDER_QUEUE_NAME": {"value": "retail-reel-render"},
+        "RGAI_CPU_RENDER_REPLICA_TIMEOUT_SECONDS": {"value": "1380"},
+    }.items()]
+    if active:
+        env.append({"name": "RGAI_CPU_RENDER_SINGLE_OWNER_ACTIVATED",
+                    "value": "VERIFIED_FLEX_RENDER_CONSUMER_DISABLED"})
+    return {"location": "centralindia",
+            "tags": {"app": "RetailGrowthAI", "environment": "dev", "issue": "249",
+                     "activation": "protected-event-cutover" if active else "disabled-manual-only",
+                     "sourceSha": sha, "handoffRun": run},
+            "identity": {"type": "UserAssigned", "userAssignedIdentities": {identity: {}}},
+            "properties": {"environmentId": env_id, "workloadProfileName": "Consumption",
+                           "configuration": config, "template": {"containers": [{
+                               "name": "retailgrowth-cpu-render", "image": image,
+                               "resources": {"cpu": 1, "memory": "2Gi"}, "env": env}]}}}
+
+
+def verify_job(resource, expected, subscription):
+    require(resource.get("id", "").lower() == runtime.job_id(subscription).lower()
+            and resource.get("name") == runtime.JOB
+            and resource.get("type", "").lower() == "microsoft.app/jobs"
+            and resource.get("location", "").lower().replace(" ", "") == "centralindia"
+            and resource.get("tags") == expected["tags"], "CPU_JOB_IDENTITY_OR_PROVENANCE_MISMATCH")
+    props = resource["properties"]
+    exp = expected["properties"]
+    require(props.get("provisioningState") == "Succeeded"
+            and props.get("environmentId", "").lower() == exp["environmentId"].lower()
+            and props.get("workloadProfileName") == "Consumption", "CPU_JOB_ENVIRONMENT_DRIFT")
+    identity = resource.get("identity") or {}
+    require(identity.get("type") == "UserAssigned"
+            and {k.lower() for k in (identity.get("userAssignedIdentities") or {})}
+            == {k.lower() for k in expected["identity"]["userAssignedIdentities"]},
+            "CPU_JOB_PULL_IDENTITY_DRIFT")
+    cfg, desired = props["configuration"], exp["configuration"]
+    for key in ("triggerType", "replicaTimeout", "replicaRetryLimit", "registries"):
+        require(cfg.get(key) == desired[key], "CPU_JOB_CONFIGURATION_DRIFT")
+    for key in ("eventTriggerConfig", "manualTriggerConfig"):
+        require(cfg.get(key) == desired.get(key), "CPU_JOB_TRIGGER_DRIFT")
+    require(set(runtime.unique_named(cfg.get("secrets"))) == {s["name"] for s in desired["secrets"]},
+            "CPU_JOB_SECRET_NAMES_DRIFT")
+    template = props["template"]
+    require(not template.get("initContainers") and not template.get("volumes"),
+            "CPU_JOB_UNEXPECTED_CONTAINER_OR_VOLUME")
+    containers = runtime.unique_named(template.get("containers"))
+    target = exp["template"]["containers"][0]
+    require(set(containers) == {target["name"]}, "CPU_JOB_CONTAINER_DRIFT")
+    actual = containers[target["name"]]
+    require(actual.get("image") == target["image"] and actual.get("resources") == target["resources"]
+            and runtime.unique_named(actual.get("env")) == runtime.unique_named(target["env"])
+            and not any(actual.get(k) for k in ("command", "args", "volumeMounts")),
+            "CPU_JOB_RUNTIME_DRIFT")
+    if desired["triggerType"] == "Event":
+        runtime.validate_cpu_job(resource, subscription)
+
+
+def verify_secrets(subscription, expected):
+    data = arm(runtime.job_id(subscription) + "/listSecrets", "post")
+    rows = runtime.unique_named(data.get("value"))
+    desired = expected["properties"]["configuration"]["secrets"]
+    require(set(rows) == {s["name"] for s in desired}
+            and all(rows[s["name"]].get("value") == s["value"] for s in desired),
+            "CPU_JOB_SECRET_VALUES_UNVERIFIED")
+
+
+def no_executions(subscription):
+    data = arm(runtime.job_id(subscription) + "/executions")
+    require(isinstance(data.get("value"), list) and not data["value"]
+            and not data.get("nextLink"), "CPU_JOB_EXECUTION_PRESENT_OR_UNKNOWN")
+
+
+def await_job(subscription, expected, *, sleep=time.sleep):
+    deadline = time.monotonic() + 300
+    while True:
+        observed = arm(runtime.job_id(subscription))
+        state = observed.get("properties", {}).get("provisioningState")
+        if state == "Succeeded":
+            verify_job(observed, expected, subscription)
+            verify_secrets(subscription, expected)
+            return
+        require(state in ("InProgress", "Updating", "Creating", "Waiting") and time.monotonic() < deadline,
+                "CPU_JOB_PROVISIONING_UNVERIFIED")
+        sleep(10)
+
+
+def verify_receipt(env):
+    short.verify_receipts(env)
+    row = short.github_read(env, "/actions/runs/" + SHORT_RUN)
+    short.successful_run(row, SHORT_RUN, h.HANDOFF_PATH)
+    require(row.get("head_sha") == SHORT_SHA, "CPU_SHORT_RECEIPT_SHA_MISMATCH")
+    short.successful_step(row, short.github_read(env, "/actions/runs/" + SHORT_RUN + "/attempts/1/jobs?per_page=30"),
+                          "config", "Transfer remaining six short listeners after protected Task5 and drain")
+
+
+def long_settings(values, remove=()):
+    require(set(values) | set(remove) <= {FLAG, OWNER, BACKUP}
+            and not set(values) & set(remove), "CPU_UNAPPROVED_FLEX_SETTING")
+    h._write_settings(FLEX, values, remove, subprocess.run)
+
+
+def transfer(env, old, new, manual, active):
+    sub, run = env["AZURE_SUBSCRIPTION_ID"], env["GITHUB_RUN_ID"]
+    paused = {**old, FLAG: "true", OWNER: run, BACKUP: h.save_baseline(old, (FLAG,))}
+    h.prove_exact(FLEX, old)
+    h.prove_exact(Y1, new)
+    await_job(sub, manual)
+    no_executions(sub)
+    check_jobs(sub, expect_target=True)
+    short.idle(env)
+    activation_attempted = False
+    try:
+        long_settings({k: paused[k] for k in (FLAG, OWNER, BACKUP)})
+        h.prove_exact(FLEX, paused)
+        short.drain(env, h.DRAIN_SECONDS, paused, new)
+        print("P0249_CPU_FLEX_LONG_DRAIN=COMPLETE", flush=True)
+        runtime.validate_ownership(inventory())
+        await_job(sub, manual)
+        no_executions(sub)
+        check_jobs(sub, expect_target=True)
+        short.idle(env)
+        h.prove_exact(FLEX, paused)
+        h.prove_exact(Y1, new)
+        activation_attempted = True
+        arm(runtime.job_id(sub), "put", active)
+        await_job(sub, active)
+        runtime.validate_ownership(inventory())
+        check_jobs(sub, expect_target=True)
+        short.idle(env)
+        h.prove_exact(FLEX, paused)
+        h.prove_exact(Y1, new)
+        h.guard.probe()
+    except Exception:
+        # Never restore Flex if the target may have received activation.
+        # Unknown post-PUT state requires independent readback and recovery;
+        # do not guess, repeat the PUT, or introduce two consumers.
+        if activation_attempted:
+            print("P0249_CPU_RECONCILE=KEEP_FLEX_DISABLED_NO_REPLAY", flush=True)
+            raise RuntimeError("CPU_EVENT_ACTIVATION_UNCERTAIN") from None
+        current = h.read_checkpoint(lambda: h.settings(FLEX))
+        if current == paused:
+            await_job(sub, manual)
+            no_executions(sub)
+            short.idle(env, fixture_scope=False)
+            h.prove_exact(Y1, new)
+            long_settings({FLAG: old[FLAG]} if FLAG in old else {},
+                          tuple(k for k in (FLAG, OWNER, BACKUP) if k not in old))
+            h.prove_exact(FLEX, old)
+            print("P0249_CPU_ROLLBACK=EXACT_FLEX_BASELINE", flush=True)
+        elif current != old:
+            raise RuntimeError("CPU_FLEX_STATE_UNCERTAIN_KEEP_MARKER") from None
+        raise
+    print("P0249_CPU_LONG_HANDOFF=EXCLUSIVE_CONFIG_VERIFIED", flush=True)
+    print("P0249_FULL_TASK4_ACCEPTANCE=false", flush=True)
+
+
+def run(env):
+    require(env.get("RGAI_P0249_CPU_CONFIRM") == CONFIRM, "CPU_EXPLICIT_CONFIRM_REQUIRED")
+    owner, _ = h.trusted({**env, "RGAI_P0249_HANDOFF_CONFIRM": h.CONFIRM})
+    require(owner == env.get("GITHUB_RUN_ID"), "CPU_RUN_SCOPE_INVALID")
+    verify_receipt(env)
+    h.guard.verify()
+    sub = env["AZURE_SUBSCRIPTION_ID"]
+    evidence = inventory()
+    old, new = h.settings(FLEX), h.settings(Y1)
+    require(old.get(short.OWNER) == new.get(short.OWNER) == SHORT_RUN
+            and old.get(short.BACKUP) and new.get(short.BACKUP)
+            and not any(k.casefold() in {OWNER.casefold(), BACKUP.casefold()} for host in (old,new) for k in host)
+            and old.get(FLAG, "false") in ("false", "0"), "CPU_SHORT_OWNER_OR_PRIOR_HANDOFF_UNVERIFIED")
+    short.validate_configuration(old, new, evidence, migrated=True)
+    storage, service = old.get("RETAIL_STORAGE"), old.get("RETAIL_SUPABASE_SERVICE_ROLE_KEY")
+    require(exact_storage_connection(storage) and storage == new.get("RETAIL_STORAGE")
+            and isinstance(service, str) and len(service) >= 40
+            and service == new.get("RETAIL_SUPABASE_SERVICE_ROLE_KEY") == env.get("RGAI_DEV_SERVICE_KEY")
+            and old.get("RETAIL_SUPABASE_URL") == new.get("RETAIL_SUPABASE_URL") == SUPABASE,
+            "CPU_EXACT_DEV_CREDENTIALS_UNVERIFIED")
+    short.idle(env)
+    env_id, registry, server, identity = discover(sub)
+    check_jobs(sub, expect_target=False)
+    image = publish(env, registry, server)
+    manual, active = (job_body(env_id, server, identity, image, storage, service,
+                              env["GITHUB_SHA"], owner, active=enabled) for enabled in (False, True))
+    h.prove_exact(FLEX, old)
+    h.prove_exact(Y1, new)
+    check_jobs(sub, expect_target=False)
+    short.idle(env)
+    arm(runtime.job_id(sub), "put", manual)
+    await_job(sub, manual)
+    no_executions(sub)
+    print("P0249_CPU_MANUAL_STAGE=VERIFIED_INERT", flush=True)
+    transfer(env, old, new, manual, active)
+
+
+if __name__ == "__main__":
+    try:
+        run(os.environ)
+    except Exception as exc:
+        reason = str(exc)
+        # Never expose arbitrary CLI output, raw ARM data, or secrets.
+        safe = re.fullmatch(r"CPU_[A-Z0-9_]{1,90}", reason)
+        print("P0249_CPU_RELEASE_BLOCK_REASON=" + (reason if safe else "FAILED_OR_BLOCKED"),
+              file=sys.stderr, flush=True)
+        raise SystemExit(2) from None
