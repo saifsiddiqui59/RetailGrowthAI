@@ -424,26 +424,6 @@
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1233"
     },
     {
-      "pr": 1235,
-      "title": "Credit P0: consolidated security, recovery, cross-feature and browser acceptance",
-      "feature": "shared",
-      "head_sha": "b59e3ef590c08d7e7be713182d911d9c21f4a7cf",
-      "base_branch": "main",
-      "work_owner": "manual-integration",
-      "priority": "P0",
-      "phase": "review",
-      "claim": null,
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1235",
-      "checkpoint": {
-        "owner": "manual-integration-chat-f1-credits",
-        "head_sha": "b59e3ef590c08d7e7be713182d911d9c21f4a7cf",
-        "feature_done": false,
-        "evidence_status": "worker-reported-unverified",
-        "ci_reported": "Consolidated P0 4/4, mandatory 4/4, supplemental UI 2/2 and F7 1/1 passed; merged 7482929b",
-        "next_action": "Verify exact merged main 4/4; then close source checkpoint. Actual trusted recovery worker/alerts, F5 native integration, protected DEV activation, signed two-shop testing remain."
-      }
-    },
-    {
       "pr": 1236,
       "title": "fix(#249): bind historical admin member to verified Y1 stage",
       "feature": "issue249",
