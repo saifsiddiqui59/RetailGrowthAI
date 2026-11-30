@@ -113,7 +113,20 @@ def verified_blob_connection(connection):
     return fields.get("blobendpoint", endpoint) in (endpoint, endpoint + "/")
 
 
-def verify_active_sources(package):
+FIXTURE_STAGE_RUN = "46275139568"
+FIXTURE_STAGE_SHA = "4d04b1497c77d44089181a24f539cca4a5e68684"
+FIXTURE_HANDOFF_RUN = "46311874968"
+# The exact reviewed Git blob identities at the already deployed stage.
+# Credit integration changed these two files on main after that handoff.
+# Neither is permitted to differ arbitrarily, and the full ZIP SHA-256
+# is still verified against the successful stage artifact.
+FIXTURE_STAGE_BLOBS = {
+    "azure-functions/campaign-api/feature2_ai_activation.py": "0e8cecffc28bad0bc33ea56af7fd09ac517721a3",
+    "azure-functions/campaign-api/feature2_ai_budget_store.py": "7d24ddee7d10eb5f5de2368fd87507c419467d76",
+}
+
+
+def verify_active_sources(package, *, historical_blobs=None):
     """Bind the deployed bytes to the current reviewed planning contract.
 
     Never extract or import code from the downloaded package. Compare only
@@ -129,11 +142,24 @@ def verify_active_sources(package):
     # Bind cost guard and provider implementation, not only the worker entry.
     for filename in ("providers.py", "feature2_llm.py"):
         expected["ai_agents/" + filename] = (ROOT / "ai-agents" / "src" / "ai_agents" / filename).read_bytes()
+    historical_blobs = {} if historical_blobs is None else historical_blobs
+    require(set(historical_blobs) <= set(expected), "ACTIVE_PLANNER_SOURCE_DRIFT")
     with ZipFile(package) as z:
         for name, data in expected.items():
-            require(z.namelist().count(name) == 1
-                    and z.getinfo(name).file_size == len(data)
-                    and z.read(name) == data, "ACTIVE_PLANNER_SOURCE_DRIFT")
+            require(z.namelist().count(name) == 1, "ACTIVE_PLANNER_SOURCE_DRIFT")
+            info = z.getinfo(name)
+            if name in historical_blobs:
+                require(0 < info.file_size <= 2_000_000, "ACTIVE_PLANNER_SOURCE_DRIFT")
+                archived = z.read(name)
+                blob = hashlib.sha1(b"blob " + str(len(archived)).encode("ascii") + b"\\x00" + archived).hexdigest()
+                require(blob == historical_blobs[name], "ACTIVE_PLANNER_SOURCE_DRIFT")
+            else:
+                require(info.file_size == len(data) and z.read(name) == data,
+                        "ACTIVE_PLANNER_SOURCE_DRIFT")
+
+
+def verify_fixture_stage_sources(package):
+    verify_active_sources(package, historical_blobs=FIXTURE_STAGE_BLOBS)
 
 
 def verify_stage_receipt(env, stage, target, *, source_verifier=verify_active_sources):
@@ -180,6 +206,25 @@ def verify_stage_receipt(env, stage, target, *, source_verifier=verify_active_so
         require(actual == expected, "ACTIVE_PACKAGE_DIGEST_MISMATCH")
         source_verifier(dst)
     print("P0249_PLANNER_STAGE=EXACT_ACTIVE_ZIP_AND_SUCCESSFUL_STAGE_RUN", flush=True)
+
+
+def verify_retained_fixture_stage_receipt(env, stage, target):
+    """Explicit historical stage verifier for the active fixture-only lane.
+
+    Caller must independently verify live exclusive ownership, current
+    retained subscriptions and protected handoff provenance before POST.
+    Does not authorize use of older paid implementation or a new deployment.
+    """
+    require(stage == FIXTURE_STAGE_RUN and target.get(STAGE_OWNER) == stage
+            and target.get(OWNER) == FIXTURE_HANDOFF_RUN and target.get(BACKUP)
+            and target.get(MODE[0]) == "false" and target.get(MODE[1]) == "true"
+            and all(target.get(k, "false") == "false" for k in (REAL_AI_FLAG, METERED_FLAG))
+            and not any(k in target for k in (*FOUNDRY, PROVIDER_STAGE_OWNER)),
+            "FIXTURE_HISTORICAL_STAGE_SCOPE_UNVERIFIED")
+    folder = Path(env["RGAI_P0249_STAGE_ARTIFACT_DIR"])
+    require((folder / "source.sha").read_text().strip() == FIXTURE_STAGE_SHA,
+            "FIXTURE_HISTORICAL_STAGE_SHA_MISMATCH")
+    verify_stage_receipt(env, stage, target, source_verifier=verify_fixture_stage_sources)
 
 
 def timeout_override(settings, maximum):

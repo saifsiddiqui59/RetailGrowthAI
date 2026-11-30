@@ -316,3 +316,46 @@ class PlannerHandoff(unittest.TestCase):
             m.log_failure(RuntimeError("HANDOFF_SETTING_DRIFT"))
         self.assertNotIn("secret raw response", repr(out.call_args_list))
         self.assertIn("HANDOFF_SETTING_DRIFT", repr(out.call_args_list))
+
+    def test_historical_fixture_stage_only_accepts_exact_reviewed_blob(self):
+        import hashlib
+        import tempfile
+        from zipfile import ZipFile
+        from unittest.mock import patch
+        files = {m.MEMBER: m.strip_only_long_render_trigger(m.ORIGINAL.read_bytes()),
+                 "host.json": m.SHORT_HOST.read_bytes()}
+        for name in ("planning_worker.py", "admin_store.py", "http_api.py", "security.py",
+                     "tenant_store.py", "queue_adapter.py", "feature2_ai_budget_store.py",
+                     "feature2_ai_activation.py"):
+            key = "azure-functions/campaign-api/" + name
+            files[key] = (ROOT / key).read_bytes()
+        for name in ("providers.py", "feature2_llm.py"):
+            files["ai_agents/" + name] = (ROOT / "ai-agents/src/ai_agents" / name).read_bytes()
+        key = "azure-functions/campaign-api/feature2_ai_budget_store.py"
+        historical = b"old reviewed paid-disabled source"
+        blob = hashlib.sha1(b"blob " + str(len(historical)).encode("ascii") + b"\\x00" + historical).hexdigest()
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "active.zip"
+            def write(content):
+                with ZipFile(path, "w") as z:
+                    for member, value in {**files, key: content}.items():
+                        z.writestr(member, value)
+            write(historical)
+            with self.assertRaisesRegex(RuntimeError, "ACTIVE_PLANNER_SOURCE_DRIFT"):
+                m.verify_active_sources(path)
+            with patch.object(m, "FIXTURE_STAGE_BLOBS", {key: blob}):
+                m.verify_fixture_stage_sources(path)
+                write(historical + b"tampered")
+                with self.assertRaisesRegex(RuntimeError, "ACTIVE_PLANNER_SOURCE_DRIFT"):
+                    m.verify_fixture_stage_sources(path)
+
+    def test_historical_stage_rejects_paid_or_foreign_scope_before_download(self):
+        from unittest.mock import patch
+        with patch.object(m, "verify_stage_receipt") as receipt:
+            for stage, target in (("999", {}), (m.FIXTURE_STAGE_RUN, {}),
+                (m.FIXTURE_STAGE_RUN, {m.STAGE_OWNER:m.FIXTURE_STAGE_RUN,
+                    m.OWNER:m.FIXTURE_HANDOFF_RUN, m.BACKUP:"saved",
+                    m.MODE[0]:"false", m.MODE[1]:"true", m.METERED_FLAG:"true"})):
+                with self.assertRaises(RuntimeError):
+                    m.verify_retained_fixture_stage_receipt({}, stage, target)
+            receipt.assert_not_called()
