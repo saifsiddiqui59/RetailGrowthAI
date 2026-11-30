@@ -422,29 +422,6 @@
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1233"
-    },
-    {
-      "pr": 1236,
-      "title": "fix(#249): bind historical admin member to verified Y1 stage",
-      "feature": "issue249",
-      "head_sha": "9334c6e7d048cc05e8a6aa628a9d0b190db25970",
-      "base_branch": "main",
-      "work_owner": "manual-integration-chat-y1",
-      "priority": "P0",
-      "phase": "test",
-      "claim": {
-        "owner": "manual-integration-chat-y1",
-        "head_sha": "9334c6e7d048cc05e8a6aa628a9d0b190db25970",
-        "claimed_at": "2026-11-30T08:32:40.577Z",
-        "expires_at": "2026-11-30T10:02:40.577Z"
-      },
-      "checkpoint": {
-        "owner": "manual-integration-chat-y1",
-        "head_sha": "9334c6e7d048cc05e8a6aa628a9d0b190db25970",
-        "ci_reported": "Mandatory #46382423781 and artifact #46382423836 in progress",
-        "next_action": "Exact-head green, source-only merge, fresh main green, existing protected short handoff"
-      },
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1236"
     }
   ],
   "last_inventory_checked_at": "2026-11-29T11:57:34Z"
