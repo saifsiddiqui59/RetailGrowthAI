@@ -376,30 +376,6 @@
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1224"
     },
     {
-      "pr": 1225,
-      "title": "feat(#249): migrate six remaining Y1 short workers in one protected batch",
-      "feature": "issue249",
-      "head_sha": "18e6534be2fc91e14fe330e7b7bfc459aa233356",
-      "base_branch": "main",
-      "work_owner": "manual-issue249",
-      "priority": "P0",
-      "phase": "review",
-      "claim": {
-        "owner": "manual-integration-chat-y1",
-        "head_sha": "18e6534be2fc91e14fe330e7b7bfc459aa233356",
-        "claimed_at": "2026-11-30T06:40:23.323Z",
-        "expires_at": "2026-11-30T08:10:23.323Z"
-      },
-      "checkpoint": {
-        "owner": "manual-integration-chat-y1",
-        "head_sha": "18e6534be2fc91e14fe330e7b7bfc459aa233356",
-        "ci_reported": "Exact 4/4 #46366755991 and offline artifact #46366755941 verified successful",
-        "next_action": "Verify exact head and current main compatibility; source-only merge before dependent Task5 and six-worker protected handoff.",
-        "evidence_status": "worker-reported-unverified"
-      },
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1225"
-    },
-    {
       "pr": 1226,
       "title": "feat(Feature7): durable private video registration and exact human review",
       "feature": "F7",
