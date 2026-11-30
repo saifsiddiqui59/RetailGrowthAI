@@ -236,8 +236,8 @@
       "checkpoint": {
         "owner": "manual-integration-chat-y1-cpu",
         "head_sha": "8184f36e9a42581fadc34ad2e25da4c74e2af3c8",
-        "ci_reported": "Consolidated source candidate; actual inventory #46501659830 succeeded, three required CPU resources missing. Final CI pending.",
-        "next_action": "Check exact-head CI + Bicep/source and SWA gate. Only protected dispatch with explicit Basic ACR cost approval may provision; same workflow builds CPU/frontend in parallel and gates frontend on hosted private acceptance. No GPU.",
+        "ci_reported": "Same PR now includes source-only protected provisioning, private SELECT fallback, parallel dual frontend artifacts and gated same-run SWA upload. Exact-head mandatory CI pending; CPU image passed.",
+        "next_action": "Verify all mandatory and supplemental CI, inspect current main compatibility, review source and merge; user must explicitly approve Basic ACR recurring charge, protected deployment only; do not replay uncertain writes.",
         "evidence_status": "worker-reported-unverified"
       }
     },
