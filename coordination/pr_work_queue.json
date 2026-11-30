@@ -366,19 +366,13 @@
       "work_owner": "manual-feature7-20261129",
       "priority": "P0",
       "phase": "review",
-      "claim": {
-        "owner": "manual-feature7-20261129",
-        "head_sha": "b0a3ecc51a74fff0c891b93b0e3f8a2fdf993f30",
-        "claimed_at": "2026-11-30T06:59:41.344Z",
-        "expires_at": "2026-11-30T08:29:41.344Z",
-        "next_action": "Source-only self review and merge if safe; no hosted activation"
-      },
+      "claim": null,
       "checkpoint": {
-        "recorded_at": "2026-11-30T06:53:43.450Z",
+        "recorded_at": "2026-11-30T07:00:58.197Z",
         "owner": "manual-feature7-20261129",
         "head_sha": "b0a3ecc51a74fff0c891b93b0e3f8a2fdf993f30",
-        "ci_reported": "Previous exact #46368565308 4/4; new batch CI [{\"id\":46369594996,\"status\":\"in_progress\",\"conclusion\":null}]",
-        "next_action": "Inspect new exact-head four mandatory jobs; review candidate and integration. Remaining concrete trusted storage/RPC transport, atomic rights attestation, protected DEV migration and signed E2E/cohort. Credit excluded.",
+        "ci_reported": "Exact #46369594996 4/4 PASS; merged b1f48785810d16c88d111c3856cf6a5616f6336b; fresh main CI not yet verified",
+        "next_action": "Verify fresh main four jobs; source only. Concrete storage/RPC transport, atomic rights, DEV migration, hosted E2E and speech cohort pending; credit excluded.",
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1226"
