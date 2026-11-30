@@ -1,5 +1,8 @@
 """Offline six-worker handoff regressions; no Azure or tenant writes."""
+import hashlib
 import sys
+import tempfile
+from zipfile import ZipFile
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -38,6 +41,72 @@ class RemainingShortTests(unittest.TestCase):
             m.validate_configuration(old,{**new,m.h.OWNER:"123"},e)
         with self.assertRaises(RuntimeError):
             m.validate_configuration(old,new,{**e,"duplicate_potential_consumers":["render_poison"]})
+
+    def test_historical_admin_member_requires_exact_blob_and_other_members_current(self):
+        key = "azure-functions/campaign-api/admin_store.py"
+        historical = b"reviewed stage source"
+        digest = hashlib.sha1(b"blob " + str(len(historical)).encode("ascii")
+                              + bytes([0]) + historical).hexdigest()
+        self.assertEqual(m.STAGE_MEMBER_BLOBS, {key: "61de1a8f77e89d1447bf16be75054fc9914c06d1"})
+        data = {m.h.MEMBER: m.h.strip_only_long_render_trigger(m.h.ORIGINAL.read_bytes()),
+                "host.json": m.h.SHORT_HOST.read_bytes()}
+        for name in ("admin_store.py", "tenant_store.py", "queue_adapter.py", "recovery_runtime.py",
+                     "poster_admin.py", "poster_queue.py", "poster_worker.py", "private_poster_media.py",
+                     "notification_store.py", "notification_worker.py", "feature2_store.py"):
+            member = "azure-functions/campaign-api/" + name
+            data[member] = (m.h.ROOT / member).read_bytes()
+        for name in ("trend_runtime.py", "trend_intelligence.py"):
+            data["ai_agents/" + name] = (m.h.ROOT / "ai-agents/src/ai_agents" / name).read_bytes()
+        data[key] = historical
+        with tempfile.TemporaryDirectory() as directory:
+            package = Path(directory) / "active.zip"
+            def write(values):
+                with ZipFile(package, "w") as archive:
+                    for name, value in values.items():
+                        archive.writestr(name, value)
+            with patch.object(m, "STAGE_MEMBER_BLOBS", {key: digest}):
+                write(data)
+                m.verify_remaining_sources(package)
+                for changed in ({key: historical + b"tampered"},
+                                {"azure-functions/campaign-api/poster_worker.py": b"tampered"}):
+                    write({**data, **changed})
+                    with self.assertRaisesRegex(RuntimeError, "SHORT_ACTIVE_SOURCE_DRIFT"):
+                        m.verify_remaining_sources(package)
+
+    def test_existing_free_rss_is_preserved_without_new_sources(self):
+        old,new,e=baseline()
+        old.update({m.COLLECT:"true",m.RSS:"true"})
+        self.assertEqual(m.trend_handoff_plan(old,new),{m.COLLECT:"true",m.RSS:"true"})
+        m.validate_configuration(old,new,e)
+        for patch in ({m.YOUTUBE:"true"},{m.EMAIL:"true"},{m.COLLECT:"1"},
+                      {"RETAIL_YOUTUBE_DATA_API_KEY":"synthetic"}):
+            with self.assertRaises(RuntimeError):
+                m.trend_handoff_plan(old,{**new,**patch})
+        with self.assertRaises(RuntimeError):
+            m.trend_handoff_plan({**old,m.RSS:"false"},new)
+        with self.assertRaises(RuntimeError):
+            m.trend_handoff_plan(baseline()[0],{**new,m.COLLECT:"true"})
+
+    def test_free_rss_flags_only_written_with_target_listener_after_drain(self):
+        old,new,_=baseline()
+        old.update({m.COLLECT:"true",m.RSS:"true"})
+        state={m.FLEX:dict(old),m.Y1:dict(new)}
+        events=[]
+        def mutate(app,values,remove=()):
+            events.append((app,dict(values)))
+            state[app].update(values)
+            for k in remove: state[app].pop(k)
+        with patch.object(m,"settings",side_effect=lambda app:dict(state[app])), \
+             patch.object(m,"change",side_effect=mutate), \
+             patch.object(m,"drain",side_effect=lambda *a,**kw:events.append(("drain",a[1]))), \
+             patch.object(m.h.guard,"probe"),patch.object(m,"inventory"), \
+             patch.object(m,"validate_configuration"),patch.object(m,"idle"):
+            m.transfer({},"999",old,new)
+        self.assertNotIn(m.COLLECT,events[0][1])
+        self.assertEqual(events[1],("drain",1800))
+        self.assertEqual(events[2][1][m.COLLECT],"true")
+        self.assertEqual(events[2][1][m.RSS],"true")
+        self.assertEqual(events[2][1]["AzureWebJobs.feature2_collect_india_trends.Disabled"],"false")
 
     def test_no_mutation_of_planner_long_or_unknown_setting(self):
         cli=Mock()

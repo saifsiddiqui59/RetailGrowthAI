@@ -1,7 +1,13 @@
 name: Feature7 consolidated protected DEV private release
 on:
-  push:
-    branches: [feat/f7-private-release-batch-20261130]
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/retail-dev-f7-private-release.yml'
+      - 'video-engine/feature7/RELEASE_CHECKLIST_20261130.md'
+      - 'video-engine/feature7/private_final_delivery.mjs'
+      - 'frontend/src/features/video/feature7-review-transport.mjs'
+      - 'scripts/deploy/feature7_protected_dev_release.py'
   workflow_dispatch:
     inputs:
       release_mode:

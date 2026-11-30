@@ -106,6 +106,17 @@ class ProtectedTask5(unittest.TestCase):
             self.assertIn(value, text)
         self.assertNotIn("workflow_run:", text)
         self.assertNotIn("actions: write", text)
+        inputs = text.split("    inputs:\n", 1)[1].split("\npermissions:", 1)[0]
+        for name, value in (("confirm", "YES-RETAILGROWTHAI-DEV-F2-F4-TASK5"),
+                            ("mode", "SUBMIT_ABSENT_ONCE"),
+                            ("planner_handoff_run_id", "'46311874968'"),
+                            ("stage_run_id", "'46275139568'")):
+            block = inputs.split("      " + name + ":\n", 1)[1]
+            block = "\n".join(line for line in block.splitlines()[:5] if line.startswith("        "))
+            self.assertIn("        default: " + value, block)
+        sha = inputs.split("      reviewed_main_sha:\n", 1)[1].split("\n      planner_handoff_run_id:", 1)[0]
+        self.assertIn("required: true", sha)
+        self.assertNotIn("default:", sha)
 
 
     def package(self, *, changed=None, omit=None, trigger_extra=b"", duplicate=None):
