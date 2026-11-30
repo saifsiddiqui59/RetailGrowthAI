@@ -17,6 +17,10 @@ export function mountReview({shop, campaign, plan, hash, review, role='OWNER', a
   window.__f4ReviewCalls=[]
   const client={
     getAccessToken:async()=> 'fixture-signed-test-only',
+    getCreditEstimate:async(s,operation)=>{
+      if(s!==shop||operation!=='feature4_cpu_render')throw Error('Foreign estimate')
+      return {shop_id:s,operation,enabled:true,active:true,credits:25}
+    },
     listFeature4CreativePlans:async s=>{if(s!==shop)throw Error('Foreign fixture');return [row()]},
     listFeature4SourceDays:async()=>[],
     reviewFeature4CreativePlan:async (s,p,h)=>{

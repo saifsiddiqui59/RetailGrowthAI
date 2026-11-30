@@ -1,0 +1,19 @@
+# Feature #5 / #7 — shared credit transaction contract (proposed source-only)
+
+## Purpose
+Use the existing Feature #1 credit wallet/reservation table, not a second billing ledger. The new private PostgreSQL functions in the Feature #1 candidate are executable transaction primitives, not hosted API routes, job queues or approval issuers. No function is callable directly by browser or service_role. The reviewed coordinator's own SECURITY DEFINER transaction calls them after authoritative authorization and with its durable job row. Do not use independent HTTP credit reserve/settle calls.
+
+| Operation | Server-derived unit | Binding |
+|---|---|---|
+| premium_motion_second | exactly 5 seconds, current native Wan2.2 profile 704x1280/24fps/121 frames | SHA-256 of versioned approved immutable shop/job/campaign/scene/shot, source revision, provider/profile, prompt and lineage |
+| intelligent_edit | exactly 1 approved dispatch | SHA-256 of versioned immutable shop/job/campaign, approval/review identity, draft, candidate and current rights snapshot |
+
+The coordinator constructs a canonical binding from authoritative records. Never accept a digest from the browser as authorization. Keep the separate USD budget and existing usage caps. The F5 worker's existing native claim field credit_reservation_id must come from the returned reservation UUID, not a fabricated identifier. F7 must use its durable hosted UUID job, not the local SQLite dispatch identifier as a hosted grant.
+
+## Transaction integration
+1. Admission: acquire existing subscription lock in the same order as quota/credit routines; independently verify current signed actor, membership, approvals, tenant media, source revision, cost and feature gates. Insert or find the immutable durable job by its accepted idempotency key. Call retail_private.credit_feature_admit(shop, actor, operation, job, quantity, binding_sha256); store the returned reservation UUID in the same transaction with the authoritative job/outbox. A failed admission rolls back both. Exact pending replay returns the same UUID; conflicting binding or duration denies. If the pilot is OFF, typed admission fails closed.
+2. Claim: lock and verify the authoritative current job lease and rights/compute authorization; call retail_private.credit_feature_current(shop, operation, job, receipt, binding_sha256). Deny dispatch if false. Return the existing F5 native claim shape from actual job state; F7 claim likewise remains a real hosted lease. The credit receipt alone proves neither rights nor provider budget.
+3. Terminal: lock and fence the authoritative job attempt; verify byte readback and exact private object/lineage for success, or definitive failure / never-submitted cancellation for refund. Write durable terminal evidence and state in the SAME transaction as retail_private.credit_feature_finish(shop, operation, job, receipt, binding_sha256, outcome, evidence_sha256). UNKNOWN/RETRYABLE return false with the hold intact. Exact terminal replay is accepted; conflicting evidence/outcome denies. Never use provider history or arbitrary browser data as terminal evidence.
+
+## Acceptance boundary
+The disposable SQL fixture exercises actual wallet/job atomic rollback, cross-tenant denial, fixed units, immutable binding, shared overspend, unknown holds, exact receipt and terminal replay. The fixture job table is not a production schema. F5 #1206's native worker and F7 #1210's private review are not yet registered hosted job implementations. Actual coordinator-side approval, lease, provider budget and storage evidence are still required; no alternate queue, no GPU, no deployment, no claim of end-to-end integration. The authoritative coordinator must review and adopt these calls before enabling credits. This is an additive contract proposal, not a change to current public HTTP interfaces.

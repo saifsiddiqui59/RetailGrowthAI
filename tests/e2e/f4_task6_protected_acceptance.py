@@ -33,6 +33,8 @@ SUPABASE = fixtures.helper.SUPABASE
 REPO = "saifsiddiqui59/RetailGrowthAI"
 CONFIRM = "YES-RETAILGROWTHAI-DEV-F2-F4-TASK6"
 TASK5_PATH = ".github/workflows/retail-dev-f2-f4-task5-acceptance.yml"
+TASK5_ACCEPTANCE_STEP = "Verify active planner, submit retained pair once, verify saved drafts and Y1 isolation"
+MAX_CPU_PACKAGE_BYTES = 1024 * 1024 * 1024
 CPU_RELEASE_PATH = ".github/workflows/retail-dev-feature4-cpu-zip-once.yml"
 CPU_CONTAINER = "retailgrowth-f4cpu-packages"
 CPU_STORAGE = "rgaid4e5ddbdf0d21d96"
@@ -48,14 +50,28 @@ SHA = re.compile(r"[0-9a-f]{64}")
 require = fixtures.require
 
 
-def validate_task5(run, run_id):
+def validate_task5(run, run_id, jobs):
     require(isinstance(run, dict) and str(run.get("id")) == run_id and
             run.get("path") == TASK5_PATH and run.get("head_branch") == "main" and
             run.get("event") == "workflow_dispatch" and run.get("status") == "completed" and
             run.get("conclusion") == "success" and run.get("run_attempt") == 1 and
+            isinstance(run.get("head_sha"), str) and re.fullmatch(r"[0-9a-f]{40}", run["head_sha"]) and
             (run.get("repository") or {}).get("full_name") == REPO and
             (run.get("head_repository") or {}).get("full_name") == REPO,
             "TASK5_PROTECTED_SUCCESS_REQUIRED")
+    require(isinstance(jobs, dict) and jobs.get("total_count") == 1 and
+            isinstance(jobs.get("jobs"), list) and len(jobs["jobs"]) == 1,
+            "TASK5_ACCEPTANCE_JOB_REQUIRED")
+    job = jobs["jobs"][0]
+    require(isinstance(job, dict) and job.get("name") == "task5" and
+            str(job.get("run_id")) == run_id and job.get("head_sha") == run["head_sha"] and
+            job.get("run_attempt") == 1 and job.get("status") == "completed" and
+            job.get("conclusion") == "success" and isinstance(job.get("steps"), list),
+            "TASK5_ACCEPTANCE_JOB_REQUIRED")
+    matches = [step for step in job["steps"] if isinstance(step, dict) and
+               step.get("name") == TASK5_ACCEPTANCE_STEP]
+    require(len(matches) == 1 and matches[0].get("status") == "completed" and
+            matches[0].get("conclusion") == "success", "TASK5_ACCEPTANCE_STEP_REQUIRED")
 
 
 def validate_worker_release(run, receipt, run_id):
@@ -64,7 +80,7 @@ def validate_worker_release(run, receipt, run_id):
             str(run.get("id")) == run_id and run.get("path") == CPU_RELEASE_PATH and
             run.get("event") in ("push", "workflow_dispatch") and
             run.get("head_branch") == "main" and run.get("status") == "completed" and
-            run.get("conclusion") == "success" and
+            run.get("conclusion") == "success" and run.get("run_attempt") == 1 and
             (run.get("repository") or {}).get("full_name") == REPO and
             (run.get("head_repository") or {}).get("full_name") == REPO,
             "CPU_RELEASE_PROVENANCE_REQUIRED")
@@ -78,7 +94,7 @@ def validate_worker_release(run, receipt, run_id):
             isinstance(receipt["package_sha256"],str) and SHA.fullmatch(receipt["package_sha256"]) and
             isinstance(receipt["deployment_storage_sha256"],str) and SHA.fullmatch(receipt["deployment_storage_sha256"]) and
             isinstance(receipt["blob_etag"],str) and re.fullmatch(r'"?0x[0-9A-Fa-f]+"?',receipt["blob_etag"]) and
-            type(receipt["blob_size"]) is int and 0 < receipt["blob_size"] <= 512*1024*1024 and
+            type(receipt["blob_size"]) is int and 0 < receipt["blob_size"] <= MAX_CPU_PACKAGE_BYTES and
             receipt["active_package_verified"] is True and receipt["cpu_only_verified"] is True,
             "CPU_ACTIVE_RELEASE_RECEIPT_REQUIRED")
     return receipt
@@ -402,7 +418,9 @@ def finalize_revocation(subject, item, *, mode, verify):
     path = "/api/feature4-creative-plans/"+pid
     code, prior = signed_plan_api(subject.bearer,Y1,"GET",path,None)
     require(code == 200 and prior.get("shop_id") == subject.shop["id"] and
-            prior.get("plan_id") == pid and prior.get("status") == "APPROVED",
+            prior.get("plan_id") == pid and prior.get("status") == "APPROVED" and
+            prior.get("campaign_id") == item["campaign_id"] and
+            isinstance(prior.get("proposal_sha256"),str) and SHA.fullmatch(prior["proposal_sha256"]),
             "FINAL_REVOKE_SCOPE")
     require(claim(subject,"revoke",mode), "FINAL_REVOKE_PERMIT_REQUIRED")
     require(signed_plan_api(subject.bearer,Y1,"GET",path,None) == (200,prior),
@@ -418,11 +436,19 @@ def finalize_revocation(subject, item, *, mode, verify):
             require(json.loads(raw) == {"plan_id":pid,"shop_id":subject.shop["id"],"status":"REVOKED"},
                     "REVOKE_UNCONFIRMED")
     except Exception:
+        # A response can be lost after the database commits. Never replay
+        # this POST. Accept only exact signed readback plus download denial.
+        pass
+    try:
+        code, after = signed_plan_api(subject.bearer,Y1,"GET",path,None)
+        require(code == 200 and after.get("status") == "REVOKED" and
+                after.get("plan_id") == pid and after.get("shop_id") == subject.shop["id"] and
+                after.get("campaign_id") == prior.get("campaign_id") == item["campaign_id"] and
+                after.get("proposal_sha256") == prior.get("proposal_sha256") and
+                after.get("proposal") == prior.get("proposal"),
+                "REVOCATION_NOT_PERSISTED")
+    except Exception:
         raise RuntimeError("REVOKE_UNCERTAIN_RECONCILE_ONLY") from None
-    code, after = signed_plan_api(subject.bearer,Y1,"GET",path,None)
-    require(code == 200 and after.get("status") == "REVOKED" and
-            after.get("plan_id") == pid and after.get("shop_id") == subject.shop["id"],
-            "REVOCATION_NOT_PERSISTED")
     download = Request(Y1+"/api/feature4-render-jobs/"+job+"/download",method="GET",
                        headers={"Authorization":subject.bearer["Authorization"]})
     try:
@@ -441,7 +467,8 @@ def run(env):
     path = Path(env["RGAI_TASK5_RUN_JSON"])
     require(path.is_file() and not path.is_symlink() and path.stat().st_size <= 65536,
             "TASK5_RUN_RECEIPT_REQUIRED")
-    validate_task5(json.loads(path.read_text()), env["RGAI_TASK5_RUN_ID"])
+    validate_task5(json.loads(path.read_text()), env["RGAI_TASK5_RUN_ID"],
+                   read_receipt(env["RGAI_TASK5_JOBS_JSON"]))
     require(readiness(env, full_package=True) is True, "LIVE_F4_READINESS_REQUIRED")
     print("F2F4_TASK6_STAGE=SEALED_CPU_PACKAGE_READBACK:PASS", flush=True)
     print("F2F4_TASK6_STAGE=Y1_F4_RUNTIME_READY", flush=True)
@@ -492,16 +519,18 @@ def run(env):
         proc = subprocess.run(("node", str(ROOT/"frontend/e2e/feature4-task6-protected.mjs")),
             input=json.dumps(credentials), text=True, env=child_env, cwd=ROOT,
             capture_output=True, timeout=2400, check=False)
-        for line in proc.stdout.splitlines():
-            if line in ("F2F4_TASK6_STAGE=TWO_PRIVATE_MP4_AND_FOREIGN_DENIAL",
-                        "F2F4_TASK6_STAGE=TWO_Y1_BROWSER_PREVIEWS"):
-                print(line, flush=True)
-        # Backend evidence must be usable by Y1 before UI cutover. Do not
-        # claim a hosted pass if the independent real browser check failed.
+        # Emit positive backend evidence only after exact persisted job and
+        # quota readback. A child marker alone must not authorize Y1 cutover.
+        lines = proc.stdout.splitlines()
+        backend = "F2F4_TASK6_STAGE=TWO_PRIVATE_MP4_AND_FOREIGN_DENIAL"
+        browser = "F2F4_TASK6_STAGE=TWO_Y1_BROWSER_PREVIEWS"
+        require(lines.count(backend) == 1, "TASK6_BACKEND_EVIDENCE_REQUIRED")
         receipts = verify_render_receipts(proc.stdout, subjects, plans, key)
+        print(backend, flush=True)
         print("F2F4_TASK6_STAGE=ONE_JOB_AND_QUOTA_PER_SHOP", flush=True)
-        require(proc.returncode == 0 and "F2F4_TASK6_STAGE=TWO_Y1_BROWSER_PREVIEWS" in proc.stdout,
-                "TASK6_RENDER_OR_PREVIEW_FAILED")
+        require(proc.returncode == 0 and lines.count(browser) == 1 and
+                lines.index(backend) < lines.index(browser), "TASK6_RENDER_OR_PREVIEW_FAILED")
+        print(browser, flush=True)
         # This explicit synthetic-only finalization consumes no extra render.
         # Recovery mode can verify positive evidence but cannot mutate/revoke.
         finalize_revocation(next(s for s in subjects if s.slot=="b"), receipts["b"],

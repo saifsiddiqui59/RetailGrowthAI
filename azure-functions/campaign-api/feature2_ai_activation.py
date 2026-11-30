@@ -8,6 +8,7 @@ a positive per-shop budget in the database. Any missing gate fails closed.
 from __future__ import annotations
 
 from functools import partial
+import os
 
 from ai_agents.feature2_ai_writer import AzureFeature2ContentLLM, create_ai_content_draft
 from ai_agents.feature2_llm import AzureFeature2PromptLLM
@@ -48,15 +49,17 @@ class Feature2AiActivation:
             return token
         return reserve
 
-    def _settle_if_billed(self, model, receipt: list[str]) -> None:
+    def _settle_if_billed(self, model, receipt: list[str], *, accepted: bool) -> None:
         if receipt and model.last_usage is not None:
             self.budget.settle(
                 reservation_id=receipt[0],
-                actual_cost_usd=model.last_usage["actual_cost_usd"])
+                actual_cost_usd=model.last_usage["actual_cost_usd"],
+                **({"credit_outcome": accepted} if os.environ.get("RETAIL_CREDIT_LEDGER_ENABLED") == "true" else {}))
 
     def improve(self, *, original_prompt, retailer, output_formats, language,
                 shop_id, actor_id):
         receipt = []
+        accepted = False
         model = AzureFeature2PromptLLM(
             **self.options,
             reserve_cost=self._reserve_factory(shop_id, actor_id, "prompt", receipt))
@@ -76,6 +79,7 @@ class Feature2AiActivation:
                 "completion_tokens": model.last_usage["completion_tokens"],
                 "approved_max_cost_usd": self.options["approved_max_cost_usd"],
             }
+            accepted = True
             return result
         except (StorageUnavailable, PermissionError, FoundryUnavailable):
             raise
@@ -84,10 +88,11 @@ class Feature2AiActivation:
         finally:
             # Model may have billed even if a subsequent content validation
             # fails. Settlement is based on usage, not UI acceptance.
-            self._settle_if_billed(model, receipt)
+            self._settle_if_billed(model, receipt, accepted=accepted)
 
     def draft(self, *, brief, retailer, campaign_id, now, trend, shop_id, actor_id, request_id=None):
         receipt = []
+        accepted = False
         model = AzureFeature2ContentLLM(
             **self.options,
             reserve_cost=self._reserve_factory(shop_id, actor_id, "campaign_copy", receipt, request_id))
@@ -107,10 +112,11 @@ class Feature2AiActivation:
                 "prompt_tokens": model.last_usage["prompt_tokens"],
                 "completion_tokens": model.last_usage["completion_tokens"],
             }
+            accepted = True
             return result
         except (StorageUnavailable, PermissionError, FoundryUnavailable):
             raise
         except Exception as exc:
             raise FoundryUnavailable("AI draft inference or editorial review failed") from exc
         finally:
-            self._settle_if_billed(model, receipt)
+            self._settle_if_billed(model, receipt, accepted=accepted)

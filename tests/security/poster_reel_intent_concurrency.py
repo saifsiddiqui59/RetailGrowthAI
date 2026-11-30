@@ -154,9 +154,55 @@ def main() -> None:
     print("NOTE: disposable database is destroyed by the existing CI teardown; no hosted writes")
 
 
+
+def credit_concurrency():
+    """Competing 60-credit reservations cannot both spend a 100-credit wallet."""
+    shop = "fc100000-0000-4000-8000-000000000011"
+    actor = "fc100000-0000-4000-8000-000000000001"
+    j1 = "fc100000-0000-4000-8000-000000000021"
+    j2 = "fc100000-0000-4000-8000-000000000022"
+    run_sql(f"""
+        begin;
+        insert into auth.users(id,instance_id,aud,role,email,encrypted_password,created_at,updated_at)
+        values('{actor}','00000000-0000-0000-0000-000000000000','authenticated','authenticated',
+               'credit-race@example.invalid','!',now(),now());
+        set local role authenticated;
+        select set_config('request.jwt.claim.role','authenticated',true);
+        select set_config('request.jwt.claim.sub','{actor}',true);
+        insert into public.shops(id,owner_user_id,name,slug)
+        values('{shop}','{actor}','Credit concurrency','rg-credit-race-fixture');
+        reset role;
+        insert into retail_private.credit_controls(shop_id,enabled) values('{shop}',true);
+        commit;
+    """)
+    locker = start(f"begin; select shop_id from public.shop_subscriptions where shop_id='{shop}' for update; select pg_sleep(8); commit;", "credit-race-lock")
+    time.sleep(0.6)
+    def request(job):
+        return (f"begin; set local role service_role; "
+                f"select public.retail_credit_reserve('{shop}','{actor}','render','{job}',2); commit;")
+    a,b = start(request(j1),"credit-race-a"),start(request(j2),"credit-race-b")
+    deadline=time.monotonic()+5
+    def waiters():
+        return int(run_sql("select count(*) from pg_stat_activity where application_name in ('credit-race-a','credit-race-b') and wait_event_type='Lock'").splitlines()[-1])
+    while waiters()<2 and time.monotonic()<deadline:
+        time.sleep(0.2)
+    if waiters()!=2:
+        raise AssertionError("two real concurrent credit reservations did not wait on subscription lock")
+    finish(locker,"credit locker")
+    results=[(p,*p.communicate(timeout=20)) for p in (a,b)]
+    successes=[x for x in results if x[0].returncode==0 and x[1].strip()=="60"]
+    rejected=[x for x in results if x[0].returncode!=0 and "CREDITS_EXHAUSTED" in x[2]]
+    if len(successes)!=1 or len(rejected)!=1:
+        raise AssertionError("credit race must have exactly one 60-credit hold and one denial")
+    state=json.loads(run_sql(f"select json_build_object('balance',(select balance from retail_private.credit_wallets where shop_id='{shop}'),'holds',(select count(*) from retail_private.credit_reservations where shop_id='{shop}' and state='RESERVED'))::text").splitlines()[-1])
+    if state!={"balance":40,"holds":1}:
+        raise AssertionError(f"credit overspend or duplicate hold: {state}")
+    print("PASS: two real concurrent credit reservations => one hold, one denial, 40 remaining")
+
 if __name__ == "__main__":
     try:
         main()
+        credit_concurrency()
     except (AssertionError, subprocess.SubprocessError, ValueError, KeyError) as exc:
         print(f"FAIL: {exc}", file=sys.stderr)
         sys.exit(1)

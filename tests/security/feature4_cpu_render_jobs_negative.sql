@@ -1,11 +1,35 @@
 -- Real PostgreSQL rollback test for the F2/F4 source-only render job candidate.
 -- Runs ONLY in disposable Supabase CI; never hosted DEV/PROD.
 \set ON_ERROR_STOP on
+-- A complete, previously staged disposable schema is acceptable; partial
+-- schema is not. All actual RLS/worker/credit assertions still execute.
+select to_regclass('public.feature4_cpu_render_jobs') is null as feature4_jobs_missing \gset
+\if :feature4_jobs_missing
 \i supabase/candidates/feature4_cpu_render_jobs_20261121.sql
 \i supabase/candidates/feature4_cpu_worker_claim_20261122.sql
 \i supabase/candidates/feature4_cpu_worker_outbox_20261122.sql
 \i supabase/candidates/feature4_cpu_worker_finish_20261122.sql
 \i supabase/candidates/feature4_cpu_worker_poison_20261122.sql
+\endif
+do $$ begin
+ if to_regclass('public.feature4_cpu_render_jobs') is null
+ or to_regclass('retail_private.feature4_cpu_outbox') is null
+ or to_regclass('retail_private.feature4_cpu_poison_receipts') is null
+ or to_regprocedure('public.feature4_submit_cpu_render(uuid,text)') is null
+ or to_regprocedure('public.feature4_claim_cpu_render(uuid)') is null
+ or to_regprocedure('public.feature4_cpu_claim_current(uuid,uuid)') is null
+ or to_regprocedure('public.feature4_complete_cpu_render(uuid,uuid,text,text)') is null
+ or to_regprocedure('public.feature4_fail_cpu_render(uuid,uuid,text,boolean)') is null
+ or to_regprocedure('public.feature4_claim_cpu_outbox(integer)') is null
+ or to_regprocedure('public.feature4_confirm_cpu_outbox(uuid,uuid,boolean)') is null
+ or to_regprocedure('public.feature4_reconcile_cpu_render(integer)') is null
+ or to_regprocedure('public.feature4_record_cpu_poison(text,uuid)') is null
+ then raise exception 'Incomplete F4 worker fixture'; end if;
+end $$;
+select to_regclass('retail_private.credit_controls') is not null as feature1_credit_fixture \gset
+\if :feature1_credit_fixture
+\i supabase/candidates/feature1_attach_feature4_credit_hook_20261129.sql
+\endif
 begin;
 insert into auth.users(id,instance_id,aud,role,email,encrypted_password,created_at,updated_at)
 values
@@ -99,6 +123,11 @@ begin
 end $test$;
 reset role;
 
+-- Optional Feature1 opt-in fixture, after legacy campaign creation.
+\if :feature1_credit_fixture
+insert into retail_private.credit_controls(shop_id,enabled)
+ values('f5000000-0000-4000-8000-000000000001',true);
+\endif
 -- Current retailer, signed JWT, explicitly reviews source revision first.
 set local role authenticated;
 select set_config('request.jwt.claims',
@@ -137,6 +166,15 @@ begin
     raise exception 'FAIL: stale digest accepted'; end if;
 end $test$;
 
+\if :feature1_credit_fixture
+reset role;
+do $$ begin
+ if (select count(*) from retail_private.credit_reservations where shop_id='f5000000-0000-4000-8000-000000000001' and operation='feature4_cpu_render' and amount=30 and state='RESERVED')<>1 then
+   raise exception 'F4 credit hold absent or duplicated'; end if;
+ if (select balance from retail_private.credit_wallets where shop_id='f5000000-0000-4000-8000-000000000001') is distinct from 70::bigint then
+   raise exception 'F4 balance after idempotent admission wrong'; end if;
+end $$;
+\endif
 -- Prove a *re-sealed* synthetic approved direction with a missing required
 -- top-level approval flag cannot bypass SQL's three-valued OR guard.
 -- Savepoint rollback preserves the valid fixture for normal worker coverage.
@@ -238,6 +276,13 @@ select set_config('request.jwt.claims',
  '{"role":"authenticated","sub":"f5010000-0000-4000-8000-000000000001","is_anonymous":false}',true);
 
 
+\if :feature1_credit_fixture
+reset role;
+do $$ begin
+ if not exists(select 1 from retail_private.credit_reservations where shop_id='f5000000-0000-4000-8000-000000000001' and operation='feature4_cpu_render' and state='RESERVED') then
+   raise exception 'F4 retry prematurely released credits'; end if;
+end $$;
+\endif
 -- A NULL lease expiry is never a valid worker authorization. PostgreSQL
 -- IF ... OR (lease <= now()) otherwise produces SQL UNKNOWN, which can skip
 -- the rejection entirely. Keep this rollback-only corruption fixture isolated.
@@ -364,6 +409,14 @@ begin
   then raise exception 'FAIL: dead outbox stranded queued CPU job'; end if;
 end $dead_outbox$;
 reset role;
+\if :feature1_credit_fixture
+do $$ begin
+ if not exists(select 1 from retail_private.credit_reservations where shop_id='f5000000-0000-4000-8000-000000000001' and operation='feature4_cpu_render' and state='REFUNDED') then
+   raise exception 'F4 exhausted job did not refund credits'; end if;
+ if (select balance from retail_private.credit_wallets where shop_id='f5000000-0000-4000-8000-000000000001') is distinct from 100::bigint then
+   raise exception 'F4 failure refund not exact'; end if;
+end $$;
+\endif
 rollback to savepoint feature4_dead_outbox_guard;
 
 -- The last lease may expire without a confirm() RPC (lost ACK/crash).

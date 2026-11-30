@@ -18,8 +18,11 @@ class Task6(unittest.TestCase):
         self.uid="22222222-2222-4222-8222-222222222222"
         self.run_info={"id":123,"path":t.TASK5_PATH,"event":"workflow_dispatch",
                        "head_branch":"main","status":"completed","conclusion":"success",
-                       "run_attempt":1,"repository":{"full_name":t.REPO},
+                       "run_attempt":1,"head_sha":"a"*40,"repository":{"full_name":t.REPO},
                        "head_repository":{"full_name":t.REPO}}
+        self.task5_jobs={"total_count":1,"jobs":[{"name":"task5","run_id":123,
+                         "head_sha":"a"*40,"run_attempt":1,"status":"completed","conclusion":"success",
+                         "steps":[{"name":t.TASK5_ACCEPTANCE_STEP,"status":"completed","conclusion":"success"}]}]}
         def site(name):
             return {"name":name,"id":"/subscriptions/"+self.sub+"/resourceGroups/"+t.RG+
                     "/providers/Microsoft.Web/sites/"+name,"state":"Running",
@@ -41,11 +44,21 @@ class Task6(unittest.TestCase):
             shop=t.fixtures.expected_shop("a","Synthetic Boutique A",self.uid),slot="a")
 
     def test_task5_success_must_be_actual_protected_run(self):
-        t.validate_task5(self.run_info,"123")
+        t.validate_task5(self.run_info,"123",self.task5_jobs)
         for bad in ({"path":".github/workflows/ci.yml"},{"conclusion":"failure"},
                     {"head_branch":"other"},{"event":"pull_request"},{"run_attempt":2}):
             with self.assertRaisesRegex(RuntimeError,"TASK5_PROTECTED_SUCCESS_REQUIRED"):
-                t.validate_task5({**self.run_info,**bad},"123")
+                t.validate_task5({**self.run_info,**bad},"123",self.task5_jobs)
+        for bad in ({"name":"offline"},{"head_sha":"b"*40},{"run_attempt":2},{"conclusion":"skipped"}):
+            jobs=copy.deepcopy(self.task5_jobs)
+            jobs["jobs"][0].update(bad)
+            with self.assertRaisesRegex(RuntimeError,"TASK5_ACCEPTANCE_JOB_REQUIRED"):
+                t.validate_task5(self.run_info,"123",jobs)
+        for conclusion in ("skipped","failure",None):
+            jobs=copy.deepcopy(self.task5_jobs)
+            jobs["jobs"][0]["steps"][0]["conclusion"]=conclusion
+            with self.assertRaisesRegex(RuntimeError,"TASK5_ACCEPTANCE_STEP_REQUIRED"):
+                t.validate_task5(self.run_info,"123",jobs)
 
     def test_runtime_rejects_missing_route_duplicate_trigger_or_inactive_flags(self):
         self.assertTrue(t.check_runtime(self.apps,subscription=self.sub))
@@ -101,11 +114,11 @@ class Task6(unittest.TestCase):
                "worker_app":t.WORKER,"package_sha256":"b"*64,"deployment_storage_sha256":"c"*64,
                "blob_etag":"0x8ABC","blob_size":1000,"active_package_verified":True,"cpu_only_verified":True}
         self.assertEqual(t.validate_worker_release(run,proof,"123"),proof)
-        for bad in ({"path":t.TASK5_PATH},{"conclusion":"failure"},{"event":"pull_request"}):
+        for bad in ({"path":t.TASK5_PATH},{"conclusion":"failure"},{"event":"pull_request"},{"run_attempt":2}):
             with self.assertRaises(RuntimeError):
                 t.validate_worker_release({**run,**bad},proof,"123")
         for bad in ({"active_package_verified":False},{"cpu_only_verified":1},{"schema_version":True},
-                    {"worker_app":"legacy-worker"},{"blob_size":0},{"blob_etag":"unknown"}):
+                    {"worker_app":"legacy-worker"},{"blob_size":0},{"blob_size":t.MAX_CPU_PACKAGE_BYTES+1},{"blob_etag":"unknown"}):
             with self.assertRaises(RuntimeError):
                 t.validate_worker_release(run,{**proof,**bad},"123")
 
@@ -141,6 +154,29 @@ class Task6(unittest.TestCase):
                 t.finalize_revocation(self.subject,{},mode="SUBMIT_ABSENT_ONCE",verify=lambda:True)
             claim.assert_not_called()
 
+
+    def test_uncertain_revoke_ack_reconciles_without_replay(self):
+        from urllib.error import HTTPError
+        import io
+        item={"plan_id":self.uid,"job_id":self.sub,"campaign_id":"33333333-3333-4333-8333-333333333333"}
+        self.subject.slot="b"
+        before={"plan_id":item["plan_id"],"campaign_id":item["campaign_id"],
+                "shop_id":self.subject.shop["id"],"status":"APPROVED",
+                "proposal_sha256":"c"*64,"proposal":{"test":"synthetic"}}
+        after={**before,"status":"REVOKED"}
+        download=t.Y1+"/api/feature4-render-jobs/"+item["job_id"]+"/download"
+        with patch.object(t,"signed_plan_api",side_effect=[(200,before),(200,before),(200,after)]), \
+             patch.object(t,"claim",return_value=True), \
+             patch.object(t.fixtures.helper.NO_REDIRECT_OPENER,"open",side_effect=[
+                 TimeoutError(),HTTPError(download,404,"not found",{},io.BytesIO(b"{}"))]) as send:
+            t.finalize_revocation(self.subject,item,mode="SUBMIT_ABSENT_ONCE",verify=lambda:True)
+            self.assertEqual([call.args[0].get_method() for call in send.call_args_list],["POST","GET"])
+        with patch.object(t,"signed_plan_api",side_effect=[(200,before),(200,before),(200,before)]), \
+             patch.object(t,"claim",return_value=True), \
+             patch.object(t.fixtures.helper.NO_REDIRECT_OPENER,"open",side_effect=TimeoutError()) as send:
+            with self.assertRaisesRegex(RuntimeError,"REVOKE_UNCERTAIN_RECONCILE_ONLY"):
+                t.finalize_revocation(self.subject,item,mode="SUBMIT_ABSENT_ONCE",verify=lambda:True)
+            send.assert_called_once()
 
     def test_worker_blob_readback_matches_exact_protected_digest_and_etag(self):
         receipt={"blob_etag":"0xABC123","blob_size":4,"package_sha256":"d"*64}

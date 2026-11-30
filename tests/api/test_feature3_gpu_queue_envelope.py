@@ -5,13 +5,14 @@ import sys
 import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock
-from uuid import uuid4
+from uuid import uuid4, uuid5, NAMESPACE_URL
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "azure-functions/campaign-api"))
 from feature3_gpu_envelope import (
     GPUEnvelopeDenied, decode_dispatch_envelope, encode_dispatch_envelope,
 )
 from feature3_gpu_queue_publisher import Feature3GPUOutboxPublisher
+from tenant_store import StorageUnavailable
 
 
 class GPUEnvelopeTests(unittest.TestCase):
@@ -102,6 +103,32 @@ class GPUEnvelopeTests(unittest.TestCase):
                          {"shop_id":self.shop,"job_id":self.job})
         self.assertNotIn(self.token,sent)
         outbox.confirm_dispatch.assert_called_once_with(self.job,self.token,True)
+
+    def test_retained_uuid5_shop_can_publish_but_job_and_token_remain_uuid4(self):
+        retained = str(uuid5(NAMESPACE_URL, "retailgrowth-retained-test-shop"))
+        outbox, queue = Mock(), Mock()
+        row = {"shop_id": retained, "job_id": self.job,
+               "dispatch_token": self.token, "expires_in_seconds": 120,
+               "gpu_started": False}
+        outbox.claim_dispatch.return_value = [row]
+        outbox.confirm_dispatch.return_value = True
+        queue.send_message.return_value = SimpleNamespace(id=str(uuid4()))
+        Feature3GPUOutboxPublisher(outbox, queue).dispatch_once(1)
+        self.assertEqual(decode_dispatch_envelope(queue.send_message.call_args.args[0]),
+                         {"shop_id": retained, "job_id": self.job})
+        outbox.confirm_dispatch.assert_called_once_with(self.job, self.token, True)
+        with self.assertRaises(GPUEnvelopeDenied):
+            encode_dispatch_envelope(retained, retained)
+        bad = dict(json.loads(encode_dispatch_envelope(retained, self.job)), job_id=retained)
+        with self.assertRaises(GPUEnvelopeDenied):
+            decode_dispatch_envelope(json.dumps(bad))
+        queue.reset_mock()
+        outbox.confirm_dispatch.reset_mock()
+        outbox.claim_dispatch.return_value = [{**row, "dispatch_token": retained}]
+        with self.assertRaises(StorageUnavailable):
+            Feature3GPUOutboxPublisher(outbox, queue).dispatch_once(1)
+        queue.send_message.assert_not_called()
+        outbox.confirm_dispatch.assert_not_called()
 
     def test_publisher_rejects_untrusted_identifier_before_any_send(self):
         outbox=Mock()

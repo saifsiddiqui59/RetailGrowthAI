@@ -1,5 +1,7 @@
 """Feature3 service-only GPU SQL adapter; mocked PostgREST, no GPU/cloud spend."""
 from datetime import datetime, timedelta, timezone
+from hashlib import sha256
+import json
 from pathlib import Path
 import sys
 import unittest
@@ -75,6 +77,98 @@ class GPUServiceTransportTests(unittest.TestCase):
             with self.subTest(bad=str(bad)),self.assertRaises(StorageUnavailable):
                 self._reserve()
             self.assertEqual(self.store.db.request.call_count,1)
+
+    def _manifest(self):
+        garment={"source_asset_id":self.asset}
+        model={"source_asset_id":str(uuid4())}
+        pin={"schema":"retailgrowth.fashion-reference-bundle.v1","shop_id":self.shop,
+             "purpose":"image_to_video","garment":{},"garment_approval_revision":1,
+             "sources":{"garment":garment,"model":model,"first_frame":garment},
+             "model":{},"try_on_review":None,"preservation":{},
+             "output_approved":False,"gpu_authorized":False}
+        pin["reference_fingerprint"]=sha256(json.dumps(pin,sort_keys=True,
+            separators=(",",":")).encode()).hexdigest()
+        return pin
+
+    def test_vton_reservation_uses_single_atomic_pin_rpc(self):
+        pin=self._manifest()
+        self.store.db.request.return_value={"shop_id":self.shop,"job_id":self.job,
+            "reservation_id":self.reservation,"reserved_usd":"0.050000",
+            "status":"QUEUED","gpu_started":False}
+        self.assertEqual(self._reserve(trusted_vton_manifest=pin)["job_id"],self.job)
+        self.store.db.request.assert_called_once()
+        self.assertEqual(self.store.db.request.call_args.args[0],"rpc/feature3_reserve_vton_job")
+        self.assertEqual(self.store.db.request.call_args.kwargs["data"]["p_manifest"],pin)
+        self.store.db.request.reset_mock()
+        pin["garment_approval_revision"]=2
+        with self.assertRaises(ValueError):
+            self._reserve(trusted_vton_manifest=pin)
+        self.store.db.request.assert_not_called()
+
+    def test_vton_reference_loader_rejects_wrong_claim_or_changed_pin(self):
+        readers={key:Mock() for key in ("read_asset","authorize_asset",
+            "read_private_bytes","read_garment_metadata","read_model","read_review")}
+        reader=self.store.try_on_reference_reader(readers)
+        pin=self._manifest()
+        valid={"shop_id":self.shop,"job_id":self.job,"claim_token":self.token,
+            "attempt":1,"manifest":pin}
+        self.store.db.request.return_value=valid
+        manifest,callbacks=reader(self.shop,self.job,self.token)
+        self.assertEqual(manifest,pin)
+        self.assertEqual(callbacks,readers)
+        self.store.db.request.assert_called_once_with("rpc/feature3_read_vton_pin",
+            method="POST",data={"p_shop_id":self.shop,"p_job_id":self.job,"p_claim_token":self.token})
+        for bad in (None,{**valid,"attempt":True},{**valid,"claim_token":str(uuid4())},
+                    {**valid,"shop_id":str(uuid4())},
+                    {**valid,"manifest":{**pin,"garment_approval_revision":2}}):
+            self.store.db.request.reset_mock()
+            self.store.db.request.return_value=bad
+            with self.assertRaises(StorageUnavailable):
+                reader(self.shop,self.job,self.token)
+            self.store.db.request.assert_called_once()
+
+    def test_vton_reserve_and_read_use_real_service_transport(self):
+        from io import BytesIO
+        from copy import deepcopy
+        pin=self._manifest()
+        calls=[]
+        class Response(BytesIO):
+            pass
+        def transport(req,timeout):
+            self.assertEqual(timeout,10)
+            self.assertEqual(req.get_method(),"POST")
+            self.assertEqual(req.get_header("Apikey"),"sb_secret_test_backend")
+            self.assertIsNone(req.get_header("Authorization"))
+            payload=json.loads(req.data)
+            calls.append(req.full_url)
+            if req.full_url.endswith("/rpc/feature3_reserve_vton_job"):
+                self.assertEqual(payload["p_manifest"],pin)
+                self.assertEqual(payload["p_shop_id"],self.shop)
+                self.assertEqual(payload["p_actor_id"],self.actor)
+                return Response(json.dumps({"shop_id":self.shop,"job_id":self.job,
+                    "reservation_id":self.reservation,"reserved_usd":"0.050000",
+                    "status":"QUEUED","gpu_started":False}).encode())
+            self.assertTrue(req.full_url.endswith("/rpc/feature3_read_vton_pin"))
+            self.assertEqual(payload,{"p_shop_id":self.shop,"p_job_id":self.job,
+                                     "p_claim_token":self.token})
+            return Response(json.dumps({"shop_id":self.shop,"job_id":self.job,
+                    "claim_token":self.token,"attempt":1,"manifest":pin}).encode())
+        actual=Feature3GPUServiceStore("https://fixture.supabase.co",
+            "sb_secret_test_backend",transport=transport)
+        receipt=actual.reserve(shop_id=self.shop,actor_id=self.actor,design_id=self.design,
+            revision=1,design_sha256="a"*64,request_id=self.request_id,
+            upper_cost_usd="0.05",trusted_vton_manifest=pin)
+        self.assertEqual(receipt["job_id"],self.job)
+        readers={key:Mock() for key in ("read_asset","authorize_asset",
+            "read_private_bytes","read_garment_metadata","read_model","read_review")}
+        manifest,_=actual.try_on_reference_reader(readers)(self.shop,self.job,self.token)
+        self.assertEqual(manifest,pin)
+        self.assertEqual(len(calls),2)
+        for rpc in ("rpc/feature3_reserve_vton_job","rpc/feature3_read_vton_pin"):
+            for method in ("GET","PATCH","DELETE"):
+                with self.assertRaises(ValueError):
+                    actual.db.request(rpc,method=method)
+        self.assertEqual(len(calls),2)
 
     def test_claim_first_attempt_and_fencing(self):
         self.store.db.request.return_value = {

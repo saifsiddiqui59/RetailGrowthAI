@@ -454,3 +454,143 @@ for (const width of [320, 390, 768]) {
     ])
   })
 }
+
+const creditFixture = (overrides={}) => ({
+  shop_id:SHOP, enabled:true, active:true, allowance:100, balance:40,
+  period_start:'2026-01-01T00:00:00Z',period_end:'2099-01-01T00:00:00Z',
+  history:[{operation:'poster',job_id:'f1000000-0000-4000-8000-000000000099',amount:5,state:'CHARGED'}],
+  grants:[],rates:{campaign:10,poster:5,premium_motion_second:15},...overrides
+})
+test('credit admin panel is lazy and lost grant acknowledgement retries the same request',async({page})=>{
+  await loginAs(page,'ROOT')
+  const grants=[], reads=[]
+  let balance=40
+  await page.route(SUPABASE+'/rest/v1/rpc/retail_credit_admin_summary',route=>{
+    reads.push(route.request().postDataJSON())
+    expect(route.request().headers().authorization).toBe('Bearer role-jwt')
+    return fulfill(route,creditFixture({balance}))
+  })
+  await page.route(SUPABASE+'/rest/v1/rpc/retail_credit_admin_grant',route=>{
+    const body=route.request().postDataJSON()
+    grants.push(body)
+    expect(route.request().headers().authorization).toBe('Bearer role-jwt')
+    if(grants.length===1){balance+=body.p_amount;return fulfill(route,{message:'Synthetic lost acknowledgement'},503)}
+    expect(body).toEqual(grants[0])
+    return fulfill(route,true)
+  })
+  await page.goto('/platform-admin')
+  await expect(page.getByRole('table').getByText('Test Retailer')).toBeVisible()
+  await page.getByRole('table').getByRole('button',{name:'Manage plan'}).click()
+  const panel=page.getByRole('region',{name:'AI credit pilot'})
+  expect(reads).toHaveLength(0)
+  await panel.getByRole('button',{name:'View AI credits'}).click()
+  await expect(panel.getByText('40 available credits')).toBeVisible()
+  expect(reads).toEqual([{p_shop:SHOP}])
+  await panel.getByLabel('AI operation').selectOption('premium_motion_second')
+  await expect(panel.getByText('75 estimated credits · insufficient balance')).toBeVisible()
+  await panel.getByLabel('Manual credit grant').fill('20')
+  await panel.getByLabel('Credit audit reason').fill('Approved synthetic credit grant')
+  await panel.getByRole('button',{name:'Grant credits'}).click()
+  await expect(panel.getByRole('alert')).toContainText('Grant not confirmed')
+  expect(grants).toHaveLength(1)
+  await panel.getByLabel('Manual credit grant').fill('21')
+  await panel.getByRole('button',{name:'Grant credits'}).click()
+  await expect(panel.getByRole('alert')).toContainText('A grant outcome is uncertain')
+  expect(grants).toHaveLength(1)
+  await page.reload()
+  await expect(page.getByRole('table').getByText('Test Retailer')).toBeVisible()
+  await page.getByRole('table').getByRole('button',{name:'Manage plan'}).click()
+  await panel.getByRole('button',{name:'View AI credits'}).click()
+  await expect(panel.getByText('60 available credits')).toBeVisible()
+  await expect(panel.getByText(/Unresolved grant/)).toContainText(grants[0].p_request)
+  await expect(panel.getByLabel('Manual credit grant')).toHaveValue('20')
+  await expect(panel.getByLabel('Credit audit reason')).toHaveValue('')
+  await panel.getByLabel('Credit audit reason').fill('Approved synthetic credit grant')
+  await panel.getByRole('button',{name:'Grant credits'}).click()
+  await expect(panel.getByText('60 available credits')).toBeVisible()
+  await expect(panel.getByText(/Unresolved grant/)).toHaveCount(0)
+  expect(grants).toHaveLength(2)
+  expect(grants[0].p_shop).toBe(SHOP)
+})
+test('credit owner panel rejects a foreign summary and has no admin controls',async({page})=>{
+  await loginAs(page,'OWNER')
+  let foreign=false
+  await page.route(SUPABASE+'/rest/v1/shop_subscriptions?**',route=>fulfill(route,[{
+    shop_id:SHOP,plan_code:'TRIAL',status:'TRIAL',valid_from:'2026-01-01T00:00:00Z',
+    valid_until:'2099-01-01T00:00:00Z',period_start:'2026-01-01T00:00:00Z',period_end:'2099-01-01T00:00:00Z'
+  }]))
+  await page.route(SUPABASE+'/rest/v1/shop_usage_reservations?**',route=>route.fulfill({
+    status:200,headers:{'Content-Range':'*/0','Access-Control-Allow-Origin':'*','Access-Control-Expose-Headers':'Content-Range'},body:''
+  }))
+  await page.route(SUPABASE+'/rest/v1/rpc/retail_credit_owner_summary',route=>fulfill(route,creditFixture(foreign?{shop_id:USER}:{})))
+  await page.goto('/subscription')
+  const panel=page.getByRole('region',{name:'AI credit pilot'})
+  await panel.getByRole('button',{name:'View AI credits'}).click()
+  await expect(panel.getByText('40 available credits')).toBeVisible()
+  await expect(panel.getByRole('button',{name:'Grant credits'})).toHaveCount(0)
+  await expect(panel.getByRole('button',{name:'Update rate'})).toHaveCount(0)
+  foreign=true
+  await panel.getByRole('button',{name:'Refresh credit information'}).click()
+  await expect(panel.getByRole('alert')).toContainText('AI credit information is unavailable')
+  await expect(panel.getByText('40 available credits')).toHaveCount(0)
+})
+
+test('credit support reconciliation uses read-only exact receipt and period requests',async({page})=>{
+ await loginAs(page,'ROOT')
+ const id='f1000000-0000-4000-8000-000000000081',period='2026-01-01T00:00:00Z'
+ await page.route(SUPABASE+'/rest/v1/rpc/retail_credit_admin_summary',route=>fulfill(route,creditFixture()))
+ await page.route(SUPABASE+'/rest/v1/rpc/retail_credit_admin_grant_receipt',route=>{
+  expect(route.request().postDataJSON()).toEqual({p_shop:SHOP,p_request:id})
+  return fulfill(route,{shop_id:SHOP,request_id:id,found:true,period_start:period,created_at:period,amount:20})
+ })
+ await page.route(SUPABASE+'/rest/v1/rpc/retail_credit_admin_period_audit',route=>{
+  expect(route.request().postDataJSON()).toEqual({p_shop:SHOP,p_period_start:period})
+  return fulfill(route,{shop_id:SHOP,period_start:period,found:true,allowance:100,grants:20,held:50,charged:30,refunded:0,pending_count:1,balance:40,expected_balance:40,consistent:true})
+ })
+ await page.goto('/platform-admin')
+ await page.getByRole('table').getByRole('button',{name:'Manage plan'}).click()
+ await page.getByRole('button',{name:'View AI credits'}).click()
+ const support=page.getByRole('region',{name:'Credit reconciliation'})
+ await support.getByLabel('Grant request reference').fill(id)
+ await support.getByRole('button',{name:'Find grant receipt'}).click()
+ await expect(support.getByText(/Recorded grant: 20 credits/)).toBeVisible()
+ await support.getByRole('button',{name:'Reconcile current credit period'}).click()
+ await expect(support.getByText(/Wallet totals reconcile/)).toBeVisible()
+})
+
+for (const width of [390,1280]) {
+ test('credit rate update, refresh and panel layout at '+width+'px',async({page})=>{
+  // Verify desktop login before narrowing to the intentionally collapsed mobile navigation.
+  await loginAs(page,'ROOT')
+  await page.setViewportSize({width,height:900})
+  const mutations=[]
+  let rate=10
+  await page.route(SUPABASE+'/rest/v1/rpc/retail_credit_admin_summary',route=>fulfill(route,creditFixture({rates:{campaign:rate,poster:5,premium_motion_second:15}})))
+  await page.route(SUPABASE+'/rest/v1/rpc/retail_credit_admin_set_rate',route=>{
+   const body=route.request().postDataJSON()
+   expect(body).toEqual({p_operation:'campaign',p_expected:10,p_credits:11,p_reason:'Synthetic approved rate update'})
+   mutations.push(body);rate=11;return fulfill(route,true)
+  })
+  await page.goto('/platform-admin')
+  await page.getByRole('table').getByRole('button',{name:'Manage plan'}).click()
+  const panel=page.getByRole('region',{name:'AI credit pilot'})
+  await panel.getByRole('button',{name:'View AI credits'}).click()
+  await expect(panel.getByText('40 available credits')).toBeVisible()
+  const update=panel.getByRole('button',{name:'Update rate'})
+  await expect(update).toBeDisabled()
+  await panel.getByLabel('Rate operation').selectOption('campaign')
+  await panel.getByLabel('New credit rate').fill('11')
+  await panel.getByLabel('Credit audit reason').fill('Synthetic approved rate update')
+  await update.click()
+  await expect(panel.getByText('campaign: 11 credits',{exact:true})).toBeVisible()
+  expect(mutations).toHaveLength(1)
+  await panel.getByRole('button',{name:'Refresh credit information'}).click()
+  await expect(panel.getByText('campaign: 11 credits',{exact:true})).toBeVisible()
+  const layout=await panel.evaluate(el=>({panel:el.getBoundingClientRect().width,client:el.clientWidth,scroll:el.scrollWidth,viewport:document.documentElement.clientWidth,document:document.documentElement.scrollWidth}))
+  expect(layout.scroll).toBeLessThanOrEqual(layout.client+1)
+  expect(layout.document).toBeLessThanOrEqual(layout.viewport+1)
+  await panel.getByRole('button',{name:'Hide AI credits'}).click()
+  await expect(panel.getByRole('button',{name:'View AI credits'})).toBeVisible()
+  expect(mutations).toHaveLength(1)
+ })
+}

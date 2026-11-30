@@ -21,14 +21,24 @@ class SourcePairTests(unittest.TestCase):
         self.expected=[probe.media.expected_metadata(s) for s in self.shops]
         self.tokens=["a.payload.ZZ","b.payload.ZZ"]
 
-    def run_probe(self, request, foreign_visible=False):
+    def run_probe(self, request, foreign_visible=False, storage_mode='valid'):
         def shops(bearer,sid):
             own=self.shops[bearer["slot"]]
             return [own] if sid==own["id"] else []
         def metadata(bearer,expected):
             i=self.expected.index(expected)
             return [{"id":self.ids[i],**expected}] if i==bearer["slot"] or foreign_visible else []
-        with patch.object(probe.parity,"bearer_token",side_effect=self.tokens), \
+        def storage(bearer,path):
+            own=bearer["slot"]
+            if path==self.expected[own]["object_path"]:
+                return (200,b"wrong") if storage_mode=="changed" else (200,probe.media.png(self.subjects[own][2]))
+            if storage_mode=="leak":
+                return 200,b"foreign"
+            if storage_mode=="outage":
+                return 503,b""
+            return 404,b""
+        with patch.object(probe.media,"storage",side_effect=storage), \
+             patch.object(probe.parity,"bearer_token",side_effect=self.tokens), \
              patch.object(probe.fixtures,"validate_memberships",return_value=True), \
              patch.object(probe.fixtures,"read_shop",side_effect=shops), \
              patch.object(probe.media,"metadata",side_effect=metadata):
@@ -47,7 +57,8 @@ class SourcePairTests(unittest.TestCase):
     def test_positive_own_and_reciprocal_denials(self):
         request=Mock(side_effect=self.reply)
         self.assertEqual(self.run_probe(request),
-                         {"owned_metadata":2,"foreign_denied":4,"invalid_denied":4})
+                         {"owned_metadata":2,"foreign_denied":4,"invalid_denied":4,
+                          "owned_private_bytes":2,"foreign_storage_denied":2})
         self.assertEqual(request.call_count,10)
         self.assertTrue(all(c.args[1] in self.ids for c in request.call_args_list))
 
@@ -62,6 +73,15 @@ class SourcePairTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError,"MEDIA_IDENTITY_OR_RLS"):
             self.run_probe(request,foreign_visible=True)
         request.assert_not_called()
+
+    def test_missing_changed_or_foreign_private_bytes_cannot_count_as_pass(self):
+        for mode,reason in (("changed","OWN_PRIVATE_BYTES"),("leak","FOREIGN_PRIVATE_BYTES"),
+                            ("outage","FOREIGN_PRIVATE_BYTES")):
+            with self.subTest(mode=mode):
+                request=Mock(side_effect=self.reply)
+                with self.assertRaisesRegex(RuntimeError,reason):
+                    self.run_probe(request,storage_mode=mode)
+                request.assert_not_called()
 
     def test_wrong_asset_or_forged_rights_not_accepted(self):
         for field,value in (("gpu_eligible",True),("private_bytes_verified",True),

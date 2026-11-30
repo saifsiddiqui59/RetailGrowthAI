@@ -400,6 +400,7 @@ def plan_virtual_try_on(*, manifest):
     return {"shop_id": manifest["shop_id"],
             "garment_asset_id": manifest["sources"]["garment"]["source_asset_id"],
             "model_asset_id": manifest["sources"]["model"]["source_asset_id"],
-            "category": "tops", "status": "BLOCKED_PROVIDER_APPROVAL",
+            "category": ("one-pieces" if manifest["garment"]["garment_type"].lower() == "dress" else "tops"),
+            "status": "BLOCKED_PROVIDER_APPROVAL",
             "provider_license_review_required": True, "paid_gpu_approved": False,
             "generation_executed": False, "human_fidelity_review_required": list(FEATURES)}

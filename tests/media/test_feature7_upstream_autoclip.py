@@ -161,6 +161,72 @@ process.stdout.write(JSON.stringify(projectUpstreamCaptionsAfterAutoClipCuts(inp
         self.assertFalse(projection["measured_frame_level_sync"])
         self.assertTrue(projection["requires_rendered_av_acceptance"])
 
+    @unittest.skipUnless(shutil.which("node"),"Requires Node caption projection")
+    def test_consolidated_real_multicut_caption_audio_and_review_packet(self):
+        # Actual upstream CPU editing + caption burn-in + decoded QA.
+        # Timing words remain a declared fixture, not real ASR.
+        import json
+        from captioned_review_preview import render_captioned_review_preview
+        from decoded_quality_gate import evaluate_decoded_video
+
+        edited=self.home/"consolidated-cut.mp4"
+        captioned=self.home/"consolidated-captioned.mp4"
+        plan=render_autoclip_local_test_preview(**self.args(),output_path=edited)
+        self.assertGreaterEqual(len(plan["keep_segments"]),2)
+        request={"shop_id":"timing-fixture-shop","asset_id":"timing-fixture-source",
+          "source_sha256":self.sha,
+          "source_duration_seconds":plan["source_duration_seconds"],
+          "requested_reel_seconds":15,"audio_crossfade_seconds":.03,
+          "keep_segments":plan["keep_segments"],
+          "words":[{"word":w["word"],"startMs":round(w["start"]*1000),
+                    "endMs":round(w["end"]*1000)} for w in WORDS]}
+        script="""import fs from 'node:fs';
+import {projectUpstreamCaptionsAfterAutoClipCuts} from
+ './video-engine/feature7/autoclip_caption_handoff.mjs';
+import {suggestSpeechMusicDucking} from './video-engine/feature7/speech_music_handoff.mjs';
+const p=JSON.parse(fs.readFileSync(0,'utf8'));
+const caption=projectUpstreamCaptionsAfterAutoClipCuts(p);
+const music=suggestSpeechMusicDucking({...p,keep_projection:caption.keep_projection,
+ actual_timeline_duration_ms:caption.actual_timeline_duration_ms});
+process.stdout.write(JSON.stringify({caption,music}));"""
+        run=subprocess.run(["node","--input-type=module","-e",script],
+            cwd=ROOT,input=json.dumps(request),capture_output=True,text=True,timeout=20)
+        self.assertEqual(run.returncode,0,run.stderr)
+        projected=json.loads(run.stdout)
+        caption=projected["caption"]
+        for cue in caption["captions"]:
+            self.assertTrue(any(span["visible_source_start_ms"]<=cue["original_source_start_ms"]
+                <cue["original_source_end_ms"]<=span["visible_source_end_ms"]
+                for span in caption["keep_projection"]))
+        preview=render_captioned_review_preview(source_path=edited,
+            source_sha256=plan["output_sha256"],caption_projection=caption,output_path=captioned)
+        self.assertTrue(preview["output_aac_packets_identical"])
+        self.assertEqual(preview["caption_count"],len(caption["feature4_caption_track"]))
+        qa=evaluate_decoded_video(video_path=captioned,expected_sha256=preview["preview_sha256"],
+            expected_duration_seconds=caption["actual_timeline_duration_ms"]/1000)
+        self.assertTrue(qa["real_decoding_performed"])
+        self.assertTrue(qa["source_bytes_unchanged"])
+        packet={"shop_id":request["shop_id"],"asset_id":request["asset_id"],
+            "original_source_sha256":self.sha,"preview_sha256":preview["preview_sha256"],
+            "autoclip_plan":plan,"caption_projection":caption,
+            "music_handoff":projected["music"],"decoded_quality":qa}
+        script="""import fs from 'node:fs';
+import {createFeature4SpeechReviewHandoff} from './video-engine/feature7/feature4_speech_review_handoff.mjs';
+process.stdout.write(JSON.stringify(createFeature4SpeechReviewHandoff(JSON.parse(fs.readFileSync(0,'utf8')))));"""
+        run=subprocess.run(["node","--input-type=module","-e",script],cwd=ROOT,
+            input=json.dumps(packet),capture_output=True,text=True,timeout=20)
+        self.assertEqual(run.returncode,0,run.stderr)
+        handoff=json.loads(run.stdout)
+        self.assertEqual(handoff["original_source_sha256"],self.sha)
+        self.assertEqual(handoff["preview_sha256"],hashlib.sha256(captioned.read_bytes()).hexdigest())
+        self.assertEqual(handoff["objective_qa_faults"],qa["faults"])
+        self.assertEqual(handoff["original_dialogue_gain_db"],0)
+        self.assertFalse(handoff["approved"])
+        self.assertFalse(handoff["renderable"])
+        self.assertFalse(handoff["full_feature4_multi_cut_contract_implemented"])
+        self.assertEqual(hashlib.sha256(self.source.read_bytes()).hexdigest(),self.sha)
+        self.assertEqual(hashlib.sha256(edited.read_bytes()).hexdigest(),plan["output_sha256"])
+
     def test_media_forgery_unknown_asr_unapproved_output_and_replay_rejected(self):
         p=self.args()
         for wrong in [dict(source_sha256="a"*64),

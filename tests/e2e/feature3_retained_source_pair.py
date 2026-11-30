@@ -3,7 +3,7 @@
 Only call from an explicitly authorized protected runner holding both marked
 retailer sessions. No credential provisioning, password rotation, queue,
 registration, model review, deployment, or paid inference. No entrypoint.
-A successful run proves registered-source metadata, not generated PNG rights.
+A successful run proves registered-source metadata and exact retained synthetic private bytes, not generated PNG rights.
 """
 import json
 import time
@@ -80,9 +80,21 @@ def verify_retained_feature3_sources(subjects, request=_source_request):
         fixtures.require(rows[0]=={"id":aid,**expected[i]} and
                          media.metadata(bearer,expected[1-i])==[],
                          "F3_MEDIA_IDENTITY_OR_RLS_MISMATCH")
+        own_path=expected[i]["object_path"]
+        foreign_path=expected[1-i]["object_path"]
+        fixtures.require(media.storage(bearer,own_path)==(200,media.png(slot)),
+                         "F3_OWN_PRIVATE_BYTES_MISMATCH")
+        code,raw=media.storage(bearer,foreign_path)
+        fixtures.require(code in (400,403,404) and raw==b"",
+                         "F3_FOREIGN_PRIVATE_BYTES_NOT_DENIED")
+        fixtures.require(media.metadata(bearer,expected[i])==[{"id":aid,**expected[i]}]
+                         and media.metadata(bearer,expected[1-i])==[]
+                         and fixtures.validate_memberships(bearer,shop["id"]),
+                         "F3_SOURCE_CHANGED_DURING_PRIVATE_READ")
         ids.append(aid)
     fixtures.require(ids[0]!=ids[1],"F3_DISTINCT_ASSET_IDS_REQUIRED")
-    counts={"owned_metadata":0,"foreign_denied":0,"invalid_denied":0}
+    counts={"owned_metadata":0,"foreign_denied":0,"invalid_denied":0,
+            "owned_private_bytes":2,"foreign_storage_denied":2}
     for i,shop in enumerate(shops):
         sid,aid=shop["id"],ids[i]
         expected_receipt={"shop_id":sid,"media_asset_id":aid,

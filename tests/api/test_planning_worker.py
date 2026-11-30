@@ -127,7 +127,7 @@ def test_retained_dev_fixture_cannot_construct_foundry_even_when_configured(monk
         def __init__(self):
             forbidden()
     monkeypatch.setattr(planning_worker, "AzureFoundryProvider", Forbidden)
-    assert process_campaign(CID, db, mock_enabled=True, retained_fixture_enabled=True) == "DRAFT"
+    assert process_campaign(CID, db, mock_enabled=False, retained_fixture_enabled=True) == "DRAFT"
     assert len(db.finish_calls) == 1
 
 
@@ -140,7 +140,7 @@ def test_retained_dev_fixture_denial_never_falls_through_to_paid_provider(monkey
             raise AssertionError("paid provider fallback forbidden")
     monkeypatch.setattr(planning_worker, "AzureFoundryProvider", Forbidden)
     for origin, mock, verified in ((DEV_FIXTURE_ORIGIN, True, False),
-                                   (DEV_FIXTURE_ORIGIN, False, True),
+                                   (DEV_FIXTURE_ORIGIN, False, False),
                                    ("https://not-dev.supabase.co", True, True)):
         db = FakeAdmin()
         db.origin = origin
@@ -149,3 +149,75 @@ def test_retained_dev_fixture_denial_never_falls_through_to_paid_provider(monkey
         assert process_campaign(CID, db, mock_enabled=mock, retained_fixture_enabled=True) == "DENIED"
         assert db.fail_calls == [("FIXTURE_PLANNER_SCOPE_DENIED", True)]
         assert not db.finish_calls
+
+
+def test_retained_flag_does_not_mock_an_unrelated_shop(monkeypatch):
+    from admin_store import DEV_FIXTURE_ORIGIN
+    import planning_worker
+    class Unconfigured:
+        configured = False
+    class ForbiddenMock:
+        def __init__(self):
+            raise AssertionError("unrelated shop must not use fixture mock")
+    monkeypatch.setattr(planning_worker, "AzureFoundryProvider", Unconfigured)
+    monkeypatch.setattr(planning_worker, "MockFoundryProvider", ForbiddenMock)
+    db = FakeAdmin()
+    db.origin = DEV_FIXTURE_ORIGIN
+    assert process_campaign(CID, db, mock_enabled=False, retained_fixture_enabled=True) == "UNCONFIGURED"
+    assert db.fail_calls == [("FOUNDRY_NOT_CONFIGURED", True)]
+    assert not db.finish_calls
+
+def test_configured_paid_provider_without_metered_flag_is_not_called(monkeypatch):
+    import planning_worker
+    from feature2_ai_budget_store import FLAG
+    monkeypatch.delenv(FLAG, raising=False)
+    class Configured:
+        configured = True
+        def generate(self, *a, **kw):
+            raise AssertionError("unmetered paid provider must not be invoked")
+    monkeypatch.setattr(planning_worker, "AzureFoundryProvider", Configured)
+    db=FakeAdmin()
+    assert process_campaign(CID, db) == "UNCONFIGURED"
+    assert db.fail_calls == [("FOUNDRY_COST_GUARD_NOT_CONFIGURED", True)]
+    assert db.finish_calls == []
+
+
+def _configure_metered_provider(monkeypatch, endpoint):
+    from feature2_ai_budget_store import FLAG, RATE_KEYS
+    monkeypatch.setenv("RETAIL_FOUNDRY_ENDPOINT", endpoint)
+    monkeypatch.setenv("RETAIL_FOUNDRY_DEPLOYMENT", "test")
+    monkeypatch.setenv("RETAIL_FOUNDRY_API_KEY", "synthetic-key")
+    monkeypatch.setenv(FLAG, "true")
+    for key, value in zip(RATE_KEYS, ("0.44", "1.76", "0.05")):
+        monkeypatch.setenv(key, value)
+
+
+def test_invalid_metered_endpoint_is_fenced_terminal(monkeypatch):
+    _configure_metered_provider(monkeypatch, "https://foreign.invalid")
+    db = FakeAdmin()
+    assert process_campaign(CID, db) == "UNCONFIGURED"
+    assert db.fail_calls == [("FOUNDRY_COST_GUARD_NOT_CONFIGURED", True)]
+    assert db.finish_calls == []
+
+
+def test_uncertain_metered_response_never_requeues_paid_call(monkeypatch):
+    import feature2_ai_budget_store as budget
+    _configure_metered_provider(monkeypatch, "https://test.openai.azure.com")
+    db = FakeAdmin()
+    reserves = []
+    calls = []
+    def reserve(path, *, method, data):
+        assert path == "rpc/feature2_reserve_ai_budget"
+        assert data["p_request_id"] == CID
+        reserves.append(data)
+        return str(uuid4())
+    def ambiguous(*args):
+        calls.append(args)
+        raise TimeoutError("synthetic uncertain provider response")
+    db.request = reserve
+    monkeypatch.setattr(budget, "post_once", ambiguous)
+    assert process_campaign(CID, db) == "FAILED"
+    assert db.fail_calls == [("FOUNDRY_METERED_CALL_DENIED_OR_UNCERTAIN", True)]
+    assert db.finish_calls == []
+    assert process_campaign(CID, db) == "ALREADY_FINAL"
+    assert len(reserves) == len(calls) == 1

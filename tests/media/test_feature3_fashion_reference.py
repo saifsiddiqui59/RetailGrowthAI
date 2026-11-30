@@ -134,6 +134,149 @@ class FashionKurtiReferenceTests(unittest.TestCase):
         args.update(overrides)
         return prepare_fashion_references(**args)
 
+
+    def test_server_vton_preparation_requires_current_try_on_grants(self):
+        from feature3_worker_input_handoff import prepare_vton_reservation_reference
+        from ai_providers_v2 import ProviderBlocked
+        options=dict(shop_id=self.shop,garment_asset_id=self.garment,
+                     model_asset_id=self.model_asset,model_id=self.model_id,
+                     current_readers=self.readers())
+        manifest=prepare_vton_reservation_reference(**options)
+        self.assertEqual(manifest,self.prepare(model_asset_id=self.model_asset,model_id=self.model_id))
+        self.assertFalse(manifest["gpu_authorized"])
+        self.assertIn(("grant",self.shop,self.garment,"try_on"),self.calls)
+        readers=self.readers()
+        old=readers["authorize_asset"]
+        readers["authorize_asset"]=lambda shop,asset,purpose: None if purpose=="try_on" and asset==self.garment else old(shop,asset,purpose)
+        with self.assertRaises(FashionReferenceDenied):
+            prepare_vton_reservation_reference(**{**options,"current_readers":readers})
+        self.model_data["approved_uses"]=["poster","video_reference"]
+        with self.assertRaisesRegex(ProviderBlocked,"try-on use"):
+            prepare_vton_reservation_reference(**options)
+
+    def test_vton_role_binding_preserves_durable_order_and_denies_stale_inputs(self):
+        from ai_providers_v2 import InferenceJob, ProviderBlocked
+        from feature3_worker_input_handoff import bind_reviewed_try_on_inputs
+        bundle=self.prepare(model_asset_id=self.model_asset,model_id=self.model_id)
+        ids=tuple(sorted((self.garment,self.model_asset)))
+        job=InferenceJob(self.shop,self.job,"virtual_try_on",ids,category="tops")
+        inputs={aid:self.blobs[aid] for aid in ids}
+        calls=[]
+        def lease(shop,jid,attempt,source_ids,fingerprint):
+            calls.append((shop,jid,attempt,source_ids,fingerprint))
+            return (shop,jid,attempt,source_ids,fingerprint)==(
+                self.shop,self.job,1,ids,bundle["reference_fingerprint"])
+        args=dict(job=job,inputs=inputs,expected_manifest=bundle,
+                  current_readers=self.readers(),verify_current_paid_claim=lease)
+        bound,raw=bind_reviewed_try_on_inputs(**args)
+        self.assertEqual(bound.source_asset_ids,(self.garment,self.model_asset))
+        self.assertEqual(job.source_asset_ids,ids)
+        self.assertEqual(raw[self.garment],self.images["garment"])
+        self.assertEqual(raw[self.model_asset],self.images["model"])
+        self.assertGreater(len(calls),1)
+        with self.assertRaises(ProviderBlocked):
+            bind_reviewed_try_on_inputs(**{**args,"inputs":{**inputs,self.garment:b"wrong"}})
+        with self.assertRaises(ProviderBlocked):
+            bind_reviewed_try_on_inputs(**{**args,"verify_current_paid_claim":lambda *_:False})
+        from dataclasses import replace
+        with self.assertRaises(ProviderBlocked):
+            bind_reviewed_try_on_inputs(**{**args,"job":replace(job,category="one-pieces")})
+        # A paid lease revoked during the final private read must never
+        # produce an adapter job, even if the initial claim was valid.
+        lease_checks = []
+        def expiring_lease(*args):
+            lease_checks.append(args)
+            return len(lease_checks) == 1
+        from fashion_reference_v1 import FashionReferenceDenied
+        with self.assertRaises((ProviderBlocked, FashionReferenceDenied)):
+            bind_reviewed_try_on_inputs(**{**args,"verify_current_paid_claim":expiring_lease})
+        self.assertGreater(len(lease_checks), 1)
+        self.model_data["approved_uses"]=["poster","video_reference"]
+        with self.assertRaisesRegex(ProviderBlocked,"try-on use"):
+            bind_reviewed_try_on_inputs(**args)
+
+
+    def test_prepaid_vton_worker_orders_roles_only_at_provider_boundary(self):
+        from ai_providers_v2 import InferenceJob, OptionalGPUProvider, ProviderConfig, ProviderBlocked
+        from feature3_gpu_prepaid_bridge import PrepaidGPUJobCallbacks
+        from gpu_worker_v2 import ReviewedTryOn
+        from types import SimpleNamespace
+        from hashlib import sha256
+        bundle=self.prepare(model_asset_id=self.model_asset,model_id=self.model_id)
+        ids=tuple(sorted((self.garment,self.model_asset)))
+        job=InferenceJob(self.shop,self.job,"virtual_try_on",ids,category="tops")
+        cfg=ProviderConfig("cpu-test","1",frozenset({"virtual_try_on"}),
+            "Apache-2.0","Apache-2.0",dependency_licenses_approved=True,
+            cost_approved=True,gpu_deployed=True,gpu_rate_usd_per_hour=1,
+            estimated_gpu_seconds=60,max_cost_usd_per_job=0.05)
+        reservation,output_id=str(uuid4()),str(uuid4())
+        for mode in ("valid","missing_reference","changed_reservation","unknown_reservation","revoked_use"):
+            with self.subTest(mode=mode):
+                events=[]
+                token=None
+                reads=0
+                def claim(job_id, claim_token):
+                    nonlocal token
+                    token=claim_token
+                    events.append("claim")
+                    return dict(shop_id=self.shop,job_id=job_id,attempt=1,claim_token=token)
+                def authorize(shop,jid,claim_token,source_ids):
+                    return (shop,jid,claim_token,source_ids)==(self.shop,self.job,token,ids)
+                def reserved(shop,jid,attempt,claim_token):
+                    nonlocal reads
+                    reads+=1
+                    if mode=="unknown_reservation" and reads>1:
+                        raise TimeoutError("unconfirmed reservation read")
+                    return dict(reservation_id=reservation if mode!="changed_reservation" or reads==1 else str(uuid4()),
+                        shop_id=shop,job_id=jid,attempt=attempt,claim_token=claim_token,reserved_usd="0.05")
+                def reference(shop,jid,claim_token):
+                    self.assertEqual((shop,jid,claim_token),(self.shop,self.job,token))
+                    events.append("reference")
+                    if mode=="revoked_use":
+                        self.model_data["approved_uses"]=["poster","video_reference"]
+                    return bundle,self.readers()
+                def pipeline(*,person_image,garment_image,category):
+                    events.append("pipeline")
+                    self.assertEqual(category,"tops")
+                    self.assertEqual(person_image.getpixel((0,0)),(204,192,178))
+                    self.assertEqual(garment_image.getpixel((0,0)),(232,222,203))
+                    return SimpleNamespace(images=[Image.new("RGB",(80,80),"blue")])
+                def write(shop,jid,image,metadata):
+                    events.append("write")
+                    self.assertEqual(metadata["source_asset_ids"],list(ids))
+                    return dict(shop_id=shop,job_id=jid,attempt=1,claim_token=token,
+                        media_asset_id=output_id,image_sha256=sha256(image).hexdigest(),
+                        private=True,review_status="UNREVIEWED")
+                worker=PrepaidGPUJobCallbacks(provider=OptionalGPUProvider(cfg,ReviewedTryOn(
+                    lambda:pipeline,parser_approval={"commercial_use_approved":True,
+                        "component_sha":"test-only","weight_license_evidence":"test-only"})),
+                    claim_rpc=claim,read_authorization=authorize,
+                    resolve_private_inputs=lambda *_:{aid:self.blobs[aid] for aid in ids},
+                    read_prepaid_reservation=reserved,register_private_output=write,
+                    trusted_meter_usd=lambda *_:events.append("meter") or "0",
+                    finish_rpc=lambda *args:events.append("settle") or True,
+                    read_try_on_reference=None if mode=="missing_reference" else reference)
+                if mode=="valid":
+                    self.assertEqual(worker.execute(job)["media_asset_id"],output_id)
+                    self.assertEqual(events,["claim","reference","pipeline","write","meter","settle"])
+                    self.assertGreater(reads,2)
+                    self.assertEqual(job.source_asset_ids,ids)
+                else:
+                    with self.assertRaises(ProviderBlocked):
+                        worker.execute(job)
+                    self.assertNotIn("pipeline",events)
+                    self.assertNotIn("write",events)
+                    if mode=="missing_reference":
+                        self.assertEqual(events,[])
+                    if mode in ("changed_reservation","unknown_reservation"):
+                        self.assertNotIn("meter",events)
+                        self.assertNotIn("settle",events)
+
+    def test_dress_vton_category_is_one_piece(self):
+        self.info["garment_type"]="dress"
+        bundle=self.prepare(model_asset_id=self.model_asset,model_id=self.model_id)
+        self.assertEqual(plan_virtual_try_on(manifest=bundle)["category"],"one-pieces")
+
     def test_real_png_bytes_and_garment_exact_source_as_first_frame(self):
         bundle=self.prepare()
         self.assertNotEqual(self.upload_object,self.garment)

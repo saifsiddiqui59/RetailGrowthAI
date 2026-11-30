@@ -268,6 +268,36 @@ export function createRetailClient({
     ])
     return { campaigns, drafts, reelsReady, rendersProcessing }
   }
+  // Credits are additive and explicitly opened; original quota calls stay intact.
+  async function creditRpc(name, body) {
+    if (!['retail_credit_owner_summary','retail_credit_admin_summary','retail_credit_admin_grant','retail_credit_admin_set_rate','retail_credit_estimate','retail_credit_admin_grant_receipt','retail_credit_admin_period_audit'].includes(name)) throw new Error('Unsupported credit operation')
+    return send('/rest/v1/rpc/' + name, { method: 'POST', body, token: await accessToken() })
+  }
+  async function getCreditGrantReceipt(shopId, requestId) {
+    if(!UUID_V4.test(shopId||'')||!UUID_V4.test(requestId||''))throw new Error('Invalid receipt scope')
+    return creditRpc('retail_credit_admin_grant_receipt',{p_shop:shopId,p_request:requestId})
+  }
+  async function getCreditPeriodAudit(shopId,periodStart) {
+    if(!UUID_V4.test(shopId||'')||typeof periodStart!=='string'||!Number.isFinite(Date.parse(periodStart)))throw new Error('Invalid audit scope')
+    return creditRpc('retail_credit_admin_period_audit',{p_shop:shopId,p_period_start:periodStart})
+  }
+  async function getCreditEstimate(shopId, operation) {
+    if (!UUID_V4.test(shopId || '') || !['campaign','render','poster','feature4_cpu_render'].includes(operation)) throw new Error('Invalid credit estimate scope')
+    return creditRpc('retail_credit_estimate', { p_shop: shopId, p_operation: operation })
+  }
+  async function getCreditSummary(shopId, admin = false) {
+    if (!UUID_V4.test(shopId || '')) throw new Error('Invalid business')
+    return creditRpc(admin ? 'retail_credit_admin_summary' : 'retail_credit_owner_summary', { p_shop: shopId })
+  }
+  async function grantShopCredits(shopId, requestId, amount, reason, periodStart) {
+    if (!UUID_V4.test(shopId || '') || !UUID_V4.test(requestId || '') || !Number.isSafeInteger(amount) || amount < 1 || amount > 100000 || typeof reason !== 'string' || reason.trim().length < 10 || reason.trim().length > 300) throw new Error('Invalid credit grant')
+    if(typeof periodStart!=='string'||!Number.isFinite(Date.parse(periodStart)))throw new Error('Invalid grant period')
+    return creditRpc('retail_credit_admin_grant', { p_shop: shopId, p_request: requestId, p_amount: amount, p_reason: reason.trim(), p_expected_period_start: periodStart })
+  }
+  async function setCreditRate(operation, expected, credits, reason) {
+    if (typeof operation !== 'string' || !/^[a-z_]{1,40}$/.test(operation) || !Number.isSafeInteger(expected) || !Number.isSafeInteger(credits) || credits < 1 || credits > 100000 || typeof reason !== 'string' || reason.trim().length < 10 || reason.trim().length > 300) throw new Error('Invalid rate')
+    return creditRpc('retail_credit_admin_set_rate', { p_operation: operation, p_expected: expected, p_credits: credits, p_reason: reason.trim() })
+  }
   async function getShopUsage(shopId, periodStart) {
     if (!UUID_V4.test(shopId || '') || typeof periodStart !== 'string' ||
         !Number.isFinite(Date.parse(periodStart))) {
@@ -854,7 +884,7 @@ export function createRetailClient({
   return {
     configured, getStoredSession: () => session, getAccessToken: accessToken,
     signIn, signUp, signOut, getUser, requestPasswordReset, acceptEmailLinkSession, updatePassword,
-    listShops, createShop, getShopSubscription, getShopMetrics, getShopUsage,
+    listShops, createShop, getShopSubscription, getShopMetrics, getShopUsage, getCreditSummary, getCreditEstimate, grantShopCredits, setCreditRate, getCreditGrantReceipt, getCreditPeriodAudit,
     isPlatformAdmin, getPlatformSummary, listPlatformShops, setPlatformSubscription,
     listPlatformNotifications, setPlatformNotificationRead, listPlatformSubscriptionWatch,
     getOnboardingStatus, listPlatformOnboardingRequests, reviewPlatformOnboarding, getBusinessProfile, updateBusinessProfile, listShopCalendarMonth, listFeature4SourceDays, issueFeature4CreativePlan, listFeature4CreativePlans, reviewFeature4CreativePlan, revokeFeature4CreativePlan, listMediaAssets, listMediaAssetsPage, listMediaAssetsKeysetPage, listRetailerInbox, setRetailerInboxRead, downloadPrivateImage, uploadImageAsset, uploadModelOriginal,

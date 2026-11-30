@@ -57,6 +57,9 @@ class TestReadOnlyModelAudit(unittest.TestCase):
         report=m.check_share(share)
         self.assertEqual(report["verified_files"],6)
         self.assertFalse(report["model_bodies_rehashed"])
+        self.assertEqual(report["feature3_inventory_layout"],"COMFYUI_REPACKAGED_ONLY")
+        self.assertFalse(report["feature3_diffusers_snapshot_verified"])
+        self.assertFalse(report["feature3_flux_worker_ready"])
         for client in model_clients.values():client.download_file.assert_not_called()
 
     def test_oversized_manifest_denied_before_download(self):
