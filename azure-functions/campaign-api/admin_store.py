@@ -95,6 +95,7 @@ class AdminStore:
                         "rpc/feature3_audit_gpu_recovery",
                         "rpc/feature3_read_gpu_private_evidence",
                         "rpc/feature3_read_current_model_review",
+                        "rpc/feature3_reserve_vton_job", "rpc/feature3_read_vton_pin",
                         "rpc/retail_feature_worker_append"):
             raise ValueError("unsupported worker path")
         # F4 v2: no direct worker-table writes. All leasing/settlement must
@@ -122,6 +123,7 @@ class AdminStore:
             "rpc/feature3_audit_gpu_recovery",
             "rpc/feature3_read_gpu_private_evidence",
             "rpc/feature3_read_current_model_review",
+            "rpc/feature3_reserve_vton_job", "rpc/feature3_read_vton_pin",
         } and method != "POST":
             raise ValueError("Feature3 privileged GPU RPC requires POST")
         url = self.origin + "/rest/v1/" + path

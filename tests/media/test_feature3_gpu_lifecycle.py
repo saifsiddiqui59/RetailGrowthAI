@@ -41,6 +41,7 @@ class GPUControls(unittest.TestCase):
         self.env = {"RETAIL_FEATURE3_GPU_ENABLED": "1",
                     "RETAIL_FEATURE3_FLUX_START_APPROVED": "YES",
                     "RETAIL_FEATURE3_COMFY_SHARED_MODELS_APPROVED": "YES",
+                    "RETAIL_FEATURE35_EXCLUSIVE_ADMISSION_APPROVED": "YES",
                     "RETAIL_FEATURE3_FLUX_REVIEWED_IMAGE": GOOD_JOB["properties"]["template"]["containers"][0]["image"]}
 
     def runner(self, argv, **kwargs):
@@ -84,7 +85,8 @@ class GPUControls(unittest.TestCase):
 
     def test_disabled_gpu_does_not_even_lookup_job(self):
         for key in ("RETAIL_FEATURE3_GPU_ENABLED", "RETAIL_FEATURE3_FLUX_START_APPROVED",
-                    "RETAIL_FEATURE3_COMFY_SHARED_MODELS_APPROVED"):
+                    "RETAIL_FEATURE3_COMFY_SHARED_MODELS_APPROVED",
+                    "RETAIL_FEATURE35_EXCLUSIVE_ADMISSION_APPROVED"):
             old = self.env.pop(key)
             with self.subTest(key=key), self.assertRaises(GPUControlDenied):
                 self.invoke(execute=True)

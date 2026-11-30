@@ -167,6 +167,10 @@ def execute(args, *, runner=subprocess.run, environ=None):
         plan["worst_case_usd"] = str(rate * MAX_SECONDS)
         plan["max_usd"] = str(cap)
     if args.action == "start" and args.execute:
+        # Shared GPU admission must be granted by a separately protected
+        # cross-feature controller. This flag is NOT itself an atomic lock.
+        if runtime=="comfyui" and env.get("RETAIL_FEATURE35_EXCLUSIVE_ADMISSION_APPROVED")!="YES":
+            raise GPUControlDenied("Protected exclusive shared GPU admission absent")
         # Exact reviewed digest + read-only mount only prove configuration.
         # A separate protected staged snapshot approval is required before
         # starting an expensive process; runtime still rehashes every file.
