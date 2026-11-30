@@ -264,21 +264,21 @@
       "pr": 1245,
       "title": "feat(F4): protected idle native CPU refresh and active release receipt",
       "feature": "F2-F4",
-      "head_sha": "79b500eca305688b8692ad950de33018682ba38f",
+      "head_sha": "270809319355a3ef476ebfc3f3dacd23666ea193",
       "base_branch": "main",
       "work_owner": "manual-f2-f4-task6-20261129",
       "priority": "P0",
       "phase": "test",
       "claim": {
         "owner": "manual-f2-f4-task6-20261129",
-        "head_sha": "79b500eca305688b8692ad950de33018682ba38f",
+        "head_sha": "270809319355a3ef476ebfc3f3dacd23666ea193",
         "claimed_at": "2026-11-30T19:24:24.356Z",
         "expires_at": "2026-11-30T20:54:24.356Z"
       },
       "checkpoint": {
         "owner": "manual-f2-f4-task6-20261129",
-        "ci": "46494899702 native PASS, 46494899703 3/4; Python 3290 pass, one obsolete inline guard assertion failed. 79b500ec tests delegated guard and ordering. Fresh CI pending.",
-        "next_action": "Verify exact-head CI, source audit and merge if eligible; protected release only after main 4/4.",
+        "ci": "Native candidate 46494899702 PASS; repaired obsolete regression assertion; reconciled 11 non-overlapping main commits at 27080931; fresh exact-head CI required",
+        "next_action": "Verify latest exact-head 4/4 and native candidate, review eligible source merge, then protected native refresh and Task6",
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1245"
