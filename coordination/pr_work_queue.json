@@ -367,19 +367,15 @@
       "base_branch": "main",
       "work_owner": "schedule-f3",
       "priority": "P0",
-      "phase": "review",
-      "claim": {
+      "phase": "postmerge",
+      "claim": null,
+      "checkpoint": {
         "owner": "manual-integration-chat-feature3-release-prep-merge",
         "head_sha": "18469306ddb65082fcac65025f1a36aad23f13de",
-        "claimed_at": "2026-11-30T06:24:00Z",
-        "expires_at": "2026-11-30T07:54:00Z"
-      },
-      "checkpoint": {
-        "owner": "manual-integration-chat-feature3-release-prep",
-        "head_sha": "18469306ddb65082fcac65025f1a36aad23f13de",
-        "recorded_at": "2026-11-29T21:24:53Z",
-        "ci_reported": "[{\"id\":46312017569,\"n\":\"RetailGrowthAI Feature 3 consolidated workstream acceptance\",\"c\":null,\"s\":\"queued\"},{\"id\":46312017454,\"n\":\"RetailGrowthAI Part 1 CI\",\"c\":null,\"s\":\"in_progress\"}]",
-        "next_action": "Verify exact head mandatory and consolidated CI. Protected model collection/staging, genuine current garment authority, candidate SQL release, parser licensing and two-shop E2E remain; no GPU.",
+        "merge_sha": "a719553e94ccdd19e9f8174ea304a75f56720d27",
+        "recorded_at": "2026-11-30T06:24:00Z",
+        "ci_reported": "Exact head 4/4 +6/6 passed; premerge main 4/4; merged. Postmerge [{\"id\":46366222614,\"n\":\"RetailGrowthAI Part 1 CI\",\"c\":null,\"s\":\"in_progress\"}]",
+        "next_action": "Verify fresh main; public pinned source tree confirmed, exact raw config retrieval unavailable in chat. Existing collector must execute in an authorized environment; protected staging/SQL/hosted tests and parser rights remain. GPU OFF.",
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1224"
