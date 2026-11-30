@@ -5,10 +5,12 @@ on:
       confirm:
         required: true
         type: choice
+        default: YES-RETAILGROWTHAI-DEV-F2-F4-TASK5
         options: [NO, YES-RETAILGROWTHAI-DEV-F2-F4-TASK5]
       mode:
         required: true
         type: choice
+        default: SUBMIT_ABSENT_ONCE
         options: [VERIFY_EXISTING, SUBMIT_ABSENT_ONCE]
         description: Use VERIFY_EXISTING after an uncertain POST; never blindly replay.
       reviewed_main_sha:
@@ -17,10 +19,12 @@ on:
       planner_handoff_run_id:
         required: true
         type: string
+        default: '46311874968'
         description: Protected Y1 consolidated run with successful planner job.
       stage_run_id:
         required: true
         type: string
+        default: '46275139568'
         description: Existing successful inert-46 stage run used by the planner handoff.
 permissions:
   contents: read
