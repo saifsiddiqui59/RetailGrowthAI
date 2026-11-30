@@ -128,8 +128,8 @@
       "claim": null,
       "checkpoint": {
         "owner": "manual-f2-f4-integration-20261129",
-        "ci": "#46365519537 pending",
-        "next_action": "Verified active Y1 planner #46311874968, stage #46275139568. Fixture-only inventory flag and regression fixed. Still require exact current subscription-scope recheck before each POST and paid flag guard; prior code update blocked by tool. Do not dispatch incomplete candidate. No repeat Y1 deployment.",
+        "ci": "#46365519537 exact head 4/4 PASS",
+        "next_action": "Owner requires single Task5 PR #1193 and one consolidated remaining batch, no small source pushes or extra hosted workflow. Verified planner #46311874968, stage #46275139568; no repeat deployment. Remaining batch: reviewed current exact retained-subscription recheck before each new POST and metered/paid flag denial; regressions and scoped documentation together. Earlier privileged source update blocked; obtain safe existing read-only guard integration from authorized Y1 maintainer. Then exact-head CI, serialized source merge, fresh main CI and one protected Task5 acceptance. Do not dispatch incomplete candidate.",
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1193"
