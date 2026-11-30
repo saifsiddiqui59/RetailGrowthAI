@@ -2,7 +2,7 @@
   "schema_version": 1,
   "repository": "saifsiddiqui59/RetailGrowthAI",
   "ledger_branch": "coordination/pr-execution-ledger",
-  "snapshot_date": "2026-11-29",
+  "snapshot_date": "2026-12-01",
   "data_kind": "Live GitHub open PR inventory; acceptance separate from closure",
   "main_merge_owner": "manual-integration",
   "lease_policy": {
@@ -13,14 +13,14 @@
     "main_merge": "manual-integration only"
   },
   "summary": {
-    "open_prs": 25,
+    "open_prs": 14,
     "by_feature": {
-      "issue249": 8,
-      "shared": 3,
-      "F2-F4": 2,
-      "F5": 3,
-      "F7": 6,
-      "F3": 3
+      "issue249": 4,
+      "shared": 2,
+      "F5": 5,
+      "F7": 1,
+      "F3": 1,
+      "F2-F4": 1
     }
   },
   "entries": [
@@ -117,26 +117,6 @@
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1191"
     },
     {
-      "pr": 1202,
-      "title": "test(F2-F4): consolidate protected Task 6 end-to-end acceptance",
-      "feature": "F2-F4",
-      "head_sha": "e346326c92c0e2dc162da25282d91ce23ae746bd",
-      "base_branch": "main",
-      "work_owner": "manual-f2-f4-task6-20261129",
-      "priority": "P0",
-      "phase": "blocked",
-      "claim": null,
-      "checkpoint": {
-        "owner": "manual-f2-f4-task6-20261129",
-        "ci": "#46374584404 exact 4/4, #46374584417 credit UI PASS; postmerge #46375828991 4/4 PASS",
-        "merge_sha": "1c8afed37d53b782d2c320c18934c37a72ea5437",
-        "next_action": "Task5 and eight short Y1 workers PASS; #1240 native candidate main 4/4 PASS. #1245 owns protected isolated native ZIP refresh and actual active receipt producer; separate from Y1 legacy CPU #1238, Y1 API flags/SWA. Notification issue #249 comment 7283436687. Existing Task6 hosted after both release and API/SWA ready.",
-        "feature_done": false,
-        "native_preparation_pr": 1240
-      },
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1202"
-    },
-    {
       "pr": 1206,
       "title": "feat(F5): consolidate GPU-off Wan, runtime, private jobs and F2/F3 producer integration",
       "feature": "F5",
@@ -157,317 +137,36 @@
       }
     },
     {
-      "pr": 1209,
-      "title": "feat(Feature7): native fullscreen B-roll and preserved source audio acceptance",
+      "pr": 1229,
+      "title": "F7 credit integration: durable approval and settlement acceptance",
       "feature": "F7",
-      "head_sha": "4637245dac59e51d0929c7f18cfbf4bda0bd2790",
-      "base_branch": "main",
-      "work_owner": "manual-feature7-20261129",
-      "priority": "P0",
-      "phase": "postmerge",
-      "claim": {
-        "owner": "manual-integration-chat-feature7",
-        "head_sha": "4637245dac59e51d0929c7f18cfbf4bda0bd2790",
-        "claimed_at": "2026-11-29T10:50:14.783Z",
-        "expires_at": "2026-11-29T12:20:14.783Z"
-      },
-      "checkpoint": {
-        "recorded_at": "2026-11-29T10:51:04.742Z",
-        "owner": "manual-integration-chat-feature7",
-        "head_sha": "4637245dac59e51d0929c7f18cfbf4bda0bd2790",
-        "ci_reported": "Exact PR 4/4 and actual native B-roll PASS; merged; exact-main #46254303134",
-        "self_review_comment_id": 7254702566,
-        "next_action": "Verify fresh main 4/4; hosted approval/download and actual ASR pending.",
-        "evidence_status": "worker-reported-unverified",
-        "merge_sha": "5b7b29b37046421aa40114ef884d89e8e1b8f9a4"
-      },
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1209"
-    },
-    {
-      "pr": 1210,
-      "title": "feat(Feature7): bind B-roll original audio to private source and review rights",
-      "feature": "F7",
-      "head_sha": "f9b7857fea9e4eb68f8108a65f5ad063bac7aef8",
-      "base_branch": "main",
-      "work_owner": "manual-feature7-20261129",
-      "priority": "P0",
-      "phase": "postmerge",
-      "claim": null,
-      "checkpoint": {
-        "recorded_at": "2026-11-29T13:32:38.566Z",
-        "owner": "manual-integration-chat-feature7",
-        "head_sha": "f9b7857fea9e4eb68f8108a65f5ad063bac7aef8",
-        "ci_reported": "Exact PR 4/4 and native PASS; exact main #46267507490 4/4 PASS",
-        "self_review_comment_id": 7256537733,
-        "next_action": "Source integration verified; hosted review and actual ASR remain open.",
-        "evidence_status": "worker-reported-unverified",
-        "merge_sha": "77d8c5d31a456bac9b2e784d8b0961bdb9c88a62"
-      },
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1210"
-    },
-    {
-      "pr": 1214,
-      "title": "feat(Feature3): GPU-off deployment and read-only model readiness guard",
-      "feature": "F3",
-      "head_sha": "171cc169cf856dff383a748186347ffcffa783e9",
-      "base_branch": "main",
-      "work_owner": "schedule-f3",
-      "priority": "P0",
-      "phase": "postmerge",
-      "claim": null,
-      "checkpoint": {
-        "owner": "manual-integration-chat-feature3-consolidated-merge",
-        "head_sha": "171cc169cf856dff383a748186347ffcffa783e9",
-        "merge_sha": "4901e0b6b2bc9ccae10b599373b41e666252f104",
-        "recorded_at": "2026-11-29T13:15:00Z",
-        "ci_reported": "Merged 4901e0b6; fresh main #46267910260 4/4 verified. Prior head 4/4 +6/6.",
-        "next_action": "Source readiness integrated; #1224 owns pinned inventory and reservation preparation.",
-        "evidence_status": "worker-reported-unverified"
-      },
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1214"
-    },
-    {
-      "pr": 1218,
-      "title": "fix(#249): meter existing campaign planner before Y1 provider migration",
-      "feature": "issue249",
-      "head_sha": "e720206dbc617aa54e25bcbad98aa8158d851972",
-      "base_branch": "main",
-      "work_owner": "manual-issue249",
-      "priority": "P0",
-      "phase": "needs-triage",
-      "claim": null,
-      "checkpoint": {
-        "owner": "manual-integration-chat-y1",
-        "head_sha": "e720206dbc617aa54e25bcbad98aa8158d851972",
-        "ci_reported": "Exact 4/4 and artifact PASS; source merged 5d6cc8c48590a40f495a1a31229c7e232ef06e7c",
-        "next_action": "Reconcile merged PR from open queue after main CI; protected inert refresh then fixture-only handoff. No feature DONE.",
-        "evidence_status": "worker-reported-unverified"
-      },
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1218"
-    },
-    {
-      "pr": 1219,
-      "title": "feat(Feature7): private CPU inset video preview with original audio",
-      "feature": "F7",
-      "head_sha": "4b5f3e0973327e8ab2f015285887201176f85ae0",
-      "base_branch": "main",
-      "work_owner": "manual-feature7-20261129",
-      "priority": "P0",
-      "phase": "postmerge",
-      "claim": null,
-      "checkpoint": {
-        "recorded_at": "2026-11-29T14:36:21.939Z",
-        "owner": "manual-integration-chat-feature7",
-        "head_sha": "4b5f3e0973327e8ab2f015285887201176f85ae0",
-        "ci_reported": "Exact PR 4/4 and real inset preview PASS; exact main #46271649071 4/4 PASS",
-        "self_review_comment_id": 7257130705,
-        "next_action": "Source integration verified; hosted review/registration and actual ASR remain open.",
-        "evidence_status": "worker-reported-unverified",
-        "merge_sha": "90d87476bb5323a9ea4c708a9495a9970664fdaf"
-      },
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1219"
-    },
-    {
-      "pr": 1220,
-      "title": "feat(Feature7): private reviewer host and current revision browser integration",
-      "feature": "F7",
-      "head_sha": "85e43dcbf39b94840ad8cda33a377aa331bd9000",
-      "base_branch": "main",
-      "work_owner": "manual-feature7-20261129",
-      "priority": "P0",
-      "phase": "postmerge",
-      "claim": null,
-      "checkpoint": {
-        "recorded_at": "2026-11-30T06:39:38.801Z",
-        "owner": "manual-integration-chat-feature7",
-        "head_sha": "85e43dcbf39b94840ad8cda33a377aa331bd9000",
-        "ci_reported": "Exact PR #46311800496 4/4; exact postmerge #46313609859 all four successful after cancelled frontend rerun",
-        "self_review_comment_id": 7263076165,
-        "next_action": "Reviewer source verified; real hosted registry/adapter and model acceptance pending.",
-        "evidence_status": "worker-reported-unverified",
-        "merge_sha": "0f049aff2278f8a707fbac49434699a4fd14d7ce"
-      },
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1220"
-    },
-    {
-      "pr": 1221,
-      "title": "fix(#249): reconcile verified inert stage refresh and prior-owner rollback",
-      "feature": "issue249",
-      "head_sha": "5d648b5462dda61f26a8cfc77d3d2d5fa62855da",
-      "base_branch": "main",
-      "work_owner": "manual-issue249",
-      "priority": "P0",
-      "phase": "needs-triage",
-      "claim": null,
-      "checkpoint": {
-        "owner": "manual-integration-chat-y1",
-        "head_sha": "5d648b5462dda61f26a8cfc77d3d2d5fa62855da",
-        "ci_reported": "Exact #46274221204 4/4 and #46274221225 artifact PASS; merged 4d04b1497c77d44089181a24f539cca4a5e68684",
-        "next_action": "Verify fresh main 4/4 then existing protected inert staging using exact SHA; validate live owner. No task acceptance yet.",
-        "evidence_status": "worker-reported-unverified"
-      },
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1221"
-    },
-    {
-      "pr": 1222,
-      "title": "ops(#249): default and dispatch verified retained planner handoff",
-      "feature": "issue249",
-      "head_sha": "7b2a9cf20059428e79560d12f78688aa4ed74fdd",
-      "base_branch": "main",
-      "work_owner": "manual-issue249",
-      "priority": "P0",
-      "phase": "needs-triage",
-      "claim": null,
-      "checkpoint": {
-        "owner": "manual-integration-chat-y1",
-        "head_sha": "7b2a9cf20059428e79560d12f78688aa4ed74fdd",
-        "ci_reported": "PR exact 4/4 passed; merged 5d56c0fbc8030713e04c573cb036922a56583943",
-        "next_action": "Verify fresh main 4/4 and existing owner dispatch bridge; then verify protected actual handoff receipt.",
-        "evidence_status": "worker-reported-unverified"
-      },
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1222"
-    },
-    {
-      "pr": 1223,
-      "title": "fix(#249): consolidate remaining protected acceptance readbacks",
-      "feature": "issue249",
-      "head_sha": "f9df150f9ab1805d8288d58bce8a2199b0cbd882",
-      "base_branch": "main",
-      "work_owner": "manual-issue249",
-      "priority": "P0",
-      "phase": "needs-triage",
-      "claim": null,
-      "checkpoint": {
-        "owner": "manual-integration-chat-y1",
-        "head_sha": "f9df150f9ab1805d8288d58bce8a2199b0cbd882",
-        "ci_reported": "Merged e32be6a0; main 4/4 #46299554710; protected planner #46311874968 SUCCESS with full drain, exclusive pair and exact retained scope",
-        "next_action": "Do not repeat planner. F2-F4 #1193 consumer fix and protected signed POST, remaining six short workers and isolated CPU release; consolidated full Task3/4 acceptance pending.",
-        "evidence_status": "worker-reported-unverified"
-      },
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1223"
-    },
-    {
-      "pr": 1224,
-      "title": "feat(Feature3): consolidated pinned model inventory and VTON reservation preparation",
-      "feature": "F3",
-      "head_sha": "18469306ddb65082fcac65025f1a36aad23f13de",
-      "base_branch": "main",
-      "work_owner": "schedule-f3",
-      "priority": "P0",
-      "phase": "postmerge",
-      "claim": null,
-      "checkpoint": {
-        "owner": "manual-integration-chat-feature3-release-prep-merge",
-        "head_sha": "18469306ddb65082fcac65025f1a36aad23f13de",
-        "merge_sha": "a719553e94ccdd19e9f8174ea304a75f56720d27",
-        "recorded_at": "2026-11-30T06:24:00Z",
-        "ci_reported": "Merged a719553e; fresh main #46366222614 4/4 verified.",
-        "next_action": "Owner reconfirmed shared ComfyUI. #1227 restores original model lane; no duplicate Diffusers staging required.",
-        "evidence_status": "worker-reported-unverified"
-      },
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1224"
-    },
-    {
-      "pr": 1226,
-      "title": "feat(Feature7): durable private video registration and exact human review",
-      "feature": "F7",
-      "head_sha": "b0a3ecc51a74fff0c891b93b0e3f8a2fdf993f30",
-      "base_branch": "main",
-      "work_owner": "manual-feature7-20261129",
-      "priority": "P0",
-      "phase": "review",
-      "claim": null,
-      "checkpoint": {
-        "recorded_at": "2026-11-30T07:00:58.197Z",
-        "owner": "manual-feature7-20261129",
-        "head_sha": "b0a3ecc51a74fff0c891b93b0e3f8a2fdf993f30",
-        "ci_reported": "Exact #46369594996 4/4 PASS; merged b1f48785810d16c88d111c3856cf6a5616f6336b; fresh main CI not yet verified",
-        "next_action": "Verify fresh main four jobs; source only. Concrete storage/RPC transport, atomic rights, DEV migration, hosted E2E and speech cohort pending; credit excluded.",
-        "evidence_status": "worker-reported-unverified"
-      },
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1226"
-    },
-    {
-      "pr": 1227,
-      "title": "feat(Feature3): consolidated ComfyUI runtime, shared weights and private GPU readiness",
-      "feature": "F3",
-      "head_sha": "b46f72babf30ab232b6f8b89c2dfcf5829be6833",
-      "base_branch": "main",
-      "work_owner": "schedule-f3",
-      "priority": "P0",
-      "phase": "postmerge",
-      "claim": null,
-      "checkpoint": {
-        "owner": "manual-integration-chat-f3-consolidated-release-review",
-        "head_sha": "b46f72babf30ab232b6f8b89c2dfcf5829be6833",
-        "merge_sha": "13e1e5c2c93059dabbfabb627280e2015fa7eb86",
-        "recorded_at": "2026-11-30T07:25:00Z",
-        "ci_reported": "Exact head mandatory 4/4 consolidated 8/8 executed, protected DB skipped, Y1 artifact passed; current premerge main 4/4; postmerge [{\"id\":46373975363,\"n\":\"RetailGrowthAI Part 1 CI\",\"c\":null,\"s\":\"in_progress\"}]",
-        "next_action": "Verify fresh main 4/4. Protected release requires recorded backup/restore and reviewed bundle/version/history; DEV 32 migrations, bundle absent. Same workflow main-only release mode; no GPU. Candidate image not registry-published; retain reviewed runtime artifacts before deployment. Hosted E2E pending.",
-        "evidence_status": "worker-reported-unverified"
-      },
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1227"
-    },
-    {
-      "pr": 1233,
-      "title": "feat(F7): consolidated private media transport and atomic release fences",
-      "feature": "F7",
-      "head_sha": "f5b972aa128896ef2575d8149853c5408cf19607",
-      "base_branch": "main",
-      "work_owner": "manual-feature7-20261129",
-      "priority": "P0",
-      "phase": "postmerge",
-      "claim": null,
-      "checkpoint": {
-        "recorded_at": "2026-11-30T19:23:26.249Z",
-        "owner": "manual-integration",
-        "head_sha": "f5b972aa128896ef2575d8149853c5408cf19607",
-        "merge_sha": "133a03ce7604fdaa6f4a4f51a0ffea088aae4be4",
-        "ci_reported": "Exact PR head f5b972aa mandatory 4/4 and consolidated A-D + summary PASS; merged and main SHA verified. Fresh main CI not yet visible.",
-        "next_action": "Verify fresh main 4/4 before accepted source integration. Protected migration and actual hosted/runtime speech validation remain separately pending.",
-        "evidence_status": "worker-reported-unverified",
-        "feature_done": false
-      },
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1233"
-    },
-    {
-      "pr": 1228,
-      "title": "F5 credit integration: native worker acceptance (GPU off)",
-      "feature": "shared",
-      "head_sha": "13dcc6978f893b8ebe67156ec7d4a96be3a20d0f",
-      "base_branch": "feat/f5-wan-native-offline-recovery-20261129",
+      "head_sha": "7ed6eded02d03f56c1909ee5ae4e26ea001a0630",
+      "base_branch": "feat/f7-durable-private-review-20261130",
       "work_owner": "manual-integration",
       "priority": "P0",
-      "phase": "postmerge",
+      "phase": "needs-triage",
       "claim": null,
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1228",
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1229",
       "checkpoint": {
-        "owner": "manual-integration-chat-feature5-native",
-        "head_sha": "13dcc6978f893b8ebe67156ec7d4a96be3a20d0f",
-        "merge_sha": "1994557812f9a3f4609529a967722fcdedb53489",
-        "ci_reported": "Dedicated 2/2 and mandatory 4/4; merged into F5 parent, not main",
-        "evidence_status": "worker-reported-unverified",
-        "next_action": "Combined parent CI and hosted release still pending"
+        "next_action": "Confirm existing manual owner before dispatch; no automatic merge",
+        "feature_done": false
       }
     },
     {
-      "pr": 1240,
-      "title": "test(F2-F4): consolidate current native CPU package preparation in Task 6",
-      "feature": "F2-F4",
-      "head_sha": "f6537ed0a900764a21d228f0324c880e608fadfd",
+      "pr": 1237,
+      "title": "feat(Feature3): verify managed backup in consolidated protected DEV release",
+      "feature": "F3",
+      "head_sha": "d6db8d2b376364b91decf46acefd0cdfd5a20487",
       "base_branch": "main",
-      "work_owner": "manual-f2-f4-task6-20261129",
+      "work_owner": "manual-integration",
       "priority": "P0",
-      "phase": "postmerge",
+      "phase": "needs-triage",
       "claim": null,
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1237",
       "checkpoint": {
-        "owner": "manual-f2-f4-task6-20261129",
-        "ci": "#46447746989 exact 4/4 PASS; #46447747039 native package/index PASS; artifact 15392046594",
-        "merge_sha": "4feaeca4b2c788f8c91ea6d158beb550ea0bc08f",
-        "next_action": "Fresh main CI #46449606972 queued. Current-source candidate completed, actual protected F4 native deployment + active receipt producer and live F4 flags/UI still required; #1238 legacy CPU remains separate. Then existing Task6 hosted acceptance; no duplicate workflow.",
+        "next_action": "Confirm existing manual owner before dispatch; no automatic merge",
         "feature_done": false
-      },
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1240"
+      }
     },
     {
       "pr": 1239,
@@ -530,6 +229,38 @@
       }
     },
     {
+      "pr": 1243,
+      "title": "feat(F5-D): bind reviewed OCI, model and runtime release evidence",
+      "feature": "F5",
+      "head_sha": "84828303e8e10d3ea667b35790d25a3240554d64",
+      "base_branch": "feat/f5-wan-native-offline-recovery-20261129",
+      "work_owner": "manual-integration",
+      "priority": "P0",
+      "phase": "needs-triage",
+      "claim": null,
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1243",
+      "checkpoint": {
+        "next_action": "Confirm existing manual owner before dispatch; no automatic merge",
+        "feature_done": false
+      }
+    },
+    {
+      "pr": 1244,
+      "title": "fix(F5-E): enforce immutable native media and reviewed Feature4 handoff",
+      "feature": "F5",
+      "head_sha": "2a93bb59f46656d7eef9f6a6cd7a466c8908489e",
+      "base_branch": "feat/f5-wan-native-offline-recovery-20261129",
+      "work_owner": "manual-integration",
+      "priority": "P0",
+      "phase": "needs-triage",
+      "claim": null,
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1244",
+      "checkpoint": {
+        "next_action": "Confirm existing manual owner before dispatch; no automatic merge",
+        "feature_done": false
+      }
+    },
+    {
       "pr": 1245,
       "title": "feat(F4): protected idle native CPU refresh and active release receipt",
       "feature": "F2-F4",
@@ -553,5 +284,5 @@
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1245"
     }
   ],
-  "last_inventory_checked_at": "2026-11-29T11:57:34Z"
+  "last_inventory_checked_at": "2026-11-30T19:56:21Z"
 }
