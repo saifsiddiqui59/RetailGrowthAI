@@ -13,14 +13,13 @@
     "main_merge": "manual-integration only"
   },
   "summary": {
-    "open_prs": 19,
+    "open_prs": 9,
     "by_feature": {
-      "issue249": 8,
+      "issue249": 4,
       "shared": 1,
       "F2-F4": 2,
       "F5": 1,
-      "F7": 5,
-      "F3": 2
+      "F7": 1
     }
   },
   "entries": [
