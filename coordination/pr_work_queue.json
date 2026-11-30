@@ -13,9 +13,9 @@
     "main_merge": "manual-integration only"
   },
   "summary": {
-    "open_prs": 9,
+    "open_prs": 10,
     "by_feature": {
-      "issue249": 4,
+      "issue249": 5,
       "shared": 1,
       "F2-F4": 1,
       "F5": 1,
@@ -452,6 +452,30 @@
         "ci_reported": "Parent #1206 reconciled at 4c232ca3. F5 private metadata and opt-out UNKNOWN fence hardened; extended native Python/SQL CI.",
         "next_action": "Verify exact-head dedicated CI, mandatory CI; integrate only after parent merge/reconciliation."
       }
+    },
+    {
+      "pr": 1238,
+      "title": "feat(#249): consolidate CPU image provenance and private MP4 verification",
+      "feature": "issue249",
+      "head_sha": "e67f4805284a3db15b11822c71fae2c10caf4e47",
+      "base_branch": "main",
+      "work_owner": "manual-integration-chat-y1-cpu",
+      "priority": "P0",
+      "phase": "implementation",
+      "claim": {
+        "owner": "manual-integration-chat-y1-cpu",
+        "head_sha": "e67f4805284a3db15b11822c71fae2c10caf4e47",
+        "claimed_at": "2026-11-30T14:55:00Z",
+        "expires_at": "2026-11-30T16:25:00Z"
+      },
+      "checkpoint": {
+        "owner": "manual-integration-chat-y1-cpu",
+        "head_sha": "e67f4805284a3db15b11822c71fae2c10caf4e47",
+        "ci_reported": "Prior exact head 46401493193 4/4 and CPU image smoke 46401493153 passed",
+        "next_action": "Consolidate remaining CPU release and acceptance on existing PR; no hosted mutation",
+        "evidence_status": "worker-reported-unverified"
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1238"
     }
   ],
   "last_inventory_checked_at": "2026-11-29T11:57:34Z"
