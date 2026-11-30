@@ -386,7 +386,12 @@
       "work_owner": "schedule-f3",
       "priority": "P0",
       "phase": "test",
-      "claim": null,
+      "claim": {
+        "owner": "manual-integration-chat-f3-consolidated-release-ci",
+        "head_sha": "872f2b154a12178d0a3b8474e244624cb864c254",
+        "claimed_at": "2026-11-30T07:05:58Z",
+        "expires_at": "2026-11-30T08:35:58.000Z"
+      },
       "checkpoint": {
         "owner": "manual-integration-chat-f3-final-boundary",
         "head_sha": "872f2b154a12178d0a3b8474e244624cb864c254",
