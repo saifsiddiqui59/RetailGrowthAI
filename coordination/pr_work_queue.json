@@ -124,17 +124,13 @@
       "base_branch": "main",
       "work_owner": "manual-f2-f4-task6-20261129",
       "priority": "P0",
-      "phase": "merge",
-      "claim": {
-        "owner": "manual-f2-f4-task6-20261129",
-        "head_sha": "e346326c92c0e2dc162da25282d91ce23ae746bd",
-        "claimed_at": "2026-11-30T07:41:59.633Z",
-        "expires_at": "2026-11-30T09:11:59.633Z"
-      },
+      "phase": "postmerge",
+      "claim": null,
       "checkpoint": {
         "owner": "manual-f2-f4-task6-20261129",
-        "ci": "#46374584404 in_progress; #46374584417 in_progress",
-        "next_action": "Manual serialized source-only integration: exact head and main CI 4/4 verified; review source and merge with expected head, fresh main CI required.",
+        "ci": "#46374584404 exact 4/4, #46374584417 credit UI PASS",
+        "merge_sha": "1c8afed37d53b782d2c320c18934c37a72ea5437",
+        "next_action": "Verify exact fresh main CI; single existing protected Task6 workflow uses actual Task5 #46372132782. Y1 owns active native CPU release receipt, live API flags/worker readiness and frontend cutover. No new workflow, no repeat Task5 or planner. Source integrated, hosted pending.",
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1202"
