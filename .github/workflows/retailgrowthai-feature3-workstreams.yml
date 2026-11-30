@@ -18,6 +18,7 @@ on:
       - 'supabase/proposals/*feature3*'
       - 'infra/azure/feature3-comfyui/**'
       - 'scripts/ops/feature3*'
+      - 'scripts/ops/feature35_gpu_admission.py'
       - 'poster-engine/gpu_worker_v2.py'
       - 'poster-engine/flux_t4_container_entrypoint.py'
       - 'azure-functions/campaign-api/admin_store.py'
@@ -27,17 +28,25 @@ on:
         description: "Default source and container validation; protected DEV apply only after separate release review"
         type: choice
         default: source
-        options: [source, YES-F3-DEV-APPLY]
+        options: [source, YES-F3-DEV-APPLY, YES-F3-DEV-APPLY-AND-STAGE-IMAGE]
       reviewed_main_sha:
         type: string
         required: false
       reviewed_bundle_sha256:
         type: string
         required: false
+        default: "96a0232b8a163d76f5a14d4124b100ee058ae68f1f39605f40b9b9ab94270e9d"
       reviewed_history_sha256:
         type: string
         required: false
+        default: "3acc98b596cbf1781229a124838e0ad51f9a08b377b901119cefc4664f75ddbe"
       verified_backup_reference:
+        description: "logical:retailgrowth-dev for fresh private backup, or reviewed managed:<id>"
+        type: string
+        required: false
+        default: "logical:retailgrowth-dev"
+      reviewed_registry_name:
+        description: "Optional exact existing tagged DEV registry; blank selects exactly one; no creation"
         type: string
         required: false
 permissions:
@@ -325,7 +334,11 @@ jobs:
             tests/api/test_feature3_private_png_route_composed_two_shop.py \
             tests/infra/test_feature3_retained_source_pair.py \
             tests/media/test_feature3_gpu_lifecycle.py \
-            tests/media/test_feature3_gpu_job_contract.py
+            tests/media/test_feature3_gpu_job_contract.py \
+            tests/media/test_feature3_gpu_adapter_readiness.py \
+            tests/media/test_feature3_flux_t4.py \
+            tests/media/test_feature3_flux_t4_snapshot.py \
+            tests/media/test_feature3_flux_snapshot_candidate.py
       - uses: supabase/setup-cli@v3
         with:
           version: '2.84.2'
@@ -387,6 +400,7 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f tests/security/poster_feature3_operator_evidence_proposal_negative.sql
           psql -X -v ON_ERROR_STOP=1 -f tests/security/poster_feature3_pending_import_negative.sql
           psql -X -v ON_ERROR_STOP=1 -f tests/security/poster_feature3_v2_negative.sql
+          python3 tests/security/feature3_transactional_release_rehearsal.py
       - name: Stop disposable local database
         if: always()
         run: supabase stop --no-backup || true
@@ -478,7 +492,9 @@ jobs:
             tests/api/test_feature3_prepaid_gpu_bridge.py \
             tests/api/test_worker_trace_spans.py \
             tests/media/test_feature3_private_output.py \
-            tests/media/test_feature3_private_evidence_io.py
+            tests/media/test_feature3_private_evidence_io.py \
+            tests/media/test_feature3_private_gpu_runtime.py \
+            tests/media/test_feature3_vton_candidate_review.py
       - name: Require zero skipped Python tests
         shell: bash
         run: |
@@ -506,6 +522,13 @@ jobs:
       - name: Build and smoke candidate without GPU, secrets or registry push
         shell: bash
         run: bash infra/azure/feature3-comfyui/build-ci-candidate.sh
+      - name: Retain exact public dependency lock and build evidence (no image/weights)
+        uses: actions/upload-artifact@v4
+        with:
+          name: feature3-comfyui-build-candidate-${{ github.run_id }}
+          path: ${{ runner.temp }}/feature3-comfyui-build-receipt/
+          if-no-files-found: error
+          retention-days: 14
   db-release-plan:
     name: F — exact Feature3 database release bundle fingerprint
     runs-on: ubuntu-24.04
@@ -516,6 +539,11 @@ jobs:
           persist-credentials: false
       - name: Validate immutable transactional bundle (no hosted connection)
         run: python3 scripts/ops/feature3_dev_candidate_release.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Exercise backup evidence and release denial regressions
+        run: |
+          python3 -m unittest discover -s tests/infra -p test_feature3_dev_candidate_release.py
+          python3 -m unittest discover -s tests/infra -p test_feature3_shared_gpu_admission.py
+          python3 -m unittest discover -s tests/infra -p test_feature3_stage_reviewed_image.py
   protected-db-release:
     name: F protected — apply reviewed DEV database bundle
     needs: [a-python, a, b, c, d, container-build, db-release-plan]
@@ -523,30 +551,113 @@ jobs:
       github.repository == 'saifsiddiqui59/RetailGrowthAI' &&
       github.ref == 'refs/heads/main' &&
       github.event_name == 'workflow_dispatch' &&
-      inputs.release_mode == 'YES-F3-DEV-APPLY'
+      (inputs.release_mode == 'YES-F3-DEV-APPLY' || inputs.release_mode == 'YES-F3-DEV-APPLY-AND-STAGE-IMAGE')
     environment: dev
     concurrency:
       group: rgai-dev-supabase-migration
       cancel-in-progress: false
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Install PostgreSQL 17 client for logical backup
+        if: inputs.verified_backup_reference == 'logical:retailgrowth-dev'
+        run: |
+          set -euo pipefail
+          if [ ! -x /usr/lib/postgresql/17/bin/pg_dump ]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y postgresql-client-17
+          fi
+          test -x /usr/lib/postgresql/17/bin/pg_dump
+          test -x /usr/lib/postgresql/17/bin/pg_restore
+      - uses: azure/login@v3
+        if: inputs.verified_backup_reference == 'logical:retailgrowth-dev'
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
       - name: Apply only exact approved DEV bundle, verify ACL and migration ledger
         env:
-          F3_CONFIRM: ${{ inputs.release_mode }}
+          F3_CONFIRM: YES-F3-DEV-APPLY
           F3_MAIN_SHA: ${{ inputs.reviewed_main_sha }}
           F3_BUNDLE_SHA: ${{ inputs.reviewed_bundle_sha256 }}
           F3_HISTORY_SHA: ${{ inputs.reviewed_history_sha256 }}
           F3_BACKUP_REF: ${{ inputs.verified_backup_reference }}
+          F3_BACKUP_READ_TOKEN: ${{ secrets.RETAIL_SUPABASE_BACKUP_READ_TOKEN }}
+          F3_BACKUP_AZURE_SUBSCRIPTION: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
           RETAIL_SUPABASE_DB_URL: ${{ secrets.RETAIL_SUPABASE_DB_URL }}
         run: python3 scripts/ops/feature3_dev_candidate_release.py --apply
+      - name: End Azure backup session
+        if: always() && inputs.verified_backup_reference == 'logical:retailgrowth-dev'
+        run: az logout
+  protected-image-stage:
+    name: E protected — publish verified image to existing DEV registry, no GPU
+    needs: [a-python, a, b, c, d, container-build, db-release-plan]
+    if: >-
+      github.repository == 'saifsiddiqui59/RetailGrowthAI' &&
+      github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_dispatch' &&
+      inputs.release_mode == 'YES-F3-DEV-APPLY-AND-STAGE-IMAGE'
+    environment: dev
+    concurrency:
+      group: rgai-dev-feature3-private-image-stage
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check reviewed exact main SHA before rebuild
+        env:
+          REVIEWED_MAIN_SHA: ${{ inputs.reviewed_main_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$REVIEWED_MAIN_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$REVIEWED_MAIN_SHA" = "$GITHUB_SHA"
+      - uses: actions/download-artifact@v4
+        with:
+          name: feature3-comfyui-build-candidate-${{ github.run_id }}
+          path: ${{ runner.temp }}/feature3-reviewed-build
+      - name: Rebuild and run isolated CPU smoke before Azure credentials
+        run: bash infra/azure/feature3-comfyui/build-ci-candidate.sh
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Publish private exact-source image and verify immutable registry readback
+        env:
+          F3_CONFIRM: ${{ inputs.release_mode }}
+          F3_MAIN_SHA: ${{ inputs.reviewed_main_sha }}
+          F3_DEV_SUBSCRIPTION: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          F3_REVIEWED_REGISTRY: ${{ inputs.reviewed_registry_name }}
+        run: |
+          python3 scripts/ops/feature3_stage_reviewed_image.py \
+            --reviewed "$RUNNER_TEMP/feature3-reviewed-build" \
+            --rebuilt "$RUNNER_TEMP/feature3-comfyui-build-receipt" \
+            --output "$RUNNER_TEMP/feature3-private-image-stage"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: feature3-private-staged-image-${{ github.run_id }}
+          path: ${{ runner.temp }}/feature3-private-image-stage/
+          if-no-files-found: error
+          retention-days: 14
+      - name: End Azure session
+        if: always()
+        run: az logout
   summary:
     name: Consolidated acceptance summary (source, image and protected DB)
     if: always()
-    needs: [a-python, a, b, c, d, container-build, db-release-plan, protected-db-release]
+    needs: [a-python, a, b, c, d, container-build, db-release-plan, protected-db-release, protected-image-stage]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     env:
@@ -558,6 +669,7 @@ jobs:
       IMAGE: ${{ needs.container-build.result }}
       DB_PLAN: ${{ needs.db-release-plan.result }}
       DB_RELEASE: ${{ needs.protected-db-release.result }}
+      IMAGE_STAGE: ${{ needs.protected-image-stage.result }}
       MODE: ${{ inputs.release_mode || 'source' }}
     steps:
       - name: Record actual job outcomes and distinct hosted gate
@@ -575,9 +687,19 @@ jobs:
             echo "| D cross-feature and usage | $D | NOT RUN |"
             echo "| E CUDA-target container candidate build | $IMAGE | GPU OFF |"
             echo "| F database candidate validation | $DB_PLAN | Protected release: $DB_RELEASE |"
+            echo "| E private registry image stage | $IMAGE_STAGE | GPU OFF; job not deployed |"
             echo '| Actual GPU generation and virtual try-on | NOT RUN | GPU OFF |'
             echo 'A green source workflow is not hosted acceptance or feature DONE. Required live tests remain in the workstream acceptance plan.'
           } >> "$GITHUB_STEP_SUMMARY"
-          test "$A_PYTHON" = success && test "$A" = success && test "$B" = success && test "$C" = success && test "$D" = success
-          test "$IMAGE" = success && test "$DB_PLAN" = success
-          if [ "$MODE" = YES-F3-DEV-APPLY ]; then test "$DB_RELEASE" = success; else test "$DB_RELEASE" = skipped; fi
+          for result in "$A_PYTHON" "$A" "$B" "$C" "$D" "$IMAGE" "$DB_PLAN"; do
+            if [ "$result" != success ]; then
+              echo "Required source/image/database-plan job failed or skipped: $result" >&2
+              exit 1
+            fi
+          done
+          case "$MODE" in
+            YES-F3-DEV-APPLY-AND-STAGE-IMAGE) test "$DB_RELEASE" = success; test "$IMAGE_STAGE" = success ;;
+            YES-F3-DEV-APPLY) test "$DB_RELEASE" = success; test "$IMAGE_STAGE" = skipped ;;
+            source) test "$DB_RELEASE" = skipped; test "$IMAGE_STAGE" = skipped ;;
+            *) exit 1 ;;
+          esac

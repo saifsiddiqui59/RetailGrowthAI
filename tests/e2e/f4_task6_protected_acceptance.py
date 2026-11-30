@@ -73,16 +73,42 @@ def validate_task5(run, run_id, jobs):
             matches[0].get("conclusion") == "success", "TASK5_ACCEPTANCE_STEP_REQUIRED")
 
 
-def validate_worker_release(run, receipt, run_id):
+CPU_RELEASE_JOB = "refresh-native-cpu-zip"
+CPU_RELEASE_STEPS = (
+    "Verify exact isolated idle host, closed render ingress and reviewed rollback ZIP",
+    "Publish exact reviewed ZIP only to existing idle isolated F4 DEV worker",
+    "Verify successful OneDeploy, exact active bytes and exclusive private index",
+    "Retain genuine active CPU release receipt only",
+)
+
+
+def validate_worker_release(run, receipt, run_id, jobs):
     """Only a real protected release can attest active source; CI/inventory cannot."""
     require(isinstance(run, dict) and isinstance(receipt, dict) and
             str(run.get("id")) == run_id and run.get("path") == CPU_RELEASE_PATH and
-            run.get("event") in ("push", "workflow_dispatch") and
+            run.get("event") == "workflow_dispatch" and
             run.get("head_branch") == "main" and run.get("status") == "completed" and
             run.get("conclusion") == "success" and run.get("run_attempt") == 1 and
             (run.get("repository") or {}).get("full_name") == REPO and
             (run.get("head_repository") or {}).get("full_name") == REPO,
             "CPU_RELEASE_PROVENANCE_REQUIRED")
+    require(isinstance(jobs,dict) and jobs.get("total_count")==1 and
+            isinstance(jobs.get("jobs"),list) and len(jobs["jobs"])==1,
+            "CPU_RELEASE_EXECUTED_JOB_REQUIRED")
+    job=jobs["jobs"][0]
+    require(isinstance(job,dict) and job.get("name")==CPU_RELEASE_JOB and
+            str(job.get("run_id"))==run_id and job.get("head_sha")==run.get("head_sha") and
+            job.get("run_attempt")==1 and job.get("status")=="completed" and
+            job.get("conclusion")=="success" and isinstance(job.get("steps"),list),
+            "CPU_RELEASE_EXECUTED_JOB_REQUIRED")
+    ordered=[]
+    for name in CPU_RELEASE_STEPS:
+        matches=[(i,step) for i,step in enumerate(job["steps"])
+                 if isinstance(step,dict) and step.get("name")==name]
+        require(len(matches)==1 and matches[0][1].get("status")=="completed" and
+                matches[0][1].get("conclusion")=="success","CPU_RELEASE_EXECUTED_STEP_REQUIRED")
+        ordered.append(matches[0][0])
+    require(ordered==sorted(set(ordered)),"CPU_RELEASE_EXECUTED_STEP_REQUIRED")
     require(set(receipt) == {"schema_version","run_id","source_sha","worker_app",
                             "package_sha256","deployment_storage_sha256","blob_etag","blob_size",
                             "active_package_verified","cpu_only_verified"} and
@@ -108,7 +134,8 @@ def read_receipt(path):
 
 def worker_receipt(env):
     return validate_worker_release(read_receipt(env["RGAI_TASK6_CPU_RUN_JSON"]),
-        read_receipt(env["RGAI_TASK6_CPU_RECEIPT"]), env["RGAI_TASK6_CPU_RUN_ID"])
+        read_receipt(env["RGAI_TASK6_CPU_RECEIPT"]), env["RGAI_TASK6_CPU_RUN_ID"],
+        read_receipt(env["RGAI_TASK6_CPU_JOBS_JSON"]))
 
 
 def guard(env):
@@ -502,7 +529,8 @@ def run(env):
             "GITHUB_RUN_ATTEMPT","GITHUB_SHA","RGAI_TASK6_CONFIRM","RGAI_TASK6_MODE",
             "RGAI_REVIEWED_MAIN_SHA","AZURE_SUBSCRIPTION_ID","AZURE_CONFIG_DIR",
             "PYTHONPATH","PLAYWRIGHT_BROWSERS_PATH","XDG_CACHE_HOME","LANG","LC_ALL",
-            "RGAI_TASK6_CPU_RUN_JSON","RGAI_TASK6_CPU_RECEIPT","RGAI_TASK6_CPU_RUN_ID")}
+            "RGAI_TASK6_CPU_RUN_JSON","RGAI_TASK6_CPU_RECEIPT","RGAI_TASK6_CPU_RUN_ID",
+            "RGAI_TASK6_CPU_JOBS_JSON")}
         proc = subprocess.run(("node", str(ROOT/"frontend/e2e/feature4-task6-protected.mjs")),
             input=json.dumps(credentials), text=True, env=child_env, cwd=ROOT,
             capture_output=True, timeout=2400, check=False)

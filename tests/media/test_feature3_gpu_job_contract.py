@@ -166,6 +166,7 @@ class SharedComfyFluxTests(unittest.TestCase):
                 "RETAIL_FEATURE3_COMFY_SHARED_MODELS_APPROVED":"YES",
                 "RETAIL_FEATURE3_FLUX_START_APPROVED":"YES",
                 "RETAIL_FEATURE35_EXCLUSIVE_ADMISSION_APPROVED":"YES",
+                "RETAIL_FEATURE35_LEASE_PROTOCOL_ACTIVE":"YES",
                 "RETAIL_FLUX_PAID_ONE_SHOT_APPROVED":"1",
                 "RETAIL_FLUX_TOTAL_RATE_USD_PER_SECOND":"0.001",
                 "RETAIL_FLUX_MAX_USD_PER_RUN":"1"}
@@ -176,6 +177,8 @@ class SharedComfyFluxTests(unittest.TestCase):
                 runner.return_value.return_value=png()
                 runner.return_value.model_receipt={"mounted_sizes_verified":True}
                 with patch.dict(os.environ,{"RETAIL_FEATURE35_EXCLUSIVE_ADMISSION_APPROVED":"NO"}):
+                    with self.assertRaises(ProviderBlocked):run_one_comfy(**args)
+                with patch.dict(os.environ,{"RETAIL_FEATURE35_LEASE_PROTOCOL_ACTIVE":"NO"}):
                     with self.assertRaises(ProviderBlocked):run_one_comfy(**args)
                     runner.assert_not_called()
                 receipt=run_one_comfy(**args)

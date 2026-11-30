@@ -1,0 +1,113 @@
+name: Credit DEV release readiness - atomic local rehearsal
+on:
+  pull_request:
+    branches: [main]
+    paths: ['scripts/ops/credit_dev_release_readiness.py','scripts/ops/credit_dev_protected_release.py','tests/infra/test_credit_dev_release_readiness.py','supabase/candidates/**','docs/feature1/CREDIT_DEV_RELEASE_READINESS_20261130.md','.github/workflows/credit-dev-readiness.yml']
+  workflow_dispatch:
+    inputs:
+      release_mode:
+        description: 'Plan, protected preflight, reviewed schema apply or read-only postdeploy'
+        type: choice
+        default: plan
+        options: [plan, preflight, YES-CREDIT-DEV-SCHEMA, postdeploy]
+      reviewed_main_sha:
+        type: string
+        required: false
+      reviewed_bundle_sha256:
+        type: string
+        required: false
+      reviewed_history_sha256:
+        type: string
+        required: false
+      verified_backup_reference:
+        type: string
+        required: false
+permissions:
+  contents: read
+  actions: read
+jobs:
+  rehearsal:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: supabase/setup-cli@v3
+        with:
+          version: '2.84.2'
+      - name: Start isolated disposable database (bounded infrastructure retry)
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Never kill an unrelated listener or connect to a preexisting DB.
+          for attempt in 1 2 3; do
+            if supabase db start; then exit 0; fi
+            if [ "$attempt" = 3 ]; then exit 1; fi
+            supabase stop --no-backup
+            sleep $((attempt * 10))
+          done
+      - name: Existing F4 prerequisites then atomic ordered credit bundle
+        env:
+          PGPASSWORD: postgres
+          PGHOST: 127.0.0.1
+          PGPORT: '54322'
+          PGDATABASE: postgres
+          PGUSER: postgres
+          RETAIL_DISPOSABLE_POSTGRES: '1'
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s tests/infra -p test_credit_dev_release_readiness.py
+          psql -X -v ON_ERROR_STOP=1 -f tests/security/feature4_reviewed_direction_negative.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/security/feature4_cpu_render_jobs_negative.sql
+          python3 scripts/ops/credit_dev_protected_release.py rehearse
+          psql -X -v ON_ERROR_STOP=1 -f tests/security/poster_feature1_credit_pilot_negative.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/security/poster_feature1_f4_credit_integration.sql
+      - if: always()
+        run: supabase stop --no-backup
+  protected-release:
+    if: github.event_name == 'workflow_dispatch' && inputs.release_mode != 'plan' && github.ref == 'refs/heads/main' && github.repository == 'saifsiddiqui59/RetailGrowthAI'
+    needs: rehearsal
+    environment: dev
+    concurrency:
+      group: rgai-dev-supabase-migration
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Verify current main and all four mandatory main CI jobs
+        if: inputs.release_mode == 'YES-CREDIT-DEV-SCHEMA'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVIEWED_SHA: ${{ inputs.reviewed_main_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$REVIEWED_SHA" =~ ^[a-f0-9]{40}$ && "$REVIEWED_SHA" == "$GITHUB_SHA" ]]
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+          run_id="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/frontend-bootstrap.yml/runs?branch=main&event=push&head_sha=$GITHUB_SHA" --jq '.workflow_runs | sort_by(.id) | last | select(.status=="completed" and .conclusion=="success") | .id')"
+          [[ "$run_id" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/jobs" | jq -e '.jobs | length == 4 and all(.[]; .status=="completed" and .conclusion=="success") and ([.[].name]|sort) == (["Frontend build + contract tests","FFmpeg codecs + renderer tests","Python / uv + campaign contract tests","Supabase isolation + authentication client tests"]|sort)'
+      - name: Exact protected DEV database operation
+        env:
+          RELEASE_MODE: ${{ inputs.release_mode }}
+          CREDIT_CONFIRM: ${{ inputs.release_mode }}
+          CREDIT_MAIN_SHA: ${{ inputs.reviewed_main_sha }}
+          CREDIT_BUNDLE_SHA: ${{ inputs.reviewed_bundle_sha256 }}
+          CREDIT_HISTORY_SHA: ${{ inputs.reviewed_history_sha256 }}
+          CREDIT_BACKUP_REF: ${{ inputs.verified_backup_reference }}
+          CREDIT_VERIFIED_BACKUP_REF: ${{ vars.RETAIL_CREDIT_VERIFIED_BACKUP_REF }}
+          RETAIL_SUPABASE_DB_URL: ${{ secrets.RETAIL_SUPABASE_DB_URL }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$RELEASE_MODE" in
+            preflight) mode=preflight ;;
+            YES-CREDIT-DEV-SCHEMA) mode=apply ;;
+            postdeploy) mode=postdeploy ;;
+            *) exit 2 ;;
+          esac
+          python3 scripts/ops/credit_dev_protected_release.py "$mode"

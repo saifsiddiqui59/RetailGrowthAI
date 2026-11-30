@@ -176,8 +176,71 @@ PROFILE_SQL = """select
 """
 
 
+
+def exact_private_sql(sql,params):
+    allowed={PROFILE_SQL:0,OUTBOX_SQL:1,CONTROL_SQL:1,CREDIT_SQL:2}
+    require(sql in allowed and isinstance(params,(tuple,list)) and
+            len(params)==allowed[sql], "POSTER_PRIVATE_QUERY_NOT_ALLOWLISTED")
+    for i,value in enumerate(params,1):
+        try:
+            canonical=str(uuid.UUID(value))
+        except Exception:
+            raise RuntimeError("POSTER_PRIVATE_QUERY_PARAM_INVALID") from None
+        require(canonical==value,"POSTER_PRIVATE_QUERY_PARAM_INVALID")
+        sql=sql.replace("$"+str(i),"'"+canonical+"'")
+    return sql
+
+
+def pg_read_env(uri):
+    from urllib.parse import urlsplit,unquote
+    project="jeearzffnjbvghwjjjrf"
+    allowed={"db."+project+".supabase.co":"postgres",
+             "aws-0-ap-northeast-1.pooler.supabase.com":"postgres."+project}
+    try:
+        u=urlsplit(uri)
+        require(u.scheme in ("postgresql","postgres") and u.hostname in allowed
+                and unquote(u.username or "")==allowed[u.hostname] and u.port==5432
+                and u.path=="/postgres" and bool(u.password) and not u.query and not u.fragment,
+                "POSTER_PRIVATE_DB_SCOPE_INVALID")
+        password=unquote(u.password)
+        require(password not in ("password","changeme","YOUR-PASSWORD") and "\x00" not in password,
+                "POSTER_PRIVATE_DB_SCOPE_INVALID")
+        clean={k:v for k,v in os.environ.items() if k in ("PATH","HOME","LANG","LC_ALL")}
+        clean.update(PGHOST=u.hostname,PGPORT="5432",PGDATABASE="postgres",PGUSER=allowed[u.hostname],
+                     PGPASSWORD=password,PGSSLMODE="verify-full",
+                     PGSSLROOTCERT="/etc/ssl/certs/ca-certificates.crt",
+                     PGCONNECT_TIMEOUT="15",PGOPTIONS="-c default_transaction_read_only=on")
+        return clean
+    except Exception:
+        raise RuntimeError("POSTER_PRIVATE_DB_SCOPE_INVALID") from None
+
+
+def postgres_readonly(sql,params,uri,runner=None):
+    import subprocess
+    query=exact_private_sql(sql,params)
+    pg=pg_read_env(uri)
+    runner=subprocess.run if runner is None else runner
+    wrapped=("BEGIN READ ONLY;\nSET LOCAL statement_timeout='15s';\n"
+             "SELECT coalesce(json_agg(q),'[]'::json) FROM ("+query+") q;\nROLLBACK;\n")
+    try:
+        proc=runner(["psql","-X","-qAt","-w","-v","ON_ERROR_STOP=1","-f","-"],
+                    input=wrapped,env=pg,capture_output=True,text=True,timeout=35)
+        require(proc.returncode==0 and len(proc.stdout)<=65536,
+                "POSTER_PRIVATE_DB_READONLY_FAILED")
+        rows=json.loads(proc.stdout)
+        require(isinstance(rows,list) and len(rows)<=2 and all(isinstance(x,dict) for x in rows),
+                "POSTER_PRIVATE_DB_READONLY_FAILED")
+        return rows
+    except Exception:
+        raise RuntimeError("POSTER_PRIVATE_DB_READONLY_FAILED") from None
+
+
 def private_query(sql, params=(), *, env=None):
-    token = (os.environ if env is None else env).get("RGAI_DEV_READONLY_MANAGEMENT_TOKEN","")
+    env=os.environ if env is None else env
+    exact_private_sql(sql,params)
+    if env.get("RETAIL_SUPABASE_DB_URL"):
+        return postgres_readonly(sql,params,env["RETAIL_SUPABASE_DB_URL"])
+    token = env.get("RGAI_DEV_READONLY_MANAGEMENT_TOKEN","")
     require(isinstance(token,str) and len(token)>=20 and "\n" not in token and "\r" not in token,
             "POSTER_PRIVATE_READONLY_TOKEN_REQUIRED")
     req=Request(MANAGEMENT_URL, method="POST",

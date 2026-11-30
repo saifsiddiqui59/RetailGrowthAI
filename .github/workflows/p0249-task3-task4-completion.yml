@@ -8,6 +8,16 @@ on:
         type: choice
         default: YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU
         options: [NO, YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU, YES-P0249-DEV-TASK3-TASK4-HANDOFF-REMAINING-SHORT, YES-P0249-DEV-TASK3-TASK4-CONSOLIDATED-READBACK, YES-P0249-DEV-TASK3-TASK4, YES-P0249-DEV-TASK3-TASK4-STAGE-PARITY, YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER, YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE, YES-P0249-DEV-TASK3-TASK4-STAGE-PROVIDER, YES-P0249-DEV-TASK3-TASK4-VERIFY-SAVED-WRITES, YES-P0249-DEV-TASK3-TASK4-VERIFY-REVOKED-VIEWER]
+      approve_new_cpu_infra:
+        description: "Approve new Basic ACR (recurring charge), Consumption-only CPU env, pull identity and two registry-scoped roles"
+        required: true
+        type: boolean
+        default: false
+      switch_frontend_after_acceptance:
+        description: "Task 5: switch existing Free DEV SWA only after complete same-run private acceptance; rollback on verified upload failure"
+        required: true
+        type: boolean
+        default: true
       stage_run_id:
         description: Successful inert-46 staging run (default is current verified DEV stage)
         required: false
@@ -57,6 +67,7 @@ jobs:
           python3 -m unittest discover -s tests/infra -p 'test_p0249_completion_workflow_context.py' -v
           python3 -m unittest discover -s tests/infra -p 'test_p0249_release_long_cpu.py' -v
           python3 -m unittest discover -s tests/infra -p 'test_p0249_retained_output_acceptance.py' -v
+          python3 -m unittest discover -s tests/infra -p 'test_p0249_swa_release_gate.py' -v
   cpu_build:
     needs: preflight
     if: inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU'
@@ -77,15 +88,61 @@ jobs:
           if-no-files-found: error
           retention-days: 1
           compression-level: 0
+  frontend_build:
+    needs: preflight
+    if: inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Verify offline cutover and rollback contracts
+        run: python3 -m unittest discover -s tests/infra -p 'test_p0249_local_swa_build.py' -v
+      - name: Build both exact DEV origins with locked dependencies
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          VITE_CAMPAIGN_API_BASE_URL=https://rgai-dev-y1-p0249-d4e5ddbd.azurewebsites.net npm run build -- --outDir "$RUNNER_TEMP/p0249-swa/y1" --emptyOutDir
+          VITE_CAMPAIGN_API_BASE_URL=https://rgai-dev-functions-d4e5ddbd.azurewebsites.net npm run build -- --outDir "$RUNNER_TEMP/p0249-swa/flex" --emptyOutDir
+          git diff --exit-code -- .env.production
+      - name: Verify both artifact graphs and retain source SHA
+        run: |
+          set -euo pipefail
+          python3 scripts/deploy/verify_p0249_local_swa_build.py --dist "$RUNNER_TEMP/p0249-swa/y1" --expected y1
+          python3 scripts/deploy/verify_p0249_local_swa_build.py --dist "$RUNNER_TEMP/p0249-swa/flex" --expected flex
+          printf '%s\n' "$GITHUB_SHA" > "$RUNNER_TEMP/p0249-swa/source.sha"
+          PYTHONPATH=scripts/deploy python3 - <<'PY'
+          import json,os,pathlib
+          from verify_p0249_local_swa_build import inspect,Y1,FLEX
+          root=pathlib.Path(os.environ["RUNNER_TEMP"])/"p0249-swa"
+          (root/"manifests.json").write_text(json.dumps({"y1":inspect(root/"y1",Y1),"flex":inspect(root/"flex",FLEX)},sort_keys=True))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: p0249-swa-dual-${{ github.run_id }}
+          path: ${{ runner.temp }}/p0249-swa
+          if-no-files-found: error
+          retention-days: 1
   config:
-    needs: [preflight, cpu_build]
-    if: ${{ !cancelled() && needs.preflight.result == 'success' && ((inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU' && needs.cpu_build.result == 'success') || (inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU' && needs.cpu_build.result == 'skipped')) && (inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-STAGE-PROVIDER') }}
+    needs: [preflight, cpu_build, frontend_build]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && ((inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU' && needs.cpu_build.result == 'success' && needs.frontend_build.result == 'success') || (inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU' && needs.cpu_build.result == 'skipped' && needs.frontend_build.result == 'skipped')) && (inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-STAGE-PROVIDER') }}
     environment: dev
+    outputs:
+      full_acceptance: ${{ steps.long_cpu.outputs.full_acceptance }}
+      swa_cutover: ${{ steps.swa_verify.outputs.passed }}
     concurrency:
       group: rgai-dev-live-canary
       cancel-in-progress: false
     runs-on: ubuntu-24.04
-    timeout-minutes: 110
+    timeout-minutes: 180
     permissions:
       contents: read
       actions: read
@@ -134,14 +191,20 @@ jobs:
         if: inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU'
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends ffmpeg
+          sudo apt-get install -y --no-install-recommends ffmpeg postgresql-client
           ffprobe -version
+          psql --version
       - name: Publish tested digest and transfer only the long CPU renderer
+        id: long_cpu
         if: inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU'
         env:
           RGAI_P0249_CPU_CONFIRM: ${{ inputs.confirm }}
+          RGAI_P0249_NEW_INFRA_CONFIRM: ${{ inputs.approve_new_cpu_infra && 'YES-P0249-DEV-BASIC-ACR-AND-CONSUMPTION-CPU' || 'NO' }}
+          RGAI_CPU_AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          RGAI_CPU_AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
           RGAI_P0249_CPU_OUTPUT_CONFIRM: YES-P0249-DEV-SUBMIT-LEGACY-OUTPUTS-ONCE
           RGAI_DEV_READONLY_MANAGEMENT_TOKEN: ${{ secrets.RETAIL_SUPABASE_ACCESS_TOKEN }}
+          RETAIL_SUPABASE_DB_URL: ${{ secrets.RETAIL_SUPABASE_DB_URL }}
           PYTHONPATH: ai-agents/src
           RGAI_P0249_CPU_IMAGE_DIR: ${{ runner.temp }}/cpu-image-evidence
           RGAI_P0249_STAGE_RUN_ID: ${{ inputs.stage_run_id }}
@@ -149,6 +212,90 @@ jobs:
           RGAI_DEV_SERVICE_KEY: ${{ secrets.RETAIL_SUPABASE_SERVICE_ROLE_KEY }}
           RGAI_DEV_PUBLISHABLE_KEY: sb_publishable_tEqNinZfiLzrAyF4E1pAeQ_vZRvJYjq
         run: python3 -u ops/p0249-y1-cutover/release_long_cpu.py
+      - uses: actions/download-artifact@v4
+        if: inputs.switch_frontend_after_acceptance && steps.long_cpu.outputs.full_acceptance == 'true'
+        with:
+          name: p0249-swa-dual-${{ github.run_id }}
+          path: .p0249-swa-release
+      - name: "Task 5 gate: recheck same-run complete acceptance, original Free SWA and rollback candidate"
+        id: swa_gate
+        if: inputs.switch_frontend_after_acceptance && steps.long_cpu.outputs.full_acceptance == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RGAI_P0249_SWA_ACCEPTANCE: ${{ steps.long_cpu.outputs.full_acceptance }}
+          RGAI_DEV_SERVICE_KEY: ${{ secrets.RETAIL_SUPABASE_SERVICE_ROLE_KEY }}
+          RGAI_DEV_PUBLISHABLE_KEY: sb_publishable_tEqNinZfiLzrAyF4E1pAeQ_vZRvJYjq
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+          python3 -u scripts/deploy/p0249_swa_release_gate.py prepare .p0249-swa-release
+      - name: Fetch masked ephemeral token for exact existing DEV SWA
+        id: swa_token
+        if: steps.swa_gate.outcome == 'success'
+        run: |
+          set -euo pipefail
+          t="$(az staticwebapp secrets list -g rg-retailgrowth-dev -n retailgrowthai-dev-preview --query properties.apiKey -o tsv)"
+          test -n "$t"
+          echo "::add-mask::$t"
+          echo "token=$t" >> "$GITHUB_OUTPUT"
+      - name: Task 5 upload tested Y1 origin artifact once
+        id: swa_upload
+        if: steps.swa_token.outcome == 'success'
+        continue-on-error: true
+        uses: Azure/static-web-apps-deploy@1a947af9992250f3bc2e68ad0754c0b0c11566c9
+        with:
+          azure_static_web_apps_api_token: ${{ steps.swa_token.outputs.token }}
+          action: upload
+          app_location: .p0249-swa-release/y1
+          api_location: ''
+          output_location: ''
+          skip_app_build: true
+          skip_api_build: true
+          production_branch: main
+      - name: Verify actual served Y1 artifact graph and bytes
+        id: swa_verify
+        if: steps.swa_upload.outcome == 'success'
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          python3 -u scripts/deploy/p0249_swa_release_gate.py y1 .p0249-swa-release
+          echo 'passed=true' >> "$GITHUB_OUTPUT"
+      - name: Restore same-reviewed-source Flex origin once if confirmed Y1 upload fails served verification
+        id: swa_rollback
+        if: steps.swa_upload.outcome == 'success' && steps.swa_verify.outcome == 'failure'
+        uses: Azure/static-web-apps-deploy@1a947af9992250f3bc2e68ad0754c0b0c11566c9
+        with:
+          azure_static_web_apps_api_token: ${{ steps.swa_token.outputs.token }}
+          action: upload
+          app_location: .p0249-swa-release/flex
+          api_location: ''
+          output_location: ''
+          skip_app_build: true
+          skip_api_build: true
+          production_branch: main
+      - name: Confirm rollback or refuse unknown upload replay
+        if: ${{ !cancelled() && (steps.swa_rollback.outcome == 'success' || steps.swa_upload.outcome == 'failure') }}
+        run: |
+          set -euo pipefail
+          if [ "${{ steps.swa_rollback.outcome }}" = success ]; then
+            python3 -u scripts/deploy/p0249_swa_release_gate.py flex .p0249-swa-release
+            echo 'P0249_SWA_ROLLBACK=FLEX_ORIGIN_VERIFIED'
+          else
+            echo 'P0249_SWA_UPLOAD_UNCERTAIN=READONLY_RECONCILE_NO_REPLAY'
+          fi
+          exit 1
+      - name: Require Task 5 served proof when requested; never replay CPU handoff on failure
+        if: inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU' && inputs.switch_frontend_after_acceptance
+        env:
+          FULL: ${{ steps.long_cpu.outputs.full_acceptance }}
+          SWA: ${{ steps.swa_verify.outputs.passed }}
+        run: |
+          set -euo pipefail
+          if [ "$FULL" != true ]; then
+            echo 'P0249_TASK5=BLOCKED_PRIVATE_BILLING_READBACK_REQUIRED_NO_CPU_REPLAY'
+            exit 1
+          fi
+          test "$SWA" = true
       - name: End Azure session
         if: always()
         run: az logout
@@ -282,13 +429,17 @@ jobs:
         run: az logout
   completion:
     if: always()
-    needs: [preflight, cpu_build, config, planner, task3, task4]
+    needs: [preflight, cpu_build, frontend_build, config, planner, task3, task4]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     env:
       PREFLIGHT: ${{ needs.preflight.result }}
       CONFIG: ${{ needs.config.result }}
       CPU_BUILD: ${{ needs.cpu_build.result }}
+      FRONTEND_BUILD: ${{ needs.frontend_build.result }}
+      FULL_ACCEPTANCE: ${{ needs.config.outputs.full_acceptance }}
+      SWA_CUTOVER: ${{ needs.config.outputs.swa_cutover }}
+      SWITCH_FRONTEND: ${{ inputs.switch_frontend_after_acceptance }}
       PLANNER: ${{ needs.planner.result }}
       CONFIRM: ${{ inputs.confirm }}
       TASK3: ${{ needs.task3.result }}
@@ -315,11 +466,17 @@ jobs:
           fi
           if [ "$CONFIRM" = YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU ]; then
             test "$CPU_BUILD" = success
+            test "$FRONTEND_BUILD" = success
             test "$CONFIG" = success
             test "$PLANNER" = skipped
             test "$TASK3" = skipped
             test "$TASK4" = skipped
-            echo "Exclusive long CPU handoff and same-run hosted signed POST/PATCH, revoke, private outputs, legacy render ledger and execution readbacks passed; Review private poster outbox/billing receipt (independent connector readback if no protected PAT) before marking Tasks 3/4 closed." >> "$GITHUB_STEP_SUMMARY"
+            echo "Exclusive long CPU handoff and same-run hosted signed POST/PATCH, revoke, private outputs, legacy render ledger and execution readbacks passed. Review hosted evidence before marking Tasks 3/4 closed." >> "$GITHUB_STEP_SUMMARY"
+            if [ "$SWITCH_FRONTEND" = true ]; then
+              test "$FULL_ACCEPTANCE" = true
+              test "$SWA_CUTOVER" = true
+              echo "Task 5 actual served Y1 artifact verified. Task 6 browser/latency and Task 7 Flex retirement remain separate gates." >> "$GITHUB_STEP_SUMMARY"
+            fi
             exit 0
           fi
           test "$CPU_BUILD" = skipped
