@@ -32,7 +32,7 @@ do $$
 declare denied boolean:=false;
 begin
   begin
-    perform public.feature7_register_verified_video('f7000000-0000-4000-8000-000000000001','f7010000-0000-4000-8000-000000000001','f7000000-0000-4000-8000-000000000001/uploads/f7200000-0000-4000-8000-000000000001.mp4',repeat('a',64),repeat('b',64),2048,15000,'Synthetic test rights receipt');
+    perform public.feature7_register_verified_video('f7000000-0000-4000-8000-000000000001','f7010000-0000-4000-8000-000000000001','f7000000-0000-4000-8000-000000000001/uploads/f7200000-0000-4000-8000-000000000001.mp4',repeat('a',64),repeat('b',64),2048,15000,'Synthetic test rights receipt','f7200000-0000-4000-8000-000000000001',now());
   exception when insufficient_privilege then denied:=true; end;
   if not denied then raise exception 'FAIL: browser registered verified video'; end if;
 end $$;
@@ -41,12 +41,33 @@ update public.campaigns set status='DRAFT' where id='f7100000-0000-4000-8000-000
 set local role service_role;
 select set_config('request.jwt.claims','{"role":"service_role"}',true);
 do $$
-declare asset uuid; receipt jsonb; proposal jsonb:='{"shop_id":"f7000000-0000-4000-8000-000000000001","campaign_id":"f7100000-0000-4000-8000-000000000001","source_feature":"feature7","approved":false,"renderable":false}';
+declare asset uuid; receipt jsonb; generation jsonb; proposal jsonb:='{"shop_id":"f7000000-0000-4000-8000-000000000001","campaign_id":"f7100000-0000-4000-8000-000000000001","source_feature":"feature7","approved":false,"renderable":false}';
 begin
-  asset:=public.feature7_register_verified_video('f7000000-0000-4000-8000-000000000001','f7010000-0000-4000-8000-000000000001','f7000000-0000-4000-8000-000000000001/uploads/f7200000-0000-4000-8000-000000000001.mp4',repeat('a',64),repeat('b',64),2048,15000,'Synthetic test rights receipt');
+  generation:=public.feature7_read_upload_generation(
+    p_shop=>'f7000000-0000-4000-8000-000000000001',
+    p_actor=>'f7010000-0000-4000-8000-000000000001',
+    p_path=>'f7000000-0000-4000-8000-000000000001/uploads/f7200000-0000-4000-8000-000000000001.mp4');
+  if generation is null or generation->>'source_bytes'<>'2048' then raise exception 'FAIL: generation read'; end if;
+  if public.feature7_read_upload_generation(
+    p_shop=>'f7000000-0000-4000-8000-000000000001',
+    p_actor=>'f7010000-0000-4000-8000-000000000002',
+    p_path=>'f7000000-0000-4000-8000-000000000001/uploads/f7200000-0000-4000-8000-000000000001.mp4') is not null then raise exception 'FAIL: foreign generation read'; end if;
+  if public.feature7_register_verified_video(
+    p_shop=>'f7000000-0000-4000-8000-000000000001',p_actor=>'f7010000-0000-4000-8000-000000000001',
+    p_path=>generation->>'object_path',p_sha=>repeat('a',64),p_rights_sha=>repeat('b',64),
+    p_bytes=>2048,p_duration=>15000,p_attribution=>'Synthetic test rights receipt',
+    p_expected_object_id=>(generation->>'object_id')::uuid,
+    p_expected_object_updated_at=>(generation->>'object_updated_at')::timestamptz - interval '1 second')
+    is not null then raise exception 'FAIL: stale generation registered'; end if;
+  asset:=public.feature7_register_verified_video(
+    p_shop=>'f7000000-0000-4000-8000-000000000001',p_actor=>'f7010000-0000-4000-8000-000000000001',
+    p_path=>generation->>'object_path',p_sha=>repeat('a',64),p_rights_sha=>repeat('b',64),
+    p_bytes=>2048,p_duration=>15000,p_attribution=>'Synthetic test rights receipt',
+    p_expected_object_id=>(generation->>'object_id')::uuid,
+    p_expected_object_updated_at=>(generation->>'object_updated_at')::timestamptz);
   if asset is null then raise exception 'FAIL: service verified registration'; end if;
   perform set_config('f7.asset',asset::text,true);
-  receipt:=public.feature7_stage_verified_review('f7000000-0000-4000-8000-000000000001','f7100000-0000-4000-8000-000000000001','f7010000-0000-4000-8000-000000000001',repeat('c',64),repeat('d',64),proposal,array[asset]);
+  receipt:=public.feature7_stage_verified_review(p_shop=>'f7000000-0000-4000-8000-000000000001',p_campaign=>'f7100000-0000-4000-8000-000000000001',p_actor=>'f7010000-0000-4000-8000-000000000001',p_draft=>repeat('c',64),p_candidate=>repeat('d',64),p_proposal=>proposal,p_ids=>array[asset]);
   if receipt is null or receipt->>'state'<>'PENDING' then raise exception 'FAIL: service stage'; end if;
   perform set_config('f7.review',receipt->>'review_id',true);
   perform set_config('f7.digest',receipt->>'proposal_sha256',true);
@@ -77,7 +98,7 @@ begin
   if not denied then raise exception 'FAIL: direct update allowed'; end if;
   if public.feature7_decide_private_review(current_setting('f7.review')::uuid,0,repeat('d',64),current_setting('f7.digest'),'APPROVE',false) is not null then raise exception 'FAIL: unconfirmed decision'; end if;
   if public.feature7_decide_private_review(current_setting('f7.review')::uuid,0,repeat('f',64),current_setting('f7.digest'),'APPROVE',true) is not null then raise exception 'FAIL: wrong candidate'; end if;
-  receipt:=public.feature7_decide_private_review(current_setting('f7.review')::uuid,0,repeat('d',64),current_setting('f7.digest'),'APPROVE',true);
+  receipt:=public.feature7_decide_private_review(p_id=>current_setting('f7.review')::uuid,p_revision=>0,p_candidate=>repeat('d',64),p_proposal=>current_setting('f7.digest'),p_action=>'APPROVE',p_confirmed=>true);
   if receipt is null or receipt->>'state'<>'APPROVED' or receipt->>'revision'<>'1' then raise exception 'FAIL: owner exact decision'; end if;
   if public.feature7_decide_private_review(current_setting('f7.review')::uuid,0,repeat('d',64),current_setting('f7.digest'),'APPROVE',true) is not null then raise exception 'FAIL: duplicate decision'; end if;
 end $$;

@@ -1,2 +1,4 @@
 # F7 credit integration
 Stacked on #1226 to avoid concurrent modifications. New private transaction candidate connects actual persisted human approval and current rights snapshot to existing shared job/credit admission, claim, one-shot dispatch intent and private-output settlement. Dedicated disposable SQL acceptance extends the signed review fixture; no provider, hosted route, queue consumer or permission expansion. Trusted worker must verify byte evidence and independent CPU authorization before calling private primitives. Keep review/F4-only handoffs free of separate edit charges. Reconcile with latest parent before merge; no hosted activation.
+
+First workflow 46369187750 failed because the active parent #1226 added two object identity CAS registration arguments. Reconciled with parent b0a3ecc5, reused its latest signed review fixture and retained all credit assertions. No production or review gate changes.

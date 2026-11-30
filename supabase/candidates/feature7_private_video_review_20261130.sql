@@ -67,12 +67,46 @@ create policy feature7_own_review_read on public.feature7_private_reviews
     and coalesce((select auth.jwt())->>'is_anonymous','false')<>'true'
   );
 
+-- Service-only generation read, BEFORE downloading and probing bytes.
+-- Registration locks and compares this exact UUID and update timestamp.
+create function retail_private.feature7_upload_generation_internal(
+  p_shop uuid,p_actor uuid,p_path text
+) returns jsonb language plpgsql volatile security definer set search_path='' as $$
+declare obj storage.objects%rowtype;
+begin
+  if (select auth.jwt())->>'role' is distinct from 'service_role'
+    or p_shop is null or p_actor is null or p_path is null
+    or p_path !~ ('^'||p_shop::text||'/uploads/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}[.]mp4$')
+  then return null; end if;
+  perform 1 from public.shop_memberships m where m.shop_id=p_shop and m.user_id=p_actor
+    and m.active and m.role in ('OWNER','EDITOR') for share;
+  if not found then return null; end if;
+  select * into obj from storage.objects o where o.bucket_id='retailgrowth-media'
+    and o.name=p_path and o.owner_id=p_actor::text for share;
+  if not found or obj.updated_at is null or obj.metadata->>'mimetype' is distinct from 'video/mp4'
+    or coalesce(obj.metadata->>'size','') !~ '^[0-9]{1,10}$'
+  then return null; end if;
+  if (obj.metadata->>'size')::bigint not between 100 and 26214400 then return null; end if;
+  return jsonb_build_object('shop_id',p_shop,'actor_id',p_actor,'object_path',p_path,
+    'object_id',obj.id,'object_updated_at',obj.updated_at,'source_bytes',(obj.metadata->>'size')::bigint);
+end $$;
+revoke all on function retail_private.feature7_upload_generation_internal(uuid,uuid,text) from public,anon,authenticated,service_role;
+grant usage on schema retail_private to service_role;
+grant execute on function retail_private.feature7_upload_generation_internal(uuid,uuid,text) to service_role;
+create function public.feature7_read_upload_generation(p_shop uuid,p_actor uuid,p_path text)
+returns jsonb language sql volatile security invoker set search_path='' as $$
+ select retail_private.feature7_upload_generation_internal($1,$2,$3)
+$$;
+revoke all on function public.feature7_read_upload_generation(uuid,uuid,text) from public,anon,authenticated,service_role;
+grant execute on function public.feature7_read_upload_generation(uuid,uuid,text) to service_role;
+
 -- Trusted worker has already verified actual MP4 bytes, codec and human
 -- rights evidence. Database binds that attestation to the non-replaceable
 -- storage object and current uploader membership; metadata alone is NOT proof.
 create function retail_private.feature7_register_video_internal(
   p_shop uuid,p_actor uuid,p_path text,p_sha text,p_rights_sha text,
-  p_bytes bigint,p_duration integer,p_attribution text
+  p_bytes bigint,p_duration integer,p_attribution text,
+  p_expected_object_id uuid,p_expected_object_updated_at timestamptz
 ) returns uuid language plpgsql volatile security definer set search_path='' as $$
 declare obj storage.objects%rowtype; asset uuid;
 begin
@@ -81,6 +115,7 @@ begin
      or p_rights_sha is null or p_rights_sha !~ '^[0-9a-f]{64}$'
      or p_bytes is null or p_bytes not between 100 and 26214400
      or p_duration is null or p_duration not between 500 and 600000
+     or p_expected_object_id is null or p_expected_object_updated_at is null
      or p_attribution is null or length(trim(p_attribution)) not between 10 and 500
      or p_path is null or p_path !~ ('^'||p_shop::text||'/uploads/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}[.]mp4$')
   then return null; end if;
@@ -89,7 +124,9 @@ begin
   if not found then return null; end if;
   select * into obj from storage.objects o where o.bucket_id='retailgrowth-media'
     and o.name=p_path and o.owner_id=p_actor::text for share;
-  if not found or obj.updated_at is null or obj.metadata->>'mimetype' is distinct from 'video/mp4'
+  if not found or obj.id is distinct from p_expected_object_id
+     or obj.updated_at is distinct from p_expected_object_updated_at
+     or obj.metadata->>'mimetype' is distinct from 'video/mp4'
      or coalesce(obj.metadata->>'size','') !~ '^[0-9]{1,10}$'
   then return null; end if;
   if (obj.metadata->>'size')::bigint<>p_bytes then return null; end if;
@@ -103,15 +140,19 @@ begin
     values(asset,p_shop,obj.id,obj.updated_at,p_sha,p_rights_sha,p_bytes,p_duration);
   return asset;
 end $$;
-revoke all on function retail_private.feature7_register_video_internal(uuid,uuid,text,text,text,bigint,integer,text) from public,anon,authenticated,service_role;
+revoke all on function retail_private.feature7_register_video_internal(uuid,uuid,text,text,text,bigint,integer,text,uuid,timestamptz) from public,anon,authenticated,service_role;
 grant usage on schema retail_private to service_role;
-grant execute on function retail_private.feature7_register_video_internal(uuid,uuid,text,text,text,bigint,integer,text) to service_role;
-create function public.feature7_register_verified_video(uuid,uuid,text,text,text,bigint,integer,text)
+grant execute on function retail_private.feature7_register_video_internal(uuid,uuid,text,text,text,bigint,integer,text,uuid,timestamptz) to service_role;
+create function public.feature7_register_verified_video(
+  p_shop uuid,p_actor uuid,p_path text,p_sha text,p_rights_sha text,
+  p_bytes bigint,p_duration integer,p_attribution text,
+  p_expected_object_id uuid,p_expected_object_updated_at timestamptz
+)
 returns uuid language sql volatile security invoker set search_path='' as $$
- select retail_private.feature7_register_video_internal($1,$2,$3,$4,$5,$6,$7,$8)
+ select retail_private.feature7_register_video_internal($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
 $$;
-revoke all on function public.feature7_register_verified_video(uuid,uuid,text,text,text,bigint,integer,text) from public,anon,authenticated,service_role;
-grant execute on function public.feature7_register_verified_video(uuid,uuid,text,text,text,bigint,integer,text) to service_role;
+revoke all on function public.feature7_register_verified_video(uuid,uuid,text,text,text,bigint,integer,text,uuid,timestamptz) from public,anon,authenticated,service_role;
+grant execute on function public.feature7_register_verified_video(uuid,uuid,text,text,text,bigint,integer,text,uuid,timestamptz) to service_role;
 
 -- Internal only: ordered locks, same-shop source registration, current storage
 -- identity, current licensing metadata, and exact immutable source hash.
@@ -184,7 +225,10 @@ begin
 end $$;
 revoke all on function retail_private.feature7_stage_review_internal(uuid,uuid,uuid,text,text,jsonb,uuid[]) from public,anon,authenticated,service_role;
 grant execute on function retail_private.feature7_stage_review_internal(uuid,uuid,uuid,text,text,jsonb,uuid[]) to service_role;
-create function public.feature7_stage_verified_review(uuid,uuid,uuid,text,text,jsonb,uuid[])
+create function public.feature7_stage_verified_review(
+  p_shop uuid,p_campaign uuid,p_actor uuid,p_draft text,p_candidate text,
+  p_proposal jsonb,p_ids uuid[]
+)
 returns jsonb language sql volatile security invoker set search_path='' as $$
  select retail_private.feature7_stage_review_internal($1,$2,$3,$4,$5,$6,$7)
 $$;
@@ -236,7 +280,9 @@ begin
 end $$;
 revoke all on function retail_private.feature7_decide_review_internal(uuid,integer,text,text,text,boolean) from public,anon,authenticated,service_role;
 grant execute on function retail_private.feature7_decide_review_internal(uuid,integer,text,text,text,boolean) to authenticated;
-create function public.feature7_decide_private_review(uuid,integer,text,text,text,boolean)
+create function public.feature7_decide_private_review(
+  p_id uuid,p_revision integer,p_candidate text,p_proposal text,p_action text,p_confirmed boolean
+)
 returns jsonb language sql volatile security invoker set search_path='' as $$
  select retail_private.feature7_decide_review_internal($1,$2,$3,$4,$5,$6)
 $$;
