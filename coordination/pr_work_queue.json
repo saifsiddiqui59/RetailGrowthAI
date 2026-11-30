@@ -381,23 +381,18 @@
       "pr": 1227,
       "title": "feat(Feature3): consolidated ComfyUI runtime, shared weights and private GPU readiness",
       "feature": "F3",
-      "head_sha": "872f2b154a12178d0a3b8474e244624cb864c254",
+      "head_sha": "b46f72babf30ab232b6f8b89c2dfcf5829be6833",
       "base_branch": "main",
       "work_owner": "schedule-f3",
       "priority": "P0",
       "phase": "test",
-      "claim": {
-        "owner": "manual-integration-chat-f3-consolidated-release-ci",
-        "head_sha": "872f2b154a12178d0a3b8474e244624cb864c254",
-        "claimed_at": "2026-11-30T07:05:58Z",
-        "expires_at": "2026-11-30T08:35:58.000Z"
-      },
+      "claim": null,
       "checkpoint": {
-        "owner": "manual-integration-chat-f3-final-boundary",
-        "head_sha": "872f2b154a12178d0a3b8474e244624cb864c254",
-        "recorded_at": "2026-11-30T07:05:58Z",
-        "ci_reported": "Previous exact head 19041c18 4/4+6/6 passed; extended #1227 [{\"id\":46371164143,\"n\":\"RetailGrowthAI Part 1 CI\",\"c\":null,\"s\":\"queued\"},{\"id\":46371164098,\"n\":\"RetailGrowthAI #249 Y1 38-route HTTP source artifact (NO Azure release)\",\"c\":null,\"s\":\"in_progress\"},{\"id\":46371164142,\"n\":\"RetailGrowthAI Feature 3 consolidated workstream acceptance\",\"c\":null,\"s\":\"in_progress\"}]",
-        "next_action": "Verify exact-head CI, coordinate AdminStore shared-source review and integrate. Actual image build, protected SQL release, exclusive admission and hosted tests not yet done. GPU OFF.",
+        "owner": "manual-integration-chat-f3-consolidated-release-ci",
+        "head_sha": "b46f72babf30ab232b6f8b89c2dfcf5829be6833",
+        "recorded_at": "2026-11-30T07:16:28Z",
+        "ci_reported": "Extended existing consolidated workflow with candidate image build and protected DB release; [{\"id\":46372465870,\"n\":\"RetailGrowthAI #249 Y1 38-route HTTP source artifact (NO Azure release)\",\"c\":null,\"s\":\"in_progress\"},{\"id\":46372465911,\"n\":\"RetailGrowthAI Part 1 CI\",\"c\":null,\"s\":\"in_progress\"},{\"id\":46372465906,\"n\":\"RetailGrowthAI Feature 3 consolidated workstream acceptance\",\"c\":null,\"s\":\"in_progress\"}]",
+        "next_action": "Verify all actual image, local SQL, mandatory, consolidated checks. Shared workflow, AdminStore and DB release version require independent affected lead review. Protected main dispatch only after recorded exact SHA, bundle/history fingerprints and backup review; do not enable GPU. No separate PR.",
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1227"
