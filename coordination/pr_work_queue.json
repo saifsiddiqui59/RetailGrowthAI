@@ -422,6 +422,23 @@
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1233"
+    },
+    {
+      "pr": 1228,
+      "title": "F5 credit integration: native worker acceptance (GPU off)",
+      "feature": "shared",
+      "head_sha": "d5a0bdf9e07e3493c72b966b31ac741c24c38acb",
+      "base_branch": "feat/f5-wan-native-offline-recovery-20261129",
+      "work_owner": "manual-integration",
+      "priority": "P0",
+      "phase": "coding",
+      "claim": {
+        "owner": "manual-integration-chat-f1-credits",
+        "head_sha": "d5a0bdf9e07e3493c72b966b31ac741c24c38acb",
+        "claimed_at": "2026-11-30T11:08:43.747Z",
+        "expires_at": "2026-11-30T12:38:43.747Z"
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1228"
     }
   ],
   "last_inventory_checked_at": "2026-11-29T11:57:34Z"
