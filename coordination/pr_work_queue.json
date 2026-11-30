@@ -13,9 +13,9 @@
     "main_merge": "manual-integration only"
   },
   "summary": {
-    "open_prs": 14,
+    "open_prs": 16,
     "by_feature": {
-      "issue249": 5,
+      "issue249": 6,
       "shared": 2,
       "F5": 1,
       "F7": 1,
@@ -288,17 +288,12 @@
       "priority": "P0",
       "phase": "review",
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1252",
-      "claim": {
-        "owner": "manual-integration-chat-y1-cpu",
-        "head_sha": "218b98174f93954b48e70b4e881eb6b2420c3121",
-        "claimed_at": "2026-11-30T21:53:06.396Z",
-        "expires_at": "2026-11-30T23:23:06.400Z"
-      },
+      "claim": null,
       "checkpoint": {
         "owner": "manual-integration-chat-y1-cpu",
         "head_sha": "218b98174f93954b48e70b4e881eb6b2420c3121",
         "ci_reported": "Exact PR CI #46520439467 four jobs passed",
-        "next_action": "Source-only merge; then verify fresh main CI",
+        "next_action": "Merged 70598273; protected run failed before config; superseded by #1254.",
         "evidence_status": "worker-reported-unverified",
         "feature_done": false
       }
@@ -322,6 +317,31 @@
         "review_comment": 7293379714
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1253"
+    },
+    {
+      "pr": 1254,
+      "title": "fix(#249): consolidate real frontend build validation and repair release lockfile",
+      "feature": "issue249",
+      "head_sha": "f41477a22a1877e03769b16ab589579c5af06e2e",
+      "base_branch": "main",
+      "work_owner": "manual-integration-chat-y1-cpu",
+      "priority": "P0",
+      "phase": "review",
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1254",
+      "claim": {
+        "owner": "manual-integration-chat-y1-cpu",
+        "head_sha": "f41477a22a1877e03769b16ab589579c5af06e2e",
+        "claimed_at": "2026-11-30T22:15:44.654Z",
+        "expires_at": "2026-11-30T23:45:44.664Z"
+      },
+      "checkpoint": {
+        "owner": "manual-integration-chat-y1-cpu",
+        "head_sha": "f41477a22a1877e03769b16ab589579c5af06e2e",
+        "ci_reported": "Exact head mandatory #46524172254 4/4, real dual #46524172291 pass, F3 #46524172110 pass; checkout merge e76b810 parents current main 3cba3282 and head",
+        "next_action": "Merge verified source, postmerge CI then protected release",
+        "evidence_status": "worker-reported-unverified",
+        "feature_done": false
+      }
     }
   ],
   "last_inventory_checked_at": "2026-11-30T19:56:21Z"
