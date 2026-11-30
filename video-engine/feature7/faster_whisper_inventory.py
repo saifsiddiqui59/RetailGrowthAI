@@ -18,7 +18,7 @@ from faster_whisper_cpu import LocalFasterWhisperError
 
 REV="536b0662742c02347bc0e980a01041f333bce120"
 REQUIRED=("config.json","model.bin","tokenizer.json")
-OPTIONAL=("preprocessor_config.json","vocabulary.json","vocab.json",
+OPTIONAL=("preprocessor_config.json","vocabulary.txt","vocabulary.json","vocab.json",
           "tokenizer_config.json","generation_config.json")
 MAX_BYTES=1024*1024*1024
 
