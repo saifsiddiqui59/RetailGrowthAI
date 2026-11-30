@@ -136,7 +136,7 @@ def verify_active_sources(package):
                     and z.read(name) == data, "ACTIVE_PLANNER_SOURCE_DRIFT")
 
 
-def verify_stage_receipt(env, stage, target):
+def verify_stage_receipt(env, stage, target, *, source_verifier=verify_active_sources):
     require(target.get(STAGE_OWNER) == stage
             and _pinned_package(target.get(STAGE_BACKUP))
             and _pinned_package(target.get("WEBSITE_RUN_FROM_PACKAGE"))
@@ -178,7 +178,7 @@ def verify_stage_receipt(env, stage, target):
         with dst.open("rb") as stream:
             actual = hashlib.file_digest(stream, "sha256").hexdigest()
         require(actual == expected, "ACTIVE_PACKAGE_DIGEST_MISMATCH")
-        verify_active_sources(dst)
+        source_verifier(dst)
     print("P0249_PLANNER_STAGE=EXACT_ACTIVE_ZIP_AND_SUCCESSFUL_STAGE_RUN", flush=True)
 
 
