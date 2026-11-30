@@ -14,7 +14,10 @@ resource env 'Microsoft.App/managedEnvironments@2026-01-01' = {
   properties: {
     appLogsConfiguration: { destination: 'none' }
     workloadProfiles: [
-      { name: 'Consumption', workloadProfileType: 'Consumption' }
+      {
+        name: 'Consumption'
+        workloadProfileType: 'Consumption'
+      }
     ]
   }
 }

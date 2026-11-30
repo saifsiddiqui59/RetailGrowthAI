@@ -14,7 +14,7 @@ class InventoryRefreshContract(unittest.TestCase):
                   "github.ref == 'refs/heads/main'", ".total_count == 2",
                   ".id == 46237445568", ".id == 46244543579",
                   "3b117a2649e04d201c8b85c0db7ba1407bb4bb5d",
-                  "367f07e3232edbd8a2c4e2e6341cb7c9f0ba9956",
+                  "ed92d88d4606a342476543bfb40a38a1424085cd",
                   "d754892b58a348761a74896dd82a49fd9d214745", '.conclusion == "success"',
                   "ef8a9795b1ac8c7c11342fe1fd6860325e5956b8",
                   "P0249_WORKER_INVENTORY_EXACT_MAIN_CI=PASS_4_OF_4",

@@ -132,3 +132,11 @@ class CompletionWorkflowContext(unittest.TestCase):
         self.assertNotIn('secrets.',build)
         self.assertIn('verify_p0249_local_swa_build.py',build)
         self.assertIn("needs.frontend_build.result == 'success'",text)
+
+    def test_swa_mutation_depends_on_same_run_private_acceptance(self):
+        text=WORKFLOW.read_text()
+        self.assertIn("inputs.switch_frontend_after_acceptance && steps.long_cpu.outputs.full_acceptance == 'true'",text)
+        self.assertIn('P0249_SWA_UPLOAD_UNCERTAIN=READONLY_RECONCILE_NO_REPLAY',text)
+        self.assertIn('skip_app_build: true',text)
+        self.assertIn('test "$FULL_ACCEPTANCE" = true',text)
+        self.assertIn('test "$SWA_CUTOVER" = true',text)

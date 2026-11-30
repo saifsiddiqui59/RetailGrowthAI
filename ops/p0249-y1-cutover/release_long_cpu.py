@@ -240,7 +240,8 @@ def publisher_principal(env):
     tenant=env.get("RGAI_CPU_AZURE_TENANT_ID","")
     oid=payload.get("oid","")
     require(all(isinstance(v,str) and runtime.UUID.fullmatch(v) for v in (expected,tenant,oid))
-            and payload.get("appid",payload.get("azp"))==expected and payload.get("tid")==tenant
+            and str(payload.get("appid",payload.get("azp",""))).casefold()==expected.casefold()
+            and str(payload.get("tid","")).casefold()==tenant.casefold()
             and payload.get("aud") in ("https://management.azure.com","https://management.azure.com/",
                                        "https://management.core.windows.net/"),
             "CPU_PUBLISHER_IDENTITY_UNVERIFIED")
@@ -317,7 +318,9 @@ def provision_if_missing(env, rows):
                                 "--no-pretty-print","--output","json","--only-show-errors"],timeout=300))
     verify_preview(preview,expected,registry_id,sub)
     # Reconfirm absence immediately before the only infrastructure mutation.
-    require(read_infra_inventory(sub)==rows, "CPU_INFRA_INVENTORY_CHANGED")
+    fresh=read_infra_inventory(sub)
+    require(all(sorted(fresh[k],key=lambda x:x["id"])==sorted(rows[k],key=lambda x:x["id"])
+                for k in rows), "CPU_INFRA_INVENTORY_CHANGED")
     print("P0249_CPU_INFRA_PREVIEW=EXACT_FIVE_CREATES_APPROVED",flush=True)
     try:
         result=json.loads(command(["az","deployment","group","create",*args,
@@ -328,6 +331,17 @@ def provision_if_missing(env, rows):
         print("P0249_CPU_INFRA_RECONCILE=NO_BLIND_REPLAY",flush=True)
         raise RuntimeError("CPU_INFRA_CREATE_UNCERTAIN") from None
     print("P0249_CPU_INFRA_CREATED=VERIFY_EXISTING_DISCOVERY_NEXT",flush=True)
+    reg=az_json("acr","show","-g",RG,"-n",registry)
+    require(reg.get("id","").casefold()==registry_id.casefold()
+            and (reg.get("sku") or {}).get("name")=="Basic"
+            and reg.get("roleAssignmentMode")=="LegacyRegistryPermissions"
+            and reg.get("adminUserEnabled") is False,
+            "CPU_NEW_REGISTRY_SHAPE_UNVERIFIED")
+    roles=az_json("role","assignment","list","--scope",registry_id,"--assignee-object-id",principal)
+    require(isinstance(roles,list) and any(row.get("principalId","").casefold()==principal.casefold()
+                and row.get("scope","").casefold()==registry_id.casefold()
+                and row.get("roleDefinitionId","").casefold().endswith("/"+PUSH_ROLE)
+                and not row.get("condition") for row in roles),"CPU_NEW_PUBLISHER_ROLE_UNVERIFIED")
 
 
 def release_infrastructure(env):
@@ -597,7 +611,7 @@ def run(env):
     if env.get("RGAI_P0249_CPU_OUTPUT_CONFIRM") == "YES-P0249-DEV-SUBMIT-LEGACY-OUTPUTS-ONCE":
         sys.path[:0] = [str(h.ROOT / "tests/e2e"), str(h.ROOT / "ai-agents/src")]
         import p0249_retained_output_acceptance as output
-        if env.get("RGAI_DEV_READONLY_MANAGEMENT_TOKEN"):
+        if env.get("RETAIL_SUPABASE_DB_URL") or env.get("RGAI_DEV_READONLY_MANAGEMENT_TOKEN"):
             private_profile = output.billing_profile(lambda sql, params=(): output.private_query(sql, params, env=env))
         else:
             print("P0249_POSTER_PRIVATE_OUTBOX=INDEPENDENT_READBACK_REQUIRED", flush=True)
