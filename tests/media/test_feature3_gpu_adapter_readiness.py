@@ -83,5 +83,27 @@ class ReviewedVtonTests(unittest.TestCase):
         with self.assertRaises(ProviderBlocked):
             replace(self.job,source_asset_ids=(self.ids[0],)*2).validate(FASHN_VTON_15)
 
+class NativeComfyPreviewTests(unittest.TestCase):
+    def test_two_reference_graph_reuses_existing_weights(self):
+        from gpu_worker_v2 import build_comfy_garment_preview_graph,COMFY_MODELS
+        job=InferenceJob(str(uuid4()),str(uuid4()),"virtual_try_on",
+                         (str(uuid4()),str(uuid4())),category="tops")
+        graph=build_comfy_garment_preview_graph(job,width=512,height=512)
+        self.assertEqual(graph["14"]["inputs"]["image"],"reference.png")
+        self.assertEqual(graph["18"]["inputs"]["image"],"garment.png")
+        self.assertEqual(graph["20"]["inputs"]["conditioning"],["16",0])
+        self.assertEqual(graph["21"]["inputs"]["conditioning"],["17",0])
+        self.assertEqual(graph["10"]["inputs"]["positive"],["20",0])
+        self.assertEqual(tuple(graph[key]["inputs"][name] for key,name in
+                         (("1","unet_name"),("2","clip_name"),("3","vae_name"))),COMFY_MODELS)
+        with self.assertRaises(ProviderBlocked):
+            build_comfy_garment_preview_graph(replace(job,source_asset_ids=(job.source_asset_ids[0],)*2))
+
+    def test_default_off_no_model_mount_or_parser(self):
+        from gpu_worker_v2 import build_comfy_garment_preview_provider
+        cfg=replace(FASHN_VTON_15,name="flux2-klein-4b-garment-preview",
+                    code_license="GPL-3.0",max_attempts=1)
+        self.assertFalse(build_comfy_garment_preview_provider(config=cfg).status()["enabled"])
+
 if __name__=="__main__":
     unittest.main()

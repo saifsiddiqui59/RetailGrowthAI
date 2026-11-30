@@ -60,12 +60,13 @@ import torch,sys,subprocess,tempfile,time,json,urllib.request,os
 from pathlib import Path
 assert torch.version.cuda and not torch.cuda.is_available()
 sys.path.insert(0,"/opt/retailgrowthai/poster-engine")
-from gpu_worker_v2 import build_comfy_flux_graph
+from gpu_worker_v2 import build_comfy_flux_graph, build_comfy_garment_preview_graph
 from ai_providers_v2 import InferenceJob
 from uuid import uuid4
 shop,job,asset=[str(uuid4()) for _ in range(3)]
 graphs=[build_comfy_flux_graph(InferenceJob(shop,job,"text_to_image",prompt="Synthetic product")),
-        build_comfy_flux_graph(InferenceJob(shop,job,"image_edit",(asset,),prompt="Synthetic edit"),edit=True)]
+        build_comfy_flux_graph(InferenceJob(shop,job,"image_edit",(asset,),prompt="Synthetic edit"),edit=True),
+        build_comfy_garment_preview_graph(InferenceJob(shop,job,"virtual_try_on",(asset,str(uuid4())),category="tops"))]
 with tempfile.TemporaryDirectory() as td:
     paths=[Path(td)/name for name in ("input","output","temp","user")]
     for p in paths:p.mkdir()

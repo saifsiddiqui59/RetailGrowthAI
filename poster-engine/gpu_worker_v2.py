@@ -329,6 +329,35 @@ def build_comfy_flux_graph(job, *, width=768, height=768, edit=False):
     return graph
 
 
+def build_comfy_garment_preview_graph(job, *, width=768, height=768):
+    """Private experimental two-reference garment visualization, not fit proof.
+
+    Source order is garment, person ONLY after the durable VTON role binder.
+    Uses the same reviewed FLUX files, no separate parser or weights.
+    """
+    from dataclasses import replace
+    if (job.capability != "virtual_try_on" or type(job.attempt) is not int
+            or job.attempt != 1 or type(job.source_asset_ids) is not tuple
+            or len(job.source_asset_ids)!=2 or len(set(job.source_asset_ids))!=2
+            or job.category not in CATEGORIES):
+        raise ProviderBlocked("Exact role-bound garment preview required")
+    garment, person = job.source_asset_ids
+    prompt=("Image 1 is the synthetic adult person. Image 2 is the original garment. "
+            "Dress the same adult in the garment from image 2 ("+job.category+"). "
+            "Preserve garment color, pattern, neckline, sleeves, length and embroidery. "
+            "Retain the person and pose. Produce a private unreviewed catalog preview.")
+    edited=replace(job,capability="image_edit",source_asset_ids=(person,),category=None,prompt=prompt)
+    graph=build_comfy_flux_graph(edited,width=width,height=height,edit=True)
+    graph.update({
+        "18":{"class_type":"LoadImage","inputs":{"image":"garment.png"}},
+        "19":{"class_type":"VAEEncode","inputs":{"pixels":["18",0],"vae":["3",0]}},
+        "20":{"class_type":"ReferenceLatent","inputs":{"conditioning":["16",0],"latent":["19",0]}},
+        "21":{"class_type":"ReferenceLatent","inputs":{"conditioning":["17",0],"latent":["19",0]}},
+    })
+    graph["10"]["inputs"].update(positive=["20",0],negative=["21",0])
+    return graph
+
+
 def _comfy_json(port, route, body=None, *, timeout=5):
     """Fixed loopback only, no proxy, redirect, secrets or arbitrary URL."""
     import json
@@ -364,7 +393,8 @@ class ComfyFluxKlein4B:
     quote. No actual CUDA/quality evidence is inferred from a PNG response.
     """
     def __init__(self, *, comfy_root, model_root=COMFY_MOUNT,
-                 runtime_approval=None, width=768,height=768,timeout_seconds=240):
+                 runtime_approval=None, width=768,height=768,timeout_seconds=240,
+                 garment_preview=False):
         import os
         if (type(runtime_approval) is not dict
                 or runtime_approval.get("comfy_revision")!=COMFY_REVISION
@@ -398,6 +428,9 @@ class ComfyFluxKlein4B:
             if path.is_symlink() or (path.is_file() and path.suffix.lower() in
                     (".safetensors",".bin",".pt",".pth",".ckpt",".gguf")):
                 raise ProviderBlocked("Unexpected bundled checkpoint or linked model directory")
+        if type(garment_preview) is not bool:
+            raise ProviderBlocked("Explicit garment preview mode required")
+        self.garment_preview=garment_preview
         self.width,self.height,self.timeout_seconds=width,height,timeout_seconds
         self._used=False
         self._model_receipt={"manifest_metadata_verified":True,
@@ -417,7 +450,13 @@ class ComfyFluxKlein4B:
         if self._used:
             raise ProviderBlocked("One isolated ComfyUI job per runner")
         edit=job.capability=="image_edit"
-        graph=build_comfy_flux_graph(job,width=self.width,height=self.height,edit=edit)
+        preview=job.capability=="virtual_try_on"
+        if preview:
+            if not getattr(self,"garment_preview",False):
+                raise ProviderBlocked("Separate garment preview mode required")
+            graph=build_comfy_garment_preview_graph(job,width=self.width,height=self.height)
+        else:
+            graph=build_comfy_flux_graph(job,width=self.width,height=self.height,edit=edit)
         if type(inputs) is not dict or set(inputs)!=set(job.source_asset_ids):
             raise ProviderBlocked("Unexpected private ComfyUI input set")
         self._used=True
@@ -425,6 +464,11 @@ class ComfyFluxKlein4B:
             folder=Path(temp)
             for name in ("input","output","temp","user","home"):
                 (folder/name).mkdir(mode=0o700)
+            if preview:
+                for asset,name in ((job.source_asset_ids[1],"reference.png"),(job.source_asset_ids[0],"garment.png")):
+                    source=_image_bytes(inputs[asset])
+                    source.thumbnail((1024,1024),Image.Resampling.LANCZOS)
+                    source.save(folder/"input"/name,"PNG")
             if edit:
                 source=_image_bytes(inputs[job.source_asset_ids[0]])
                 source.thumbnail((1024,1024),Image.Resampling.LANCZOS)
@@ -550,3 +594,17 @@ def build_comfy_flux_provider(*, config, **runtime_options):
     if config.max_execution_seconds<runtime_options.get("timeout_seconds",240)+10:
         raise ProviderBlocked("Durable time budget must cover worker cleanup")
     return OptionalGPUProvider(config,ComfyFluxKlein4B(**runtime_options))
+
+
+def build_comfy_garment_preview_provider(*, config, **runtime_options):
+    """Optional private FLUX garment edit; never claims specialist VTON fidelity."""
+    from ai_providers_v2 import OptionalGPUProvider
+    if (config.name!="flux2-klein-4b-garment-preview" or config.code_license!="GPL-3.0"
+            or config.weights_license!="Apache-2.0" or config.capabilities!=frozenset({"virtual_try_on"})
+            or config.max_attempts!=1 or "garment_preview" in runtime_options):
+        raise ProviderBlocked("Exact reviewed private garment preview configuration required")
+    if not (config.dependency_licenses_approved and config.cost_approved and config.gpu_deployed):
+        return OptionalGPUProvider(config)
+    if config.max_execution_seconds<runtime_options.get("timeout_seconds",240)+10:
+        raise ProviderBlocked("Durable time budget must cover worker cleanup")
+    return OptionalGPUProvider(config,ComfyFluxKlein4B(garment_preview=True,**runtime_options))
