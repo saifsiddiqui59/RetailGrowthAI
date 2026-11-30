@@ -74,32 +74,102 @@ def resource_id(subscription, kind, name):
     return root(subscription) + "/providers/" + kind + "/" + name
 
 
+INFRA_TYPES = (
+    ("Microsoft.App/managedEnvironments", "ENVIRONMENT"),
+    ("Microsoft.ContainerRegistry/registries", "REGISTRY"),
+    ("Microsoft.ManagedIdentity/userAssignedIdentities", "PULL_IDENTITY"),
+)
+
+
+def normalized_tags(row):
+    raw = row.get("tags") or {}
+    require(isinstance(raw, dict) and all(isinstance(k,str) and isinstance(v,str)
+            for k,v in raw.items()), "CPU_RESOURCE_TAGS_INVALID")
+    tags = {k.casefold(): v for k,v in raw.items()}
+    require(len(tags) == len(raw), "CPU_RESOURCE_TAG_CASE_AMBIGUOUS")
+    return tags
+
+
+def classify_resource(row, subscription, kind):
+    require(isinstance(row,dict), "CPU_RESOURCE_LIST_INVALID")
+    name = row.get("name")
+    require(isinstance(name,str), "CPU_RESOURCE_NAME_INVALID")
+    expected = resource_id(subscription,kind,name)
+    require(str(row.get("id","")).casefold()==expected.casefold()
+            and str(row.get("type","")).casefold()==kind.casefold(),
+            "CPU_RESOURCE_SCOPE_MISMATCH")
+    tags = normalized_tags(row)
+    is_dev = (tags.get("app","").casefold()=="retailgrowthai"
+              and tags.get("environment","").casefold()=="dev")
+    central = str(row.get("location","")).replace(" ","").casefold()=="centralindia"
+    purpose = tags.get("purpose")==PURPOSE
+    return {"name": name if is_dev else None, "dev_tags":is_dev,
+            "central_india":central,"cpu_purpose":purpose,
+            "eligible":is_dev and central and purpose}
+
+
+def classified_rows(rows,subscription,kind):
+    require(isinstance(rows,list) and len(rows)<=200, "CPU_RESOURCE_LIST_INVALID")
+    profiles = [classify_resource(row,subscription,kind) for row in rows]
+    require(len({row["id"].casefold() for row in rows})==len(rows),
+            "CPU_RESOURCE_DUPLICATE_ID")
+    return profiles
+
+
 def selected_resource(rows, subscription, kind, label):
-    require(isinstance(rows, list), "CPU_RESOURCE_LIST_INVALID")
-    candidates = []
-    for row in rows:
-        if not isinstance(row, dict):
-            raise RuntimeError("CPU_RESOURCE_LIST_INVALID")
-        tags = row.get("tags") or {}
-        if (tags.get("app", "").lower() == "retailgrowthai"
-                and tags.get("environment", "").lower() == "dev"
-                and tags.get("purpose") == PURPOSE
-                and row.get("location", "").replace(" ", "").lower() == "centralindia"):
-            candidates.append(row)
-    require(len(candidates) == 1, "CPU_EXISTING_" + label + "_NOT_UNIQUE")
-    row = candidates[0]
-    expected = resource_id(subscription, kind, row.get("name", ""))
-    require(row.get("id", "").lower() == expected.lower()
-            and row.get("type", "").lower() == kind.lower(), "CPU_RESOURCE_SCOPE_MISMATCH")
-    return row
+    profiles=classified_rows(rows,subscription,kind)
+    candidates=[row for row,profile in zip(rows,profiles) if profile["eligible"]]
+    require(bool(candidates), "CPU_EXISTING_"+label+"_MISSING")
+    require(len(candidates)==1, "CPU_EXISTING_"+label+"_AMBIGUOUS")
+    return candidates[0]
 
 
-def discover(subscription):
-    # Dedicated resources must already exist with reviewed tags. No fallback
-    # to the East US GPU environment or another project's registry.
+def read_infra_inventory(subscription, reader=None, report=print):
+    """Only exact resource-group GET/list. No raw tags, IDs or credentials."""
+    reader = az_json if reader is None else reader
+    result={}
+    for kind,label in INFRA_TYPES:
+        rows=reader("resource","list","-g",RG,"--resource-type",kind)
+        profiles=classified_rows(rows,subscription,kind)
+        count=sum(row["eligible"] for row in profiles)
+        summary={"total":len(rows),"eligible":count,"resources":profiles,
+                 "status":"MISSING" if count==0 else ("UNIQUE" if count==1 else "AMBIGUOUS")}
+        report("P0249_CPU_INFRA_"+label+"="+json.dumps(summary,sort_keys=True))
+        result[kind]=rows
+    return result
+
+
+def inspect_cpu_infra(env):
+    require(env.get("GITHUB_ACTIONS")=="true" and
+            env.get("GITHUB_REPOSITORY")=="saifsiddiqui59/RetailGrowthAI" and
+            env.get("GITHUB_REF")=="refs/heads/main" and
+            env.get("GITHUB_EVENT_NAME")=="workflow_dispatch" and
+            env.get("GITHUB_SHA")==env.get("REVIEWED_MAIN_SHA") and
+            re.fullmatch(r"[0-9a-f]{40}",env.get("GITHUB_SHA","")) is not None and
+            env.get("RGAI_CPU_INFRA_INVENTORY_ONLY")=="YES",
+            "CPU_INVENTORY_SCOPE_INVALID")
+    sub=env["AZURE_SUBSCRIPTION_ID"]
+    require(h.guard.group_scoped()==sub,"CPU_INVENTORY_SCOPE_INVALID")
+    rows=read_infra_inventory(sub)
+    # A fully readable inventory can successfully report missing resources;
+    # it never authorizes deployment or counts as hosted acceptance.
+    try:
+        discover(sub,rows=rows)
+        print("P0249_CPU_INFRA_READINESS=EXISTING_INFRA_VERIFIED",flush=True)
+    except RuntimeError as exc:
+        reason=str(exc)
+        require(re.fullmatch(r"CPU_[A-Z0-9_]{1,90}",reason) is not None,
+                "CPU_INVENTORY_READ_FAILED")
+        print("P0249_CPU_INFRA_READINESS=BLOCKED_"+reason,flush=True)
+    print("P0249_CPU_INFRA_READONLY_COMPLETE=true",flush=True)
+
+
+def discover(subscription, *, rows=None):
+    # Gather all three resource types before selecting one: missing env must
+    # not hide missing registry/identity. No fallback to foreign/GPU resources.
+    rows=read_infra_inventory(subscription) if rows is None else rows
     def select(kind, label):
-        return selected_resource(az_json("resource", "list", "-g", RG, "--resource-type", kind),
-                                 subscription, kind, label)
+        return selected_resource(rows[kind],subscription,kind,label)
     env = select("Microsoft.App/managedEnvironments", "ENVIRONMENT")
     acr = select("Microsoft.ContainerRegistry/registries", "REGISTRY")
     identity = select("Microsoft.ManagedIdentity/userAssignedIdentities", "PULL_IDENTITY")
@@ -518,7 +588,12 @@ def accept_outputs(env, y1_settings, active, *, private_profile=None):
 
 if __name__ == "__main__":
     try:
-        run(os.environ)
+        if sys.argv[1:] == ["--inventory-only"]:
+            inspect_cpu_infra(os.environ)
+        elif not sys.argv[1:]:
+            run(os.environ)
+        else:
+            raise RuntimeError("CPU_UNKNOWN_MODE")
     except Exception as exc:
         reason = str(exc)
         # Never expose arbitrary CLI output, raw ARM data, or secrets.

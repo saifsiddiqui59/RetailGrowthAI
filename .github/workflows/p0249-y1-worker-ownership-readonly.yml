@@ -13,16 +13,20 @@ concurrency:
   cancel-in-progress: false
 jobs:
   inventory:
-    if: github.repository == 'saifsiddiqui59/RetailGrowthAI' && github.ref == 'refs/heads/main'
+    if: >-
+      github.repository == 'saifsiddiqui59/RetailGrowthAI' && github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_dispatch'
     environment: dev
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       contents: read
       id-token: write
     env:
       AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
       REVIEWED_MAIN_SHA: ${{ inputs.reviewed_main_sha }}
+      RGAI_DEV_EXPECTED_SUBSCRIPTION: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      RGAI_CPU_INFRA_INVENTORY_ONLY: 'YES'
     steps:
       - uses: actions/checkout@v7
         with:
@@ -34,6 +38,7 @@ jobs:
           [[ "$REVIEWED_MAIN_SHA" =~ ^[0-9a-f]{40}$ ]]
           test "$REVIEWED_MAIN_SHA" = "$GITHUB_SHA"
           python3 -m unittest discover -s tests/infra -p 'test_p0249_worker_ownership_inventory.py' -v
+          python3 -m unittest discover -s tests/infra -p 'test_p0249_release_long_cpu.py' -v
       - uses: azure/login@v3
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
@@ -41,6 +46,8 @@ jobs:
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
       - name: Inspect exact DEV sites and nine worker registrations (read only)
         run: python3 ops/p0249-y1-cutover/inspect_worker_ownership.py
+      - name: Inspect CPU environment, registry and identity (read only)
+        run: python3 -u ops/p0249-y1-cutover/release_long_cpu.py --inventory-only
       - name: End Azure session
         if: always()
         run: az logout
