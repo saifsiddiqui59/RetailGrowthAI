@@ -205,8 +205,8 @@
       "claim": null,
       "checkpoint": {
         "owner": "manual-f2-f4-task6-20261129",
-        "ci": "Latest main #46513691440 4/4; protected release #46514005945 failed before build/login/publish because supplied reviewed main SHA d5c7b0e4 differed from checked-out c28ddb73.",
-        "next_action": "Fresh workflow_dispatch on current verified main c28ddb73cf8748e9e9690f7e0e07b7e6dd7151d1 (recheck tip before dispatch). Do not rerun failed attempt or alter source identity gate. No Azure changes from failed run.",
+        "ci": "Main #46517832315 4/4 PASS at eddc002e. Protected #46515935482 passed source/build/OIDC then prepare blocked (generic error, no publish). Fresh #46519643319 checked out eddc002e but received stale da59f2df input; failed before build or Azure.",
+        "next_action": "No publish occurred. Correct SHA is eddc002eed3b94def94779de1fceb7ccb1911363 at last check. Prior generic prepare blocker still requires safe diagnostic investigation; do not weaken identity/idle guards.",
         "feature_done": false,
         "merge_sha": "d5c7b0e45f13633a5ad0b954965700e5563d6b78",
         "self_review_comment_id": 7290594489
