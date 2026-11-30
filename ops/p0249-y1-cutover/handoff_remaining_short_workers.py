@@ -5,6 +5,7 @@ Preserve the successful two-planner handoff. Long rendering stays on Flex.
 Require actual F2-F4 signed campaign acceptance before moving its recovery
 timer. No resource creation, paid inference, new queue or frontend cutover.
 """
+import hashlib
 import json
 import os
 import re
@@ -25,6 +26,11 @@ PLANNER_RUN = "46311874968"
 PLANNER_SHA = "e32be6a05006ec3ee2ff4577a077d6c5ae47894b"
 STAGE_RUN = "46275139568"
 STAGE_SHA = "4d04b1497c77d44089181a24f539cca4a5e68684"
+# Exact reviewed historical DEV stage member: later F3 VTON RPC allowlist
+# additions are not deployed in this package. No arbitrary source drift.
+STAGE_MEMBER_BLOBS = {
+    "azure-functions/campaign-api/admin_store.py": "61de1a8f77e89d1447bf16be75054fc9914c06d1",
+}
 TASK5_PATH = ".github/workflows/retail-dev-f2-f4-task5-acceptance.yml"
 TASK5_STEP = "Verify active planner, submit retained pair once, verify saved drafts and Y1 isolation"
 SHORT = QUEUE_FUNCTIONS | TIMER_FUNCTIONS
@@ -120,10 +126,27 @@ def verify_remaining_sources(package):
         expected[key] = (h.ROOT / key).read_bytes()
     for name in ("trend_runtime.py", "trend_intelligence.py"):
         expected["ai_agents/" + name] = (h.ROOT / "ai-agents/src/ai_agents" / name).read_bytes()
+    require(set(STAGE_MEMBER_BLOBS) <= set(expected), "SHORT_ACTIVE_SOURCE_DRIFT")
     with ZipFile(package) as z:
         for name, data in expected.items():
-            require(z.namelist().count(name) == 1 and z.getinfo(name).file_size == len(data)
-                    and z.read(name) == data, "SHORT_ACTIVE_SOURCE_DRIFT")
+            # Only fixed source member names are logged; never log bytes or credentials.
+            if z.namelist().count(name) != 1:
+                print("P0249_SHORT_SOURCE_MISMATCH=" + name, flush=True)
+                raise RuntimeError("SHORT_ACTIVE_SOURCE_DRIFT")
+            info = z.getinfo(name)
+            if name in STAGE_MEMBER_BLOBS:
+                valid = False
+                if 0 < info.file_size <= 2_000_000:
+                    archived = z.read(name)
+                    blob = hashlib.sha1(b"blob " + str(len(archived)).encode("ascii")
+                                        + bytes([0]) + archived).hexdigest()
+                    valid = blob == STAGE_MEMBER_BLOBS[name]
+            else:
+                valid = info.file_size == len(data) and z.read(name) == data
+            if not valid:
+                print("P0249_SHORT_SOURCE_MISMATCH=" + name, flush=True)
+                raise RuntimeError("SHORT_ACTIVE_SOURCE_DRIFT")
+    print("P0249_SHORT_ACTIVE_SOURCE=EXACT_REVIEWED_STAGE_MEMBERS", flush=True)
 
 
 def trend_handoff_plan(old, new):

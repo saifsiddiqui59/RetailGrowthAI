@@ -1,5 +1,8 @@
 """Offline six-worker handoff regressions; no Azure or tenant writes."""
+import hashlib
 import sys
+import tempfile
+from zipfile import ZipFile
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -38,6 +41,37 @@ class RemainingShortTests(unittest.TestCase):
             m.validate_configuration(old,{**new,m.h.OWNER:"123"},e)
         with self.assertRaises(RuntimeError):
             m.validate_configuration(old,new,{**e,"duplicate_potential_consumers":["render_poison"]})
+
+    def test_historical_admin_member_requires_exact_blob_and_other_members_current(self):
+        key = "azure-functions/campaign-api/admin_store.py"
+        historical = b"reviewed stage source"
+        digest = hashlib.sha1(b"blob " + str(len(historical)).encode("ascii")
+                              + bytes([0]) + historical).hexdigest()
+        self.assertEqual(m.STAGE_MEMBER_BLOBS, {key: "61de1a8f77e89d1447bf16be75054fc9914c06d1"})
+        data = {m.h.MEMBER: m.h.strip_only_long_render_trigger(m.h.ORIGINAL.read_bytes()),
+                "host.json": m.h.SHORT_HOST.read_bytes()}
+        for name in ("admin_store.py", "tenant_store.py", "queue_adapter.py", "recovery_runtime.py",
+                     "poster_admin.py", "poster_queue.py", "poster_worker.py", "private_poster_media.py",
+                     "notification_store.py", "notification_worker.py", "feature2_store.py"):
+            member = "azure-functions/campaign-api/" + name
+            data[member] = (m.h.ROOT / member).read_bytes()
+        for name in ("trend_runtime.py", "trend_intelligence.py"):
+            data["ai_agents/" + name] = (m.h.ROOT / "ai-agents/src/ai_agents" / name).read_bytes()
+        data[key] = historical
+        with tempfile.TemporaryDirectory() as directory:
+            package = Path(directory) / "active.zip"
+            def write(values):
+                with ZipFile(package, "w") as archive:
+                    for name, value in values.items():
+                        archive.writestr(name, value)
+            with patch.object(m, "STAGE_MEMBER_BLOBS", {key: digest}):
+                write(data)
+                m.verify_remaining_sources(package)
+                for changed in ({key: historical + b"tampered"},
+                                {"azure-functions/campaign-api/poster_worker.py": b"tampered"}):
+                    write({**data, **changed})
+                    with self.assertRaisesRegex(RuntimeError, "SHORT_ACTIVE_SOURCE_DRIFT"):
+                        m.verify_remaining_sources(package)
 
     def test_existing_free_rss_is_preserved_without_new_sources(self):
         old,new,e=baseline()
