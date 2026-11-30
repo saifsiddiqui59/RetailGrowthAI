@@ -423,6 +423,29 @@
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1233"
+    },
+    {
+      "pr": 1234,
+      "title": "fix(#249): preserve approved free RSS in consolidated short-worker migration",
+      "feature": "issue249",
+      "head_sha": "ac9ed706bc3aa1792e7ab2361d210739d6cbaf08",
+      "base_branch": "main",
+      "work_owner": "manual-integration-chat-y1",
+      "priority": "P0",
+      "phase": "review",
+      "claim": {
+        "owner": "manual-integration-chat-y1",
+        "head_sha": "ac9ed706bc3aa1792e7ab2361d210739d6cbaf08",
+        "claimed_at": "2026-11-30T08:04:31.655Z",
+        "expires_at": "2026-11-30T09:34:31.655Z"
+      },
+      "checkpoint": {
+        "owner": "manual-integration-chat-y1",
+        "head_sha": "ac9ed706bc3aa1792e7ab2361d210739d6cbaf08",
+        "ci_reported": "Exact-head 4/4 #46375179702 and offline artifact #46375179626 passed",
+        "next_action": "Source-only merge, then fresh main CI and protected remaining-short activation"
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1234"
     }
   ],
   "last_inventory_checked_at": "2026-11-29T11:57:34Z"
