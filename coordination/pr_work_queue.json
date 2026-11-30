@@ -456,30 +456,6 @@
       }
     },
     {
-      "pr": 1238,
-      "title": "feat(#249): consolidate CPU image provenance and private MP4 verification",
-      "feature": "issue249",
-      "head_sha": "f8f645132e4be75aaa055beef7022eff0c944b1b",
-      "base_branch": "main",
-      "work_owner": "manual-integration-chat-y1-cpu",
-      "priority": "P0",
-      "phase": "implementation",
-      "claim": {
-        "owner": "manual-integration-chat-y1-cpu",
-        "head_sha": "f8f645132e4be75aaa055beef7022eff0c944b1b",
-        "claimed_at": "2026-11-30T14:55:00Z",
-        "expires_at": "2026-11-30T16:25:00Z"
-      },
-      "checkpoint": {
-        "owner": "manual-integration-chat-y1-cpu",
-        "head_sha": "f8f645132e4be75aaa055beef7022eff0c944b1b",
-        "ci_reported": "Prior consolidated 5d4a12c4 CI and image smoke passed; final poster accounting candidate fresh CI pending",
-        "next_action": "Verify fresh exact-head 4/4 and image smoke; merge then one protected CPU default dispatch; independent connector poster readback if PAT absent",
-        "evidence_status": "worker-reported-unverified"
-      },
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1238"
-    },
-    {
       "pr": 1240,
       "title": "test(F2-F4): consolidate current native CPU package preparation in Task 6",
       "feature": "F2-F4",
