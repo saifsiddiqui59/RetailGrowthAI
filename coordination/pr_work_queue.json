@@ -205,8 +205,8 @@
       "claim": null,
       "checkpoint": {
         "owner": "manual-f2-f4-task6-20261129",
-        "ci": "Protected #46521116995 correct SHA, sealed build and OIDC PASS; prepare BLOCKED exit 3, no publish. #1253 2397fa9e adds safe allowlisted diagnostics; exact CI pending.",
-        "next_action": "#1253 merged 3cba3282ed6aef1ba9c1d2cc7fc967794968611c; fresh main CI then protected diagnostic release; no live deployment claimed.",
+        "ci": "Protected run #46525641079 passed SHA/build/OIDC and all snapshot scope/queue/schema/empty job checks; F4_BLOB_METADATA_READ failed before publish; main #46525311563 4/4 PASS.",
+        "next_action": "Verify Entra data-plane read access of exact DEV release identity to retaiIgrowth-f4cpu-packages (actual spelling retailgrowth-f4cpu-packages) / released-package.zip; distinguish missing RBAC, missing blob, or network denial using authorized Azure diagnostics. No guessed grant, account-key fallback, public container, or retry until fixed.",
         "feature_done": false,
         "merge_sha": "d5c7b0e45f13633a5ad0b954965700e5563d6b78",
         "self_review_comment_id": 7290594489
@@ -306,12 +306,12 @@
       "base_branch": "main",
       "work_owner": "manual-f2-f4-task6-20261129",
       "priority": "P0",
-      "phase": "postmerge",
+      "phase": "blocked",
       "claim": null,
       "checkpoint": {
         "owner": "manual-f2-f4-task6-20261129",
-        "ci": "PR #46521818702 4/4 PASS; postmerge 46523812326:in_progress",
-        "next_action": "Require exact main 4/4, protected fresh dispatch, safe reason code if failure.",
+        "ci": "Protected run #46525641079 passed SHA/build/OIDC and all snapshot scope/queue/schema/empty job checks; F4_BLOB_METADATA_READ failed before publish; main #46525311563 4/4 PASS.",
+        "next_action": "Verify Entra data-plane read access of exact DEV release identity to retaiIgrowth-f4cpu-packages (actual spelling retailgrowth-f4cpu-packages) / released-package.zip; distinguish missing RBAC, missing blob, or network denial using authorized Azure diagnostics. No guessed grant, account-key fallback, public container, or retry until fixed.",
         "feature_done": false,
         "merge_sha": "3cba3282ed6aef1ba9c1d2cc7fc967794968611c",
         "review_comment": 7293379714
