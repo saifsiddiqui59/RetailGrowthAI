@@ -24,6 +24,9 @@ param retailStorageConnection string
 @secure()
 param retailSupabaseServiceKey string
 
+@secure()
+param ghcrPullToken string
+
 @allowed(['VERIFIED_FLEX_RENDER_CONSUMER_DISABLED'])
 @description('Supplied only by protected release AFTER independently observed original Flex render consumer shutdown')
 param verifiedSingleOwnerHandoff string
@@ -72,9 +75,17 @@ resource cpuRender 'Microsoft.App/jobs@2026-01-01' = {
           ]
         }
       }
+      registries: [
+        {
+          server: 'ghcr.io'
+          username: 'saifsiddiqui59'
+          passwordSecretRef: 'retail-ghcr-pull'
+        }
+      ]
       secrets: [
         { name: 'retail-storage', value: retailStorageConnection }
         { name: 'retail-supabase-service', value: retailSupabaseServiceKey }
+        { name: 'retail-ghcr-pull', value: ghcrPullToken }
       ]
     }
     template: {

@@ -37,7 +37,8 @@ def good_job():
                                  "/providers/Microsoft.App/managedEnvironments/retail-dev",
                 "configuration": {"triggerType": "Event", "replicaTimeout": 1380,
                     "replicaRetryLimit": 0,
-                    "secrets": [{"name": "retail-storage"}, {"name": "retail-supabase-service"}],
+                    "secrets": [{"name": "retail-storage"}, {"name": "retail-supabase-service"}, {"name":"retail-ghcr-pull"}],
+                    "registries":[{"server":"ghcr.io","username":"saifsiddiqui59","passwordSecretRef":"retail-ghcr-pull"}],
                     "eventTriggerConfig": {"parallelism": 1, "replicaCompletionCount": 1,
                         "scale": {"minExecutions": 0, "maxExecutions": 1, "pollingInterval": 60,
                           "rules": [{"name": "retail-reel-render", "type": "azure-queue",
@@ -45,7 +46,7 @@ def good_job():
                                            "queueLength": "1"},
                               "auth": [{"triggerParameter": "connection", "secretRef": "retail-storage"}]}]}}},
                 "template": {"containers": [{"name": "retailgrowth-cpu-render",
-                    "image": "registry.example/worker@sha256:" + "a"*64,
+                    "image": "ghcr.io/saifsiddiqui59/retailgrowthai-p0249-cpu-render@sha256:" + "a"*64,
                     "resources": {"cpu": 1, "memory": "2Gi"},
                     "env": [{"name": k, **v} for k,v in env.items()]}]}}}
 

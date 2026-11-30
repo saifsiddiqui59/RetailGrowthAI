@@ -9,7 +9,7 @@ on:
         default: YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU
         options: [NO, YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU, YES-P0249-DEV-TASK3-TASK4-HANDOFF-REMAINING-SHORT, YES-P0249-DEV-TASK3-TASK4-CONSOLIDATED-READBACK, YES-P0249-DEV-TASK3-TASK4, YES-P0249-DEV-TASK3-TASK4-STAGE-PARITY, YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER, YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE, YES-P0249-DEV-TASK3-TASK4-STAGE-PROVIDER, YES-P0249-DEV-TASK3-TASK4-VERIFY-SAVED-WRITES, YES-P0249-DEV-TASK3-TASK4-VERIFY-REVOKED-VIEWER]
       approve_new_cpu_infra:
-        description: "Approve new Basic ACR (recurring charge), Consumption-only CPU env, pull identity and two registry-scoped roles"
+        description: "Approve new Consumption-only CPU environment (usage charges possible); private GHCR, no Azure registry"
         required: true
         type: boolean
         default: false
@@ -146,6 +146,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      packages: write
       id-token: write
     env:
       GITHUB_ENVIRONMENT: dev
@@ -199,9 +200,9 @@ jobs:
         if: inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU'
         env:
           RGAI_P0249_CPU_CONFIRM: ${{ inputs.confirm }}
-          RGAI_P0249_NEW_INFRA_CONFIRM: ${{ inputs.approve_new_cpu_infra && 'YES-P0249-DEV-BASIC-ACR-AND-CONSUMPTION-CPU' || 'NO' }}
-          RGAI_CPU_AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
-          RGAI_CPU_AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          RGAI_P0249_NEW_INFRA_CONFIRM: ${{ inputs.approve_new_cpu_infra && 'YES-P0249-DEV-CONSUMPTION-CPU-GHCR' || 'NO' }}
+          RGAI_GHCR_PULL_TOKEN: ${{ secrets.RGAI_GHCR_PULL_TOKEN }}
+          RGAI_GHCR_PUBLISH_TOKEN: ${{ github.token }}
           RGAI_P0249_CPU_OUTPUT_CONFIRM: YES-P0249-DEV-SUBMIT-LEGACY-OUTPUTS-ONCE
           RGAI_DEV_READONLY_MANAGEMENT_TOKEN: ${{ secrets.RETAIL_SUPABASE_ACCESS_TOKEN }}
           RETAIL_SUPABASE_DB_URL: ${{ secrets.RETAIL_SUPABASE_DB_URL }}
