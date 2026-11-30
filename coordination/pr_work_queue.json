@@ -205,8 +205,8 @@
       "claim": null,
       "checkpoint": {
         "owner": "manual-f2-f4-task6-20261129",
-        "ci": "Main #46517832315 4/4 PASS at eddc002e. Protected #46515935482 passed source/build/OIDC then prepare blocked (generic error, no publish). Fresh #46519643319 checked out eddc002e but received stale da59f2df input; failed before build or Azure.",
-        "next_action": "No publish occurred. Correct SHA is eddc002eed3b94def94779de1fceb7ccb1911363 at last check. Prior generic prepare blocker still requires safe diagnostic investigation; do not weaken identity/idle guards.",
+        "ci": "Protected #46521116995 correct SHA, sealed build and OIDC PASS; prepare BLOCKED exit 3, no publish. #1253 2397fa9e adds safe allowlisted diagnostics; exact CI pending.",
+        "next_action": "Review #1253 exact CI and merge; protected fresh dispatch only after reviewed main CI. Identify precise blocker, repair without weakening guards.",
         "feature_done": false,
         "merge_sha": "d5c7b0e45f13633a5ad0b954965700e5563d6b78",
         "self_review_comment_id": 7290594489
