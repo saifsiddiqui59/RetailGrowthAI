@@ -72,3 +72,22 @@ class OutputAcceptanceTests(unittest.TestCase):
         self.assertTrue(m.MANAGEMENT_URL.endswith("/jeearzffnjbvghwjjjrf/database/query/read-only"))
         self.assertIn("job_id=$1::uuid",m.OUTBOX_SQL)
         self.assertNotIn("claim_poster_outbox",m.OUTBOX_SQL)
+
+
+    def test_existing_db_secret_allows_only_exact_dev_session_and_readonly_query(self):
+        uri="postgresql://postgres.jeearzffnjbvghwjjjrf:synthetic%21@aws-0-ap-northeast-1.pooler.supabase.com:5432/postgres"
+        fake=Mock(return_value=Mock(returncode=0,stdout='[{"job_id":"'+JID+'"}]'))
+        self.assertEqual(m.postgres_readonly(m.OUTBOX_SQL,(JID,),uri,runner=fake),[{"job_id":JID}])
+        self.assertIn("BEGIN READ ONLY;",fake.call_args.kwargs["input"])
+        self.assertIn("ROLLBACK;",fake.call_args.kwargs["input"])
+        self.assertIn("'"+JID+"'::uuid",fake.call_args.kwargs["input"])
+        self.assertEqual(fake.call_args.kwargs["env"]["PGSSLMODE"],"verify-full")
+        self.assertNotIn("synthetic",str(fake.call_args.args))
+        for query,params,secret in (("delete from public.poster_jobs",(),uri),
+              (m.OUTBOX_SQL,("x';DROP TABLE x;--",),uri),
+              (m.OUTBOX_SQL,(JID,),uri.replace("jeearzffnjbvghwjjjrf","foreign")),
+              (m.OUTBOX_SQL,(JID,),uri+"?sslmode=disable")):
+            bad=Mock()
+            with self.assertRaises(RuntimeError):
+                m.postgres_readonly(query,params,secret,runner=bad)
+            bad.assert_not_called()

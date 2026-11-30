@@ -116,3 +116,27 @@ class CompletionWorkflowContext(unittest.TestCase):
         self.assertIn("actions: read",config)
         self.assertNotIn(mode,text.split("  planner:\n",1)[1].split("  task3:\n",1)[0])
         self.assertIn("All eight short listeners transferred; long CPU and Tasks 3/4 remain OPEN.",text)
+
+
+    def test_new_cpu_infrastructure_cost_is_opt_in_not_default(self):
+        text=WORKFLOW.read_text()
+        self.assertIn("approve_new_cpu_infra:",text)
+        self.assertRegex(text,r"(?s)approve_new_cpu_infra:.*?type: boolean\n        default: false")
+        self.assertIn("inputs.approve_new_cpu_infra && 'YES-P0249-DEV-BASIC-ACR-AND-CONSUMPTION-CPU' || 'NO'",text)
+
+    def test_frontend_build_is_parallel_unprivileged_and_precedes_protected_handoff(self):
+        text=WORKFLOW.read_text()
+        build=text.split('  frontend_build:\n',1)[1].split('  config:\n',1)[0]
+        self.assertIn('needs: preflight',build)
+        self.assertNotIn('environment: dev',build)
+        self.assertNotIn('secrets.',build)
+        self.assertIn('verify_p0249_local_swa_build.py',build)
+        self.assertIn("needs.frontend_build.result == 'success'",text)
+
+    def test_swa_mutation_depends_on_same_run_private_acceptance(self):
+        text=WORKFLOW.read_text()
+        self.assertIn("inputs.switch_frontend_after_acceptance && steps.long_cpu.outputs.full_acceptance == 'true'",text)
+        self.assertIn('P0249_SWA_UPLOAD_UNCERTAIN=READONLY_RECONCILE_NO_REPLAY',text)
+        self.assertIn('skip_app_build: true',text)
+        self.assertIn('test "$FULL_ACCEPTANCE" = true',text)
+        self.assertIn('test "$SWA_CUTOVER" = true',text)

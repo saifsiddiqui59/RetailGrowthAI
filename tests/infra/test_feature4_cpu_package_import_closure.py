@@ -30,10 +30,24 @@ class F4WorkerCompleteImportTests(TestCase):
         self.assertIn("verify_feature4_cpu_release.py",workflow)
         self.assertLess(workflow.index("verify_feature4_cpu_release.py"),
                         workflow.index("uses: Azure/functions-action@"))
-        self.assertIn("RETAIL_FEATURE4_CPU_WORKER_ENABLED",workflow)
-        self.assertIn("RETAIL_FEATURE4_CPU_RENDER_ENABLED",workflow)
-        self.assertIn("protected worker credential remains after failed trigger rollback",workflow)
-        self.assertIn("unexpected privileged worker secret after ZIP stage",workflow)
+        # The protected manual refresh now delegates its pre/post runtime
+        # checks to a read-only guard, instead of inline disabled-host checks.
+        prepare = "feature4_native_idle_release.py prepare"
+        verify = "feature4_native_idle_release.py verify "
+        publish = "uses: Azure/functions-action@"
+        self.assertIn("workflow_dispatch:", workflow)
+        self.assertNotIn("  push:", workflow)
+        self.assertIn("environment: dev", workflow)
+        self.assertLess(workflow.index(prepare), workflow.index(publish))
+        self.assertLess(workflow.index(publish), workflow.index(verify))
+        guard = (ROOT / "scripts/deploy/feature4_native_idle_release.py").read_text()
+        self.assertIn('flags.get("retail_feature4_cpu_worker_enabled")=="true"', guard)
+        self.assertIn('flags.get("retail_feature4_cpu_render_enabled","false").lower() == "false"', guard)
+        self.assertIn('config.get("retail_supabase_service_role_key")==key', guard)
+        self.assertIn('snapshot(env)==prior["before"]', guard)
+        self.assertIn("F4_DUPLICATE_WORKER", guard)
+        self.assertIn("F4_QUEUE_NOT_EMPTY", guard)
+        self.assertIn("F4_JOBS_NOT_EMPTY", guard)
         self.assertIn("probe_feature4_cpu_native_index.py",workflow)
         self.assertLess(workflow.index("verify_feature4_cpu_release.py"),
                         workflow.index("probe_feature4_cpu_native_index.py"))
