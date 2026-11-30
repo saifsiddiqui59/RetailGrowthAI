@@ -9,7 +9,7 @@ a request-body flag cannot substitute for that check.
 from .contracts import canonical_uuid
 from .native_job_admission import NativeJobAdmission
 from .wan22_motion_adapter import WanCompatibilityError
-from .wan22_comfy_execution import UnknownComfyPaidAttempt
+from .wan22_comfy_execution import UnknownComfyPaidAttempt, LoopbackComfyTransport
 from .part3_private_import_bridge import UnknownPart3PrivateImport
 
 
@@ -26,6 +26,25 @@ class NativeWorkerInvocation:
                 or self._verify(mode,shop,job,attempt) is not True):
             raise WanCompatibilityError("Protected native runtime not authorized")
 
+    def _guarded_transport(self,mode,shop,job,attempt,transport):
+        actual=LoopbackComfyTransport() if transport is None else transport
+        if not callable(actual):
+            raise WanCompatibilityError("Native runtime transport required")
+        def call(*args,**kwargs):
+            self._require(mode,shop,job,attempt)
+            return actual(*args,**kwargs)
+        return call
+
+    def expire_once(self, *, shop_id, limit=10):
+        """Protected maintenance only; independent of GPU authorization.
+
+        The runtime verifier must explicitly authorize EXPIRE as a
+        maintenance role scoped to this shop, without approving compute.
+        """
+        shop=canonical_uuid(shop_id)
+        self._require("EXPIRE",shop,None,None)
+        return self._admission.expire_running(shop_id=shop,limit=limit)
+
     def submit_once(self, *, shop_id, job_id, transport, verify_current_private_first_frame):
         shop,job=map(canonical_uuid,(shop_id,job_id))
         # Never claim a queued job just because a scheduler was triggered.
@@ -34,9 +53,13 @@ class NativeWorkerInvocation:
         if worker is None:
             return {"state":"NOT_CLAIMED"}
         self._require("SUBMIT",shop,job,worker.attempt)
+        def first_frame(*args):
+            self._require("SUBMIT",shop,job,worker.attempt)
+            return verify_current_private_first_frame(*args)
         try:
-            receipt=worker.submit(transport=transport,
-                verify_current_private_first_frame=verify_current_private_first_frame,
+            receipt=worker.submit(
+                transport=self._guarded_transport("SUBMIT",shop,job,worker.attempt,transport),
+                verify_current_private_first_frame=first_frame,
                 operator_image_legal_budget_approved=True,production_runtime_approved=True)
         except UnknownComfyPaidAttempt:
             return self._unknown(worker)
@@ -56,8 +79,10 @@ class NativeWorkerInvocation:
             return verify_runtime_output_scope(*args) is True
         try:
             return worker.recover_with_private_storage(
-                transport=transport,private_output_root=private_output_root,
+                transport=self._guarded_transport("RECOVER",shop,job,attempt,transport),
+                private_output_root=private_output_root,
                 verify_runtime_output_scope=scope,output_asset_id=output_asset_id,
+                verify_runtime_scope=lambda:self._require("RECOVER",shop,job,attempt),
                 storage_origin=storage_origin,approved_storage_origin=approved_storage_origin,
                 backend_secret=backend_secret,storage_transport=storage_transport)
         except UnknownPart3PrivateImport:

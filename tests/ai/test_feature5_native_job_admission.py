@@ -161,3 +161,68 @@ class NativeJobAdmissionTests(unittest.TestCase):
         with self.assertRaises(WanCompatibilityError):
             self.admission.resume_existing(shop_id=self.shop,job_id=self.job,attempt_token=self.token)
         self.assertFalse(any(sql in (a.CLAIM,a.ADMIT) for sql,args in self.db.calls))
+
+    def test_expiry_holds_only_bounded_native_running_jobs(self):
+        self.db.responses[a.EXPIRED]=lambda args:[(self.job,)]
+        self.db.responses[a.CLAIM]=lambda args:(None,)
+        self.db.responses[a.EXPIRY_STATE]=lambda args:("UNKNOWN",)
+        self.assertEqual(self.admission.expire_running(shop_id=self.shop,limit=1),(self.job,))
+        self.assertEqual(self.db.calls,[(a.LOCK_SHOP,(self.shop,)),(a.EXPIRED,(self.shop,1)),
+            (a.CLAIM,(self.shop,self.job)),(a.EXPIRY_STATE,(self.shop,self.job))])
+        self.assertEqual(self.db.commits,1)
+        self.assertIn("status='RUNNING'",a.EXPIRED)
+        self.assertIn("lease_until<=clock_timestamp()",a.EXPIRED)
+        self.assertIn("for update",a.EXPIRED)
+
+    def test_expiry_unexpected_claim_or_wrong_state_rolls_back(self):
+        self.db.responses[a.EXPIRED]=lambda args:[(self.job,)]
+        self.db.responses[a.CLAIM]=lambda args:(self.claim,)
+        with self.assertRaises(WanCompatibilityError):
+            self.admission.expire_running(shop_id=self.shop)
+        self.db.responses[a.CLAIM]=lambda args:(None,)
+        self.db.responses[a.EXPIRY_STATE]=lambda args:("RUNNING",)
+        with self.assertRaises(WanCompatibilityError):
+            self.admission.expire_running(shop_id=self.shop)
+        self.assertEqual(self.db.commits,0)
+        self.assertEqual(self.db.rollbacks,2)
+
+    def test_expiry_duplicate_or_unbounded_never_calls_shared_claim(self):
+        self.db.responses[a.EXPIRED]=lambda args:[(self.job,),(self.job,)]
+        with self.assertRaises(WanCompatibilityError):
+            self.admission.expire_running(shop_id=self.shop)
+        for limit in (0,21,True):
+            with self.assertRaises(WanCompatibilityError):
+                self.admission.expire_running(shop_id=self.shop,limit=limit)
+        self.assertFalse(any(sql==a.CLAIM for sql,args in self.db.calls))
+
+    def test_protected_expiry_requires_separate_maintenance_permission(self):
+        from feature5_motion.native_worker_invocation import NativeWorkerInvocation
+        self.db.responses[a.EXPIRED]=lambda args:[]
+        denied=NativeWorkerInvocation(admission=self.admission,
+            verify_protected_runtime=lambda *args:False,enabled=True)
+        with self.assertRaises(WanCompatibilityError):
+            denied.expire_once(shop_id=self.shop)
+        self.assertEqual(self.db.calls,[])
+        allowed=NativeWorkerInvocation(admission=self.admission,
+            verify_protected_runtime=lambda *args:args==("EXPIRE",self.shop,None,None),enabled=True)
+        self.assertEqual(allowed.expire_once(shop_id=self.shop),())
+        self.assertEqual(self.db.calls,[(a.LOCK_SHOP,(self.shop,)),(a.EXPIRED,(self.shop,10))])
+
+    def test_runtime_revocation_after_durable_submit_intent_denies_provider_post(self):
+        from feature5_motion.native_worker_invocation import NativeWorkerInvocation
+        from test_feature5_wan22_comfy_execution import FakeLocalComfy, private_f3_proof
+        runtime={"allowed":True}
+        def consume(args):
+            runtime["allowed"]=False
+            return (True,)
+        self.db.responses[w.SUBMIT]=consume
+        self.db.responses[w.ERROR]=lambda args:(True,)
+        inv=NativeWorkerInvocation(admission=self.admission,
+            verify_protected_runtime=lambda *args:runtime["allowed"],enabled=True)
+        comfy=FakeLocalComfy(self.package)
+        result=inv.submit_once(shop_id=self.shop,job_id=self.job,transport=comfy,
+            verify_current_private_first_frame=private_f3_proof)
+        self.assertEqual(result,{"state":"RECONCILIATION_REQUIRED","hold_confirmed":True})
+        self.assertFalse(any(call[0]=="POST" for call in comfy.calls))
+        self.assertEqual(sum(sql==w.SUBMIT for sql,args in self.db.calls),1)
+        self.assertEqual(sum(sql==w.ERROR for sql,args in self.db.calls),1)
