@@ -162,4 +162,47 @@ returns jsonb language sql volatile security invoker set search_path='' as $$
 $$;
 revoke all on function public.feature7_current_approved_review(uuid,uuid,uuid,uuid,text,text) from public,anon,authenticated,service_role;
 grant execute on function public.feature7_current_approved_review(uuid,uuid,uuid,uuid,text,text) to service_role;
+
+-- Signed reviewer preview authority: current membership, persisted review
+-- revision, exact approved source snapshot and expiry. No caller-chosen path.
+create function retail_private.feature7_review_source_internal(
+ p_id uuid,p_asset uuid,p_revision integer,p_draft text,p_candidate text
+) returns jsonb language plpgsql volatile security definer set search_path='' as $
+declare actor uuid:=(select auth.uid()); r public.feature7_private_reviews%rowtype; snap jsonb; item jsonb;
+begin
+ if actor is null or (select auth.jwt())->>'role' is distinct from 'authenticated'
+ or actor::text is distinct from (select auth.jwt())->>'sub'
+ or coalesce((select auth.jwt())->>'is_anonymous','false')='true'
+ or p_asset is null or p_revision is null or p_draft is null or p_candidate is null
+ then return null; end if;
+ select * into r from public.feature7_private_reviews v where v.id=p_id and v.reviewer_id=actor
+ and v.revision=p_revision and v.canonical_draft_sha256=p_draft and v.candidate_sha256=p_candidate
+ and (v.state='APPROVED' or (v.state='PENDING' and v.expires_at>now())) for share;
+ if not found then return null; end if;
+ perform 1 from public.shop_memberships m where m.shop_id=r.shop_id and m.user_id=actor
+ and m.active and m.role in ('OWNER','EDITOR') for share;
+ if not found then return null; end if;
+ perform 1 from public.campaigns c where c.shop_id=r.shop_id and c.id=r.campaign_id
+ and c.status in ('DRAFT','READY') for share;
+ if not found then return null; end if;
+ snap:=retail_private.feature7_current_video_snapshot(r.shop_id,r.source_ids);
+ if snap is null or snap is distinct from r.media_snapshot then return null; end if;
+ select v into item from jsonb_array_elements(snap) v where v->>'asset_id'=p_asset::text;
+ if not found then return null; end if;
+ return jsonb_build_object('review_id',r.id,'shop_id',r.shop_id,'campaign_id',r.campaign_id,
+ 'actor_id',actor,'asset_id',p_asset,'revision',r.revision,'canonical_draft_sha256',r.canonical_draft_sha256,
+ 'candidate_sha256',r.candidate_sha256,'object_path',item->>'object_path',
+ 'source_sha256',item->>'source_sha256','source_bytes',item->'source_bytes',
+ 'rights_revision',item->'rights_revision','object_id',item->>'object_id',
+ 'object_updated_at',item->>'object_updated_at');
+end $;
+revoke all on function retail_private.feature7_review_source_internal(uuid,uuid,integer,text,text) from public,anon,authenticated,service_role;
+grant execute on function retail_private.feature7_review_source_internal(uuid,uuid,integer,text,text) to authenticated;
+create function public.feature7_review_source(p_id uuid,p_asset uuid,p_revision integer,p_draft text,p_candidate text)
+returns jsonb language sql volatile security invoker set search_path='' as $
+ select retail_private.feature7_review_source_internal($1,$2,$3,$4,$5)
+$;
+revoke all on function public.feature7_review_source(uuid,uuid,integer,text,text) from public,anon,authenticated,service_role;
+grant execute on function public.feature7_review_source(uuid,uuid,integer,text,text) to authenticated;
+
 commit;

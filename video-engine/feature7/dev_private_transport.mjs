@@ -2,6 +2,7 @@
  * response body is returned to the browser. No retries on write uncertainty.
  * All inputs must be produced by the authenticated backend, not browser claims.
  */
+import crypto from 'node:crypto';
 import {registerVerifiedPrivateVideo} from './verified_video_registration.mjs';
 const DEV='https://jeearzffnjbvghwjjjrf.supabase.co';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -82,5 +83,54 @@ export function createFeature7DevTransport({supabase_url,service_role_key,publis
    result.proposal_sha256===proposal_sha256&&result.renderable===false,'F7_DECISION_UNCONFIRMED_RECONCILE');
   return result;
  }
- return Object.freeze({register,currentApprovedReview,decide});
+ // Read exact source bytes using the user's JWT and current RLS, never a
+ // service-role download for reviewer playback. No signed bearer URL is emitted.
+ async function loadPrivateReviewSource({userJwt,shop_id,campaign_id,actor_id,review_id,asset_id,
+   revision,canonical_draft_sha256,candidate_sha256}){
+  check(token(userJwt)&&userJwt!==service_role_key&&
+   [shop_id,campaign_id,actor_id,review_id,asset_id].every(id)&&[0,1].includes(revision)&&
+   hash(canonical_draft_sha256)&&hash(candidate_sha256),'F7_PREVIEW_SCOPE');
+  const read=async()=>{
+   const a=await rpc('feature7_review_source',{p_id:review_id,p_asset:asset_id,p_revision:revision,
+     p_draft:canonical_draft_sha256,p_candidate:candidate_sha256},userJwt);
+   check(a&&a.shop_id===shop_id&&a.campaign_id===campaign_id&&a.actor_id===actor_id&&
+    a.review_id===review_id&&a.asset_id===asset_id&&a.revision===revision&&
+    a.canonical_draft_sha256===canonical_draft_sha256&&a.candidate_sha256===candidate_sha256&&
+    mediaPath(shop_id,a.object_path)&&hash(a.source_sha256)&&
+    Number.isSafeInteger(a.source_bytes)&&a.source_bytes>=100&&a.source_bytes<=25*1024*1024&&
+    Number.isSafeInteger(a.rights_revision)&&a.rights_revision>=1&&id(a.object_id)&&
+    typeof a.object_updated_at==='string'&&Number.isFinite(Date.parse(a.object_updated_at)),
+    'F7_PREVIEW_NOT_CURRENT');
+   return {object_path:a.object_path,source_sha256:a.source_sha256,source_bytes:a.source_bytes,
+    rights_revision:a.rights_revision,object_id:a.object_id,object_updated_at:a.object_updated_at};
+  };
+  const before=await read();
+  const bytes=await request('/storage/v1/object/authenticated/retailgrowth-media/'+
+    before.object_path.split('/').map(encodeURIComponent).join('/'),
+    {method:'GET',limit:before.source_bytes,exact:true,userJwt});
+  try{
+   check(crypto.createHash('sha256').update(bytes).digest('hex')===before.source_sha256,'F7_PREVIEW_HASH');
+   check(JSON.stringify(await read())===JSON.stringify(before),'F7_PREVIEW_CHANGED');
+   return bytes;
+  }catch(e){bytes.fill(0);throw e;}
+ }
+ // This method is invoked only after the existing trusted trim/caption
+ // reconstruction and canonical F4 fingerprint; it is not a browser endpoint.
+ async function stageVerifiedReview({shop_id,campaign_id,actor_id,canonical_draft_sha256,
+   candidate_sha256,proposal,source_ids}){
+  check([shop_id,campaign_id,actor_id].every(id)&&hash(canonical_draft_sha256)&&
+   hash(candidate_sha256)&&Array.isArray(source_ids)&&source_ids.length>=1&&
+   source_ids.length<=12&&source_ids.every(id)&&new Set(source_ids).size===source_ids.length&&
+   proposal&&proposal.shop_id===shop_id&&proposal.campaign_id===campaign_id&&
+   proposal.source_feature==='feature7'&&proposal.approved===false&&proposal.renderable===false&&
+   Buffer.byteLength(JSON.stringify(proposal))<=96000,'F7_STAGE_SCOPE');
+  const out=await rpc('feature7_stage_verified_review',{p_shop:shop_id,p_campaign:campaign_id,
+   p_actor:actor_id,p_draft:canonical_draft_sha256,p_candidate:candidate_sha256,
+   p_proposal:proposal,p_ids:source_ids});
+  check(out&&id(out.review_id)&&out.shop_id===shop_id&&out.campaign_id===campaign_id&&
+   out.candidate_sha256===candidate_sha256&&hash(out.proposal_sha256)&&out.revision===0&&
+   out.state==='PENDING'&&out.approved===false&&out.renderable===false,'F7_STAGE_UNCONFIRMED_RECONCILE');
+  return out;
+ }
+ return Object.freeze({register,currentApprovedReview,decide,loadPrivateReviewSource,stageVerifiedReview});
 }

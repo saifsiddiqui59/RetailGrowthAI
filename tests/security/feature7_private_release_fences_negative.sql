@@ -80,6 +80,7 @@ set local role authenticated;
 select set_config('request.jwt.claims','{"role":"authenticated","sub":"f7010000-0000-4000-8000-000000000002","is_anonymous":false}',true);
 do $$ begin
   if exists(select 1 from public.feature7_private_reviews) then raise exception 'FAIL: foreign review visible'; end if;
+  if public.feature7_review_source(current_setting('f7.review')::uuid,current_setting('f7.asset')::uuid,0,repeat('c',64),repeat('d',64)) is not null then raise exception 'FAIL: foreign preview source'; end if;
   if public.feature7_decide_private_review(current_setting('f7.review')::uuid,0,repeat('d',64),current_setting('f7.digest'),'APPROVE',true) is not null then raise exception 'FAIL: foreign decision'; end if;
 end $$;
 select set_config('request.jwt.claims','{"role":"authenticated","sub":"f7010000-0000-4000-8000-000000000003","is_anonymous":false}',true);
@@ -91,6 +92,8 @@ select set_config('request.jwt.claims','{"role":"authenticated","sub":"f7010000-
 do $$ declare receipt jsonb; denied boolean:=false;
 begin
   if (select count(*) from public.feature7_private_reviews)<>2 then raise exception 'FAIL: own reviews missing'; end if;
+  if public.feature7_review_source(current_setting('f7.review')::uuid,current_setting('f7.asset')::uuid,0,repeat('c',64),repeat('d',64)) is null then raise exception 'FAIL: own pending preview'; end if;
+  if public.feature7_review_source(current_setting('f7.review')::uuid,current_setting('f7.asset')::uuid,1,repeat('c',64),repeat('d',64)) is not null then raise exception 'FAIL: stale preview revision'; end if;
   begin update public.feature7_private_reviews set state='APPROVED' where id=current_setting('f7.review')::uuid;
   exception when insufficient_privilege then denied:=true; end;
   if not denied then raise exception 'FAIL: direct update allowed'; end if;
@@ -119,6 +122,7 @@ set local role authenticated;
 select set_config('request.jwt.claims','{"role":"authenticated","sub":"f7010000-0000-4000-8000-000000000001","is_anonymous":false}',true);
 do $$ declare receipt jsonb;
 begin
+  if public.feature7_review_source(current_setting('f7.review')::uuid,current_setting('f7.asset')::uuid,1,repeat('c',64),repeat('d',64)) is not null then raise exception 'FAIL: revoked preview source'; end if;
   if public.feature7_decide_private_review(current_setting('f7.second')::uuid,0,repeat('e',64),current_setting('f7.digest'),'APPROVE',true) is not null then raise exception 'FAIL: revoked source approved'; end if;
   receipt:=public.feature7_decide_private_review(current_setting('f7.review')::uuid,1,repeat('d',64),current_setting('f7.digest'),'REVOKE',true);
   if receipt is null or receipt->>'state'<>'REVOKED' then raise exception 'FAIL: owner revoke'; end if;
