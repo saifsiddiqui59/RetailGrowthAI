@@ -157,21 +157,22 @@
       "pr": 1237,
       "title": "feat(Feature3): verify managed backup in consolidated protected DEV release",
       "feature": "F3",
-      "head_sha": "d6db8d2b376364b91decf46acefd0cdfd5a20487",
+      "head_sha": "b98ed3c1c71ff1ddd561b3e79db2e4d3eda69d46",
       "base_branch": "main",
       "work_owner": "manual-f3-release-20261130",
       "priority": "P0",
       "phase": "test",
       "claim": {
         "owner": "manual-f3-release-20261130",
-        "head_sha": "d6db8d2b376364b91decf46acefd0cdfd5a20487",
+        "head_sha": "b98ed3c1c71ff1ddd561b3e79db2e4d3eda69d46",
         "claimed_at": "2026-11-30T19:59:00.000Z",
         "expires_at": "2026-11-30T21:29:00.000Z"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1237",
       "checkpoint": {
         "owner": "manual-f3-release-20261130",
-        "next_action": "Reconcile latest main, finish protected release verification, rerun CI; GPU validation deferred",
+        "ci": "Previous exact head 46453861466 and 46453861661 PASS; fresh head pending",
+        "next_action": "Fresh exact-head CI then reviewed source merge; protected DEV release must be dispatched on merged main; FLUX/VTON deferred",
         "feature_done": false
       }
     },
