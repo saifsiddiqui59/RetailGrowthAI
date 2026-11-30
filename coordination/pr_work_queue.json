@@ -478,25 +478,20 @@
       "pr": 1239,
       "title": "Credit DEV release: atomic schema rehearsal and protected read-only preflight",
       "feature": "shared",
-      "head_sha": "b07ef3b71fae1d4ed97766631b7f5576a336fabe",
+      "head_sha": "17ee952157b890886eb1cdeb588cac107796769a",
       "base_branch": "main",
       "work_owner": "manual-integration",
       "priority": "P0",
       "phase": "coding",
-      "claim": {
-        "owner": "manual-integration-chat-f1-credits",
-        "head_sha": "b07ef3b71fae1d4ed97766631b7f5576a336fabe",
-        "claimed_at": "2026-11-30T15:41:42.781Z",
-        "expires_at": "2026-11-30T17:11:42.781Z"
-      },
+      "claim": null,
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1239",
       "checkpoint": {
         "owner": "manual-integration-chat-f1-credits",
-        "head_sha": "b07ef3b71fae1d4ed97766631b7f5576a336fabe",
+        "head_sha": "17ee952157b890886eb1cdeb588cac107796769a",
         "feature_done": false,
         "evidence_status": "worker-reported-unverified",
-        "ci_reported": "Protected atomic apply/postdeploy source pushed; exact CI #46448761484 and #46448761303 running",
-        "next_action": "Verify new atomic rehearsal and four mandatory jobs; merge source, then protected F7 prerequisite and credit preflight with verified backup. No opt-in."
+        "ci_reported": "CI #46448761484 failed before SQL: local Docker port conflict. Added bounded clean startup retry and reconciled latest main.",
+        "next_action": "Verify fresh rehearsal and mandatory CI; no hosted E2E until owner resumes."
       }
     }
   ],
