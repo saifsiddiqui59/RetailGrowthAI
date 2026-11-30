@@ -328,17 +328,12 @@
       "priority": "P0",
       "phase": "review",
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1254",
-      "claim": {
-        "owner": "manual-integration-chat-y1-cpu",
-        "head_sha": "f41477a22a1877e03769b16ab589579c5af06e2e",
-        "claimed_at": "2026-11-30T22:15:44.654Z",
-        "expires_at": "2026-11-30T23:45:44.664Z"
-      },
+      "claim": null,
       "checkpoint": {
         "owner": "manual-integration-chat-y1-cpu",
         "head_sha": "f41477a22a1877e03769b16ab589579c5af06e2e",
         "ci_reported": "Exact head mandatory #46524172254 4/4, real dual #46524172291 pass, F3 #46524172110 pass; checkout merge e76b810 parents current main 3cba3282 and head",
-        "next_action": "Merge verified source, postmerge CI then protected release",
+        "next_action": "Merged 999850c01d8b8905d49f8e16677ffb4baa011e56; verify exact main CI and protected dispatch. Tasks 3/4/5 remain open.",
         "evidence_status": "worker-reported-unverified",
         "feature_done": false
       }
