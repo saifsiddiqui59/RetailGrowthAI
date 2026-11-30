@@ -36,3 +36,6 @@ Concrete private upload and byte-stream callbacks now implemented and covered by
 
 ### Worker-to-Storage binding
 Group B/C composition uses exact durable import digest and current rights/lease at every Storage boundary. No duplicate ledger, no new public route. Actual trusted runtime configuration and hosted acceptance still pending.
+
+### Group B admission and queue selection
+Native internal admission, bounded DB-ready lookup and claimed-worker construction now implemented against the shared job/credit schema; seven offline protocol tests. No additional queue or billing system. Actual hosted queue trigger/registration, narrow permissions, independent signed approval/current rights/USD guard remain prerequisites. No GPU activation.
