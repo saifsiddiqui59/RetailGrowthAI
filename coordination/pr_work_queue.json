@@ -240,30 +240,6 @@
         "next_action": "Add actual native CPU INT8 compatibility and signed persisted-review workspace connection; no credit overlap.",
         "evidence_status": "worker-reported-unverified"
       }
-    },
-    {
-      "pr": 1249,
-      "title": "fix(#249): register the consolidated Tasks 3/4/5 release workflow",
-      "feature": "issue249",
-      "head_sha": "e2edb6e12829202c39cf736945f65700e3797821",
-      "base_branch": "main",
-      "work_owner": "manual-integration-chat-y1-cpu",
-      "priority": "P0",
-      "phase": "implementation",
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1249",
-      "claim": {
-        "owner": "manual-integration-chat-y1-cpu",
-        "head_sha": "e2edb6e12829202c39cf736945f65700e3797821",
-        "claimed_at": "2026-11-30T21:04:11.635Z",
-        "expires_at": "2026-11-30T22:34:11.639Z"
-      },
-      "checkpoint": {
-        "owner": "manual-integration-chat-y1-cpu",
-        "head_sha": "e2edb6e12829202c39cf736945f65700e3797821",
-        "ci_reported": "Merged consolidated release #1248; GitHub rejected unquoted colon in step name; exact fix CI pending.",
-        "next_action": "Verify exact head 4/4, merge YAML repair, fresh main 4/4 and workflow registration; protected dispatch requires owner cost confirmation for Basic ACR, then Tasks 3/4/5 actual receipts.",
-        "evidence_status": "worker-reported-unverified"
-      }
     }
   ],
   "last_inventory_checked_at": "2026-11-30T19:56:21Z"
