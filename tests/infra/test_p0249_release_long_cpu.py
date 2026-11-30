@@ -104,3 +104,55 @@ class CpuReleaseTests(unittest.TestCase):
             self.assertEqual(set(m.execution_snapshot(SUB,IMAGE)),{"test-one"})
             with self.assertRaises(RuntimeError):
                 m.execution_snapshot(SUB,IMAGE.replace("a"*64,"b"*64))
+
+
+    def test_inventory_reports_all_three_types_and_distinct_missing_ambiguous(self):
+        import json
+        kind="Microsoft.App/managedEnvironments"
+        tags={"App":"RetailGrowthAI","Environment":"DEV","Purpose":m.PURPOSE}
+        row={"id":ENV,"name":"rgai-dev-cpu","type":kind,"location":"centralindia","tags":tags}
+        second={**row,"name":"rgai-dev-second","id":m.resource_id(SUB,kind,"rgai-dev-second")}
+        self.assertEqual(m.selected_resource([row],SUB,kind,"ENVIRONMENT"),row)
+        for rows,reason in (([],"MISSING"),([row,second],"AMBIGUOUS")):
+            with self.assertRaisesRegex(RuntimeError,"CPU_EXISTING_ENVIRONMENT_"+reason):
+                m.selected_resource(rows,SUB,kind,"ENVIRONMENT")
+        reports=[]
+        def reader(*args):
+            self.assertEqual(args[:4],("resource","list","-g",m.RG))
+            return [row,second] if args[-1]==kind else []
+        result=m.read_infra_inventory(SUB,reader=reader,report=reports.append)
+        self.assertEqual(len(result),3)
+        data=[json.loads(x.split("=",1)[1]) for x in reports]
+        self.assertEqual([x["status"] for x in data],["AMBIGUOUS","MISSING","MISSING"])
+        self.assertNotIn(SUB,str(reports))
+        self.assertNotIn("RetailGrowthAI",str(reports))
+        self.assertNotIn("Purpose",str(reports))
+
+    def test_inventory_does_not_adopt_foreign_or_mistagged_resources(self):
+        kind="Microsoft.App/managedEnvironments"
+        row={"id":ENV,"name":"rgai-dev-cpu","type":kind,"location":"centralindia",
+             "tags":{"app":"RetailGrowthAI","environment":"dev","purpose":"other"}}
+        self.assertFalse(m.classify_resource(row,SUB,kind)["eligible"])
+        self.assertIsNone(m.classify_resource({**row,"tags":{}},SUB,kind)["name"])
+        with self.assertRaisesRegex(RuntimeError,"CPU_RESOURCE_TAG_CASE_AMBIGUOUS"):
+            m.classify_resource({**row,"tags":{**row["tags"],"App":"Other"}},SUB,kind)
+        with self.assertRaisesRegex(RuntimeError,"CPU_RESOURCE_SCOPE_MISMATCH"):
+            m.classify_resource({**row,"id":ENV.replace(m.RG,"other")},SUB,kind)
+
+    def test_inventory_never_invokes_mutation_and_requires_exact_context(self):
+        env={"GITHUB_ACTIONS":"true","GITHUB_REPOSITORY":"saifsiddiqui59/RetailGrowthAI",
+             "GITHUB_REF":"refs/heads/main","GITHUB_EVENT_NAME":"push",
+             "GITHUB_SHA":"a"*40,"REVIEWED_MAIN_SHA":"a"*40,
+             "RGAI_CPU_INFRA_INVENTORY_ONLY":"YES","AZURE_SUBSCRIPTION_ID":SUB}
+        with patch.object(m.h.guard,"group_scoped",return_value=SUB), \
+             patch.object(m,"read_infra_inventory",return_value={}), \
+             patch.object(m,"discover",side_effect=RuntimeError("CPU_EXISTING_ENVIRONMENT_MISSING")), \
+             patch.object(m,"transfer") as transfer,patch.object(m,"publish") as publish, \
+             patch.object(m,"arm") as arm,patch("builtins.print") as out:
+            m.inspect_cpu_infra(env)
+            out.assert_any_call("P0249_CPU_INFRA_READINESS=BLOCKED_CPU_EXISTING_ENVIRONMENT_MISSING",flush=True)
+            transfer.assert_not_called()
+            publish.assert_not_called()
+            arm.assert_not_called()
+            with self.assertRaisesRegex(RuntimeError,"CPU_INVENTORY_SCOPE_INVALID"):
+                m.inspect_cpu_infra({**env,"GITHUB_EVENT_NAME":"pull_request"})
