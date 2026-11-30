@@ -97,3 +97,10 @@ test('unavailable or foreign history blocks POST; viewer has no render or review
   await expect(page.getByRole('button',{name:'Approve this exact creative revision'})).toHaveCount(0)
   expect(s.posts()).toBe(0)
 })
+
+test('credit estimate on approved CPU Reel is read only',async({page})=>{
+ const s=await mount(page,{approved:true})
+ await page.getByRole('button',{name:'Check CPU Reel credit estimate'}).click()
+ await expect(page.getByLabel('CPU Reel credit estimate')).toContainText('25 estimated credits')
+ expect(s.posts()).toBe(0)
+})

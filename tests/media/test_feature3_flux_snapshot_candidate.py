@@ -7,6 +7,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import sys
 import unittest
+from io import BytesIO
+from types import SimpleNamespace
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"poster-engine"))
 from flux_t4_snapshot import REQUIRED_CONFIG_FILES,verify_reviewed_flux_snapshot
@@ -14,7 +16,8 @@ from flux_t4_review_candidate import build_review_candidate,write_candidate
 from ai_providers_v2 import ProviderBlocked
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"scripts/ops"))
 from feature3_flux_staging_plan import (validate_inventory, plan_staging, verify_staged_directory,
-    REQUIRED_FILES, MODEL, OFFICIAL_REVISION, SCHEMA, SHARE_QUOTA_BYTES, RESERVE_BYTES)
+    REQUIRED_FILES, MODEL, OFFICIAL_REVISION, SCHEMA, SHARE_QUOTA_BYTES, RESERVE_BYTES,
+    collect_upstream_inventory)
 
 SHARDS=(
  "text_encoder/model-00001-of-00002.safetensors",
@@ -112,6 +115,41 @@ class CandidateTests(unittest.TestCase):
                             {**inventory,"files":[{**inventory["files"][0],"path":"../evil"}]+inventory["files"][1:]}):
                 with self.assertRaises(ProviderBlocked):plan_staging(invalid,occupied_bytes=0)
             with self.assertRaises(ProviderBlocked):plan_staging(inventory,occupied_bytes=0,already_staged={existing:entries[existing]})
+
+    def test_pinned_raw_collection_reads_pointers_not_weight_bodies(self):
+        calls=[]
+        class Response(BytesIO):
+            def __init__(self,url,raw,reported_url=None):
+                super().__init__(raw)
+                self.url=reported_url or url
+                self.headers={"Content-Length":str(len(raw))}
+            def geturl(self):return self.url
+            def getcode(self):return 200
+        def transport(request,timeout):
+            url=request.full_url
+            calls.append(url)
+            self.assertIn("/raw/"+OFFICIAL_REVISION+"/",url)
+            self.assertIsNone(request.get_header("Authorization"))
+            name=url.split("/raw/"+OFFICIAL_REVISION+"/",1)[1]
+            body=(b"version https://git-lfs.github.com/spec/v1\noid sha256:"+b"a"*64+b"\nsize 1000000000\n"
+                  if name in SHARDS else name.encode())
+            return Response(url,body)
+        result=collect_upstream_inventory(transport=transport)
+        self.assertEqual(len(calls),len(REQUIRED_FILES))
+        rows=validate_inventory(result)
+        self.assertEqual(rows[SHARDS[0]]["bytes"],1000000000)
+        self.assertEqual(rows["model_index.json"]["sha256"],sha256(b"model_index.json").hexdigest())
+        def redirected(request,timeout):
+            return Response(request.full_url,b"bad","https://other.invalid/")
+        with self.assertRaises(ProviderBlocked):collect_upstream_inventory(transport=redirected)
+        def wrong_pointer(request,timeout):
+            return Response(request.full_url,b"not a pointer")
+        with self.assertRaises(ProviderBlocked):collect_upstream_inventory(transport=wrong_pointer)
+        def oversized(request,timeout):
+            response=Response(request.full_url,b"x")
+            response.headers["Content-Length"]=str(100*1024**2)
+            return response
+        with self.assertRaises(ProviderBlocked):collect_upstream_inventory(transport=oversized)
 
     def test_no_gpu_or_network_dependency(self):
         source=(Path(__file__).resolve().parents[2]/"poster-engine/flux_t4_review_candidate.py").read_text()
