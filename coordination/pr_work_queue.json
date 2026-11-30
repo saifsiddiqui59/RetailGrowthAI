@@ -124,8 +124,13 @@
       "base_branch": "main",
       "work_owner": "manual-f2-f4-integration-20261129",
       "priority": "P0",
-      "phase": "test",
-      "claim": null,
+      "phase": "review",
+      "claim": {
+        "owner": "manual-integration-chat-y1",
+        "head_sha": "981c4c2c1150620c39caafabd1a0543ef8d2f88c",
+        "claimed_at": "2026-11-30T06:52:55.597Z",
+        "expires_at": "2026-11-30T08:22:55.597Z"
+      },
       "checkpoint": {
         "owner": "manual-f2-f4-integration-20261129",
         "ci": "#46368840858 queued",
