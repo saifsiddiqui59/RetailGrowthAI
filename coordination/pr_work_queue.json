@@ -206,7 +206,7 @@
       "checkpoint": {
         "owner": "manual-f2-f4-task6-20261129",
         "ci": "Protected #46521116995 correct SHA, sealed build and OIDC PASS; prepare BLOCKED exit 3, no publish. #1253 2397fa9e adds safe allowlisted diagnostics; exact CI pending.",
-        "next_action": "Review #1253 exact CI and merge; protected fresh dispatch only after reviewed main CI. Identify precise blocker, repair without weakening guards.",
+        "next_action": "#1253 merged 3cba3282ed6aef1ba9c1d2cc7fc967794968611c; fresh main CI then protected diagnostic release; no live deployment claimed.",
         "feature_done": false,
         "merge_sha": "d5c7b0e45f13633a5ad0b954965700e5563d6b78",
         "self_review_comment_id": 7290594489
@@ -311,18 +311,15 @@
       "base_branch": "main",
       "work_owner": "manual-f2-f4-task6-20261129",
       "priority": "P0",
-      "phase": "review",
-      "claim": {
-        "owner": "manual-f2-f4-task6-20261129",
-        "head_sha": "2397fa9e7da4906bc9061edd50e8a7a99820fbe4",
-        "claimed_at": "2026-11-30T22:06:57.940Z",
-        "expires_at": "2026-11-30T23:36:57.940Z"
-      },
+      "phase": "postmerge",
+      "claim": null,
       "checkpoint": {
         "owner": "manual-f2-f4-task6-20261129",
-        "ci": "#46521818702 4/4 PASS; 3330 tests and 3152 subtests passed",
-        "next_action": "Source review, exact-head merge, fresh main CI; protected run required to identify actual preflight failure.",
-        "feature_done": false
+        "ci": "PR #46521818702 4/4 PASS; postmerge 46523812326:in_progress",
+        "next_action": "Require exact main 4/4, protected fresh dispatch, safe reason code if failure.",
+        "feature_done": false,
+        "merge_sha": "3cba3282ed6aef1ba9c1d2cc7fc967794968611c",
+        "review_comment": 7293379714
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1253"
     }
