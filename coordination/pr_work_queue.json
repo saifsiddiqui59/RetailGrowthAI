@@ -398,6 +398,26 @@
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1225"
+    },
+    {
+      "pr": 1226,
+      "title": "feat(Feature7): durable private video registration and exact human review",
+      "feature": "F7",
+      "head_sha": "62dd7343ac234b2d37e8bb54c8ab8bb318a9fdf9",
+      "base_branch": "main",
+      "work_owner": "manual-feature7-20261129",
+      "priority": "P0",
+      "phase": "test",
+      "claim": null,
+      "checkpoint": {
+        "recorded_at": "2026-11-30T06:32:25.069Z",
+        "owner": "manual-feature7-20261129",
+        "head_sha": "62dd7343ac234b2d37e8bb54c8ab8bb318a9fdf9",
+        "ci_reported": "#46367003413 in_progress",
+        "next_action": "Verify actual disposable Postgres test, inspect exact schema/role/locks and four mandatory jobs. Requires review of shared SQL and CI paths; no hosted migration or deploy. Follow with real worker registration, authenticated review transport and render/download rights recheck.",
+        "evidence_status": "worker-reported-unverified"
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1226"
     }
   ],
   "last_inventory_checked_at": "2026-11-29T11:57:34Z"
