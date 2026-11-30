@@ -381,23 +381,18 @@
       "pr": 1227,
       "title": "feat(Feature3): consolidated ComfyUI runtime, shared weights and private GPU readiness",
       "feature": "F3",
-      "head_sha": "19041c180e71215d1460c35d5eaddd8f4783b039",
+      "head_sha": "872f2b154a12178d0a3b8474e244624cb864c254",
       "base_branch": "main",
       "work_owner": "schedule-f3",
       "priority": "P0",
       "phase": "test",
-      "claim": {
-        "owner": "manual-integration-chat-f3-final-boundary",
-        "head_sha": "19041c180e71215d1460c35d5eaddd8f4783b039",
-        "claimed_at": "2026-11-30T06:56:55Z",
-        "expires_at": "2026-11-30T08:26:55.000Z"
-      },
+      "claim": null,
       "checkpoint": {
-        "owner": "manual-integration-chat-f3-comfyui-container",
-        "head_sha": "19041c180e71215d1460c35d5eaddd8f4783b039",
-        "recorded_at": "2026-11-30T06:56:55Z",
-        "ci_reported": "Previous exact head 4/4+6/6 passed; final extended #1227 [{\"id\":46370025801,\"n\":\"RetailGrowthAI Feature 3 consolidated workstream acceptance\",\"c\":null,\"s\":\"queued\"},{\"id\":46370025678,\"n\":\"RetailGrowthAI Part 1 CI\",\"c\":null,\"s\":\"in_progress\"}]",
-        "next_action": "Verify fresh exact head CI. Continue on same PR if needed. Offline Docker recipe and guarded synthetic canary added; actual immutable reviewed base, dependency lock/wheelhouse, CPU image build, shared admission, protected SQL/rights release and hosted E2E remain. GPU OFF.",
+        "owner": "manual-integration-chat-f3-final-boundary",
+        "head_sha": "872f2b154a12178d0a3b8474e244624cb864c254",
+        "recorded_at": "2026-11-30T07:05:58Z",
+        "ci_reported": "Previous exact head 19041c18 4/4+6/6 passed; extended #1227 [{\"id\":46371164143,\"n\":\"RetailGrowthAI Part 1 CI\",\"c\":null,\"s\":\"queued\"},{\"id\":46371164098,\"n\":\"RetailGrowthAI #249 Y1 38-route HTTP source artifact (NO Azure release)\",\"c\":null,\"s\":\"in_progress\"},{\"id\":46371164142,\"n\":\"RetailGrowthAI Feature 3 consolidated workstream acceptance\",\"c\":null,\"s\":\"in_progress\"}]",
+        "next_action": "Verify exact-head CI, coordinate AdminStore shared-source review and integrate. Actual image build, protected SQL release, exclusive admission and hosted tests not yet done. GPU OFF.",
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1227"
