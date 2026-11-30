@@ -34,6 +34,22 @@ class Feature7InventoryTests(unittest.TestCase):
         with self.assertRaises(LocalFasterWhisperError):
             validate_local_model(str(self.model),str(path))
 
+    def test_exact_upstream_four_file_inventory_includes_vocabulary_text(self):
+        # Pinned Systran revision ships vocabulary.txt.
+        vocab=self.model/"vocabulary.txt"
+        vocab.write_bytes(b"word\n")
+        manifest=draft_actual_model_inventory(str(self.model))
+        self.assertFalse(manifest["commercial_rights_reviewed"])
+        self.assertEqual(set(manifest["files"]),
+            {"config.json","model.bin","tokenizer.json","vocabulary.txt"})
+        path=self.folder/"reviewed-test-only.json"
+        manifest["commercial_rights_reviewed"]=True
+        path.write_text(json.dumps(manifest))
+        self.assertTrue(validate_local_model(str(self.model),str(path))["model_inventory_sha256"])
+        vocab.write_bytes(b"changed")
+        with self.assertRaises(LocalFasterWhisperError):
+            validate_local_model(str(self.model),str(path))
+
     def test_unknown_extra_symlink_empty_or_missing_weight_denied(self):
         p=self.model/"model.bin"
         p.unlink()
