@@ -406,18 +406,21 @@
       "pr": 1231,
       "title": "Credit UI acceptance: button coverage, responsive layouts and ledger validation",
       "feature": "shared",
-      "head_sha": "73cb55a6af0ea00fe69657134db51b44f8d00c4b",
+      "head_sha": "552b9165e176f7f1c2ccfcd49d38a353ceb5b459",
       "base_branch": "main",
       "work_owner": "manual-integration",
       "priority": "P2",
       "phase": "coding",
-      "claim": {
+      "claim": null,
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1231",
+      "checkpoint": {
         "owner": "manual-integration-chat-f1-credits",
-        "head_sha": "73cb55a6af0ea00fe69657134db51b44f8d00c4b",
-        "claimed_at": "2026-11-30T06:54:27.145Z",
-        "expires_at": "2026-11-30T08:24:27.145Z"
-      },
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1231"
+        "head_sha": "552b9165e176f7f1c2ccfcd49d38a353ceb5b459",
+        "feature_done": false,
+        "evidence_status": "worker-reported-unverified",
+        "ci_reported": "46369442702 ledger PASS; browser npm ci failed before testing due missing frontend lockfile. Applied existing Part 1 install policy.",
+        "next_action": "Verify dedicated Chromium and ledger run, mandatory 4/4 and F2/F4 acceptance; fix real UI errors without weakening tests."
+      }
     }
   ],
   "last_inventory_checked_at": "2026-11-29T11:57:34Z"
