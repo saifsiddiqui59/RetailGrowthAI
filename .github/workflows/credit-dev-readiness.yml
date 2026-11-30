@@ -1,0 +1,57 @@
+name: Credit DEV release readiness - atomic local rehearsal
+on:
+  pull_request:
+    branches: [main]
+    paths: ['scripts/ops/credit_dev_release_readiness.py','tests/infra/test_credit_dev_release_readiness.py','supabase/candidates/**','docs/feature1/CREDIT_DEV_RELEASE_READINESS_20261130.md','.github/workflows/credit-dev-readiness.yml']
+  workflow_dispatch:
+    inputs:
+      hosted_preflight:
+        description: 'Protected read-only DEV catalog check (no apply)'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  rehearsal:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: supabase/setup-cli@v3
+        with:
+          version: '2.84.2'
+      - run: supabase db start
+      - name: Existing F4 prerequisites then atomic ordered credit bundle
+        env:
+          PGPASSWORD: postgres
+          PGHOST: 127.0.0.1
+          PGPORT: '54322'
+          PGDATABASE: postgres
+          PGUSER: postgres
+          RETAIL_DISPOSABLE_POSTGRES: '1'
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s tests/infra -p test_credit_dev_release_readiness.py
+          psql -X -v ON_ERROR_STOP=1 -f tests/security/feature4_reviewed_direction_negative.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/security/feature4_cpu_render_jobs_negative.sql
+          python3 scripts/ops/credit_dev_release_readiness.py rehearse
+          psql -X -v ON_ERROR_STOP=1 -f tests/security/poster_feature1_credit_pilot_negative.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/security/poster_feature1_f4_credit_integration.sql
+      - if: always()
+        run: supabase stop --no-backup
+  hosted-readonly:
+    if: github.event_name == 'workflow_dispatch' && inputs.hosted_preflight && github.ref == 'refs/heads/main' && github.repository == 'saifsiddiqui59/RetailGrowthAI'
+    needs: rehearsal
+    environment: dev
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Exact DEV target and schema inventory only
+        env:
+          RETAIL_SUPABASE_DB_URL: ${{ secrets.RETAIL_SUPABASE_DB_URL }}
+        run: python3 scripts/ops/credit_dev_release_readiness.py hosted-preflight
