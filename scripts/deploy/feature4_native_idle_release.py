@@ -38,9 +38,85 @@ CONFIRM = "YES-RETAILGROWTHAI-DEV-F4-NATIVE-REFRESH"
 REPO = "saifsiddiqui59/RetailGrowthAI"
 
 
+SAFE_CODES = frozenset((
+    "F4_ACCOUNT_READ",
+    "F4_ACTIVE_PACKAGE_MISMATCH",
+    "F4_ACTIVE_STATE_DRIFT",
+    "F4_AZURE_READ",
+    "F4_BACKEND_SCOPE",
+    "F4_BLOB_IDENTITY",
+    "F4_BLOB_METADATA_READ",
+    "F4_BLOB_READBACK",
+    "F4_CANDIDATE_SOURCE_VERIFICATION",
+    "F4_CONTAINER_READ",
+    "F4_DEPLOYMENT_SCOPE",
+    "F4_DUPLICATE_WORKER",
+    "F4_FUNCTION_INDEX_READ",
+    "F4_GROUP",
+    "F4_GROUP_READ",
+    "F4_HOST_SCOPE",
+    "F4_INDEX_DUPLICATE",
+    "F4_INDEX_SHAPE",
+    "F4_JOBS_NOT_EMPTY",
+    "F4_JOB_INVENTORY_READ",
+    "F4_LOCAL_BACKUP_EXISTS",
+    "F4_NATIVE_RELEASE_SCOPE",
+    "F4_PREFLIGHT_CHANGED",
+    "F4_PREVIOUS_PACKAGE_MISMATCH",
+    "F4_PREVIOUS_PACKAGE_READ",
+    "F4_PREVIOUS_PACKAGE_VERIFICATION",
+    "F4_PRIVATE_CONTAINER",
+    "F4_PRIVATE_INDEX",
+    "F4_PRIVATE_RUNNER_DIR",
+    "F4_QUEUE_CONNECTION_DRIFT",
+    "F4_QUEUE_METADATA_READ",
+    "F4_QUEUE_NOT_EMPTY",
+    "F4_QUEUE_SCOPE",
+    "F4_RELEASE_BLOB_NOT_REPLACED",
+    "F4_RENDER_INGRESS_MUST_STAY_OFF",
+    "F4_ROLLBACK_BACKUP",
+    "F4_ROLLBACK_CURRENT_UNKNOWN",
+    "F4_ROLLBACK_DRIFT",
+    "F4_ROLLBACK_SCOPE_CHANGED",
+    "F4_ROLLBACK_UNVERIFIED",
+    "F4_RUNTIME_CHANGED",
+    "F4_SCHEMA",
+    "F4_SCHEMA_READ",
+    "F4_SERVICE_IDENTITY",
+    "F4_SETTINGS_DUPLICATE",
+    "F4_SETTINGS_READ",
+    "F4_SETTINGS_SHAPE",
+    "F4_SITE_READ",
+    "F4_SUBSCRIPTION",
+    "F4_WORKER_PURPOSE",
+    "F4_WORKER_RUNTIME",
+))
+
+
+class ReleaseDenied(ValueError):
+    """Internal constant diagnostic code; never include external error data."""
+
+
 def require(ok, category):
     if not ok:
-        raise ValueError(category)
+        raise ReleaseDenied(category)
+
+
+def checked_read(category, fn, *args):
+    """Classify a failed read without revealing arguments or exception text."""
+    try:
+        return fn(*args)
+    except ReleaseDenied:
+        raise
+    except Exception:
+        raise ReleaseDenied(category) from None
+
+
+def diagnostic(exc):
+    # Only constant categories authored in this module may reach CI logs.
+    if type(exc) is ReleaseDenied and len(exc.args) == 1 and exc.args[0] in SAFE_CODES:
+        return exc.args[0]
+    return "F4_UNCLASSIFIED_FAILURE"
 
 
 def guard(env):
@@ -57,14 +133,14 @@ def guard(env):
             "F4_NATIVE_RELEASE_SCOPE")
 
 
-def cli(*args):
+def cli(*args, category="F4_AZURE_READ"):
     try:
         p = subprocess.run(("az", *args, "--output", "json", "--only-show-errors"),
                            capture_output=True, text=True, timeout=45, check=False)
         require(p.returncode == 0 and len(p.stdout) <= 2_000_000, "F4_AZURE_READ")
         return json.loads(p.stdout)
     except Exception:
-        raise ValueError("F4_AZURE_READ") from None
+        raise ReleaseDenied(category) from None
 
 
 def canon(value):
@@ -146,8 +222,8 @@ def snapshot(env):
     sub=env.get("AZURE_SUBSCRIPTION_ID","")
     key=env.get("RETAIL_SUPABASE_SERVICE_ROLE_KEY","")
     require(re.fullmatch(r"[0-9a-fA-F-]{36}",sub) and
-            str(cli("account","show").get("id","")).lower()==sub.lower(), "F4_SUBSCRIPTION")
-    group=cli("group","show","-g",RG)
+            str(cli("account","show",category="F4_ACCOUNT_READ").get("id","")).lower()==sub.lower(), "F4_SUBSCRIPTION")
+    group=cli("group","show","-g",RG,category="F4_GROUP_READ")
     tags={str(k).lower():str(v).lower() for k,v in (group.get("tags") or {}).items()}
     require(group.get("name")==RG and tags.get("app")=="retailgrowthai" and
             tags.get("environment")=="dev" and
@@ -155,9 +231,9 @@ def snapshot(env):
     apps={}
     for name in (Y1,FLEX,WORKER):
         site=cli("resource","show","-g",RG,"-n",name,"--resource-type","Microsoft.Web/sites",
-                 "--api-version","2024-11-01")
-        flags=settings(cli("functionapp","config","appsettings","list","-g",RG,"-n",name))
-        rows=cli("functionapp","function","list","-g",RG,"-n",name)
+                 "--api-version","2024-11-01",category="F4_SITE_READ")
+        flags=settings(cli("functionapp","config","appsettings","list","-g",RG,"-n",name,category="F4_SETTINGS_READ"))
+        rows=cli("functionapp","function","list","-g",RG,"-n",name,category="F4_FUNCTION_INDEX_READ")
         require(isinstance(rows,list) and all(isinstance(x.get("name"),str) and
                 x["name"].startswith(name+"/") for x in rows),"F4_INDEX_SHAPE")
         functions={x["name"].split("/",1)[1] for x in rows}
@@ -167,31 +243,33 @@ def snapshot(env):
     account=storage_id(sub)
     container=account+"/blobServices/default/containers/"+CONTAINER
     props=cli("rest","--method","get","--url",
-              "https://management.azure.com"+container+"?api-version=2023-05-01")
+              "https://management.azure.com"+container+"?api-version=2023-05-01",category="F4_CONTAINER_READ")
     require(str(props.get("id","")).lower()==container.lower() and
             (props.get("properties") or {}).get("publicAccess") in ("None",None),
             "F4_PRIVATE_CONTAINER")
     for queue in QUEUES:
         rid=account+"/queueServices/default/queues/"+queue
         row=cli("rest","--method","get","--url",
-                "https://management.azure.com"+rid+"?api-version=2025-08-01")
+                "https://management.azure.com"+rid+"?api-version=2025-08-01",category="F4_QUEUE_METADATA_READ")
         count=(row.get("properties") or {}).get("approximateMessageCount")
         require(str(row.get("id","")).lower()==rid.lower() and row.get("name")==queue and
                 type(count) is int and count==0,"F4_QUEUE_NOT_EMPTY")
     # Existing reviewed nonmutating schema/claim-null check; no actual claim.
-    require(schema_verify(key) is True,"F4_SCHEMA")
+    require(checked_read("F4_SCHEMA_READ",schema_verify,key) is True,"F4_SCHEMA")
     url=DB+"/rest/v1/feature4_cpu_render_jobs?select=id&limit=1"
     req=Request(url,headers=_headers(key),method="GET")
-    with build_opener(NoRedirects()).open(req,timeout=25) as response:
-        require(response.status==200 and response.geturl()==url and response.read(256)==b"[]",
-                "F4_JOBS_NOT_EMPTY")
+    def read_jobs():
+        with build_opener(NoRedirects()).open(req,timeout=25) as response:
+            require(response.status==200 and response.geturl()==url and response.read(256)==b"[]",
+                    "F4_JOBS_NOT_EMPTY")
+    checked_read("F4_JOB_INVENTORY_READ",read_jobs)
     return result
 
 
 def blob():
     args=("storage","blob","show","--account-name",STORAGE,"--container-name",CONTAINER,
           "--name",BLOB,"--auth-mode","login")
-    data=cli(*args)
+    data=cli(*args,category="F4_BLOB_METADATA_READ")
     props=data.get("properties") or {}
     etag,size=props.get("etag"),props.get("contentLength")
     require(data.get("name")==BLOB and isinstance(etag,str) and ETAG.fullmatch(etag) and
@@ -208,14 +286,14 @@ def download(path, identity):
             "--only-show-errors","-o","none"),capture_output=True,timeout=180,check=False)
     require(result.returncode==0 and path.is_file() and not path.is_symlink() and
             path.stat().st_size==identity["blob_size"] and blob()==identity,"F4_BLOB_READBACK")
-    return verify_release(path)
+    return checked_read("F4_PREVIOUS_PACKAGE_VERIFICATION",verify_release,path)
 
 
 def prepare(env, root, package):
-    candidate=verify_reviewed_native_package(package)
+    candidate=checked_read("F4_CANDIDATE_SOURCE_VERIFICATION",verify_reviewed_native_package,package)
     before=snapshot(env)
     previous=blob()
-    backup=download(root/"previous.zip",previous)
+    backup=checked_read("F4_PREVIOUS_PACKAGE_READ",download,root/"previous.zip",previous)
     require(backup["verified_sha256"]==env["RGAI_F4_PREVIOUS_SHA"] and
             backup["bytes"]==previous["blob_size"] and
             candidate["verified_sha256"]!=backup["verified_sha256"],"F4_PREVIOUS_PACKAGE_MISMATCH")
@@ -293,9 +371,10 @@ def main():
             else:
                 verify_rollback(env,root,prior)
         print("F4_NATIVE_RELEASE_"+a.mode.upper().replace("-","_")+"=PASS")
-    except Exception:
-        # No tracebacks, raw Azure responses, configuration, or tenant data.
+    except Exception as exc:
+        # Only a static diagnostic code; no tracebacks, raw responses or data.
         print("F4_NATIVE_RELEASE_"+a.mode.upper().replace("-","_")+"=BLOCKED",file=sys.stderr)
+        print("F4_NATIVE_RELEASE_REASON="+diagnostic(exc),file=sys.stderr)
         raise SystemExit(3) from None
 
 

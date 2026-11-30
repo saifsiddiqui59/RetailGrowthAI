@@ -99,6 +99,28 @@ class NativeIdleRelease(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     r.verify_after(self.env,root,root/"new.zip",self.prior)
 
+    def test_diagnostic_only_emits_internal_allowlisted_codes(self):
+        with self.assertRaises(r.ReleaseDenied) as captured:
+            r.require(False, "F4_QUEUE_NOT_EMPTY")
+        self.assertEqual(r.diagnostic(captured.exception), "F4_QUEUE_NOT_EMPTY")
+        for error in (ValueError("F4_QUEUE_NOT_EMPTY"),
+                      r.ReleaseDenied("arbitrary external response"),
+                      RuntimeError("credential example"),
+                      r.ReleaseDenied("F4_QUEUE_NOT_EMPTY", "extra data")):
+            self.assertEqual(r.diagnostic(error), "F4_UNCLASSIFIED_FAILURE")
+
+    def test_external_read_failure_is_classified_without_raw_text(self):
+        with patch.object(r.subprocess, "run", side_effect=RuntimeError("private response")):
+            with self.assertRaises(r.ReleaseDenied) as captured:
+                r.cli("account", "show", category="F4_ACCOUNT_READ")
+            self.assertEqual(r.diagnostic(captured.exception), "F4_ACCOUNT_READ")
+        with self.assertRaises(r.ReleaseDenied) as captured:
+            r.checked_read("F4_SCHEMA_READ", lambda: (_ for _ in ()).throw(ValueError("private response")))
+        self.assertEqual(r.diagnostic(captured.exception), "F4_SCHEMA_READ")
+        with self.assertRaises(r.ReleaseDenied) as captured:
+            r.checked_read("F4_SCHEMA_READ", r.require, False, "F4_QUEUE_NOT_EMPTY")
+        self.assertEqual(r.diagnostic(captured.exception), "F4_QUEUE_NOT_EMPTY")
+
     def test_workflow_manual_only_and_no_unknown_publish_retry(self):
         wf=(ROOT/".github/workflows/retail-dev-feature4-cpu-zip-once.yml").read_text()
         self.assertIn("workflow_dispatch:",wf)
