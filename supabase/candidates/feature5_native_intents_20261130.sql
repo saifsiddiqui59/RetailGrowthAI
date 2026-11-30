@@ -72,7 +72,7 @@ end $$;
 -- transaction. SQL metadata is not proof of bytes, model origin or human QA.
 create function retail_private.feature5_settle_private(p_shop uuid,p_job uuid,p_token uuid,p_binding text,p_asset uuid,p_media_sha text,p_bytes bigint,p_evidence text)
 returns boolean language plpgsql security definer set search_path='' as $$
-declare i retail_private.feature5_native_intents%rowtype;
+declare i retail_private.feature5_native_intents%rowtype; actor uuid;
 begin
  if p_asset is null or p_bytes is null or p_bytes not between 1 and 52428800
  or p_media_sha is null or p_media_sha !~ '^[a-f0-9]{64}$'
@@ -81,10 +81,12 @@ begin
  select * into i from retail_private.feature5_native_intents
  where job_id=p_job and shop_id=p_shop and attempt_token=p_token and binding_sha256=p_binding for update;
  if not found or i.phase<>'IMPORT_INTENT' or i.media_sha256 is distinct from p_media_sha then return false; end if;
- if not exists(select 1 from public.media_assets a where a.id=p_asset and a.shop_id=p_shop
+ select actor_id into actor from retail_private.feature57_jobs where id=p_job and shop_id=p_shop;
+ if not exists(select 1 from public.media_assets a where a.id=p_asset and a.shop_id=p_shop and a.created_by=actor
    and a.storage_bucket='retailgrowth-media' and a.object_path=i.object_path and a.mime_type='video/mp4' and a.source='GENERATED')
  or not exists(select 1 from storage.buckets where id='retailgrowth-media' and public=false and file_size_limit>=p_bytes)
- or not exists(select 1 from storage.objects where bucket_id='retailgrowth-media' and name=i.object_path)
+ or not exists(select 1 from storage.objects where bucket_id='retailgrowth-media' and name=i.object_path
+   and metadata->>'mimetype'='video/mp4' and metadata->>'size'=p_bytes::text)
  then return false; end if;
  -- Shared job and existing credit hold settle together, or transaction rolls back.
  if retail_private.feature57_finish(p_shop,p_job,p_token,'SUCCEEDED',p_evidence) is distinct from true
@@ -97,10 +99,20 @@ end $$;
 -- Any consumed intent means unknown hold; never retry/refund on lost ACK.
 create function retail_private.feature5_finish_error(p_shop uuid,p_job uuid,p_token uuid,p_binding text,p_outcome text,p_evidence text)
 returns boolean language plpgsql security definer set search_path='' as $$
+declare j retail_private.feature57_jobs%rowtype;
 begin
- if p_outcome is null or p_outcome not in ('UNKNOWN','FAILED','RETRYABLE')
- or retail_private.feature5_current_claim(p_shop,p_job,p_token,p_binding) is null then return false; end if;
- if exists(select 1 from retail_private.feature5_native_intents where job_id=p_job) then
+ if p_outcome is null or p_outcome not in ('UNKNOWN','FAILED','RETRYABLE') then return false; end if;
+ -- A stop/opt-out/rights change must not prevent a worker from recording
+ -- uncertainty on its exact still-current attempt. This path does NOT
+ -- authorize any new provider request or private upload.
+ perform 1 from public.shop_subscriptions where shop_id=p_shop for update;
+ select * into j from retail_private.feature57_jobs where id=p_job and shop_id=p_shop
+ and operation='premium_motion_second' and status='RUNNING' for update;
+ if not found or p_token is null or p_binding is null
+ or j.attempt_token is distinct from p_token or j.binding_sha256 is distinct from p_binding
+ or j.lease_until<=clock_timestamp() then return false; end if;
+ if p_outcome='UNKNOWN' or exists(select 1 from retail_private.feature5_native_intents where job_id=p_job)
+ or retail_private.feature5_current_claim(p_shop,p_job,p_token,p_binding) is null then
   return retail_private.feature57_finish(p_shop,p_job,p_token,'UNKNOWN',null);
  end if;
  -- A definitive no-side-effect failure/retry requires trusted evidence.
