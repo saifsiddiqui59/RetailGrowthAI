@@ -83,6 +83,8 @@ class OutputAcceptanceTests(unittest.TestCase):
         self.assertIn("'"+JID+"'::uuid",fake.call_args.kwargs["input"])
         self.assertEqual(fake.call_args.kwargs["env"]["PGSSLMODE"],"verify-full")
         self.assertNotIn("synthetic",str(fake.call_args.args))
+        for suffix in ("?sslmode=require","?sslmode=verify-full"):
+            self.assertEqual(m.pg_read_env(uri+suffix)["PGSSLMODE"],"verify-full")
         for query,params,secret in (("delete from public.poster_jobs",(),uri),
               (m.OUTBOX_SQL,("x';DROP TABLE x;--",),uri),
               (m.OUTBOX_SQL,(JID,),uri.replace("jeearzffnjbvghwjjjrf","foreign")),
