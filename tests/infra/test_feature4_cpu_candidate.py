@@ -62,13 +62,13 @@ class NativeCandidate(unittest.TestCase):
     def test_existing_workflow_candidate_job_is_offline_and_hosted_gate_separate(self):
         source=(ROOT/".github/workflows/retail-dev-f2-f4-task6-acceptance.yml").read_text()
         candidate,hosted=source.split("  task6:\n",1)
-        self.assertIn("native-cpu-candidate:",candidate)
-        self.assertIn("probe_feature4_cpu_native_index.py",candidate)
-        self.assertIn("verify_feature4_cpu_candidate.py",candidate)
-        self.assertIn("f4-native-cpu-candidate-",candidate)
+        self.assertIn("container-cpu-candidate:",candidate)
+        self.assertIn("probe_feature4_cpu_container.py",candidate)
+        self.assertIn("stage_feature4_cpu_container.py",candidate)
+        self.assertIn("f4-oci-cpu-candidate-",candidate)
         for forbidden in ("azure/login", "Azure/functions-action", "id-token: write",
                           "secrets.", "environment: dev", "active-cpu-release.json"):
             self.assertNotIn(forbidden,candidate)
-        self.assertIn("inputs.mode != 'PREPARE_NATIVE_CPU'",hosted)
+        self.assertIn("inputs.mode != 'PREPARE_CONTAINER_CPU'",hosted)
         self.assertIn("environment: dev",hosted)
         self.assertIn("active-cpu-release.json",hosted)

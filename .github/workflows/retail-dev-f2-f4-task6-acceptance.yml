@@ -3,7 +3,12 @@ on:
   pull_request:
     paths:
       - '.github/workflows/retail-dev-f2-f4-task6-acceptance.yml'
-      - 'scripts/deploy/verify_feature4_cpu_candidate.py'
+      - 'scripts/deploy/stage_feature4_cpu_container.py'
+      - 'scripts/deploy/probe_feature4_cpu_container.py'
+      - 'infra/azure/feature4-cpu-container/**'
+      - 'azure-functions/feature4-cpu-worker/**'
+      - 'azure-functions/campaign-api/**'
+      - 'video-engine/**'
   workflow_dispatch:
     inputs:
       confirm:
@@ -13,8 +18,8 @@ on:
       mode:
         required: true
         type: choice
-        options: [VERIFY_EXISTING, SUBMIT_ABSENT_ONCE, PREPARE_NATIVE_CPU]
-        description: Hosted retained pair or source-only native ZIP build/index (no Azure deployment).
+        options: [PREPARE_CONTAINER_CPU]
+        description: Hosted retained pair or source-only CPU OCI build/index (no Azure deployment).
       reviewed_main_sha:
         required: true
         type: string
@@ -24,7 +29,7 @@ on:
         type: string
         default: "46372132782"
       f4_worker_release_run_id:
-        description: Existing protected F4 native CPU release with active-package receipt; required for hosted modes only.
+        description: Reserved for protected container release receipt after the hosted migration gate is implemented.
         required: false
         type: string
         default: ""
@@ -35,13 +40,13 @@ concurrency:
   group: rgai-dev-live-canary
   cancel-in-progress: false
 jobs:
-  native-cpu-candidate:
+  container-cpu-candidate:
     if: >-
       github.repository == 'saifsiddiqui59/RetailGrowthAI' &&
       ((github.event_name == 'pull_request' &&
         github.event.pull_request.head.repo.full_name == github.repository) ||
        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
-        inputs.mode == 'PREPARE_NATIVE_CPU'))
+        inputs.mode == 'PREPARE_CONTAINER_CPU'))
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:
@@ -98,7 +103,7 @@ jobs:
           "$RUNNER_TEMP/f4cpu-media-bin/ffmpeg" -hide_banner -encoders | grep -Eq 'libx264([[:space:]]|$)'
           "$RUNNER_TEMP/f4cpu-media-bin/ffmpeg" -hide_banner -encoders | grep -Eq '[[:space:]]aac([[:space:]]|$)'
           "$RUNNER_TEMP/f4cpu-media-bin/ffmpeg" -hide_banner -filters | grep -Eq '[[:space:]]drawtext[[:space:]]'
-      - name: Build exact sealed F4 CPU artifact with pinned dependencies
+      - name: Stage exact F4 runtime directly into OCI build context
         shell: bash
         run: |
           set -euo pipefail
@@ -106,6 +111,7 @@ jobs:
           python3 video-engine/hyperframes/lock_guard.py \
             --lock video-engine/hyperframes/package-lock.json \
             --report "$RUNNER_TEMP/f4cpu-lock.json"
+          export PUPPETEER_CACHE_DIR="$RUNNER_TEMP/f4-oci-browser"
           timeout --signal=TERM --kill-after=10s 180s \
             npm ci --prefix video-engine/hyperframes --no-audit --no-fund
           timeout --signal=TERM --kill-after=10s 180s \
@@ -114,39 +120,51 @@ jobs:
           uv venv "$RUNNER_TEMP/f4cpu-venv" --python 3.11
           uv pip install --python "$RUNNER_TEMP/f4cpu-venv/bin/python" \
             --requirement azure-functions/campaign-api/requirements.txt
-          py="$RUNNER_TEMP/f4cpu-venv/bin/python"
-          deps="$RUNNER_TEMP/f4cpu-venv/lib/python3.11/site-packages"
-          "$py" scripts/deploy/package_feature4_cpu.py --build \
-            --node "$(command -v node)" \
-            --ffmpeg "$(command -v ffmpeg)" \
+          "$RUNNER_TEMP/f4cpu-venv/bin/python" scripts/deploy/stage_feature4_cpu_container.py \
+            --destination "$RUNNER_TEMP/f4-oci-context" \
+            --node "$(command -v node)" --ffmpeg "$(command -v ffmpeg)" \
             --ffprobe "$(command -v ffprobe)" \
-            --python-site-packages "$deps" \
-            --puppeteer-cache "$HOME/.cache/puppeteer" \
-            --output "$RUNNER_TEMP/rgai-f4cpu-sealed-private-worker.zip"
-          "$py" scripts/deploy/verify_feature4_cpu_release.py \
-            --zip "$RUNNER_TEMP/rgai-f4cpu-sealed-private-worker.zip" \
-            > "$RUNNER_TEMP/f4cpu-zip-verification.json"
-          # Import the SAME sealed ZIP in isolated Python -S mode, with
-          # synthetic OFF and ON worker flags and ZERO service credentials.
-          # Do not deploy a package whose three private triggers cannot load.
-          "$py" scripts/deploy/probe_feature4_cpu_native_index.py \
-            --zip "$RUNNER_TEMP/rgai-f4cpu-sealed-private-worker.zip"
-          "$py" scripts/deploy/verify_feature4_cpu_candidate.py \
-            --zip "$RUNNER_TEMP/rgai-f4cpu-sealed-private-worker.zip" \
-            --source-sha "$GITHUB_SHA" \
-            --output "$RUNNER_TEMP/f4-native-candidate.json"
-          rm -f "$RUNNER_TEMP/rgai-f4cpu-sealed-private-worker.zip"
-          # No archive artifact uploads or public/private source copying.
-          echo 'PASS: current-source F4 CPU candidate sealed and import-indexed; NOT deployed' >> "$GITHUB_STEP_SUMMARY"
-      - name: Retain small source-only candidate evidence (never active release)
+            --python-packages "$RUNNER_TEMP/f4cpu-venv/lib/python3.11/site-packages" \
+            --browser-cache "$PUPPETEER_CACHE_DIR"
+      - name: Build CPU-only OCI image from exact resolved Functions base
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=mcr.microsoft.com/azure-functions/python:4-python3.11
+          docker pull --platform linux/amd64 "$base"
+          pinned="$(docker image inspect "$base" --format '{{index .RepoDigests 0}}')"
+          [[ "$pinned" =~ ^mcr\.microsoft\.com/azure-functions/python@sha256:[a-f0-9]{64}$ ]]
+          printf '%s\n' "$pinned" > "$RUNNER_TEMP/f4-oci-base.txt"
+          docker build --platform linux/amd64 \
+            --build-arg FUNCTIONS_BASE="$pinned" --build-arg SOURCE_SHA="$GITHUB_SHA" \
+            --tag rgai-f4cpu-candidate:local "$RUNNER_TEMP/f4-oci-context"
+      - name: Prove actual image imports zero OFF and exactly three ON triggers
+        shell: bash
+        run: |
+          set -euo pipefail
+          image=rgai-f4cpu-candidate:local
+          test "$(docker image inspect "$image" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')" = "$GITHUB_SHA"
+          for flag in false true; do
+            timeout --signal=TERM --kill-after=10s 180s docker run --rm --network none \
+              --entrypoint python3 -e RETAIL_FEATURE4_CPU_WORKER_ENABLED="$flag" \
+              "$image" -S /opt/rgai/probe_feature4_cpu_container.py
+          done
+          id="$(docker image inspect "$image" --format '{{.Id}}')"
+          [[ "$id" =~ ^sha256:[a-f0-9]{64}$ ]]
+          jq -n --arg source "$GITHUB_SHA" --arg id "$id" \
+            --arg base "$(cat "$RUNNER_TEMP/f4-oci-base.txt")" \
+            '{kind:"F4_CPU_OCI_SOURCE_CANDIDATE_NOT_RELEASE",source_sha:$source,local_image_id:$id,base_image:$base,cpu_only:true,index_off:0,index_on:3,deployed:false,active_image_verified:false}' \
+            > "$RUNNER_TEMP/f4-oci-candidate.json"
+          echo 'PASS: F4 CPU OCI candidate verified locally; not published or deployed' >> "$GITHUB_STEP_SUMMARY"
+      - name: Retain small source-only container candidate evidence
         uses: actions/upload-artifact@v4
         with:
-          name: f4-native-cpu-candidate-${{ github.run_id }}
-          path: ${{ runner.temp }}/f4-native-candidate.json
+          name: f4-oci-cpu-candidate-${{ github.run_id }}
+          path: ${{ runner.temp }}/f4-oci-candidate.json
           retention-days: 3
           if-no-files-found: error
   task6:
-    if: github.repository == 'saifsiddiqui59/RetailGrowthAI' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.mode != 'PREPARE_NATIVE_CPU'
+    if: github.repository == 'saifsiddiqui59/RetailGrowthAI' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.mode != 'PREPARE_CONTAINER_CPU'
     environment: dev
     runs-on: ubuntu-24.04
     timeout-minutes: 60
