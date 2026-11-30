@@ -19,7 +19,7 @@ class NativeIdleRelease(unittest.TestCase):
         self.env={"GITHUB_ACTIONS":"true","GITHUB_REPOSITORY":r.REPO,
                   "GITHUB_REF":"refs/heads/main","GITHUB_EVENT_NAME":"workflow_dispatch",
                   "GITHUB_RUN_ATTEMPT":"1","GITHUB_RUN_ID":"123","GITHUB_SHA":"a"*40,
-                  "RGAI_REVIEWED_MAIN_SHA":"a"*40","RGAI_F4_RELEASE_CONFIRM":r.CONFIRM,
+                  "RGAI_REVIEWED_MAIN_SHA":"a"*40,"RGAI_F4_RELEASE_CONFIRM":r.CONFIRM,
                   "RGAI_F4_PREVIOUS_SHA":"b"*64}
         flags={"retail_supabase_url":r.DB,"retail_supabase_service_role_key":self.key,
                "retail_storage":"DefaultEndpointsProtocol=https;AccountName="+r.STORAGE+
