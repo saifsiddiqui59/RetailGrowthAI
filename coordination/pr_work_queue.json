@@ -166,14 +166,14 @@
       "claim": {
         "owner": "manual-f3-release-20261130",
         "head_sha": "aa2ed3f4e055237e848f98befeea24c437b32076",
-        "claimed_at": "2026-11-30T19:59:00.000Z",
-        "expires_at": "2026-11-30T21:29:00.000Z"
+        "claimed_at": "2026-11-30T21:15:34.000Z",
+        "expires_at": "2026-11-30T22:45:34.000Z"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1237",
       "checkpoint": {
         "owner": "manual-f3-release-20261130",
-        "ci": "4fc91c89 mandatory 46504012064 4/4; consolidated 46504012028 8/8, protected jobs skipped; same 18 candidate blobs reconciled latest main at aa2ed3f4",
-        "next_action": "Exact new-head CI then serialized source merge, fresh main CI and protected combined release; no GPU",
+        "ci": "aa2ed3f4: exact mandatory 46513043748 4/4; consolidated 46513043616 8/8; latest main c28ddb73 46513691440 success; unrelated Y1 commit only",
+        "next_action": "Owner-authorized source merge under solo maintainer policy; database-only protected workflow after main CI; defer registry publication to Y1 GHCR",
         "feature_done": false
       }
     },
