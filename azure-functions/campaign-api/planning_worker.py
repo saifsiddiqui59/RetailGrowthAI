@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 from uuid import UUID
 
-from ai_agents.providers import AzureFoundryProvider, MockFoundryProvider
+from ai_agents.providers import AzureFoundryProvider, MockFoundryProvider, FoundryUnavailable
 from ai_agents.reviewer import review_campaign
 from ai_agents.schemas import CampaignBrief, validate_campaign
 from tenant_store import StorageUnavailable
@@ -52,20 +52,32 @@ def process_campaign(campaign_id, admin, *, mock_enabled=False, provider=None, s
         return "DENIED"
     if provider is None and retained_fixture_enabled:
         # Explicitly enabled DEV-only test lane. Never construct a paid provider
-        # for a candidate fixture, including a failed verification.
+        # for a candidate fixture, including a failed verification. The retained
+        # flag alone authorizes this exact test lane; global mock can stay OFF.
         if getattr(admin, "origin", None) != DEV_FIXTURE_ORIGIN:
             admin.fail(row, "FIXTURE_PLANNER_SCOPE_DENIED", permanent=True)
             return "DENIED"
         if retained_fixture_candidate(row):
-            if not mock_enabled or not admin.retained_fixture_verified(row):
+            if not admin.retained_fixture_verified(row):
                 admin.fail(row, "FIXTURE_PLANNER_SCOPE_DENIED", permanent=True)
                 worker_span("planning.denied", "DENIED")
                 return "DENIED"
             provider = MockFoundryProvider()
+    metered_live = False
     if provider is None:
         live = AzureFoundryProvider()
         if live.configured:
+            # Existing credentials alone must never enable unmetered model
+            # calls on a newly migrated host. Fixture path above stays free.
+            from feature2_ai_budget_store import MeteredCampaignTransport
+            try:
+                live._transport = MeteredCampaignTransport(live, admin, row, os.environ)
+            except (ValueError, TypeError, AttributeError, FoundryUnavailable):
+                admin.fail(row, "FOUNDRY_COST_GUARD_NOT_CONFIGURED", permanent=True)
+                worker_span("planning.unconfigured", "UNCONFIGURED")
+                return "UNCONFIGURED"
             provider = live
+            metered_live = True
         elif mock_enabled:
             provider = MockFoundryProvider()
         else:
@@ -84,7 +96,16 @@ def process_campaign(campaign_id, admin, *, mock_enabled=False, provider=None, s
             "media_asset_ids": row["media_asset_ids"], "offer": row["offer"],
         })
         generator = provider
-        campaign = generator.generate(request, campaign_id=cid)
+        try:
+            campaign = generator.generate(request, campaign_id=cid)
+        except FoundryUnavailable:
+            if not metered_live:
+                raise
+            # Paid transport may already have been billed; never requeue a
+            # model call after an uncertain response or reservation denial.
+            admin.fail(row, "FOUNDRY_METERED_CALL_DENIED_OR_UNCERTAIN", permanent=True)
+            worker_span("planning.failed", "FAILED")
+            return "FAILED"
         validate_campaign(campaign, expected_count=request.duration_days)
         if campaign["id"] != cid or campaign["shop_id"] != request.shop_id:
             raise ValueError("provider returned foreign campaign")

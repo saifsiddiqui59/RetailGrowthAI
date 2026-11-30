@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { drawPoster, POSTER_SIZES, POSTER_TEMPLATES } from './poster-canvas.mjs'
 import { validateSignedVideoUrl } from '../campaigns/campaign-api.mjs'
 import './PosterStudio.css'
+import ActionCreditEstimate from '../subscription/ActionCreditEstimate.jsx'
 import Feature3StudioPanel from './Feature3StudioPanel.jsx'
 import Feature3SecureDraftWorkspace from './Feature3SecureDraftWorkspace.jsx'
 import { feature3ContextKey } from './feature3-context.mjs'
@@ -11,7 +12,7 @@ const SUPPORTED = new Set(['image/jpeg', 'image/png', 'image/webp'])
 
 export default function PosterStudio({ day, businessName = 'Your business', api = null,
   campaignId = '', persisted = false, authorizedAssets = [], supabaseOrigin = '', onSelected = null,
-  approvedModels = [], authenticatedModelImageMap = {}, feature3Api = null }) {
+  approvedModels = [], authenticatedModelImageMap = {}, feature3Api = null, creditClient = null, creditActorId = null }) {
   const canvas = useRef(null)
   const [brand, setBrand] = useState(businessName || 'Your business')
   const [template, setTemplate] = useState('editorial')
@@ -351,6 +352,7 @@ export default function PosterStudio({ day, businessName = 'Your business', api 
             <button className="rg-button rg-secondary" type="button"
               disabled={!persisted || remoteBusy || !rights || !allowedSources.includes(sourceAssetId)}
               onClick={saveCloudDraft}>Save design privately</button>
+            {persisted && creditActorId && <ActionCreditEstimate key={creditActorId+':'+day.shop_id+':poster'} client={creditClient} shopId={day.shop_id} operation="poster" label="cloud poster" />}
             <button className="rg-button rg-secondary" type="button"
               disabled={!remoteDraft || remoteBusy}
               onClick={startCloudRender}>Generate cloud PNG</button>

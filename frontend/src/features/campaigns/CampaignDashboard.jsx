@@ -7,6 +7,7 @@ import {
   serializeDraftDay, timelineErrors, updateCampaignDay, updateScene, withAuthorizedMedia,
 } from './campaign-model.mjs'
 import PosterStudio from '../creative/PosterStudio.jsx'
+import ActionCreditEstimate from '../subscription/ActionCreditEstimate.jsx'
 import Feature3PosterHost from '../creative/Feature3PosterHost.jsx'
 import './CampaignDashboard.css'
 
@@ -619,6 +620,7 @@ export default function CampaignDashboard() {
           setAssetIds(current => current.includes(asset.id) || current.length >= 21
             ? current : [...current, asset.id])
         }} />}
+      {live && <ActionCreditEstimate key={user.id+':'+shopId+':campaign'} client={client} shopId={shopId} operation="campaign" label="campaign" />}
       <CampaignPrompt key={shopId || 'demo'} campaign={campaign} live={live}
         liveShopId={shopId} liveAssetIds={assetIds} onRequest={submitLive} />
       {live && <p role="status" className="rg-subtle">{GENERATION_MODE === 'foundry'
@@ -678,6 +680,7 @@ export default function CampaignDashboard() {
               </div>
               <ReelPreview day={day} />
             </div>}
+        {loaded && <ActionCreditEstimate key={user.id+':'+shopId+':render'} client={client} shopId={shopId} operation="render" label="Reel" />}
         <RenderStatus day={day} valid={storyErrors.length === 0} live={loaded} dirty={changed || savingDay}
           job={renderJob} onRender={startRender} onDownload={downloadRender} />
       </section>
@@ -685,7 +688,7 @@ export default function CampaignDashboard() {
         <Feature3PosterHost client={client} shopId={shopId}>
         <PosterStudio key={shopId || 'demo'} day={day}
           businessName={shops.find(shop => shop.id === shopId)?.name || 'Your business'}
-          api={api} campaignId={campaignId} authorizedAssets={assets}
+          api={api} campaignId={campaignId} authorizedAssets={assets} creditClient={client} creditActorId={user?.id}
           persisted={Boolean(loaded && !changed && !savingDay)}
           supabaseOrigin={import.meta.env?.VITE_SUPABASE_URL || ''}
           onSelected={async () => {

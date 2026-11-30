@@ -28,6 +28,8 @@ except ImportError:
     resource = None
 
 _MODEL_FILES = ("config.json", "model.bin", "tokenizer.json")
+_OPTIONAL_MODEL_FILES = ("preprocessor_config.json", "vocabulary.json", "vocab.json",
+                         "tokenizer_config.json", "generation_config.json")
 _APPROVED_MODEL_REVISION = "536b0662742c02347bc0e980a01041f333bce120"
 _SHA = re.compile(r"^[a-f0-9]{64}$")
 _LANG = re.compile(r"^[a-z]{2,3}$")
@@ -52,12 +54,38 @@ def _regular_file(path: Path, *, max_size: int | None = None) -> None:
            "Untrusted, empty or excessive ASR file")
 
 
-def _sha256_file(path: Path) -> str:
+def _identity(st):
+    return (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
+
+
+def _sha256_file(path: Path, *, max_size: int = 1024 * 1024 * 1024) -> str:
+    """Hash bounded regular bytes, refusing links and changes while reading."""
     digest = hashlib.sha256()
-    with path.open("rb") as source:
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) |
+                 getattr(os, "O_NONBLOCK", 0))
+    with os.fdopen(fd, "rb") as source:
+        before = os.fstat(source.fileno())
+        _check(stat.S_ISREG(before.st_mode) and 0 < before.st_size <= max_size,
+               "Unsafe or excessive ASR file")
+        size = 0
         while part := source.read(1024 * 1024):
+            size += len(part)
+            _check(size <= before.st_size, "ASR file grew during hashing")
             digest.update(part)
+        after = os.fstat(source.fileno())
+        live = path.lstat()
+        _check(size == before.st_size and stat.S_ISREG(live.st_mode) and
+               _identity(before) == _identity(after) == _identity(live),
+               "ASR file changed while hashing")
     return digest.hexdigest()
+
+
+def _unique_json_pairs(pairs):
+    result = {}
+    for key, value in pairs:
+        _check(key not in result, "Duplicate model manifest key")
+        result[key] = value
+    return result
 
 
 def validate_local_model(model_dir: str, manifest_path: str) -> dict:
@@ -69,7 +97,13 @@ def validate_local_model(model_dir: str, manifest_path: str) -> dict:
     _check(model.is_dir() and not model.is_symlink(),
            "Preapproved local model directory unavailable")
     _regular_file(manifest, max_size=64 * 1024)
-    data = json.loads(manifest.read_text(encoding="utf-8"))
+    manifest_sha = _sha256_file(manifest, max_size=64 * 1024)
+    with manifest.open("rb") as reader:
+        raw = reader.read(64 * 1024 + 1)
+    _check(len(raw) <= 64 * 1024 and
+           hashlib.sha256(raw).hexdigest() == manifest_sha,
+           "Model manifest changed before parsing")
+    data = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_json_pairs)
     _check(isinstance(data, dict) and
            data.get("version") == "feature7_faster_whisper_model_manifest_v1" and
            data.get("commercial_rights_reviewed") is True and
@@ -79,8 +113,12 @@ def validate_local_model(model_dir: str, manifest_path: str) -> dict:
            isinstance(data.get("files"), dict),
            "Operator-reviewed pinned model provenance required")
     hashes = data["files"]
-    _check(set(hashes) >= set(_MODEL_FILES) and len(hashes) <= 8,
+    names = set(hashes)
+    _check(set(_MODEL_FILES) <= names <= set(_MODEL_FILES + _OPTIONAL_MODEL_FILES)
+           and len(names) <= 8,
            "Incomplete or excessive approved model file inventory")
+    _check({item.name for item in model.iterdir()} == names,
+           "Unmanifested or missing model directory file")
     for name, expected in hashes.items():
         _check(re.fullmatch(r"[A-Za-z0-9_.-]{1,100}", name) is not None and
                isinstance(expected, str) and _SHA.fullmatch(expected) is not None,
@@ -89,9 +127,15 @@ def validate_local_model(model_dir: str, manifest_path: str) -> dict:
         _regular_file(file_path, max_size=1024 * 1024 * 1024)
         _check(_sha256_file(file_path) == expected,
                "Pinned local model weights/tokenizer integrity mismatch")
+    _check({item.name for item in model.iterdir()} == names and
+           _sha256_file(manifest, max_size=64 * 1024) == manifest_sha,
+           "Model inventory or manifest changed during validation")
     return {"model_project": data["model_project"],
             "model_revision": data["model_revision"],
-            "model_bin_sha256": hashes["model.bin"]}
+            "model_bin_sha256": hashes["model.bin"],
+            "model_manifest_sha256": manifest_sha,
+            "model_inventory_sha256": hashlib.sha256(json.dumps(
+                hashes, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()}
 
 
 def normalize_actual_words(segments, *, audio_duration: float) -> list[dict]:
@@ -133,9 +177,12 @@ def infer_audio(*, wav_path: str, model_dir: str, manifest_path: str,
                 threads: int = 2) -> dict:
     _check(os.environ.get("HF_HUB_OFFLINE") == "1" and
            os.environ.get("TRANSFORMERS_OFFLINE") == "1" and
-           os.environ.get("CUDA_VISIBLE_DEVICES") == "",
+           os.environ.get("CUDA_VISIBLE_DEVICES") == "" and
+           all(os.environ.get(flag, "0") == "0" for flag in (
+               "FEATURE7_GPU_ENABLED", "FEATURE7_ALLOW_PAID_INFERENCE",
+               "FEATURE7_NETWORK_MODELS", "FEATURE7_ENABLE_REMOTE_PROVIDER")),
            "Offline/CPU-only worker policy missing")
-    _check(isinstance(threads, int) and 1 <= threads <= 4,
+    _check(type(threads) is int and 1 <= threads <= 4,
            "Invalid CPU worker concurrency")
     _check(language is None or
            (_LANG.fullmatch(language) is not None and
@@ -149,7 +196,7 @@ def infer_audio(*, wav_path: str, model_dir: str, manifest_path: str,
     _check(source.suffix.lower() == ".wav", "Only private 16 kHz WAV input")
     # Actual SHA-256 of original private, locally staged audio. No transcript
     # produced by a replaced source may be counted in real CPU benchmarks.
-    input_sha = _sha256_file(source)
+    input_sha = _sha256_file(source, max_size=32 * 1024 * 1024)
     provenance = validate_local_model(model_dir, manifest_path)
     # This is actual upstream code, not a simulated transcription engine.
     # Local *absolute* model path + local_files_only=True prevents downloads.
@@ -178,7 +225,7 @@ def infer_audio(*, wav_path: str, model_dir: str, manifest_path: str,
     peak_rss_bytes = int(peak_rss * rss_unit) if peak_rss is not None else None
     memory_baseline_bytes = (int(initial_rss * rss_unit)
                              if initial_rss is not None else None)
-    _check(_sha256_file(source) == input_sha,
+    _check(_sha256_file(source, max_size=32 * 1024 * 1024) == input_sha,
            "Original staged WAV mutated during CPU inference")
     _check(validate_local_model(model_dir, manifest_path) == provenance,
            "ASR checkpoint changed during inference")
@@ -196,6 +243,8 @@ def infer_audio(*, wav_path: str, model_dir: str, manifest_path: str,
         "model_project": provenance["model_project"],
         "model_revision": provenance["model_revision"],
         "model_bin_sha256": provenance["model_bin_sha256"],
+        "model_manifest_sha256": provenance["model_manifest_sha256"],
+        "model_inventory_sha256": provenance["model_inventory_sha256"],
         "language": reported_language,
         "source_audio_duration_seconds": audio_duration,
         "verified_input_sha256": input_sha,

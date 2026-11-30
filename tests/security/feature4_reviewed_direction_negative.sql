@@ -4,7 +4,17 @@
 \set ON_ERROR_STOP on
 -- Only disposable isolated CI loads this candidate; the main migration inventory
 -- and protected Feature3/DEV migration gates must NOT change.
+-- Reuse an already staged, complete schema in disposable CI, never skip tests.
+select to_regclass('public.feature4_creative_plans') is null as feature4_plans_missing \gset
+\if :feature4_plans_missing
 \i supabase/candidates/feature4_reviewed_cpu_plans_20261121.sql
+\endif
+do $$ begin
+ if to_regclass('public.feature4_creative_plans') is null
+    or to_regprocedure('public.feature4_review_cpu_plan(uuid,text)') is null
+    or to_regprocedure('public.feature4_revoke_cpu_plan(uuid)') is null
+ then raise exception 'Incomplete F4 plan fixture'; end if;
+end $$;
 begin;
 insert into auth.users(id,instance_id,aud,role,email,encrypted_password,created_at,updated_at)
 values

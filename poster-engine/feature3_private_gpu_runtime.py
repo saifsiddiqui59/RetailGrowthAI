@@ -38,11 +38,14 @@ class Feature3PrivateGPUWorker:
     re-evaluate actual shop subscription, approved model/garment rights,
     current revisions and revoked/foreign sources at EVERY call. Do not
     replace this with caller-supplied metadata or static True in production.
+    For VTON, read_try_on_reference(shop, job, token) must retrieve the
+    immutable job-pinned manifest and trusted private readers from the server.
+    Without this callback VTON fails before claiming or running a provider.
     """
 
     def __init__(self, *, provider, service, supabase_origin, backend_secret,
                  current_rights, resolve_private_inputs, trusted_meter_usd,
-                 storage_transport=None):
+                 storage_transport=None, read_try_on_reference=None):
         required = ("claim", "read_prepaid_reservation",
                     "commit_private_output", "finish")
         if not all(callable(getattr(service, method, None)) for method in required):
@@ -75,6 +78,7 @@ class Feature3PrivateGPUWorker:
             register_private_output=self.registrar,
             trusted_meter_usd=trusted_meter_usd,
             finish_rpc=service.finish,
+            read_try_on_reference=read_try_on_reference,
         )
 
     def _validate_claim(self, shop, job, attempt, token, sources, digest):

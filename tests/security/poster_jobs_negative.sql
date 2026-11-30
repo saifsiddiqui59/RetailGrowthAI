@@ -1,6 +1,11 @@
 -- Disposable CI-only role/rights regression for poster draft metadata.
 -- Every write is transactionally rolled back. Never run against hosted DEV.
 \set ON_ERROR_STOP on
+-- Stage the reviewed credit candidate in disposable PostgreSQL only.
+select to_regclass('retail_private.credit_controls') is null as credit_candidate_missing \gset
+\if :credit_candidate_missing
+\ir ../../supabase/candidates/feature1_credit_pilot_20261129.sql
+\endif
 begin;
 
 insert into auth.users(id,instance_id,aud,role,email,encrypted_password,created_at,updated_at)
@@ -55,6 +60,9 @@ insert into public.campaign_days(
 '{"caption":"A new wardrobe","banner_asset_id":null,"reel":{"duration_seconds":30,"aspect_ratio":"9:16","storyboard":[{"asset_id":"55555555-5555-4555-8555-555555555555","overlay_text":"New season","start_seconds":0,"duration_seconds":30}],"music_asset_id":null,"cta":"Shop now"}}'::jsonb
 );
 
+-- Credit opt-in after the legacy campaign fixture: only this new poster is metered.
+insert into retail_private.credit_controls(shop_id,enabled)
+ values('33333333-3333-4333-8333-333333333333',true);
 set local role authenticated;
 select set_config('request.jwt.claim.role','authenticated',true);
 select set_config('request.jwt.claim.sub','11111111-1111-4111-8111-111111111111',true);
@@ -75,6 +83,8 @@ begin
    raise exception 'non-idempotent poster queue intent'; end if;
  if (select count(*) from public.poster_jobs where poster_id=pid) <> 1 then
    raise exception 'poster job/outbox not atomically persisted'; end if;
+ if (public.retail_credit_owner_summary('33333333-3333-4333-8333-333333333333')->>'balance')::integer is distinct from 95 then
+   raise exception 'poster credit reservation is missing or duplicated'; end if;
  -- Reject browser-crafted terminal states even for the legitimate owner.
  begin
    update public.poster_jobs set status='SUCCEEDED' where id=jid;
@@ -141,6 +151,9 @@ begin
    or (select status from public.poster_drafts where id=poster)<>'READY'
    or (select count(*) from public.media_assets where object_path=path)<>1 then
      raise exception 'poster completion was not one-shot'; end if;
+ if not exists(select 1 from retail_private.credit_reservations
+   where shop_id='33333333-3333-4333-8333-333333333333' and job_id=jid and operation='poster'
+     and amount=5 and state='CHARGED') then raise exception 'poster credit not settled'; end if;
 end $$;
 
 rollback;

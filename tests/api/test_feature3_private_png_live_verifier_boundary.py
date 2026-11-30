@@ -15,6 +15,17 @@ ORIGIN = "https://synthetic-dev-project.supabase.co"
 KEY = "sb_publishable_synthetic_test_only_12345"
 
 
+def fixture_receipt(shop_id, job_id, raw):
+    # Keep the real receipt shape while isolating JWT framing and byte bounds.
+    # Invalid mutable/lazy values remain invalid, never coerced to bytes.
+    from hashlib import sha256
+    return dict(shop_id=shop_id, job_id=job_id,
+                media_asset_id="11111111-1111-4111-8111-111111111111",
+                image_sha256=sha256(raw).hexdigest() if type(raw) is bytes else "a"*64,
+                mime_type="image/png", image_bytes=raw, private=True,
+                signed_url_issued=False, approved_model=False, publish_approved=False)
+
+
 def compose(**kwargs):
     return build_private_png_reader_factory(
         supabase_origin=ORIGIN,
@@ -139,7 +150,7 @@ class LiveVerifierBoundaryTests(unittest.TestCase):
 
             def read(self, **kwargs):
                 calls.append("read")
-                return b"synthetic-only" * 10
+                return fixture_receipt(kwargs["shop_id"], kwargs["job_id"], b"synthetic-only" * 10)
 
         with patch("feature3_private_png_runtime.TenantStore") as store, patch(
                 "feature3_private_png_runtime.Feature3RevocablePNGReader",
@@ -162,7 +173,7 @@ class LiveVerifierBoundaryTests(unittest.TestCase):
             # Framing alone never authorizes bytes; the real verifier and
             # downstream reader still own cryptographic/tenant checks.
             self.assertEqual(scoped.read(user_token="eyJhbGciOiJSUzI1NiIsImtpZCI6InRlc3QifQ.e30.c2ln",
-                                         shop_id=shop, job_id=job), b"synthetic-only" * 10)
+                                         shop_id=shop, job_id=job), fixture_receipt(shop, job, b"synthetic-only" * 10))
             self.assertEqual(calls, ["construct", "read"])
 
     def test_live_route_rejects_untrusted_jose_header_before_backend_io(self):
@@ -179,7 +190,7 @@ class LiveVerifierBoundaryTests(unittest.TestCase):
 
             def read(self, **kwargs):
                 calls.append("read")
-                return b"synthetic-only" * 10
+                return fixture_receipt(kwargs["shop_id"], kwargs["job_id"], b"synthetic-only" * 10)
 
         def token(header):
             raw = json.dumps(header, separators=(",", ":")).encode()
@@ -211,7 +222,7 @@ class LiveVerifierBoundaryTests(unittest.TestCase):
             self.assertEqual(calls, [])
             self.assertEqual(scoped.read(
                 user_token=token({"alg": "RS256", "kid": "test"}),
-                shop_id=shop, job_id=job), b"synthetic-only" * 10)
+                shop_id=shop, job_id=job), fixture_receipt(shop, job, b"synthetic-only" * 10))
             self.assertEqual(calls, ["read"])
 
     def test_duplicate_jose_header_fields_fail_before_backend_access(self):
@@ -227,7 +238,7 @@ class LiveVerifierBoundaryTests(unittest.TestCase):
 
             def read(self, **kwargs):
                 calls.append("read")
-                return b"synthetic-only" * 10
+                return fixture_receipt(kwargs["shop_id"], kwargs["job_id"], b"synthetic-only" * 10)
 
         verifier = SupabaseJWTVerifier(ORIGIN)
         with patch("feature3_private_png_runtime.TenantStore") as store, patch(
@@ -261,7 +272,7 @@ class LiveVerifierBoundaryTests(unittest.TestCase):
 
             def read(self, **kwargs):
                 calls.append("read")
-                return candidate[0]
+                return fixture_receipt(kwargs["shop_id"], kwargs["job_id"], candidate[0])
 
         class BytesSubclass(bytes):
             pass
@@ -284,7 +295,7 @@ class LiveVerifierBoundaryTests(unittest.TestCase):
             candidate[0] = b"synthetic-only" * 10
             self.assertEqual(
                 scoped.read(user_token="eyJhbGciOiJSUzI1NiIsImtpZCI6InRlc3QifQ.e30.c2ln", shop_id=shop, job_id=job),
-                b"synthetic-only" * 10)
+                fixture_receipt(shop, job, b"synthetic-only" * 10))
         self.assertEqual(len(calls), 7)
 
     def test_live_reader_denies_bytes_if_store_rotates_during_backend_read(self):
@@ -299,6 +310,10 @@ class LiveVerifierBoundaryTests(unittest.TestCase):
             origin = ORIGIN
             key = KEY
 
+            def member(self, *args): raise AssertionError("Unexpected RLS read")
+            def feature3_gpu_job(self, *args): raise AssertionError("Unexpected RLS read")
+            def feature3_generated_asset(self, *args): raise AssertionError("Unexpected RLS read")
+
         store = MutableStore()
 
         class MutatingReader:
@@ -308,7 +323,7 @@ class LiveVerifierBoundaryTests(unittest.TestCase):
             def read(self, **kwargs):
                 calls.append("read")
                 store.origin = "https://foreign-project.supabase.co"
-                return b"synthetic-private-png-bytes" * 5
+                return fixture_receipt(kwargs["shop_id"], kwargs["job_id"], b"synthetic-private-png-bytes" * 5)
 
         with patch("feature3_private_png_runtime.TenantStore", return_value=store), patch(
                 "feature3_private_png_runtime.Feature3RevocablePNGReader",
@@ -335,7 +350,7 @@ class LiveVerifierBoundaryTests(unittest.TestCase):
                 calls.append("read")
                 verifier.client = PyJWKClient(
                     ORIGIN + "/auth/v1/.well-known/jwks.json")
-                return b"synthetic-private-png-bytes"
+                return fixture_receipt(kwargs["shop_id"], kwargs["job_id"], b"synthetic-private-png-bytes" * 5)
 
         with patch("feature3_private_png_runtime.TenantStore") as store, patch(
                 "feature3_private_png_runtime.Feature3RevocablePNGReader",
@@ -361,7 +376,7 @@ class LiveVerifierBoundaryTests(unittest.TestCase):
                 pass
 
             def read(self, **kwargs):
-                return payload[0]
+                return fixture_receipt(kwargs["shop_id"], kwargs["job_id"], payload[0])
 
         with patch("feature3_private_png_runtime.TenantStore") as store, patch(
                 "feature3_private_png_runtime.Feature3RevocablePNGReader",
@@ -381,7 +396,7 @@ class LiveVerifierBoundaryTests(unittest.TestCase):
                 with self.subTest(size=size):
                     self.assertEqual(
                         len(scoped.read(user_token="eyJhbGciOiJSUzI1NiIsImtpZCI6InRlc3QifQ.e30.c2ln",
-                                        shop_id=shop, job_id=job)), size)
+                                        shop_id=shop, job_id=job)["image_bytes"]), size)
 
     def test_ambiguous_or_nonobject_jwt_claims_denied_before_private_read(self):
         # Synthetic JWS framing only: the real verifier still owns signature,
@@ -397,7 +412,7 @@ class LiveVerifierBoundaryTests(unittest.TestCase):
 
             def read(self, **kwargs):
                 calls.append("read")
-                return b"synthetic-only" * 10
+                return fixture_receipt(kwargs["shop_id"], kwargs["job_id"], b"synthetic-only" * 10)
 
         def segment(raw):
             return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
@@ -427,7 +442,7 @@ class LiveVerifierBoundaryTests(unittest.TestCase):
             result = scoped.read(
                 user_token=header + "." + segment(b'{"sub":"synthetic"}') + ".c2ln",
                 shop_id=shop, job_id=job)
-            self.assertEqual(result, b"synthetic-only" * 10)
+            self.assertEqual(result, fixture_receipt(shop, job, b"synthetic-only" * 10))
             self.assertEqual(calls, ["read"])
 
     def test_nonfinite_json_constants_denied_before_private_backend(self):
@@ -444,7 +459,7 @@ class LiveVerifierBoundaryTests(unittest.TestCase):
 
             def read(self, **kwargs):
                 calls.append("read")
-                return b"synthetic-only" * 10
+                return fixture_receipt(kwargs["shop_id"], kwargs["job_id"], b"synthetic-only" * 10)
 
         def segment(raw):
             return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
@@ -475,7 +490,7 @@ class LiveVerifierBoundaryTests(unittest.TestCase):
                     user_token=segment(valid_header) + "." +
                                segment(valid_payload) + ".c2ln",
                     shop_id=shop, job_id=job),
-                b"synthetic-only" * 10)
+                fixture_receipt(shop, job, b"synthetic-only" * 10))
             self.assertEqual(calls, ["read"])
 
     def test_injected_isolated_store_retains_synthetic_fixture_support(self):

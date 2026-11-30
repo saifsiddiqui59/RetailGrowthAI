@@ -16,7 +16,6 @@ from time import monotonic
 from uuid import UUID
 
 from ai_providers_v2 import InferenceJob, ProviderBlocked, _verified_png
-from flux_t4_snapshot import verify_reviewed_flux_snapshot
 from gpu_worker_v2 import OfflineFluxKlein4B
 
 MAX_JOB_BYTES = 4096
@@ -82,13 +81,17 @@ def run_one(*, weights, approval, request, output):
     os.environ["TRANSFORMERS_OFFLINE"] = "1"
     os.environ["DIFFUSERS_OFFLINE"] = "1"
     maximum_estimated_compute_usd = _verify_one_shot_budget()
-    manifest = verify_reviewed_flux_snapshot(weights, approval)
-    if manifest.get("weight_shards_sha256_verified") is not True:
-        raise ProviderBlocked("All FLUX shard digests must be verified before GPU billing")
     job = _read_job(Path(request))
+    # The worker verifies every approved shard/config before any CUDA import.
+    # Reuse its receipt rather than hashing the multi-GB snapshot twice.
+    worker = OfflineFluxKlein4B(weights, approval_manifest=approval, height=512, width=512)
+    manifest = worker.snapshot_receipt
+    if (manifest.get("weight_shards_sha256_verified") is not True
+            or manifest.get("configs_sha256_verified") is not True
+            or manifest.get("dependencies_operator_approved") is not True):
+        raise ProviderBlocked("All FLUX shard/config digests must be verified before GPU billing")
     dest = _private_dir(output)
     t0 = monotonic()
-    worker = OfflineFluxKlein4B(weights, height=512, width=512)
     payload = _verified_png(worker(job, {}))
     seconds = monotonic() - t0
     # A mocked Pillow PNG is NOT real inference. Fail closed unless the

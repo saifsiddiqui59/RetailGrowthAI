@@ -10,6 +10,8 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
+import stat
 from pathlib import Path
 import re
 import sys
@@ -18,7 +20,7 @@ import unicodedata
 from faster_whisper_cpu import infer_audio, LocalFasterWhisperError
 
 def tokens(text: str) -> list[str]:
-    if not isinstance(text,str) or not text.strip():
+    if not isinstance(text,str) or not text.strip() or len(text)>65536:
         raise LocalFasterWhisperError("Independent human reference required")
     # Hindi/Marathi combining vowel signs are part of words (\\w splits
     # several Devanagari clusters); preserve Unicode letter/mark/number runs.
@@ -34,9 +36,15 @@ def tokens(text: str) -> list[str]:
     return result
 
 def word_error_rate(reference: str, hypothesis: str) -> dict:
-    ref=tokens(reference); hypo=tokens(hypothesis)
+    ref=tokens(reference)
+    if not isinstance(hypothesis,str):
+        raise LocalFasterWhisperError("Invalid ASR hypothesis")
+    # Silence or punctuation-only recognition is a full deletion, not a missing reference.
+    hypo=tokens(hypothesis) if hypothesis.strip() else []
     if not ref:
         raise LocalFasterWhisperError("Empty human reference words")
+    if len(ref)>3000 or len(hypo)>3000:
+        raise LocalFasterWhisperError("Word-error benchmark exceeds bounded token budget")
     # Standard Levenshtein word substitutions/deletions/insertions.
     earlier=list(range(len(hypo)+1))
     for i, expected in enumerate(ref,1):
@@ -52,6 +60,26 @@ def word_error_rate(reference: str, hypothesis: str) -> dict:
         "word_error_rate":round(earlier[-1]/len(ref),5)
     }
 
+def _checked_bytes(path: Path, limit: int) -> bytes:
+    """Bound a snapshot to a regular, non-linked file and detect replacement."""
+    try:
+        fd=os.open(path,os.O_RDONLY | getattr(os,"O_NOFOLLOW",0) | getattr(os,"O_NONBLOCK",0))
+        with os.fdopen(fd,"rb") as stream:
+            before=os.fstat(stream.fileno())
+            if not stat.S_ISREG(before.st_mode) or not 0 < before.st_size <= limit:
+                raise LocalFasterWhisperError("Unbounded or missing benchmark input")
+            raw=stream.read(limit+1)
+            after=os.fstat(stream.fileno())
+            live=path.lstat()
+            identity=lambda s:(s.st_dev,s.st_ino,s.st_size,s.st_mtime_ns,s.st_ctime_ns)
+            if (len(raw)!=before.st_size or not stat.S_ISREG(live.st_mode)
+                    or identity(before)!=identity(after) or identity(after)!=identity(live)):
+                raise LocalFasterWhisperError("Benchmark input changed during read")
+            return raw
+    except OSError as exc:
+        raise LocalFasterWhisperError("Missing or unreadable benchmark input") from exc
+
+
 def benchmark(*,wav_path: str,expected_sha256: str,
               model_dir: str,manifest_path: str,
               reference_path: str,reference_sha256: str,
@@ -60,23 +88,40 @@ def benchmark(*,wav_path: str,expected_sha256: str,
     if not source.is_file() or source.is_symlink() or \
        not reference.is_file() or reference.is_symlink():
         raise LocalFasterWhisperError("Missing real private WAV or human transcript")
-    if reference.stat().st_size>64*1024 or reference.stat().st_size==0:
-        raise LocalFasterWhisperError("Unbounded or missing human reference")
-    if hashlib.sha256(source.read_bytes()).hexdigest()!=expected_sha256 or \
-       hashlib.sha256(reference.read_bytes()).hexdigest()!=reference_sha256:
+    audio_limit=32*1024*1024
+    reference_limit=64*1024
+    reference_bytes=_checked_bytes(reference,reference_limit)
+    if (hashlib.sha256(_checked_bytes(source,audio_limit)).hexdigest()!=expected_sha256
+            or hashlib.sha256(reference_bytes).hexdigest()!=reference_sha256):
         raise LocalFasterWhisperError("Private audio/human-reference hash mismatch")
+    try:
+        reference_text=reference_bytes.decode("utf-8")
+    except UnicodeError as exc:
+        raise LocalFasterWhisperError("Invalid human reference encoding") from exc
+    if not tokens(reference_text):
+        raise LocalFasterWhisperError("Empty human reference words")
     with tempfile.TemporaryDirectory(prefix="f7-faster-wer-") as folder:
         out=Path(folder)/"model_words.json"
         generated=infer_audio(wav_path=wav_path,model_dir=model_dir,
             manifest_path=manifest_path,output_path=str(out),
             audio_duration=audio_duration,language=language)
-    reference_text=reference.read_text(encoding="utf-8")
+    if (generated.get("verified_input_sha256")!=expected_sha256
+            or hashlib.sha256(_checked_bytes(source,audio_limit)).hexdigest()!=expected_sha256
+            or _checked_bytes(reference,reference_limit)!=reference_bytes):
+        raise LocalFasterWhisperError("Benchmark audio or human reference changed during inference")
     recognized=" ".join(w["word"] for w in generated["segments"][0]["words"])
     scores=word_error_rate(reference_text,recognized)
     return {
         "version":"feature7_faster_whisper_cpu_human_reference_wer_v1",
         "model_revision":generated["model_revision"],
         "model_bin_sha256":generated["model_bin_sha256"],
+        "model_manifest_sha256":generated["model_manifest_sha256"],
+        "model_inventory_sha256":generated["model_inventory_sha256"],
+        "language":generated["language"],
+        "source_audio_duration_seconds":generated["source_audio_duration_seconds"],
+        "actual_decode_wall_seconds":generated["actual_decode_wall_seconds"],
+        "actual_decode_realtime_factor":generated["actual_decode_realtime_factor"],
+        "process_peak_rss_bytes":generated["process_peak_rss_bytes"],
         "audio_sha256":expected_sha256,
         "human_reference_sha256":reference_sha256,
         **scores,

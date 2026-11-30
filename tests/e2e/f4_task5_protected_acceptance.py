@@ -206,24 +206,30 @@ def readiness(*, env):
                 values.get(handoff.STAGE_OWNER) == stage and
                 bool(values.get(handoff.BACKUP)) and bool(old.get(handoff.BACKUP)) and
                 not any(values.get(k) for k in handoff.FOUNDRY) and
-                values.get("RETAIL_FEATURE2_REAL_AI_ENABLED", "false") == "false",
+                all(s.get(flag, "false") == "false" for s in (values, old)
+                    for flag in ("RETAIL_FEATURE2_REAL_AI_ENABLED",
+                                 "RETAIL_ENABLE_METERED_CAMPAIGN_PLANNER")),
                 "LIVE_HANDOFF_MARKERS_OR_ZERO_PAID_SCOPE_UNVERIFIED")
         return values, old
 
     check_inventory(ownership.inventory(env), initial=False)
     baseline = live()
-    handoff.verify_stage_receipt(env, stage, baseline[0])
+    handoff.verify_retained_fixture_stage_receipt(env, stage, baseline[0])
     require(live() == baseline, "ACTIVE_HANDOFF_SETTINGS_CHANGED")
     used = set()
     def grant(slot, shop, payload):
         require(env.get("RGAI_TASK5_MODE") == "SUBMIT_ABSENT_ONCE" and
                 slot in ("a", "b") and slot not in used and
                 payload.get("shop_id") == shop["id"], "NEW_CAMPAIGN_GRANT_REQUIRED")
-        check_inventory(ownership.inventory(env), initial=not used)
+        check_inventory(ownership.inventory(env), initial=True)
         require(live() == baseline, "ACTIVE_HANDOFF_SETTINGS_CHANGED")
-        handoff.verify_stage_receipt(env, stage, baseline[0])
+        handoff.verify_retained_fixture_stage_receipt(env, stage, baseline[0])
         require(live() == baseline, "ACTIVE_HANDOFF_SETTINGS_CHANGED")
-        check_inventory(ownership.inventory(env), initial=not used)
+        # Reuse the existing reviewed read-only Y1 exact retained-subscription
+        # and idle-work guard; no new privileged client or settings mutation.
+        handoff.idle_database(env, fixture_scope=True)
+        check_inventory(ownership.inventory(env), initial=True)
+        require(live() == baseline, "ACTIVE_HANDOFF_SETTINGS_CHANGED")
         used.add(slot)
     return grant
 

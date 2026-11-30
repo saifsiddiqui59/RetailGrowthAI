@@ -104,6 +104,19 @@ class Feature7F4ReviewBundleTests(unittest.TestCase):
         self.assertFalse(o["full_feature4_multi_cut_contract_implemented"])
         self.assertEqual(len(o["review_payload_sha256"]),64)
         self.assertEqual(p["autoclip_plan"]["keep_segments"][0]["start"],0)
+    def test_caption_cannot_bridge_removed_speech_or_carry_hidden_fields(self):
+        for change in (
+            lambda p:p["caption_projection"]["feature4_caption_track"][0].update(start=2.8,duration=.4),
+            lambda p:p["caption_projection"]["feature4_caption_track"][0].update(hidden={"approved":True}),
+            lambda p:p["caption_projection"]["keep_projection"][0].update(hidden={"asset_id":"foreign"}),
+            lambda p:p["autoclip_plan"]["keep_segments"][0].update(hidden={"renderable":True}),
+            lambda p:p["music_handoff"]["music_duck_intervals"][0].update(hidden={"gain":99}),
+        ):
+            with self.subTest(change=change):
+                p=fixture();change(p)
+                result=self.call(p)
+                self.assertNotEqual(result.returncode,0,result.stdout)
+
     def test_real_qa_warning_is_preserved_not_silently_overridden(self):
         p=fixture();p["decoded_quality"]["faults"]=["POSSIBLE_CLIPPING_OR_EXCESSIVE_PEAK"]
         p["decoded_quality"]["objective_checks_passed"]=False
@@ -132,6 +145,25 @@ class Feature7F4ReviewBundleTests(unittest.TestCase):
             with self.subTest(case=case):
                 result=self.call(p)
                 self.assertNotEqual(result.returncode,0,result.stdout)
+
+    def test_caption_display_boundaries_preserve_indic_text(self):
+        for caption,allowed in [
+            ("नमस्ते भारत",True),("नवीन साडी",True),("New 👕",True),
+            ("   ",False),("bad\u202e",False),("bad\u0085",False),
+            ("bad\ufeff",False),("bad\\u202e",False),("bad\ud800",False),
+        ]:
+            with self.subTest(caption=repr(caption)):
+                p=fixture()
+                p["caption_projection"]["feature4_caption_track"][0]["text"]=caption
+                result=self.call(p)
+                self.assertEqual(result.returncode==0,allowed,result.stderr)
+
+    def test_caption_budget_is_bounded(self):
+        p=fixture()
+        p["caption_projection"]["feature4_caption_track"]=[
+            {"start":i*.2,"duration":.2,"text":"word"} for i in range(3001)]
+        result=self.call(p)
+        self.assertNotEqual(result.returncode,0,result.stdout)
 
     def test_cross_shop_stale_hash_fake_approval_and_cut_tampering_denied(self):
         alterations=[

@@ -9,6 +9,18 @@ from __future__ import annotations
 
 from admin_store import AdminStore
 from tenant_store import StorageUnavailable, canonical_uuid
+from uuid import UUID
+
+
+def _dispatch_id(value, *, versions=(4,)):
+    # Job and lease tokens are generated UUID4. Shop IDs can also be
+    # deterministic UUID5 (retained DEV shops); never coerce an ID.
+    if type(value) is not str or len(value) != 36:
+        raise ValueError("Canonical dispatch UUID required")
+    parsed = UUID(canonical_uuid(value))
+    if parsed.version not in versions or str(parsed) != value:
+        raise ValueError("Canonical dispatch UUID required")
+    return value
 
 
 class Feature3GPUOutboxService:
@@ -20,19 +32,19 @@ class Feature3GPUOutboxService:
             raise ValueError("Bounded GPU dispatch limit required")
         result = self.db.request("rpc/feature3_claim_gpu_dispatch",
                                  method="POST", data={"p_limit": limit})
-        if not isinstance(result, list) or len(result) > limit:
+        if type(result) is not list or len(result) > limit:
             raise StorageUnavailable("Untrusted dispatch claim batch; do not publish")
         validated = []
         seen = set()
         seen_tokens = set()
         for record in result:
-            if not isinstance(record, dict) or set(record) != {
+            if type(record) is not dict or any(type(k) is not str for k in record) or set(record) != {
                     "job_id", "shop_id", "dispatch_token", "expires_in_seconds"}:
                 raise StorageUnavailable("Untrusted GPU outbox lease")
             try:
-                job = canonical_uuid(record["job_id"])
-                shop = canonical_uuid(record["shop_id"])
-                token = canonical_uuid(record["dispatch_token"])
+                job = _dispatch_id(record["job_id"])
+                shop = _dispatch_id(record["shop_id"], versions=(4, 5))
+                token = _dispatch_id(record["dispatch_token"])
             except (ValueError, TypeError, AttributeError) as exc:
                 raise StorageUnavailable("Invalid queued GPU claim ID") from exc
             if (record["expires_in_seconds"] != 120 or
@@ -49,7 +61,7 @@ class Feature3GPUOutboxService:
         return validated
 
     def confirm_dispatch(self, job_id, dispatch_token, sent):
-        job, token = canonical_uuid(job_id), canonical_uuid(dispatch_token)
+        job, token = _dispatch_id(job_id), _dispatch_id(dispatch_token)
         if type(sent) is not bool:
             raise ValueError("Observed queue transport ACK must be boolean")
         receipt = self.db.request("rpc/feature3_confirm_gpu_dispatch",

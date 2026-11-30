@@ -148,7 +148,7 @@ class ProtectedTask5(unittest.TestCase):
         old={"RETAIL_SUPABASE_URL":supabase,"owner":"123","backup":"{}"}
         handoff=SimpleNamespace(OWNER="owner",STAGE_OWNER="stage",BACKUP="backup",
             FOUNDRY=("paid_key",),settings=Mock(side_effect=lambda name: dict(new if name==y1 else old)),
-            verify_stage_receipt=Mock())
+            verify_retained_fixture_stage_receipt=Mock(), idle_database=Mock())
         inventory=SimpleNamespace(inventory=Mock(return_value=self.inventory))
         gate=SimpleNamespace(RG="rg",FLEX=flex,Y1=y1,SUPABASE=supabase)
         env={"RGAI_TASK5_HANDOFF_RUN_ID":"123","RGAI_TASK5_STAGE_RUN_ID":"456",
@@ -157,7 +157,16 @@ class ProtectedTask5(unittest.TestCase):
                  "inspect_worker_ownership":inventory,"retirement_gate":gate}):
             grant=t.readiness(env=env)
             grant("a",{"id":"shop-a"},{"shop_id":"shop-a"})
-            self.assertEqual(handoff.verify_stage_receipt.call_count,2)
+            self.assertEqual(handoff.verify_retained_fixture_stage_receipt.call_count,2)
+            handoff.idle_database.assert_called_once_with(env,fixture_scope=True)
+            handoff.idle_database.side_effect=RuntimeError("NONFIXTURE_OR_UNVERIFIED_CURRENT_SUBSCRIPTION")
+            with self.assertRaisesRegex(RuntimeError,"NONFIXTURE_OR_UNVERIFIED_CURRENT_SUBSCRIPTION"):
+                grant("b",{"id":"shop-b"},{"shop_id":"shop-b"})
+            handoff.idle_database.side_effect=None
+            old["RETAIL_ENABLE_METERED_CAMPAIGN_PLANNER"]="true"
+            with self.assertRaises(RuntimeError):
+                grant("b",{"id":"shop-b"},{"shop_id":"shop-b"})
+            del old["RETAIL_ENABLE_METERED_CAMPAIGN_PLANNER"]
             with self.assertRaises(RuntimeError):
                 grant("a",{"id":"shop-a"},{"shop_id":"shop-a"})
             new["paid_key"]="not-allowed"

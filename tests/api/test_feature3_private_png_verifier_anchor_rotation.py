@@ -17,6 +17,10 @@ class Store:
     origin = ORIGIN
     key = KEY
 
+    def member(self, *args): raise AssertionError("Unexpected RLS read")
+    def feature3_gpu_job(self, *args): raise AssertionError("Unexpected RLS read")
+    def feature3_generated_asset(self, *args): raise AssertionError("Unexpected RLS read")
+
 
 class Client:
     def __init__(self, uri):

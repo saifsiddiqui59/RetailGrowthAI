@@ -28,6 +28,13 @@ function secureLocalFile(root, relativePath) {
     relativePath.split('/').every(x => x !== '..' && x !== '.' && x !== ''),
   'Invalid private relative path');
   const realRoot = fs.realpathSync(root);
+  // Deny intermediate links, even when they resolve inside the private root.
+  let parent = realRoot;
+  for (const component of relativePath.split('/').slice(0,-1)) {
+    parent = path.join(parent,component);
+    const dir = fs.lstatSync(parent);
+    requireCheck(dir.isDirectory() && !dir.isSymbolicLink(), 'Linked private media directory');
+  }
   const requested = path.resolve(realRoot, relativePath);
   const st = fs.lstatSync(requested);
   requireCheck(st.isFile() && !st.isSymbolicLink() && st.size > 0 &&
@@ -59,7 +66,8 @@ export function verifyPrivateVideo({shop_id, asset_id, grant, root, relative_pat
   const bytes=fs.readFileSync(realFile); // bounded by MAX_BYTES before read
   const computed=crypto.createHash('sha256').update(bytes).digest('hex');
   requireCheck(computed===expected_sha256,'Media bytes SHA256 differs from approved grant');
-  const p=spawnSync(ffprobe_bin,['-v','error','-show_entries',
+  const p=spawnSync(ffprobe_bin,['-v','error','-f','mov','-protocol_whitelist','file',
+    '-enable_drefs','0','-use_absolute_path','0','-show_entries',
     'format=duration,size:stream=codec_type,codec_name,width,height,sample_rate,channels',
     '-of','json',realFile],{encoding:'utf8',timeout:10000,maxBuffer:256*1024});
   requireCheck(!p.error && p.status===0,'Private ffprobe failed');

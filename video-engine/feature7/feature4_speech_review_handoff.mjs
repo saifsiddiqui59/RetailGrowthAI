@@ -14,6 +14,13 @@ const check=(ok,message)=>{if(!ok)throw new EditValidationError(message);};
 const ID=/^[A-Za-z0-9_-]{1,120}$/;
 const SHA=/^[a-f0-9]{64}$/;
 const round=(x)=>Math.round(x*1000);
+const exactKeys=(obj,keys)=>obj&&typeof obj==='object'&&!Array.isArray(obj)&&
+  Object.keys(obj).length===keys.length&&keys.every(k=>Object.hasOwn(obj,k));
+const SOURCE_KEYS=['start','end'];
+const PROJECTION_KEYS=['source_start_ms','source_end_ms','visible_source_start_ms',
+  'visible_source_end_ms','timeline_start_ms','timeline_end_ms'];
+const CAPTION_KEYS=['start','duration','text'];
+const DUCK_KEYS=['start_ms','end_ms'];
 // Keep signed review-only evidence immutable after its digest is computed.
 const freezeReviewPacket=(packet)=>{
   for(const key of ['source_keep_segments','caption_projection',
@@ -53,7 +60,7 @@ export function createFeature4SpeechReviewHandoff({
     Array.isArray(cap.keep_projection)&&
     cap.keep_projection.length===plan.keep_segments.length&&
     Array.isArray(cap.feature4_caption_track)&&
-    cap.feature4_caption_track.length>0&&
+    cap.feature4_caption_track.length>0&&cap.feature4_caption_track.length<=3000&&
     [15,30,60].includes(cap.requested_reel_seconds)&&
     Number.isInteger(cap.actual_timeline_duration_ms)&&
     cap.actual_timeline_duration_ms>0,
@@ -61,7 +68,8 @@ export function createFeature4SpeechReviewHandoff({
   let current=0,priorEnd=-1;
   for(let i=0;i<plan.keep_segments.length;i++){
     const p=plan.keep_segments[i],m=cap.keep_projection[i];
-    check(Number.isFinite(p?.start)&&Number.isFinite(p?.end)&&
+    check(exactKeys(p,SOURCE_KEYS)&&exactKeys(m,PROJECTION_KEYS)&&
+      Number.isFinite(p.start)&&Number.isFinite(p.end)&&
       p.start>=0&&p.start>=priorEnd&&p.end>p.start&&
       p.end<=plan.source_duration_seconds+.01&&
       m?.source_start_ms===round(p.start)&&
@@ -102,7 +110,7 @@ export function createFeature4SpeechReviewHandoff({
     'Real preview quality / dialogue handoff mismatch');
   let lastDuck=0;
   for(const cue of music.music_duck_intervals){
-    check(cue&&Number.isInteger(cue.start_ms)&&
+    check(exactKeys(cue,DUCK_KEYS)&&Number.isInteger(cue.start_ms)&&
       Number.isInteger(cue.end_ms)&&
       cue.start_ms>=lastDuck&&
       cue.end_ms>cue.start_ms&&cue.end_ms<=current,
@@ -114,11 +122,15 @@ export function createFeature4SpeechReviewHandoff({
     'Untrusted media QA fault text');
   let last=0;
   for(const cue of cap.feature4_caption_track){
-    check(cue&&typeof cue.text==='string'&&cue.text.length>0&&
-      cue.text.length<=90&&!/[<>\u0000-\u001f\u007f]/.test(cue.text)&&
+    check(exactKeys(cue,CAPTION_KEYS)&&typeof cue.text==='string'&&cue.text.length>0&&
+      cue.text.length<=90&&cue.text.trim().length>0&&
+      !/[<>\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069\ufeff\\]/u.test(cue.text)&&
+      !/[\ud800-\udfff]/u.test(cue.text)&&
       Number.isFinite(cue.start)&&Number.isFinite(cue.duration)&&
       cue.start>=last&&cue.duration>=.2&&
-      (cue.start+cue.duration)*1000<=current+1,
+      (cue.start+cue.duration)*1000<=current+1&&
+      cap.keep_projection.some(span=>round(cue.start)>=span.timeline_start_ms&&
+        round(cue.start+cue.duration)<=span.timeline_end_ms),
       'Out-of-order speech caption');
     last=cue.start+cue.duration;
   }

@@ -16,6 +16,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"poster-engine"))
 from flux_t4_snapshot import verify_reviewed_flux_snapshot,SCHEMA,OFFICIAL_REVISION,REQUIRED_CONFIG_FILES
 from flux_t4_container_entrypoint import run_one, _verify_one_shot_budget
 from ai_providers_v2 import ProviderBlocked
+from gpu_worker_v2 import OfflineFluxKlein4B
 
 BUDGET={"RETAIL_FLUX_PAID_ONE_SHOT_APPROVED":"1",
  "RETAIL_FLUX_TOTAL_RATE_USD_PER_SECOND":"0.00001",
@@ -59,6 +60,23 @@ class FullSnapshotTests(unittest.TestCase):
    result=verify_reviewed_flux_snapshot(path,manifest)
    self.assertTrue(result["weight_shards_sha256_verified"])
    self.assertFalse(result["saas_deployment_authorized"])
+ def test_direct_worker_requires_actual_verified_snapshot(self):
+  with TemporaryDirectory() as td:
+   path,manifest,_=self.make(Path(td))
+   worker=OfflineFluxKlein4B(path,approval_manifest=manifest)
+   self.assertTrue(worker.snapshot_receipt["weight_shards_sha256_verified"])
+   receipt=worker.snapshot_receipt
+   receipt["weight_shards_sha256_verified"]=False
+   self.assertTrue(worker.snapshot_receipt["weight_shards_sha256_verified"])
+   (path/SHARDS[2]).write_bytes(b"tampered")
+   with self.assertRaises(ProviderBlocked):
+    OfflineFluxKlein4B(path,approval_manifest=manifest)
+ def test_unreviewed_extra_file_denied_even_when_approved_hashes_match(self):
+  for extra in ("transformer/diffusion_pytorch_model.bin","tokenizer/unreviewed.json","custom_pipeline.py"):
+   with TemporaryDirectory() as td:
+    path,manifest,_=self.make(Path(td))
+    (path/extra).write_bytes(b"not reviewed")
+    with self.assertRaises(ProviderBlocked):verify_reviewed_flux_snapshot(path,manifest)
  def test_modified_or_missing_shard_rejected(self):
   with TemporaryDirectory() as td:
    path,manifest,_=self.make(Path(td))
@@ -127,6 +145,7 @@ class FullSnapshotTests(unittest.TestCase):
     "prompt":"Adult model showing elegant fashion product"}))
    b=BytesIO();Image.new("RGB",(64,64),"blue").save(b,"PNG")
    with patch("flux_t4_container_entrypoint.OfflineFluxKlein4B") as worker,patch.dict(os.environ,BUDGET):
+    worker.return_value.snapshot_receipt=verify_reviewed_flux_snapshot(weights,approval)
     worker.return_value.return_value=b.getvalue()
     # A synthetic test image must NEVER produce "actual_cuda_verified=true".
     with self.assertRaisesRegex(ProviderBlocked, "CUDA inference has not been verified"):
@@ -142,6 +161,7 @@ class FullSnapshotTests(unittest.TestCase):
      "shop_id":str(uuid4()),"job_id":str(uuid4()),"capability":"text_to_image",
      "prompt":"Synthetic adult fashion clothing campaign"}))
    with patch("flux_t4_container_entrypoint.OfflineFluxKlein4B") as worker,patch.dict(os.environ,BUDGET):
+    worker.return_value.snapshot_receipt=verify_reviewed_flux_snapshot(weights,approval)
     worker.return_value.return_value=b"not-a-png"
     with self.assertRaises(ProviderBlocked):
      run_one(weights=weights,approval=approval,request=req,output=root/"out")

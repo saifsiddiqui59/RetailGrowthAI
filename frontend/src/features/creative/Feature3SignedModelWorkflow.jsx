@@ -2,10 +2,10 @@
  * An actual registered, tenant-owned private PNG must already exist. Client
  * inputs never certify likeness, image rights, JWT role or human curator.
  */
-import {useRef,useState} from 'react'
+import {useEffect,useRef,useState} from 'react'
 import {getRetailClient} from '../../lib/supabase.js'
 import {verifyPrivateModelOriginalUploadReceipt} from './feature3-model-workflow-api.mjs'
-import {feature3ModelWorkflowSessionKey} from './feature3-model-workflow-scope.mjs'
+import {feature3ModelWorkflowSessionKey,feature3ModelOperationGate} from './feature3-model-workflow-scope.mjs'
 const FIELDS = [
  ['adult_synthetic','Confirmed adult synthetic model'],
  ['likeness_and_consent','Independently confirmed likeness/consent'],
@@ -18,6 +18,8 @@ const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]
 const SHA=/^[0-9a-f]{64}$/
 const field={display:'grid',gap:4,minWidth:0}
 export default function Feature3SignedModelWorkflow({shopId,api,enabled=false,disabled=false}) {
+ const mounted=useRef(false)
+ useEffect(()=>{mounted.current=true;return ()=>{mounted.current=false}},[])
  const current=useRef({shopId,api,enabled,disabled,revision:0})
  // A->B->A must NOT revive pending callbacks from the first A session.
  const prior=current.current
@@ -33,7 +35,7 @@ export default function Feature3SignedModelWorkflow({shopId,api,enabled=false,di
  const isCurrent=()=>current.current.revision===revision &&
   current.current.shopId===shopId &&
   current.current.api===api && current.current.enabled===true &&
-  current.current.disabled!==true
+  current.current.disabled!==true && mounted.current
  return <Feature3SignedModelWorkflowEditor
   key={scopeKey+':'+(disabled?'disabled':'enabled')}
   shopId={shopId} api={api} disabled={disabled} isCurrent={isCurrent}/>
@@ -61,6 +63,7 @@ function Feature3SignedModelWorkflowEditor({shopId,api,disabled,isCurrent}) {
  const [sourceLicense,setSourceLicense]=useState('owned')
  const [sourceLicenseUrl,setSourceLicenseUrl]=useState('')
  const [confirmedRights,setConfirmedRights]=useState(false)
+ const gate=feature3ModelOperationGate(shopId,api)
  const blocked=disabled||busy
  const uploadReady=UUID.test(modelId)&&sourceFile?.type==='image/png'&&
   sourceFile?.size>=100&&sourceFile.size<=25*1024*1024&&confirmedRights&&
@@ -70,6 +73,8 @@ function Feature3SignedModelWorkflowEditor({shopId,api,disabled,isCurrent}) {
   typeof api.registerModelOriginal==='function'
  const submitUpload=async()=>{
   if(blocked||!uploadReady||!isCurrent())return
+  const ticket=gate?.begin()
+  if(!ticket){setStatus('Another signed model operation is still pending. Check its outcome before continuing.');return}
   setBusy(true);setReceipt(null);setStatus('')
   try{
    const client=getRetailClient()
@@ -100,7 +105,7 @@ function Feature3SignedModelWorkflowEditor({shopId,api,disabled,isCurrent}) {
    // Upload may have succeeded before an uncertain RPC response.
    // Never repeat an upload or POST automatically after a network failure.
    if(isCurrent())setStatus('Upload or registration unconfirmed. Check private asset history before any new attempt; do not upload again blindly.')
-  }finally{if(isCurrent())setBusy(false)}
+  }finally{gate.release(ticket);if(isCurrent())setBusy(false)}
  }
 
  const importReady=UUID.test(modelId)&&UUID.test(mediaId)&&SHA.test(imageSha)&&SHA.test(licenseSha)&&label.trim().length>0&&uses.length>0
@@ -109,6 +114,8 @@ function Feature3SignedModelWorkflowEditor({shopId,api,disabled,isCurrent}) {
  const toggleUse=k=>setUses(a=>a.includes(k)?a.filter(v=>v!==k):[...a,k])
  const submit=async action=>{
   if(blocked||!isCurrent())return
+  const ticket=gate?.begin()
+  if(!ticket){setStatus('Another signed model operation is still pending. Check its outcome before continuing.');return}
   setBusy(true);setReceipt(null);setStatus('')
   try{
    let result
@@ -145,7 +152,7 @@ function Feature3SignedModelWorkflowEditor({shopId,api,disabled,isCurrent}) {
   }catch{
    // No automatic retry of a stale/ambiguous POST, never infer success.
    if(isCurrent())setStatus('No confirmed result. Check signed shop, real evidence and current DB revision before a new attempt.')
-  }finally{if(isCurrent())setBusy(false)}
+  }finally{gate.release(ticket);if(isCurrent())setBusy(false)}
  }
  return <section aria-label="Signed retailer model import and human review" style={{display:'grid',gap:10,padding:12,border:'1px solid #aaa',borderRadius:10}}>
   <h4>Private model registration and independent review</h4>

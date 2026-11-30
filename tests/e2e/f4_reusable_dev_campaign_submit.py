@@ -16,7 +16,28 @@ import p0249_retained_y1_campaign_parity as parity
 require = campaign.require
 
 
-def submit_pair_once(subjects, *, authorize_new, post_campaign):
+def wait_for_draft(bearer, shop, prior, *, timeout_seconds=600,
+                   now=time.monotonic, sleep=time.sleep):
+    """Read-only exact campaign settlement before another guarded submit."""
+    require(type(timeout_seconds) is int and 1 <= timeout_seconds <= 600,
+            "INVALID_POLL_BUDGET")
+    deadline = now() + timeout_seconds
+    while now() < deadline:
+        current = campaign.inspect_campaign(bearer, shop, prior["request"])
+        require(current is not None and
+                current["campaign_id"] == prior["campaign_id"] and
+                current["request"] == prior["request"] and
+                current["status"] in ("PLANNING", "DRAFT"),
+                "SUBMITTED_CAMPAIGN_CHANGED")
+        if current["status"] == "DRAFT":
+            return current
+        remaining = deadline - now()
+        require(remaining > 0, "SAVED_CAMPAIGN_POLL_TIMEOUT")
+        sleep(min(3, remaining))
+    raise RuntimeError("SAVED_CAMPAIGN_POLL_TIMEOUT")
+
+
+def submit_pair_once(subjects, *, authorize_new, post_campaign, serial_settlement=False):
     """Prepare both subjects before any mutation; recover existing campaigns.
 
     authorize_new(slot, shop, payload) must independently verify current
@@ -43,6 +64,13 @@ def submit_pair_once(subjects, *, authorize_new, post_campaign):
     for i, (bearer, _, _, _, _) in enumerate(prepared):
         require(campaign.fixtures.read_shop(bearer, prepared[1-i][1]["id"]) == [],
                 "FOREIGN_SHOP_VISIBLE")
+    # The protected fixture-only lane uses the existing global idle/scope
+    # guard before each new POST. Settle any existing in-flight fixture first.
+    if serial_settlement and any(item[4] is None for item in prepared):
+        prepared = [(bearer, shop, slot, payload,
+                     wait_for_draft(bearer, shop, current)
+                     if current is not None and current["status"] == "PLANNING" else current)
+                    for bearer, shop, slot, payload, current in prepared]
     result = []
     for bearer, shop, slot, payload, current in prepared:
         if current is not None:
@@ -60,7 +88,8 @@ def submit_pair_once(subjects, *, authorize_new, post_campaign):
         confirmed = campaign.inspect_campaign(bearer, shop, payload)
         require(confirmed is not None and confirmed["campaign_id"] == cid and
                 confirmed["request"] == payload, "CAMPAIGN_ACK_NOT_PERSISTED")
-        result.append(confirmed)
+        result.append(wait_for_draft(bearer, shop, confirmed)
+                      if serial_settlement else confirmed)
     require(result[0]["campaign_id"] != result[1]["campaign_id"],
             "DISTINCT_CAMPAIGNS_REQUIRED")
     return result
@@ -164,5 +193,6 @@ def run_signed_pair(subjects, *, authorize_new):
         require(bearer == expected, "SIGNED_SUBMISSION_SCOPE_MISMATCH")
         return post_y1_once(parity.bearer_token(bearer, shop), payload)
 
-    submitted = submit_pair_once(subjects, authorize_new=authorize_new, post_campaign=post)
+    submitted = submit_pair_once(subjects, authorize_new=authorize_new, post_campaign=post,
+                                 serial_settlement=True)
     return accept_y1_pair(subjects, submitted)

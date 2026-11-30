@@ -44,6 +44,7 @@ class RunnerTests(unittest.TestCase):
                  patch.object(m.fixtures, "verify_account"), \
                  patch.object(m.fixtures, "sign_in", side_effect=[{"a": 1}, {"b": 2}]), \
                  patch.object(m.fixtures, "expected_shop", return_value={}), \
+                 patch.object(m.denials, "validate_subjects"), \
                  patch.object(m.denials, "verify_denials", return_value=API), \
                  patch.object(m, "verify_media", return_value=MEDIA,
                               side_effect=RuntimeError("test") if failure else None), \

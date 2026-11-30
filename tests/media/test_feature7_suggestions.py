@@ -129,5 +129,46 @@ class Feature7SemanticSuggestionsTests(unittest.TestCase):
 
 
 
+    def test_indic_words_match_without_dropping_vowel_marks(self):
+        for spoken, keyword, matches in [
+            ('किताबें', 'किताबें', True),
+            ('किताबें', 'किताब', False),
+            ('साडी', 'साडी', True),
+            ('साडी', 'सडा', False),
+            ('Cafe\u0301', 'Café', True),
+            ('shirts ready', 'shirts', False),
+        ]:
+            with self.subTest(spoken=spoken, keyword=keyword):
+                data=fixture()
+                data['words'][1]['word']=spoken
+                data['approved_assets'][0]['keywords']=[keyword]
+                result=self.go(data)
+                self.assertEqual(result.returncode,0,result.stderr)
+                cues=json.loads(result.stdout)['cutaways']
+                self.assertEqual(bool(cues),matches)
+                if matches:
+                    self.assertEqual(cues[0]['startIdx'],1)
+                    self.assertTrue(cues[0]['human_review_required'])
+                    self.assertFalse(cues[0]['output_executable_by_feature4'])
+
+    def test_distinct_indic_retake_words_are_not_collapsed(self):
+        data=fixture()
+        first, second = data['footage']
+        first['words']=first['words'][:2]
+        second['words']=second['words'][:2]
+        for word, text in zip(first['words'], ['किताब', 'नमस्त']):
+            word['word']=text
+        for word, text in zip(second['words'], ['किताबें', 'नमस्ते']):
+            word['word']=text
+        result=self.go(data)
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertEqual(json.loads(result.stdout)['retakes'],[])
+        for word, text in zip(second['words'], ['किताब', 'नमस्त']):
+            word['word']=text
+        result=self.go(data)
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertEqual(len(json.loads(result.stdout)['retakes']),1)
+
+
 if __name__=='__main__':
     unittest.main()

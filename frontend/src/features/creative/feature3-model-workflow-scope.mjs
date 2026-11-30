@@ -9,3 +9,34 @@ export function feature3ModelWorkflowSessionKey(shopId,api) {
  if(!number){number=++next;sessions.set(api,number)}
  return shopId.toLowerCase()+':'+number
 }
+
+/** One operation per signed API/shop even when the gallery is hidden/remounted.
+ * A ticket is ephemeral concurrency state only; it conveys no rights and
+ * never retries or resolves an uncertain server-side operation.
+ */
+const operations=new WeakMap()
+export function feature3ModelOperationGate(shopId,api) {
+ const scope=feature3ModelWorkflowSessionKey(shopId,api)
+ if(!scope)return null
+ let byShop=operations.get(api)
+ if(!byShop){byShop=new Map();operations.set(api,byShop)}
+ let gate=byShop.get(scope)
+ if(!gate){
+  let pending=null
+  gate=Object.freeze({
+   begin(){
+    if(pending)return null
+    pending=Object.freeze({})
+    return pending
+   },
+   release(ticket){
+    if(!ticket||pending!==ticket)return false
+    pending=null
+    return true
+   },
+   busy:()=>pending!==null,
+  })
+  byShop.set(scope,gate)
+ }
+ return gate
+}

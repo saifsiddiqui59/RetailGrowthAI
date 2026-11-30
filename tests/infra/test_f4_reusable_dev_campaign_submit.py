@@ -45,6 +45,35 @@ class SubmitPair(unittest.TestCase):
         self.assertEqual(self.authorize.call_count, 2)
         self.assertEqual(self.foreign.call_count, 2)
 
+    def test_serial_settlement_precedes_next_guard_and_post(self):
+        drafts = [{**row, "status": "DRAFT"} for row in self.rows]
+        self.read.side_effect = [None, None, None, self.rows[0], drafts[0],
+                                 None, self.rows[1], drafts[1]]
+        self.authorize.side_effect = lambda slot, *_: (
+            self.assertEqual(self.read.call_count, 5) if slot == "b" else None)
+        result = s.submit_pair_once(self.subjects, authorize_new=self.authorize,
+                                    post_campaign=self.post, serial_settlement=True)
+        self.assertEqual(result, drafts)
+        self.assertEqual(self.post.call_count, 2)
+
+    def test_serial_settlement_failure_prevents_second_post(self):
+        self.read.side_effect = [None, None, None, self.rows[0], None]
+        with self.assertRaisesRegex(RuntimeError, "SUBMITTED_CAMPAIGN_CHANGED"):
+            s.submit_pair_once(self.subjects, authorize_new=self.authorize,
+                               post_campaign=self.post, serial_settlement=True)
+        self.post.assert_called_once()
+        self.authorize.assert_called_once()
+
+    def test_serial_settles_existing_planning_before_missing_shop(self):
+        drafts = [{**row, "status": "DRAFT"} for row in self.rows]
+        self.read.side_effect = [self.rows[0], None, drafts[0],
+                                 None, self.rows[1], drafts[1]]
+        self.authorize.side_effect = lambda *_: self.assertEqual(self.read.call_count, 3)
+        result = s.submit_pair_once(self.subjects, authorize_new=self.authorize,
+                                    post_campaign=self.post, serial_settlement=True)
+        self.assertEqual(result, drafts)
+        self.post.assert_called_once_with(self.subjects[1][0], self.payloads[1])
+
     def test_existing_pair_never_posts_or_requires_new_grant(self):
         self.read.side_effect = self.rows
         self.assertEqual(self.run_batch(), self.rows)
@@ -221,7 +250,8 @@ class SignedY1Acceptance(unittest.TestCase):
 
     def test_signed_runner_uses_existing_submit_and_acceptance(self):
         grant = Mock()
-        def submit(subjects, *, authorize_new, post_campaign):
+        def submit(subjects, *, authorize_new, post_campaign, serial_settlement=False):
+            self.assertTrue(serial_settlement)
             self.assertIs(authorize_new, grant)
             self.assertEqual(subjects, self.subjects)
             post_campaign(subjects[0][0], self.payloads[0])

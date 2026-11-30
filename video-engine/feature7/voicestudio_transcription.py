@@ -11,9 +11,10 @@ import io
 import json
 import math
 import re
+import unicodedata
 import wave
 from urllib.parse import urlsplit
-from urllib.request import Request, build_opener, HTTPRedirectHandler
+from urllib.request import Request, build_opener, HTTPRedirectHandler, ProxyHandler
 from urllib.error import HTTPError, URLError
 
 MAX_WAV = 8 * 1024 * 1024
@@ -50,7 +51,8 @@ def _endpoint(base_url):
 
 def _checked_wav(wav_bytes):
     if (type(wav_bytes) is not bytes or not 44 <= len(wav_bytes) <= MAX_WAV
-            or wav_bytes[:4] != b"RIFF" or wav_bytes[8:12] != b"WAVE"):
+            or wav_bytes[:4] != b"RIFF" or wav_bytes[8:12] != b"WAVE"
+            or int.from_bytes(wav_bytes[4:8],"little") != len(wav_bytes)-8):
         raise VoiceStudioTranscriptionDenied("Bounded original WAV required")
     try:
         with wave.open(io.BytesIO(wav_bytes), "rb") as stream:
@@ -64,6 +66,15 @@ def _checked_wav(wav_bytes):
             return frames / rate
     except (EOFError, wave.Error) as exc:
         raise VoiceStudioTranscriptionDenied("Unparseable original WAV") from exc
+
+
+def _safe_text(value, limit):
+    return (isinstance(value,str) and 1 <= len(value.strip()) <= limit
+            and len(value) <= limit and "\\" not in value
+            and not any(unicodedata.category(ch) in ("Cc","Cs")
+                        or ord(ch) in (0xFEFF,0x200E,0x200F,0x061C)
+                        or 0x202A <= ord(ch) <= 0x202E
+                        or 0x2066 <= ord(ch) <= 0x2069 for ch in value))
 
 
 def _body(audio, language, boundary):
@@ -108,7 +119,7 @@ def transcribe_private_voice(
         "Content-Type": "multipart/form-data; boundary=" + boundary,
         "Accept": "application/json",
     })
-    sender = transport or build_opener(_NoRedirect()).open
+    sender = transport or build_opener(ProxyHandler({}), _NoRedirect()).open
     try:
         with sender(req, timeout=60) as response:
             if (response.status != 200 or response.geturl() != endpoint or
@@ -137,18 +148,19 @@ def transcribe_private_voice(
         if (type(start) not in (int, float) or type(end) not in (int, float)
                 or not math.isfinite(start) or not math.isfinite(end)
                 or start < previous_end - .01 or start < 0 or end <= start
-                or end > seconds + .1 or not isinstance(word, str)
-                or not 1 <= len(word.strip()) <= 120
-                or any(ord(ch) < 32 for ch in word)):
+                or end > seconds or not _safe_text(word,120)
+                or round(end,3) <= round(start,3)
+                or round(end,3) > seconds
+                or (validated and round(start,3) < validated[-1]["end"])):
             raise VoiceStudioTranscriptionDenied("ASR words are unaligned or invalid")
         validated.append({"start": round(start, 3), "end": round(end, 3),
                           "word": word.strip()})
         previous_end = end
     transcript = parsed.get("text")
-    if not isinstance(transcript, str) or not transcript.strip() or len(transcript) > 12000:
+    if not _safe_text(transcript,12000):
         raise VoiceStudioTranscriptionDenied("Missing ASR transcript text")
     reported_language = parsed.get("language")
-    if not isinstance(reported_language, str) or len(reported_language) > 20:
+    if not isinstance(reported_language, str) or reported_language not in _ALLOWED_LANGUAGES:
         raise VoiceStudioTranscriptionDenied("Invalid ASR language report")
     if language and reported_language != language:
         raise VoiceStudioTranscriptionDenied("Unexpected transcription language")
