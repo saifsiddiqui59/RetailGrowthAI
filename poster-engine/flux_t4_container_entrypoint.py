@@ -38,7 +38,7 @@ def _verify_one_shot_budget():
     except (KeyError, InvalidOperation) as exc:
         raise ProviderBlocked("Verified Azure GPU+CPU+RAM price and spend cap required") from exc
     if (not rate.is_finite() or not cap.is_finite() or rate <= 0 or cap <= 0
-        or rate * MAX_CONTAINER_SECONDS > cap):
+        or cap > Decimal("2.50") or rate * MAX_CONTAINER_SECONDS > cap):
         raise ProviderBlocked("FLUX worst-case GPU job exceeds approved spending estimate")
     return str(rate * MAX_CONTAINER_SECONDS)
 
@@ -130,7 +130,8 @@ def run_one_comfy(*, weights, approval, request, output):
     protected shared GPU admission authority is external and must serialize
     Feature3 and Feature5 starts; environment flags are not a distributed lock.
     """
-    if (os.environ.get("RETAIL_FEATURE3_GPU_ENABLED")!="1"
+    if (os.environ.get("RETAIL_FEATURE35_LEASE_PROTOCOL_ACTIVE")!="YES"
+            or os.environ.get("RETAIL_FEATURE3_GPU_ENABLED")!="1"
             or os.environ.get("RETAIL_FEATURE3_COMFY_SHARED_MODELS_APPROVED")!="YES"
             or os.environ.get("RETAIL_FEATURE3_FLUX_START_APPROVED")!="YES"
             or os.environ.get("RETAIL_FEATURE35_EXCLUSIVE_ADMISSION_APPROVED")!="YES"):
