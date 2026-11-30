@@ -222,7 +222,7 @@
       "pr": 1247,
       "title": "F7 runtime security and release compatibility",
       "feature": "F7",
-      "head_sha": "6dd126c9e93764ecb54abf99ccdb5d1bcb144358",
+      "head_sha": "1b14b924202407c0619849e415be3bf894d16b24",
       "base_branch": "main",
       "work_owner": "manual-feature7-20261129",
       "priority": "P0",
@@ -230,16 +230,17 @@
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1247",
       "claim": {
         "owner": "manual-feature7-20261129",
-        "head_sha": "6dd126c9e93764ecb54abf99ccdb5d1bcb144358",
+        "head_sha": "1b14b924202407c0619849e415be3bf894d16b24",
         "claimed_at": "2026-11-30T20:15:21.400Z",
         "expires_at": "2026-11-30T21:45:21.400Z"
       },
       "checkpoint": {
         "owner": "manual-feature7-20261129",
-        "head_sha": "6dd126c9e93764ecb54abf99ccdb5d1bcb144358",
-        "ci_reported": "Mandatory 46500939537 4/4; consolidated 46500939539 A-E + summary PASS, apply skipped",
-        "next_action": "Add actual native CPU INT8 compatibility and signed persisted-review workspace connection; no credit overlap.",
-        "evidence_status": "worker-reported-unverified"
+        "head_sha": "1b14b924202407c0619849e415be3bf894d16b24",
+        "ci_reported": "Previous bc907cdc mandatory 46504430929 4/4, consolidated 46504431110 A-E + summary passed; actual CPU ABI/INT8 probe succeeded; protected apply skipped.",
+        "next_action": "Verify exact-head mandatory/consolidated CI including actual no-ASR manual MP4 and terminal evidence regression. Main synchronized da59f2df, 22 F7 paths, no overlap. Owner explicitly deferred model inference/accuracy. Remaining runtime writer/reader binding, protected DEV backup/apply, activation and private hosted delivery; no credit code change.",
+        "evidence_status": "worker-reported-unverified",
+        "feature_done": false
       }
     },
     {
