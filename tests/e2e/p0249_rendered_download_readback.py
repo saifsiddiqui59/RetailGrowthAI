@@ -1,11 +1,16 @@
 """Read actual retained legacy rendered outputs through signed Y1 download APIs.
 
 No job creation, storage write or signed URL persistence. Verify exact existing
-fixture lineage, tenant status/download denial and bounded byte parity with
-authenticated storage. Format headers are not a full codec/decode validation.
+fixture lineage, tenant status/download denial, actual MP4 stream metadata
+and bounded byte parity with authenticated storage. This is not a full decode.
 """
 import hashlib
+import json
+import math
 import re
+import subprocess
+import tempfile
+from pathlib import Path
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, quote, urlencode, urlsplit
 from urllib.request import Request
@@ -63,25 +68,57 @@ def validate_signed_url(url, object_path):
     return url
 
 
+def verify_mp4_codec(path, runner=subprocess.run):
+    # Inspect only locally captured bounded bytes, never a signed URL.
+    # Restrict protocols and demuxer; no network or arbitrary playlist input.
+    result = runner(["ffprobe", "-v", "error", "-protocol_whitelist", "file",
+                     "-f", "mov", "-show_streams", "-show_format", "-of", "json",
+                     str(path)], capture_output=True, text=True, timeout=30, check=False)
+    require(result.returncode == 0 and len(result.stdout) <= 100_000,
+            "PRIVATE_MP4_PROBE_FAILED")
+    try:
+        meta = json.loads(result.stdout)
+        streams = meta["streams"]
+        duration = float(meta["format"]["duration"])
+        video = [row for row in streams if row.get("codec_type") == "video"]
+        audio = [row for row in streams if row.get("codec_type") == "audio"]
+        valid = (len(streams) == 2 and len(video) == len(audio) == 1
+                 and video[0].get("codec_name") == "h264"
+                 and video[0].get("width") == 1080 and video[0].get("height") == 1920
+                 and audio[0].get("codec_name") == "aac"
+                 and math.isfinite(duration) and abs(duration - 30) <= 0.12)
+    except (ValueError, TypeError, KeyError, AttributeError):
+        valid = False
+    require(valid, "PRIVATE_MP4_CODEC_CONTRACT_FAILED")
+
+
 def read_bytes(url, mime, headers=None):
     # Callers construct exact private DEV object URLs or first validate the
     # short-lived signed URL. No redirect may receive a JWT or signed token.
     req = Request(url, headers={**(headers or {}), "Cache-Control": "no-store"})
-    with fixtures.helper.NO_REDIRECT_OPENER.open(req, timeout=60) as response:
-        require(response.geturl() == req.full_url and response.status == 200,
-                "PRIVATE_DOWNLOAD_RESPONSE_UNVERIFIED")
-        digest, total, prefix = hashlib.sha256(), 0, b""
-        while True:
-            block = response.read(min(1024 * 1024, MAX_BYTES[mime] + 1 - total))
-            if not block:
-                break
-            total += len(block)
-            require(total <= MAX_BYTES[mime], "PRIVATE_OUTPUT_SIZE_EXCEEDED")
-            prefix = (prefix + block)[:32]
-            digest.update(block)
-    require(total >= 100 and (prefix.startswith(b"\x89PNG\r\n\x1a\n") if mime == "image/png"
-                              else prefix[4:8] == b"ftyp"), "PRIVATE_OUTPUT_SIGNATURE_INVALID")
-    return total, digest.hexdigest()
+    # Private temporary directory; never persist media, tokens or customer data
+    # as a CI artifact. Probe precisely the bytes used for the digest.
+    with tempfile.TemporaryDirectory(prefix="rgai-private-readback-") as directory:
+        path = Path(directory) / "captured.mp4"
+        with path.open("wb") as local, fixtures.helper.NO_REDIRECT_OPENER.open(req, timeout=60) as response:
+            require(response.geturl() == req.full_url and response.status == 200,
+                    "PRIVATE_DOWNLOAD_RESPONSE_UNVERIFIED")
+            digest, total, prefix = hashlib.sha256(), 0, b""
+            while True:
+                block = response.read(min(1024 * 1024, MAX_BYTES[mime] + 1 - total))
+                if not block:
+                    break
+                total += len(block)
+                require(total <= MAX_BYTES[mime], "PRIVATE_OUTPUT_SIZE_EXCEEDED")
+                prefix = (prefix + block)[:32]
+                digest.update(block)
+                if mime == "video/mp4":
+                    local.write(block)
+        require(total >= 100 and (prefix.startswith(b"\\x89PNG\\r\\n\\x1a\\n") if mime == "image/png"
+                                  else prefix[4:8] == b"ftyp"), "PRIVATE_OUTPUT_SIGNATURE_INVALID")
+        if mime == "video/mp4":
+            verify_mp4_codec(path)
+        return total, digest.hexdigest()
 
 
 def inventory(bearer, shop, saved, kind):

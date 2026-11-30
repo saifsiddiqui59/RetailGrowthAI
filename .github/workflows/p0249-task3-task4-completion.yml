@@ -180,6 +180,11 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
+      - name: Install FFprobe for actual private legacy MP4 verification
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          ffprobe -version | head -n 1
       - name: Live signed auth, private media, API denials and positive saved campaign parity
         env:
           RGAI_P0249_TASK3_TASK4_CONFIRM: YES-P0249-DEV-TASK3-TASK4

@@ -1,5 +1,7 @@
 """Synthetic private output fences; no real storage requests."""
+import json
 import sys
+from types import SimpleNamespace
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -31,6 +33,25 @@ class RenderedDownloadTests(unittest.TestCase):
                     good.replace("/sign/", "/public/"), good.replace(LEASE, SID), good + "#fragment"):
             with self.assertRaises(RuntimeError):
                 m.validate_signed_url(bad, PATH)
+
+    def test_exact_legacy_mp4_codec_contract_and_no_network_probe(self):
+        video = {"codec_type":"video","codec_name":"h264","width":1080,"height":1920}
+        audio = {"codec_type":"audio","codec_name":"aac"}
+        def probe(streams, duration="30.0", code=0):
+            return Mock(return_value=SimpleNamespace(returncode=code,
+                stdout=json.dumps({"streams":streams,"format":{"duration":duration}})))
+        runner = probe([video,audio])
+        m.verify_mp4_codec(Path("/tmp/private.mp4"), runner)
+        argv = runner.call_args.args[0]
+        self.assertEqual(argv[argv.index("-protocol_whitelist")+1], "file")
+        self.assertEqual(argv[-1], "/tmp/private.mp4")
+        for invalid in (probe([video]), probe([video,audio,audio]),
+                        probe([{**video,"width":1920},audio]),
+                        probe([video,{**audio,"codec_name":"mp3"}]),
+                        probe([video,audio],"NaN"), probe([video,audio],"29.0"),
+                        probe([video,audio],code=1)):
+            with self.assertRaises(RuntimeError):
+                m.verify_mp4_codec(Path("/tmp/private.mp4"), invalid)
 
     def test_no_download_without_saved_pair(self):
         fetch = Mock()

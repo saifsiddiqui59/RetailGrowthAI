@@ -7,6 +7,12 @@ on:
       - 'ops/p0249-y1-cutover/Dockerfile.cpu-render'
       - 'ops/p0249-y1-cutover/cpu_image_smoke.py'
       - 'tests/infra/test_p0249_cpu_image_smoke.py'
+      - 'ops/p0249-y1-cutover/cpu_render_job.py'
+      - 'azure-functions/campaign-api/render_worker.py'
+      - 'azure-functions/campaign-api/private_media.py'
+      - 'azure-functions/campaign-api/admin_store.py'
+      - 'azure-functions/campaign-api/requirements.txt'
+      - 'video-engine/**'
 permissions:
   contents: read
 concurrency:
@@ -16,7 +22,7 @@ jobs:
   smoke:
     if: github.repository == 'saifsiddiqui59/RetailGrowthAI' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
@@ -41,3 +47,26 @@ jobs:
           docker run --rm --network none --read-only --tmpfs /tmp:rw,nosuid,nodev,size=512m --cap-drop ALL --security-opt no-new-privileges --mount "type=bind,source=$GITHUB_WORKSPACE/ops/p0249-y1-cutover/cpu_image_smoke.py,target=/app/ops/p0249-y1-cutover/cpu_image_smoke.py,readonly" --entrypoint python rgai-p0249-cpu-smoke:local /app/ops/p0249-y1-cutover/cpu_image_smoke.py
           docker image inspect rgai-p0249-cpu-smoke:local --format 'P0249_LOCAL_CPU_IMAGE_ID={{.Id}}'
           echo 'P0249_CPU_IMAGE_PUBLISHED=false'
+      - name: Retain exact locally tested image and provenance for review only
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p cpu-image-evidence
+          image_id="$(docker image inspect rgai-p0249-cpu-smoke:local --format '{{.Id}}')"
+          [[ "$image_id" =~ ^sha256:[0-9a-f]{64}$ ]]
+          printf '%s\n' "$GITHUB_SHA" > cpu-image-evidence/source.sha
+          printf '%s\n' "$CPU_TEST_BASE" > cpu-image-evidence/base-image.txt
+          printf '%s\n' "$image_id" > cpu-image-evidence/image-id.txt
+          docker run --rm --network none --read-only --entrypoint dpkg-query rgai-p0249-cpu-smoke:local -W > cpu-image-evidence/debian-packages.txt
+          docker run --rm --network none --read-only --entrypoint python rgai-p0249-cpu-smoke:local -m pip freeze > cpu-image-evidence/python-packages.txt
+          docker save rgai-p0249-cpu-smoke:local | gzip -1 > cpu-image-evidence/cpu-image.tar.gz
+          (cd cpu-image-evidence && sha256sum cpu-image.tar.gz > image-archive.sha256)
+          # Archive SHA and local image ID are NOT a registry manifest digest.
+          echo 'P0249_CPU_RELEASE_ARCHIVE=LOCAL_ONLY'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: p0249-cpu-local-image-${{ github.run_id }}
+          path: cpu-image-evidence/
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
