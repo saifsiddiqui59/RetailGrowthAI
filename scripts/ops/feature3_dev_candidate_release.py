@@ -14,6 +14,8 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import tempfile
+import uuid
 from urllib.parse import urlsplit, unquote
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 
@@ -165,6 +167,92 @@ def verify_managed_backup(reference, token):
         raise RuntimeError("Managed backup inventory unavailable; no SQL release attempted") from None
     return validate_managed_backup(payload, reference, datetime.now(timezone.utc))
 
+LOGICAL_REF = "logical:retailgrowth-dev"
+BACKUP_ACCOUNT = "rgaid4e5ddbdf0d21d96"
+BACKUP_GROUP = "rg-retailgrowth-dev"
+BACKUP_CONTAINER = "retailgrowth-dev-db-backups"
+BACKUP_LIMIT = 128 * 1024 * 1024
+
+def backup_reference_valid(value):
+    return value == LOGICAL_REF or bool(re.fullmatch(r"managed:[1-9][0-9]{0,15}", value))
+
+def private_backup_target(account, container, subscription):
+    expected = "/subscriptions/" + subscription + "/resourceGroups/" + BACKUP_GROUP + "/providers/Microsoft.Storage/storageAccounts/" + BACKUP_ACCOUNT
+    if (not isinstance(account, dict) or str(account.get("id", "")).lower() != expected.lower()
+            or account.get("allowBlobPublicAccess") is not False
+            or account.get("enableHttpsTrafficOnly") is not True
+            or account.get("minimumTlsVersion") not in ("TLS1_2", "TLS1_3")
+            or account.get("primaryEndpoints", {}).get("blob") != "https://" + BACKUP_ACCOUNT + ".blob.core.windows.net/"):
+        raise ValueError("Exact private DEV backup account required")
+    if (not isinstance(container, dict) or container.get("name") != BACKUP_CONTAINER
+            or not isinstance(container.get("properties"), dict)
+            or "publicAccess" not in container["properties"]
+            or container["properties"]["publicAccess"] not in (None, "None")):
+        raise ValueError("Existing nonpublic dedicated DEV backup container required")
+
+def run_backup_command(args, env, *, capture=False, timeout=120):
+    result = subprocess.run(args, env=env, stdout=subprocess.PIPE if capture else subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL, timeout=timeout)
+    if result.returncode:
+        raise RuntimeError("Private backup command failed; no SQL release attempted")
+    if capture and len(result.stdout) > 1024 * 1024:
+        raise ValueError("Unexpected private backup command output")
+    return result.stdout if capture else b""
+
+def file_sha256(path):
+    with path.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+def create_verified_logical_backup(pg_env, environ):
+    """One fresh offsite custom-format backup; no public artifact, no container creation."""
+    sub = environ.get("F3_BACKUP_AZURE_SUBSCRIPTION", "")
+    run = environ.get("GITHUB_RUN_ID", "")
+    attempt = environ.get("GITHUB_RUN_ATTEMPT", "")
+    if (not re.fullmatch(r"[0-9a-fA-F-]{36}", sub)
+            or str(uuid.UUID(sub)) != sub.lower()
+            or not re.fullmatch(r"[1-9][0-9]{0,19}", run)
+            or not re.fullmatch(r"[1-9][0-9]{0,3}", attempt)):
+        raise ValueError("Protected exact DEV backup identity required")
+    cli_env = {k:v for k,v in os.environ.items()
+               if k in ("PATH", "HOME", "LANG", "LC_ALL", "AZURE_CONFIG_DIR", "SSL_CERT_FILE", "SSL_CERT_DIR")}
+    active = run_backup_command(["az","account","show","--query","id","-o","tsv","--only-show-errors"],cli_env,capture=True).decode().strip()
+    if active.lower() != sub.lower():
+        raise ValueError("Wrong Azure subscription")
+    account = json.loads(run_backup_command(["az","storage","account","show","--name",BACKUP_ACCOUNT,
+        "--resource-group",BACKUP_GROUP,"--subscription",sub,"-o","json","--only-show-errors"],cli_env,capture=True))
+    storage = ["--account-name",BACKUP_ACCOUNT,"--auth-mode","login","--only-show-errors"]
+    container = json.loads(run_backup_command(["az","storage","container","show","--name",BACKUP_CONTAINER,
+        *storage,"-o","json"],cli_env,capture=True))
+    private_backup_target(account,container,sub)
+    with tempfile.TemporaryDirectory(prefix="rgai-f3-backup-") as tmp:
+        path = Path(tmp) / "dev.dump"
+        downloaded = Path(tmp) / "readback.dump"
+        tools = Path("/usr/lib/postgresql/17/bin")
+        run_backup_command([str(tools/"pg_dump"),"--format=custom","--no-password","--file",str(path)],
+                           pg_env,timeout=240)
+        size = path.stat().st_size
+        if not 0 < size <= BACKUP_LIMIT:
+            raise ValueError("Backup size outside reviewed DEV limit")
+        digest = file_sha256(path)
+        # Read the entire archive through pg_restore; no SQL is executed.
+        run_backup_command([str(tools/"pg_restore"),"--file=/dev/null",str(path)],pg_env,timeout=120)
+        blob = "feature3/" + run + "-" + attempt + "-" + digest + ".dump"
+        blob_args = ["--container-name",BACKUP_CONTAINER,"--name",blob,*storage]
+        run_backup_command(["az","storage","blob","upload",*blob_args,"--file",str(path),
+                            "--overwrite","false","--if-none-match","*","-o","none"],cli_env,timeout=120)
+        run_backup_command(["az","storage","blob","download",*blob_args,"--file",str(downloaded),
+                            "--overwrite","false","-o","none"],cli_env,timeout=120)
+        if downloaded.stat().st_size != size or file_sha256(downloaded) != digest:
+            raise RuntimeError("Private backup readback mismatch; no SQL release attempted")
+        # Recheck the exact target remains private before releasing SQL.
+        latest = json.loads(run_backup_command(["az","storage","container","show","--name",BACKUP_CONTAINER,
+            *storage,"-o","json"],cli_env,capture=True))
+        latest_account = json.loads(run_backup_command(["az","storage","account","show","--name",BACKUP_ACCOUNT,
+            "--resource-group",BACKUP_GROUP,"--subscription",sub,"-o","json","--only-show-errors"],cli_env,capture=True))
+        private_backup_target(latest_account,latest,sub)
+        print("FEATURE3_PRIVATE_BACKUP_VERIFIED=" + blob, flush=True)
+        return {"sha256":digest,"size":size,"blob":blob}
+
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("--apply",action="store_true")
@@ -180,7 +268,7 @@ def main():
             or not re.fullmatch("[a-f0-9]{40}",e.get("F3_MAIN_SHA",""))
             or e.get("F3_MAIN_SHA")!=e.get("GITHUB_SHA") or e.get("F3_BUNDLE_SHA")!=identity
             or not HEX.fullmatch(e.get("F3_HISTORY_SHA",""))
-            or not re.fullmatch(r"managed:[1-9][0-9]{0,15}",e.get("F3_BACKUP_REF",""))):
+            or not backup_reference_valid(e.get("F3_BACKUP_REF",""))):
         raise ValueError("Protected exact-main, reviewed bundle/history and verified backup gate required")
     env=pg_environment(e.get("RETAIL_SUPABASE_DB_URL",""))
     rows=history_rows(psql(env,HISTORY_SQL))
@@ -189,8 +277,13 @@ def main():
     required={p.name.split("_",1)[0] for p in (ROOT/"supabase/migrations").glob("*.sql")}
     if not required<={r.split("|")[0] for r in rows} or any(r.startswith(VERSION+"|") for r in rows):
         raise ValueError("Missing base migration or already released")
-    backup=verify_managed_backup(e["F3_BACKUP_REF"],e.get("F3_BACKUP_READ_TOKEN",""))
-    print("Feature3 reviewed managed backup metadata verified; restore not exercised", flush=True)
+    if e["F3_BACKUP_REF"] == LOGICAL_REF:
+        create_verified_logical_backup(env,e)
+    else:
+        verify_managed_backup(e["F3_BACKUP_REF"],e.get("F3_BACKUP_READ_TOKEN",""))
+        print("Feature3 reviewed managed backup metadata verified; restore not exercised", flush=True)
+    if history_rows(psql(env,HISTORY_SQL)) != rows:
+        raise RuntimeError("Migration history changed during backup; no SQL release attempted")
     result=psql(env,sql_for(items,rows,identity),transaction=True)
     if "FEATURE3_BUNDLE_COMMITTED_CANDIDATE:"+identity not in result:
         raise RuntimeError("Uncertain transaction result; do not replay")

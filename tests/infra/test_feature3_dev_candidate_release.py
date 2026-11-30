@@ -45,5 +45,32 @@ class BackupGate(unittest.TestCase):
         self.assertIsNone(release.NoBackupRedirect().redirect_request(
             None, None, 302, "", {}, "https://example.org"))
 
+class LogicalBackupGate(unittest.TestCase):
+    subscription = "11111111-1111-1111-1111-111111111111"
+    def account(self):
+        return {"id":f"/subscriptions/{self.subscription}/resourceGroups/{release.BACKUP_GROUP}/providers/Microsoft.Storage/storageAccounts/{release.BACKUP_ACCOUNT}",
+                "allowBlobPublicAccess":False, "enableHttpsTrafficOnly":True,
+                "minimumTlsVersion":"TLS1_2","primaryEndpoints":{"blob":f"https://{release.BACKUP_ACCOUNT}.blob.core.windows.net/"}}
+    def container(self):
+        return {"name":release.BACKUP_CONTAINER,"properties":{"publicAccess":None}}
+    def test_target_fences(self):
+        release.private_backup_target(self.account(),self.container(),self.subscription)
+        for a,c in [(dict(self.account(),allowBlobPublicAccess=True),self.container()),
+                    (dict(self.account(),id="/foreign"),self.container()),
+                    (self.account(),dict(self.container(),properties={"publicAccess":"Blob"})),
+                    (self.account(),dict(self.container(),properties={})),
+                    (self.account(),dict(self.container(),name="retailgrowth-functions-packages"))]:
+            with self.assertRaises(ValueError):
+                release.private_backup_target(a,c,self.subscription)
+    def test_approved_reference(self):
+        self.assertTrue(release.backup_reference_valid(release.LOGICAL_REF))
+        self.assertFalse(release.backup_reference_valid("logical:other"))
+    def test_wrong_subscription_stops_before_dump(self):
+        with patch.object(release,"run_backup_command",return_value=b"wrong") as runner:
+            with self.assertRaises(ValueError):
+                release.create_verified_logical_backup({},{"F3_BACKUP_AZURE_SUBSCRIPTION":self.subscription,
+                    "GITHUB_RUN_ID":"123","GITHUB_RUN_ATTEMPT":"1"})
+            self.assertEqual(runner.call_count,1)
+
 if __name__ == "__main__":
     unittest.main()

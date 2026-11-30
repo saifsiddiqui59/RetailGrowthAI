@@ -38,7 +38,7 @@ on:
         type: string
         required: false
       verified_backup_reference:
-        description: "Reviewed completed DEV backup ID, managed:<id>, within 24 hours"
+        description: "logical:retailgrowth-dev for fresh private backup, or reviewed managed:<id>"
         type: string
         required: false
 permissions:
@@ -532,11 +532,30 @@ jobs:
       group: rgai-dev-supabase-migration
       cancel-in-progress: false
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Install PostgreSQL 17 client for logical backup
+        if: inputs.verified_backup_reference == 'logical:retailgrowth-dev'
+        run: |
+          set -euo pipefail
+          if [ ! -x /usr/lib/postgresql/17/bin/pg_dump ]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y postgresql-client-17
+          fi
+          test -x /usr/lib/postgresql/17/bin/pg_dump
+          test -x /usr/lib/postgresql/17/bin/pg_restore
+      - uses: azure/login@v3
+        if: inputs.verified_backup_reference == 'logical:retailgrowth-dev'
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
       - name: Apply only exact approved DEV bundle, verify ACL and migration ledger
         env:
           F3_CONFIRM: ${{ inputs.release_mode }}
@@ -545,8 +564,12 @@ jobs:
           F3_HISTORY_SHA: ${{ inputs.reviewed_history_sha256 }}
           F3_BACKUP_REF: ${{ inputs.verified_backup_reference }}
           F3_BACKUP_READ_TOKEN: ${{ secrets.RETAIL_SUPABASE_BACKUP_READ_TOKEN }}
+          F3_BACKUP_AZURE_SUBSCRIPTION: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
           RETAIL_SUPABASE_DB_URL: ${{ secrets.RETAIL_SUPABASE_DB_URL }}
         run: python3 scripts/ops/feature3_dev_candidate_release.py --apply
+      - name: End Azure backup session
+        if: always() && inputs.verified_backup_reference == 'logical:retailgrowth-dev'
+        run: az logout
   summary:
     name: Consolidated acceptance summary (source, image and protected DB)
     if: always()
