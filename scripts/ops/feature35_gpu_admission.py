@@ -4,9 +4,8 @@ A real Azure Blob lease excludes cooperating launchers. The dedicated blob must
 already exist; never create resources or break/expire a lease automatically.
 The same protocol must be adopted by all F3/F5 start paths before activation.
 """
-import json
-import re
-from uuid import UUID, uuid4
+from email.utils import formatdate
+from uuid import UUID
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 
 ACCOUNT = "rgaid4e5ddbdf0d21d96"
@@ -48,6 +47,7 @@ def acquire(az, subscription, *, lease_id, open_request=None):
     request=Request(URL, data=b"", method="PUT", headers={
         "Authorization":"Bearer "+token,
         "x-ms-version":"2023-11-03",
+        "x-ms-date":formatdate(usegmt=True),
         "x-ms-lease-action":"acquire",
         "x-ms-lease-duration":"-1",
         "x-ms-proposed-lease-id":lease_id,

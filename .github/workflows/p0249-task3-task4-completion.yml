@@ -3,11 +3,11 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: "Default: consolidated protected DEV readback; no planner replay"
+        description: "Default: consolidated CPU handoff and signed acceptance; no planner replay"
         required: true
         type: choice
-        default: YES-P0249-DEV-TASK3-TASK4-CONSOLIDATED-READBACK
-        options: [NO, YES-P0249-DEV-TASK3-TASK4-HANDOFF-REMAINING-SHORT, YES-P0249-DEV-TASK3-TASK4-CONSOLIDATED-READBACK, YES-P0249-DEV-TASK3-TASK4, YES-P0249-DEV-TASK3-TASK4-STAGE-PARITY, YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER, YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE, YES-P0249-DEV-TASK3-TASK4-STAGE-PROVIDER, YES-P0249-DEV-TASK3-TASK4-VERIFY-SAVED-WRITES, YES-P0249-DEV-TASK3-TASK4-VERIFY-REVOKED-VIEWER]
+        default: YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU
+        options: [NO, YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU, YES-P0249-DEV-TASK3-TASK4-HANDOFF-REMAINING-SHORT, YES-P0249-DEV-TASK3-TASK4-CONSOLIDATED-READBACK, YES-P0249-DEV-TASK3-TASK4, YES-P0249-DEV-TASK3-TASK4-STAGE-PARITY, YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER, YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE, YES-P0249-DEV-TASK3-TASK4-STAGE-PROVIDER, YES-P0249-DEV-TASK3-TASK4-VERIFY-SAVED-WRITES, YES-P0249-DEV-TASK3-TASK4-VERIFY-REVOKED-VIEWER]
       stage_run_id:
         description: Successful inert-46 staging run (default is current verified DEV stage)
         required: false
@@ -28,7 +28,7 @@ jobs:
       github.repository == 'saifsiddiqui59/RetailGrowthAI' &&
       github.ref == 'refs/heads/main' &&
       github.event_name == 'workflow_dispatch' &&
-      (inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-REMAINING-SHORT' || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-CONSOLIDATED-READBACK' || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4' || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-STAGE-PARITY' || (inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER' || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE' || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-STAGE-PROVIDER') || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-VERIFY-SAVED-WRITES' || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-VERIFY-REVOKED-VIEWER')
+      (inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU' || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-REMAINING-SHORT' || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-CONSOLIDATED-READBACK' || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4' || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-STAGE-PARITY' || (inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER' || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE' || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-STAGE-PROVIDER') || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-VERIFY-SAVED-WRITES' || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-VERIFY-REVOKED-VIEWER')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -55,15 +55,37 @@ jobs:
           python3 -m unittest discover -s tests/infra -p 'test_p0249_task4_runtime_config.py' -v
           python3 -m unittest discover -s tests/infra -p 'test_p0249_retained_revoked_viewer.py' -v
           python3 -m unittest discover -s tests/infra -p 'test_p0249_completion_workflow_context.py' -v
-  config:
+          python3 -m unittest discover -s tests/infra -p 'test_p0249_release_long_cpu.py' -v
+          python3 -m unittest discover -s tests/infra -p 'test_p0249_retained_output_acceptance.py' -v
+  cpu_build:
     needs: preflight
-    if: (inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-STAGE-PROVIDER')
+    if: inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build, test and retain exact local CPU release image
+        run: bash ops/p0249-y1-cutover/build_cpu_release_image.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: p0249-cpu-local-image-${{ github.run_id }}
+          path: cpu-image-evidence/
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+  config:
+    needs: [preflight, cpu_build]
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && ((inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU' && needs.cpu_build.result == 'success') || (inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU' && needs.cpu_build.result == 'skipped')) && (inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-STAGE-PROVIDER') }}
     environment: dev
     concurrency:
       group: rgai-dev-live-canary
       cancel-in-progress: false
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 110
     permissions:
       contents: read
       actions: read
@@ -84,7 +106,7 @@ jobs:
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
       - name: Verify or explicitly stage existing CPU poster settings only
-        if: inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-REMAINING-SHORT'
+        if: inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-REMAINING-SHORT' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU'
         run: python3 ops/p0249-y1-cutover/stage_poster_runtime_parity.py
       - uses: actions/download-artifact@v4
         if: inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-REMAINING-SHORT'
@@ -103,6 +125,30 @@ jobs:
           RGAI_DEV_SERVICE_KEY: ${{ secrets.RETAIL_SUPABASE_SERVICE_ROLE_KEY }}
           RGAI_DEV_PUBLISHABLE_KEY: sb_publishable_tEqNinZfiLzrAyF4E1pAeQ_vZRvJYjq
         run: python3 -u ops/p0249-y1-cutover/handoff_remaining_short_workers.py
+      - uses: actions/download-artifact@v4
+        if: inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU'
+        with:
+          name: p0249-cpu-local-image-${{ github.run_id }}
+          path: ${{ runner.temp }}/cpu-image-evidence
+      - name: Install FFprobe for consolidated hosted private output checks
+        if: inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          ffprobe -version
+      - name: Publish tested digest and transfer only the long CPU renderer
+        if: inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU'
+        env:
+          RGAI_P0249_CPU_CONFIRM: ${{ inputs.confirm }}
+          RGAI_P0249_CPU_OUTPUT_CONFIRM: YES-P0249-DEV-SUBMIT-LEGACY-OUTPUTS-ONCE
+          RGAI_DEV_READONLY_MANAGEMENT_TOKEN: ${{ secrets.RETAIL_SUPABASE_ACCESS_TOKEN }}
+          PYTHONPATH: ai-agents/src
+          RGAI_P0249_CPU_IMAGE_DIR: ${{ runner.temp }}/cpu-image-evidence
+          RGAI_P0249_STAGE_RUN_ID: ${{ inputs.stage_run_id }}
+          RGAI_ACTIONS_READ_TOKEN: ${{ github.token }}
+          RGAI_DEV_SERVICE_KEY: ${{ secrets.RETAIL_SUPABASE_SERVICE_ROLE_KEY }}
+          RGAI_DEV_PUBLISHABLE_KEY: sb_publishable_tEqNinZfiLzrAyF4E1pAeQ_vZRvJYjq
+        run: python3 -u ops/p0249-y1-cutover/release_long_cpu.py
       - name: End Azure session
         if: always()
         run: az logout
@@ -166,7 +212,7 @@ jobs:
         run: az logout
   task3:
     needs: [preflight, config, planner]
-    if: ${{ !cancelled() && needs.preflight.result == 'success' && (inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-REMAINING-SHORT' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-STAGE-PROVIDER') }}
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && (inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-REMAINING-SHORT' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-STAGE-PROVIDER') }}
     environment: dev
     concurrency:
       group: rgai-dev-live-canary
@@ -180,6 +226,11 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
+      - name: Install FFprobe for actual private legacy MP4 verification
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          ffprobe -version
       - name: Live signed auth, private media, API denials and positive saved campaign parity
         env:
           RGAI_P0249_TASK3_TASK4_CONFIRM: YES-P0249-DEV-TASK3-TASK4
@@ -197,7 +248,7 @@ jobs:
           exit 1
   task4:
     needs: [preflight, config, planner]
-    if: ${{ !cancelled() && needs.preflight.result == 'success' && (inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-REMAINING-SHORT' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-STAGE-PROVIDER') }}
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && (inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-REMAINING-SHORT' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-STAGE-PROVIDER') }}
     environment: dev
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -231,12 +282,13 @@ jobs:
         run: az logout
   completion:
     if: always()
-    needs: [preflight, config, planner, task3, task4]
+    needs: [preflight, cpu_build, config, planner, task3, task4]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     env:
       PREFLIGHT: ${{ needs.preflight.result }}
       CONFIG: ${{ needs.config.result }}
+      CPU_BUILD: ${{ needs.cpu_build.result }}
       PLANNER: ${{ needs.planner.result }}
       CONFIRM: ${{ inputs.confirm }}
       TASK3: ${{ needs.task3.result }}
@@ -261,6 +313,16 @@ jobs:
             fi
             exit 0
           fi
+          if [ "$CONFIRM" = YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU ]; then
+            test "$CPU_BUILD" = success
+            test "$CONFIG" = success
+            test "$PLANNER" = skipped
+            test "$TASK3" = skipped
+            test "$TASK4" = skipped
+            echo "Exclusive long CPU handoff and same-run hosted signed POST/PATCH, revoke, private outputs, legacy render ledger and execution readbacks passed; Review private poster outbox/billing receipt (independent connector readback if no protected PAT) before marking Tasks 3/4 closed." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          test "$CPU_BUILD" = skipped
           if [ "$CONFIRM" = YES-P0249-DEV-TASK3-TASK4-HANDOFF-REMAINING-SHORT ]; then
             test "$CONFIG" = success
             test "$PLANNER" = skipped

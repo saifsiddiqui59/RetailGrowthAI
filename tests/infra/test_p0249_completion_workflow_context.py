@@ -41,7 +41,7 @@ class CompletionWorkflowContext(unittest.TestCase):
 
     def test_current_owner_requested_dispatch_defaults(self):
         text = WORKFLOW.read_text()
-        self.assertIn("default: YES-P0249-DEV-TASK3-TASK4-CONSOLIDATED-READBACK", text)
+        self.assertIn("default: YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU", text)
         self.assertIn("default: '46275139568'", text)
         self.assertIn("reviewed_main_sha:\n        description: Exact reviewed current main SHA\n        required: true\n        type: string", text)
 
@@ -75,7 +75,7 @@ class CompletionWorkflowContext(unittest.TestCase):
     def test_consolidated_mode_serializes_config_then_both_readbacks_without_planner_replay(self):
         text = WORKFLOW.read_text()
         mode = "YES-P0249-DEV-TASK3-TASK4-CONSOLIDATED-READBACK"
-        self.assertIn("default: " + mode, text)
+        self.assertIn("default: YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU", text)
         planner = text.split("  planner:\n", 1)[1].split("  task3:\n", 1)[0]
         self.assertNotIn(mode, planner)
         task3 = text.split("  task3:\n", 1)[1].split("  task4:\n", 1)[0]
@@ -86,6 +86,25 @@ class CompletionWorkflowContext(unittest.TestCase):
             self.assertIn(mode, line)
         self.assertIn("Require full Task 3 hosted acceptance (not yet implemented)", text)
         self.assertIn("Require full Task 4 hosted acceptance (not yet implemented)", text)
+
+    def test_cpu_release_build_is_unprivileged_and_protected_handoff_is_isolated(self):
+        text = WORKFLOW.read_text()
+        mode = "YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU"
+        build = text.split("  cpu_build:\n",1)[1].split("  config:\n",1)[0]
+        self.assertIn("build_cpu_release_image.sh", build)
+        self.assertNotIn("environment: dev", build)
+        self.assertNotIn("id-token: write", build)
+        self.assertNotIn("secrets.", build)
+        config = text.split("  config:\n",1)[1].split("  planner:\n",1)[0]
+        self.assertIn("needs.cpu_build.result == 'success'",config)
+        self.assertIn("environment: dev",config)
+        self.assertIn("release_long_cpu.py",config)
+        for job, end in (("task3","task4"),("task4","completion")):
+            self.assertIn("inputs.confirm != '" + mode + "'",
+                          text.split("  " + job + ":\n",1)[1].split("  " + end + ":\n",1)[0])
+        self.assertIn("same-run hosted signed POST/PATCH",text)
+        self.assertIn("RGAI_P0249_CPU_OUTPUT_CONFIRM: YES-P0249-DEV-SUBMIT-LEGACY-OUTPUTS-ONCE",config)
+        self.assertIn("Install FFprobe for consolidated hosted private output checks",config)
 
     def test_remaining_short_batch_reuses_config_and_never_replays_planner(self):
         text = WORKFLOW.read_text()

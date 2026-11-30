@@ -616,6 +616,10 @@ jobs:
             echo '| Actual GPU generation and virtual try-on | NOT RUN | GPU OFF |'
             echo 'A green source workflow is not hosted acceptance or feature DONE. Required live tests remain in the workstream acceptance plan.'
           } >> "$GITHUB_STEP_SUMMARY"
-          test "$A_PYTHON" = success && test "$A" = success && test "$B" = success && test "$C" = success && test "$D" = success
-          test "$IMAGE" = success && test "$DB_PLAN" = success
+          for result in "$A_PYTHON" "$A" "$B" "$C" "$D" "$IMAGE" "$DB_PLAN"; do
+            if [ "$result" != success ]; then
+              echo "Required source/image/database-plan job failed or skipped: $result" >&2
+              exit 1
+            fi
+          done
           if [ "$MODE" = YES-F3-DEV-APPLY ]; then test "$DB_RELEASE" = success; else test "$DB_RELEASE" = skipped; fi
