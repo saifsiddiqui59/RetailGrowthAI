@@ -379,6 +379,25 @@
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1224"
+    },
+    {
+      "pr": 1225,
+      "title": "feat(#249): migrate six remaining Y1 short workers in one protected batch",
+      "feature": "issue249",
+      "head_sha": "b16734d60d441a0e3b97c9a810dcca8ea26fdda1",
+      "base_branch": "main",
+      "work_owner": "manual-issue249",
+      "priority": "P0",
+      "phase": "test",
+      "claim": null,
+      "checkpoint": {
+        "owner": "manual-integration-chat-y1",
+        "head_sha": "b16734d60d441a0e3b97c9a810dcca8ea26fdda1",
+        "ci_reported": "Latest CI #46366594185 + artifact #46366594225 pending; previous head offline artifact passed",
+        "next_action": "Review exact-head four-job CI, merge source-only, verify main CI. F2-F4 Task5 consumer adopts historical fixture stage helper; after actual Task5 success protected six-worker batch. CPU image and exact existing environment/secret provenance and actual render pending.",
+        "evidence_status": "worker-reported-unverified"
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1225"
     }
   ],
   "last_inventory_checked_at": "2026-11-29T11:57:34Z"
