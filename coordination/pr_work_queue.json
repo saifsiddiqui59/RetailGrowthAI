@@ -384,24 +384,18 @@
       "pr": 1226,
       "title": "feat(Feature7): durable private video registration and exact human review",
       "feature": "F7",
-      "head_sha": "c566a4408758963dda789714c9212eccf7c358f5",
+      "head_sha": "b0a3ecc51a74fff0c891b93b0e3f8a2fdf993f30",
       "base_branch": "main",
       "work_owner": "manual-feature7-20261129",
       "priority": "P0",
-      "phase": "implementation",
-      "claim": {
-        "owner": "manual-feature7-20261129",
-        "head_sha": "c566a4408758963dda789714c9212eccf7c358f5",
-        "claimed_at": "2026-11-30T06:50:54.298Z",
-        "expires_at": "2026-11-30T08:20:54.298Z",
-        "next_action": "Consolidate F7 verified media registration adapter and regression tests in existing #1226, no credits."
-      },
+      "phase": "test",
+      "claim": null,
       "checkpoint": {
-        "recorded_at": "2026-11-30T06:45:30.359Z",
+        "recorded_at": "2026-11-30T06:53:43.450Z",
         "owner": "manual-feature7-20261129",
-        "head_sha": "c566a4408758963dda789714c9212eccf7c358f5",
-        "ci_reported": "Initial #46367003413 4/4 PASS; final batch corrects named RPC, exact Storage generation, and vocabulary.txt pin. #46368565308 in_progress",
-        "next_action": "Verify fresh exact mandatory CI including disposable SQL named generation/stale denial and model inventory tests. Then merge if safe; actual worker adapter, protected DEV migration, real model and E2E remain open.",
+        "head_sha": "b0a3ecc51a74fff0c891b93b0e3f8a2fdf993f30",
+        "ci_reported": "Previous exact #46368565308 4/4; new batch CI [{\"id\":46369594996,\"status\":\"in_progress\",\"conclusion\":null}]",
+        "next_action": "Inspect new exact-head four mandatory jobs; review candidate and integration. Remaining concrete trusted storage/RPC transport, atomic rights attestation, protected DEV migration and signed E2E/cohort. Credit excluded.",
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1226"
