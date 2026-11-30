@@ -21,8 +21,16 @@ jobs:
         with:
           node-version: '22'
           package-manager-cache: false
-      - run: npm ci --no-audit --no-fund
+      - name: Install frontend dependencies using existing Part 1 lockfile policy
         working-directory: frontend
+        shell: bash
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci --no-audit --no-fund
+          else
+            echo "::warning::frontend/package-lock.json not committed; using npm install until lockfile is reviewed"
+            npm install --no-audit --no-fund
+          fi
       - run: npm install --no-audit --no-fund
         working-directory: frontend/e2e
       - run: npx playwright test --config playwright.config.mjs platform-admin.spec.mjs campaign-journey.spec.mjs --grep credit
