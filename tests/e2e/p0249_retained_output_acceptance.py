@@ -200,7 +200,8 @@ def pg_read_env(uri):
         u=urlsplit(uri)
         require(u.scheme in ("postgresql","postgres") and u.hostname in allowed
                 and unquote(u.username or "")==allowed[u.hostname] and u.port==5432
-                and u.path=="/postgres" and bool(u.password) and not u.query and not u.fragment,
+                and u.path=="/postgres" and bool(u.password)
+                and u.query in ("", "sslmode=require", "sslmode=verify-full") and not u.fragment,
                 "POSTER_PRIVATE_DB_SCOPE_INVALID")
         password=unquote(u.password)
         require(password not in ("password","changeme","YOUR-PASSWORD") and "\x00" not in password,

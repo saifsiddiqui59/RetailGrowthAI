@@ -582,20 +582,58 @@ def transfer(env, old, new, manual, active):
     print("P0249_FULL_TASK4_ACCEPTANCE=false", flush=True)
 
 
+PROFILE_REASONS = frozenset((
+    "POSTER_PRIVATE_DB_SCOPE_INVALID", "POSTER_PRIVATE_DB_READONLY_FAILED",
+    "POSTER_PRIVATE_READONLY_TOKEN_REQUIRED", "POSTER_PRIVATE_READONLY_UNAVAILABLE",
+    "POSTER_PRIVATE_QUERY_NOT_ALLOWLISTED", "POSTER_PRIVATE_QUERY_PARAM_INVALID",
+    "POSTER_PRIVATE_READONLY_RESPONSE_INVALID", "POSTER_BILLING_PROFILE_REQUIRED",
+    "POSTER_PRIVATE_OUTBOX_SCOPE_UNVERIFIED",
+))
+
+
+def safe_reason(exc):
+    reason = str(exc)
+    if re.fullmatch(r"CPU_[A-Z0-9_]{1,90}", reason) or reason in PROFILE_REASONS:
+        return reason
+    return "FAILED_OR_BLOCKED"
+
+
+def release_prerequisites(env, *, output_module=None, report=print):
+    """Independent read-only checks; report both failures before any mutation."""
+    failures = []
+    token = None
+    private_profile = None
+    try:
+        token = pull_credentials(env)
+        report("P0249_CPU_GHCR_PREFLIGHT=PASS", flush=True)
+    except Exception as exc:
+        failures.append(safe_reason(exc))
+        report("P0249_CPU_GHCR_PREFLIGHT=" + failures[-1], flush=True)
+    if env.get("RGAI_P0249_CPU_OUTPUT_CONFIRM") == "YES-P0249-DEV-SUBMIT-LEGACY-OUTPUTS-ONCE":
+        try:
+            require(bool(env.get("RETAIL_SUPABASE_DB_URL") or env.get("RGAI_DEV_READONLY_MANAGEMENT_TOKEN")),
+                    "CPU_PRIVATE_BILLING_CONNECTION_REQUIRED")
+            if output_module is None:
+                sys.path[:0] = [str(h.ROOT / "tests/e2e"), str(h.ROOT / "ai-agents/src")]
+                import p0249_retained_output_acceptance as output_module
+            private_profile = output_module.billing_profile(
+                lambda sql, params=(): output_module.private_query(sql, params, env=env))
+            require(type(private_profile) is bool, "CPU_PRIVATE_BILLING_PROFILE_INVALID")
+            report("P0249_CPU_PRIVATE_BILLING_PREFLIGHT=PASS", flush=True)
+        except Exception as exc:
+            failures.append(safe_reason(exc))
+            report("P0249_CPU_PRIVATE_BILLING_PREFLIGHT=" + failures[-1], flush=True)
+    require(not failures, "CPU_RELEASE_PREREQUISITES_BLOCKED")
+    return token, private_profile
+
+
 def run(env):
     require(env.get("RGAI_P0249_CPU_CONFIRM") == CONFIRM, "CPU_EXPLICIT_CONFIRM_REQUIRED")
     owner, _ = h.trusted({**env, "RGAI_P0249_HANDOFF_CONFIRM": h.CONFIRM})
     require(owner == env.get("GITHUB_RUN_ID"), "CPU_RUN_SCOPE_INVALID")
     verify_receipt(env)
     h.guard.verify()
-    private_profile = None
-    if env.get("RGAI_P0249_CPU_OUTPUT_CONFIRM") == "YES-P0249-DEV-SUBMIT-LEGACY-OUTPUTS-ONCE":
-        sys.path[:0] = [str(h.ROOT / "tests/e2e"), str(h.ROOT / "ai-agents/src")]
-        import p0249_retained_output_acceptance as output
-        if env.get("RETAIL_SUPABASE_DB_URL") or env.get("RGAI_DEV_READONLY_MANAGEMENT_TOKEN"):
-            private_profile = output.billing_profile(lambda sql, params=(): output.private_query(sql, params, env=env))
-        else:
-            print("P0249_POSTER_PRIVATE_OUTBOX=INDEPENDENT_READBACK_REQUIRED", flush=True)
+    pull_token, private_profile = release_prerequisites(env)
     sub = env["AZURE_SUBSCRIPTION_ID"]
     evidence = inventory()
     old, new = h.settings(FLEX), h.settings(Y1)
@@ -613,7 +651,6 @@ def run(env):
     short.idle(env)
     check_jobs(sub, expect_target=False)
     image_archive(env["RGAI_P0249_CPU_IMAGE_DIR"], env["GITHUB_SHA"])
-    pull_token=pull_credentials(env)
     rows=read_infra_inventory(sub)
     infrastructure_plan(env,rows)
     image=publish(env,pull_token)
@@ -730,9 +767,7 @@ if __name__ == "__main__":
         else:
             raise RuntimeError("CPU_UNKNOWN_MODE")
     except Exception as exc:
-        reason = str(exc)
         # Never expose arbitrary CLI output, raw ARM data, or secrets.
-        safe = re.fullmatch(r"CPU_[A-Z0-9_]{1,90}", reason)
-        print("P0249_CPU_RELEASE_BLOCK_REASON=" + (reason if safe else "FAILED_OR_BLOCKED"),
+        print("P0249_CPU_RELEASE_BLOCK_REASON=" + safe_reason(exc),
               file=sys.stderr, flush=True)
         raise SystemExit(2) from None
