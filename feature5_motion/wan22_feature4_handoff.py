@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from copy import deepcopy
 
 from .contracts import canonical_uuid
 from .quality_review import VisualReview
@@ -86,8 +87,17 @@ def reviewed_wan_clip_for_feature4(
         raise WanCompatibilityError("Motion and reference imagery lack licensing evidence")
     if not isinstance(private_staged_path,str) or not SAFE_STAGED.fullmatch(private_staged_path):
         raise WanCompatibilityError("Feature4 expected private staged local MP4")
-    if verify_trusted_settlement_and_storage(storage_receipt) is not True:
+    # The existing authoritative lookup may take time. Reject mutable caller
+    # inputs changing while it runs; handoff must reflect the same inspected clip.
+    sealed_receipt=deepcopy(storage_receipt)
+    sealed_rights=deepcopy(rights)
+    sealed_package=deepcopy(package)
+    pending_private_wan_receipt_for_feature4(package=package,inspection=inspection,
+                                            storage_receipt=storage_receipt)
+    if verify_trusted_settlement_and_storage(deepcopy(sealed_receipt)) is not True:
         raise WanCompatibilityError("Fresh active tenant, settled lease and private bytes required")
+    if storage_receipt!=sealed_receipt or rights!=sealed_rights or package!=sealed_package:
+        raise WanCompatibilityError("Reviewed native handoff changed during authorization")
     if (not isinstance(human_review,VisualReview) or
         human_review.shop_id!=shop or
         human_review.source_asset_id!=source or
@@ -111,7 +121,7 @@ def reviewed_wan_clip_for_feature4(
         "source_feature":"feature5",
         "approved":True,
         "path":private_staged_path,
-        "rights":dict(rights),
+        "rights":sealed_rights,
     }
 
 

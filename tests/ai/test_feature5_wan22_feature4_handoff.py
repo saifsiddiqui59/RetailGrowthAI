@@ -224,3 +224,22 @@ class PendingFeature4RichWanReceiptTests(unittest.TestCase):
 
 if __name__=="__main__":
     unittest.main()
+
+
+class NativeReviewedHandoffMutationTests(unittest.TestCase):
+    def test_authoritative_lookup_cannot_mutate_rights_or_lineage(self):
+        for field in ("rights","package","storage_receipt"):
+            k=setup_fixture()
+            def mutate(receipt):
+                if field=="rights": k["rights"]["commercial_use"]=False
+                elif field=="package": k["package"].lineage["source_sha256"]="f"*64
+                else: k["storage_receipt"]["media_sha256"]="f"*64
+                return True
+            k["verify_trusted_settlement_and_storage"]=mutate
+            with self.subTest(field=field),self.assertRaises(WanCompatibilityError):
+                reviewed_wan_clip_for_feature4(**k)
+    def test_native_profile_mismatch_never_approves(self):
+        k=setup_fixture()
+        k["inspection"]=replace(k["inspection"],width=1080)
+        with self.assertRaises(WanCompatibilityError):
+            reviewed_wan_clip_for_feature4(**k)
