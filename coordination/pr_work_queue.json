@@ -487,12 +487,17 @@
       "base_branch": "main",
       "work_owner": "manual-f2-f4-task6-20261129",
       "priority": "P0",
-      "phase": "test",
-      "claim": null,
+      "phase": "merge",
+      "claim": {
+        "owner": "manual-f2-f4-task6-20261129",
+        "head_sha": "f6537ed0a900764a21d228f0324c880e608fadfd",
+        "claimed_at": "2026-11-30T15:22:02.865Z",
+        "expires_at": "2026-11-30T16:52:02.865Z"
+      },
       "checkpoint": {
         "owner": "manual-f2-f4-task6-20261129",
-        "ci": "#46447746989 in_progress; #46447747039 in_progress",
-        "next_action": "Exact mandatory 4/4 and actual full native ZIP build + sealed 0/3 index + current source candidate receipt; review and serialized merge. Genuine protected native runtime release and active package evidence remain separate; no Azure/GPU mutation from candidate.",
+        "ci": "#46447746989 4/4 PASS; #46447747039 real native package build/index/source parity PASS; artifact 15392046594",
+        "next_action": "Review exact source and serialize source merge; no live release or feature closure.",
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1240"
