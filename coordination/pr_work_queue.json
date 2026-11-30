@@ -441,7 +441,12 @@
       "work_owner": "manual-integration",
       "priority": "P0",
       "phase": "coding",
-      "claim": null,
+      "claim": {
+        "owner": "manual-integration-chat-f1-credits",
+        "head_sha": "0eb242181b074b6c109ebe11dd122cd3b5dabf90",
+        "claimed_at": "2026-11-30T15:00:28.475Z",
+        "expires_at": "2026-11-30T16:30:28.475Z"
+      },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1228",
       "checkpoint": {
         "owner": "manual-integration-chat-f1-credits",
