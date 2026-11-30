@@ -130,7 +130,7 @@
         "owner": "manual-f2-f4-task6-20261129",
         "ci": "#46374584404 exact 4/4, #46374584417 credit UI PASS; postmerge #46375828991 4/4 PASS",
         "merge_sha": "1c8afed37d53b782d2c320c18934c37a72ea5437",
-        "next_action": "Task5 live PASS; eight short Y1 exclusive PASS; #1240 current native candidate build/index PASS and merged 4feaeca4b2c788f8c91ea6d158beb550ea0bc08f. Current-source native F4 release/active receipt producer, actual Y1 F4 API flags and browser preview still required. Task6 hosted cannot be claimed from candidate CI.",
+        "next_action": "Task5 and eight short Y1 workers PASS; #1240 native candidate main 4/4 PASS. #1245 owns protected isolated native ZIP refresh and actual active receipt producer; separate from Y1 legacy CPU #1238, Y1 API flags/SWA. Notification issue #249 comment 7283436687. Existing Task6 hosted after both release and API/SWA ready.",
         "feature_done": false,
         "native_preparation_pr": 1240
       },
@@ -534,6 +534,24 @@
         "head_sha": "f5ddeff23d9b87aac7b059b510a0aa8347ceb4bb",
         "next_action": "Consolidate passing group A/C and credit child B under reviewed source-only integration; no hosted deployment."
       }
+    },
+    {
+      "pr": 1245,
+      "title": "feat(F4): protected idle native CPU refresh and active release receipt",
+      "feature": "F2-F4",
+      "head_sha": "65cdb8670716aa9a2b036d18e7e1e800a9b8a13c",
+      "base_branch": "main",
+      "work_owner": "manual-f2-f4-task6-20261129",
+      "priority": "P0",
+      "phase": "test",
+      "claim": null,
+      "checkpoint": {
+        "owner": "manual-f2-f4-task6-20261129",
+        "ci": "#46453840731 queued",
+        "next_action": "Review exact manual protected native ZIP release producer; actual CI and source-only merge. Then protected refresh on idle isolated worker with all render ingress off, exact previous SHA, active byte proof and existing receipt. No Y1 legacy CPU or API/SWA settings mutation; no duplicate Task5.",
+        "feature_done": false
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1245"
     }
   ],
   "last_inventory_checked_at": "2026-11-29T11:57:34Z"
