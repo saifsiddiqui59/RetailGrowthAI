@@ -124,12 +124,17 @@
       "base_branch": "main",
       "work_owner": "manual-f2-f4-task6-20261129",
       "priority": "P0",
-      "phase": "test",
-      "claim": null,
+      "phase": "merge",
+      "claim": {
+        "owner": "manual-f2-f4-task6-20261129",
+        "head_sha": "e346326c92c0e2dc162da25282d91ce23ae746bd",
+        "claimed_at": "2026-11-30T07:41:59.633Z",
+        "expires_at": "2026-11-30T09:11:59.633Z"
+      },
       "checkpoint": {
         "owner": "manual-f2-f4-task6-20261129",
         "ci": "#46374584404 in_progress; #46374584417 in_progress",
-        "next_action": "Task5 hosted #46372132782 PASS. Task6 single consolidated commit with exact Task5 job provenance, first-attempt CPU receipt, sealed package bound, persisted backend proof before markers, no-replay revoke reconciliation. Fresh 4/4 and serialized source merge; active native worker release receipt and live F4 routes/UI remain required. No repeat Task5 or new workflow.",
+        "next_action": "Manual serialized source-only integration: exact head and main CI 4/4 verified; review source and merge with expected head, fresh main CI required.",
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1202"
