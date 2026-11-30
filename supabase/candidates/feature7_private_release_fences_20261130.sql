@@ -167,7 +167,7 @@ grant execute on function public.feature7_current_approved_review(uuid,uuid,uuid
 -- revision, exact approved source snapshot and expiry. No caller-chosen path.
 create function retail_private.feature7_review_source_internal(
  p_id uuid,p_asset uuid,p_revision integer,p_draft text,p_candidate text
-) returns jsonb language plpgsql volatile security definer set search_path='' as $
+) returns jsonb language plpgsql volatile security definer set search_path='' as $$
 declare actor uuid:=(select auth.uid()); r public.feature7_private_reviews%rowtype; snap jsonb; item jsonb;
 begin
  if actor is null or (select auth.jwt())->>'role' is distinct from 'authenticated'
@@ -195,13 +195,13 @@ begin
  'source_sha256',item->>'source_sha256','source_bytes',item->'source_bytes',
  'rights_revision',item->'rights_revision','object_id',item->>'object_id',
  'object_updated_at',item->>'object_updated_at');
-end $;
+end $$;
 revoke all on function retail_private.feature7_review_source_internal(uuid,uuid,integer,text,text) from public,anon,authenticated,service_role;
 grant execute on function retail_private.feature7_review_source_internal(uuid,uuid,integer,text,text) to authenticated;
 create function public.feature7_review_source(p_id uuid,p_asset uuid,p_revision integer,p_draft text,p_candidate text)
-returns jsonb language sql volatile security invoker set search_path='' as $
+returns jsonb language sql volatile security invoker set search_path='' as $$
  select retail_private.feature7_review_source_internal($1,$2,$3,$4,$5)
-$;
+$$;
 revoke all on function public.feature7_review_source(uuid,uuid,integer,text,text) from public,anon,authenticated,service_role;
 grant execute on function public.feature7_review_source(uuid,uuid,integer,text,text) to authenticated;
 

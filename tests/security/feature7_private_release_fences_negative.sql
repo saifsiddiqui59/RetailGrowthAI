@@ -106,17 +106,17 @@ end $$;
 reset role;
 set local role service_role;
 select set_config('request.jwt.claims','{"role":"service_role"}',true);
-do $ begin
+do $$ begin
  if public.feature7_current_approved_review('f7000000-0000-4000-8000-000000000001','f7100000-0000-4000-8000-000000000001','f7010000-0000-4000-8000-000000000001',current_setting('f7.review')::uuid,repeat('c',64),repeat('d',64)) is null then raise exception 'FAIL: current approved snapshot'; end if;
  if public.feature7_current_approved_review('f7000000-0000-4000-8000-000000000001','f7100000-0000-4000-8000-000000000001','f7010000-0000-4000-8000-000000000001',current_setting('f7.review')::uuid,repeat('f',64),repeat('d',64)) is not null then raise exception 'FAIL: stale draft'; end if;
-end $;
+end $$;
 reset role;
 update retail_private.feature7_upload_rights set revoked_at=now() where shop_id='f7000000-0000-4000-8000-000000000001';
 set local role service_role;
 select set_config('request.jwt.claims','{"role":"service_role"}',true);
-do $ begin
+do $$ begin
  if public.feature7_current_approved_review('f7000000-0000-4000-8000-000000000001','f7100000-0000-4000-8000-000000000001','f7010000-0000-4000-8000-000000000001',current_setting('f7.review')::uuid,repeat('c',64),repeat('d',64)) is not null then raise exception 'FAIL: revoked attestation snapshot'; end if;
-end $;
+end $$;
 reset role;
 set local role authenticated;
 select set_config('request.jwt.claims','{"role":"authenticated","sub":"f7010000-0000-4000-8000-000000000001","is_anonymous":false}',true);
