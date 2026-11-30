@@ -457,22 +457,22 @@
       "pr": 1238,
       "title": "feat(#249): consolidate CPU image provenance and private MP4 verification",
       "feature": "issue249",
-      "head_sha": "88015e1c1678806d2d7e80aa8c029c69cc74e9fb",
+      "head_sha": "5d4a12c4ea7a1aa953a44efd52ec190948143b57",
       "base_branch": "main",
       "work_owner": "manual-integration-chat-y1-cpu",
       "priority": "P0",
       "phase": "implementation",
       "claim": {
         "owner": "manual-integration-chat-y1-cpu",
-        "head_sha": "88015e1c1678806d2d7e80aa8c029c69cc74e9fb",
+        "head_sha": "5d4a12c4ea7a1aa953a44efd52ec190948143b57",
         "claimed_at": "2026-11-30T14:55:00Z",
         "expires_at": "2026-11-30T16:25:00Z"
       },
       "checkpoint": {
         "owner": "manual-integration-chat-y1-cpu",
-        "head_sha": "88015e1c1678806d2d7e80aa8c029c69cc74e9fb",
-        "ci_reported": "Fresh exact-head CI pending; corrected fixture header format during source review",
-        "next_action": "Validate all four jobs plus actual 30s CPU image smoke; then merge #1238 and protected long CPU release",
+        "head_sha": "5d4a12c4ea7a1aa953a44efd52ec190948143b57",
+        "ci_reported": "Consolidated final candidate pushed; previous full CPU image smoke #46445185860 passed, fresh CI needed",
+        "next_action": "Verify exact head 4/4, offline CPU image/HTTP artifact, then one protected handoff/acceptance run; private poster outbox/credit and full hosted closure evidence pending",
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1238"
