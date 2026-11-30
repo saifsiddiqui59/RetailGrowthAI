@@ -550,30 +550,6 @@
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1245"
-    },
-    {
-      "pr": 1246,
-      "title": "audit(dev): #249 CPU infrastructure discovery and release preflight",
-      "feature": "issue249",
-      "head_sha": "6603ea30259f80d4f216c04089acdc68165300d9",
-      "base_branch": "main",
-      "work_owner": "manual-integration-chat-y1-cpu",
-      "priority": "P0",
-      "phase": "implementation",
-      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1246",
-      "claim": {
-        "owner": "manual-integration-chat-y1-cpu",
-        "head_sha": "6603ea30259f80d4f216c04089acdc68165300d9",
-        "claimed_at": "2026-11-30T19:21:58.721Z",
-        "expires_at": "2026-11-30T20:51:58.725Z"
-      },
-      "checkpoint": {
-        "owner": "manual-integration-chat-y1-cpu",
-        "head_sha": "6603ea30259f80d4f216c04089acdc68165300d9",
-        "ci_reported": "Final exact head mandatory #46493611945 4/4; CPU #46493612254 and HTTP #46493612003 passed; all seven pins match.",
-        "next_action": "Source review and merge; exact main CI then protected read-only inventory bridge",
-        "evidence_status": "worker-reported-unverified"
-      }
     }
   ],
   "last_inventory_checked_at": "2026-11-29T11:57:34Z"
