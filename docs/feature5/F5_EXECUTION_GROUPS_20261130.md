@@ -21,3 +21,6 @@ Source baseline PR #1206 head a2a239f765fc1f7ad659b36417873469ef7839d8, CI 46374
 - D: recover read-only pricing and external quote evaluation, conservative upward rounding and CPU-first delivery routing; no spend action.
 - E: restore strict fail-on-skip four real CPU FFmpeg test runner via existing media CI discovery. Synthetic output not native AI proof.
 - F: no manual release or independent approval bypass, no PROD/WineShopPOS. Use existing feature PR, no new tiny workflow. Final status after CI evidence.
+
+### Worker continuation batch
+Previous 64-file source batch passed 46376381439. Group B/C/E worker restart-safe read-only history to scoped actual native inspection and private settlement composition now implemented; no credit-specific files changed because #1228/#1235 own them. Actual narrow runtime permissions, authenticated queue admission, protected output ownership, signed hosted delivery and genuine motion remain required.

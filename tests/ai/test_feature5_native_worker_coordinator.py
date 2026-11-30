@@ -73,6 +73,7 @@ class SharedNativeWorkerTests(unittest.TestCase):
         self.db.responses[worker.REGISTER]=lambda args:self.output
         self.db.responses[worker.SETTLE]=lambda args:True
         self.db.responses[worker.ERROR]=lambda args:True
+        self.db.responses[worker.SUBMISSION_EXISTS]=lambda args:True
 
     def test_disabled_and_foreign_scope_never_open_db(self):
         w=worker.SharedNativeWorker(**self.params)
@@ -130,3 +131,82 @@ class SharedNativeWorkerTests(unittest.TestCase):
     def test_unknown_never_asks_for_refund(self):
         self.assertTrue(self.w.hold_unknown())
         self.assertEqual(self.db.calls,[(worker.ERROR,self.w.fence+("UNKNOWN",None))])
+
+    def test_recovery_history_never_posts_and_requires_existing_durable_scope(self):
+        fake=FakeLocalComfy(self.pkg)
+        result=self.w.recover_history_once(transport=fake)
+        self.assertEqual(result["state"],"COMFY_REPORTED_SUCCESS_PENDING_PRIVATE_MP4_PROBE")
+        self.assertIs(result["private_import_approved"],False)
+        self.assertEqual(fake.calls,[("GET","/history/"+self.token,None)])
+        self.assertEqual([args for sql,args in self.db.calls if sql==worker.SUBMISSION_EXISTS],
+                         [self.w.fence,self.w.fence])
+        self.db.responses[worker.SUBMISSION_EXISTS]=lambda args:False
+        fake.calls.clear()
+        with self.assertRaises(WanCompatibilityError):
+            self.w.recover_history_once(transport=fake)
+        self.assertEqual(fake.calls,[])
+
+    def test_history_revocation_after_read_denies_import(self):
+        fake=FakeLocalComfy(self.pkg)
+        def transport(*args):
+            response=fake(*args)
+            self.db.responses[worker.SUBMISSION_EXISTS]=lambda args:False
+            return response
+        with self.assertRaises(WanCompatibilityError):
+            self.w.recover_history_once(transport=transport)
+        self.assertEqual(len(fake.calls),1)
+
+    def test_pending_history_does_not_probe_or_import(self):
+        calls=[]
+        def transport(*args):
+            calls.append(args)
+            return {}
+        with patch.object(worker,"inspect_single_private_wan_output") as probe, patch.object(self.w,"import_private") as imp:
+            result=self.w.recover_and_import_once(transport=transport,
+                private_output_root="/private/fixture",verify_runtime_output_scope=lambda *a:True,
+                output_asset_id=self.output,upload_private_once=lambda *a:None,
+                read_back_private_chunks=lambda *a:())
+            self.assertEqual(result["state"],"UNKNOWN_OR_PENDING")
+            probe.assert_not_called()
+            imp.assert_not_called()
+        self.assertEqual(calls,[("GET","/history/"+self.token,None)])
+
+    def test_recovery_ignores_history_filename_and_uses_fenced_native_probe(self):
+        fake=FakeLocalComfy(self.pkg)
+        inspection=NativeClipInspection("c"*64,2048,704,1280,24,121,5.04,"h264",self.pkg.lineage_sha256)
+        root="/private/fixture"
+        file=root+"/rgai/feature5_00001_.mp4"
+        scopes=[]
+        def owned(*args):
+            scopes.append(args)
+            return True
+        def probe(**kwargs):
+            self.assertEqual(kwargs["private_output_root"],root)
+            self.assertTrue(kwargs["verify_existing_fenced_output_scope"](
+                self.shop,self.job,self.token,self.pkg.lineage_sha256,root))
+            self.assertFalse(kwargs["verify_existing_fenced_output_scope"](
+                str(uuid4()),self.job,self.token,self.pkg.lineage_sha256,root))
+            return file,inspection,{"approved_for_feature4":False}
+        with patch.object(worker,"inspect_single_private_wan_output",side_effect=probe), patch.object(self.w,"import_private",return_value={"clip_asset_id":self.output}) as imp:
+            result=self.w.recover_and_import_once(transport=fake,private_output_root=root,
+                verify_runtime_output_scope=owned,output_asset_id=self.output,
+                upload_private_once=lambda *a:None,read_back_private_chunks=lambda *a:())
+            self.assertEqual(result["state"],"PRIVATE_IMPORTED_PENDING_HUMAN_REVIEW")
+            self.assertFalse(result["private_import_approved"])
+            self.assertEqual(imp.call_args.kwargs["private_file"],file)
+            self.assertEqual(imp.call_args.kwargs["inspection"],inspection)
+        self.assertEqual(scopes,[(self.shop,self.job,self.token,self.pkg.lineage_sha256,root)])
+        self.assertTrue(all(c[0]=="GET" for c in fake.calls))
+
+    def test_recovery_untrusted_runtime_scope_denies_before_upload(self):
+        fake=FakeLocalComfy(self.pkg)
+        def probe(**kwargs):
+            if not kwargs["verify_existing_fenced_output_scope"](
+                self.shop,self.job,self.token,self.pkg.lineage_sha256,"/foreign"):
+                raise WanCompatibilityError("Runtime scope denied")
+        with patch.object(worker,"inspect_single_private_wan_output",side_effect=probe), patch.object(self.w,"import_private") as imp:
+            with self.assertRaises(WanCompatibilityError):
+                self.w.recover_and_import_once(transport=fake,private_output_root="/foreign",
+                    verify_runtime_output_scope=lambda *a:False,output_asset_id=self.output,
+                    upload_private_once=lambda *a:None,read_back_private_chunks=lambda *a:())
+            imp.assert_not_called()

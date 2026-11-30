@@ -14,7 +14,8 @@ import json
 from .contracts import canonical_uuid
 from .shared_credit_bridge import native_credit_binding, native_claim_from_shared_coordinator
 from .wan22_motion_adapter import WanCompatibilityError
-from .wan22_comfy_execution import WanPrivateComfyDispatcher
+from .wan22_comfy_execution import WanPrivateComfyDispatcher, SubmittedWanAttempt
+from .wan22_private_result_intake import inspect_single_private_wan_output
 from .part3_private_import_bridge import import_wan_into_existing_part3, BUCKET
 
 
@@ -24,6 +25,9 @@ SUBMIT = "select retail_private.feature5_record_submission(%s,%s,%s,%s)"
 IMPORT = "select retail_private.feature5_record_import(%s,%s,%s,%s,%s,%s)"
 SETTLE = "select retail_private.feature5_settle_private(%s,%s,%s,%s,%s,%s,%s,%s)"
 ERROR = "select retail_private.feature5_finish_error(%s,%s,%s,%s,%s,%s)"
+SUBMISSION_EXISTS = """select exists(select 1 from retail_private.feature5_native_intents
+ where shop_id=%s and job_id=%s and attempt_token=%s and binding_sha256=%s
+ and phase='SUBMISSION_INTENT')"""
 ACTOR = "select actor_id from retail_private.feature57_jobs where shop_id=%s and id=%s and operation='premium_motion_second'"
 REGISTER = """insert into public.media_assets
  (id,shop_id,created_by,storage_bucket,object_path,mime_type,source)
@@ -130,6 +134,71 @@ class SharedNativeWorker:
             read_current_part3_native_claim=self.current_claim,
             operator_image_legal_budget_approved=operator_image_legal_budget_approved,
             production_runtime_approved=production_runtime_approved)
+
+    def _verify_submission_scope(self, shop, job, attempt):
+        # Never use provider history to manufacture a durable intent. The
+        # current claim and intent must both exist before and after external IO.
+        if (shop, job, attempt) != self.fence[:3]:
+            return False
+        def action(cursor):
+            self._current(cursor)
+            return self._one(cursor, SUBMISSION_EXISTS, self.fence) is True
+        return self._transaction(action)
+
+    def recover_history_once(self, *, transport):
+        """Restart-safe read-only recovery of this existing submitted attempt.
+
+        No POST, lease reacquisition, sleep or automatic billing retry. A
+        missing history result remains pending; provider success alone never
+        authorizes private import, settlement or publication.
+        """
+        dispatcher = WanPrivateComfyDispatcher(transport, enabled=self._enabled)
+        receipt = SubmittedWanAttempt(self.attempt, self.job, self.shop)
+        result = dispatcher.reconcile_existing_attempt(
+            receipt=receipt,
+            verify_existing_submission_for_reconciliation=self._verify_submission_scope)
+        if self._verify_submission_scope(*self.fence[:3]) is not True:
+            raise WanCompatibilityError("Native recovery scope changed after history")
+        return result
+
+    def recover_and_import_once(self, *, transport, private_output_root,
+                                verify_runtime_output_scope, output_asset_id,
+                                upload_private_once, read_back_private_chunks):
+        """Continue a durable attempt through real MP4 intake and private import.
+
+        Trusted runtime resolver must verify the exact isolated attempt root.
+        History paths and filenames are NEVER used. Only the existing importer
+        can consume the upload CAS and atomically settle after byte readback.
+        Pending/failed history returns without writes; no resubmission.
+        """
+        if not callable(verify_runtime_output_scope):
+            raise WanCompatibilityError("Trusted runtime output scope required")
+        asset = canonical_uuid(output_asset_id)
+        history = self.recover_history_once(transport=transport)
+        if history["state"] != "COMFY_REPORTED_SUCCESS_PENDING_PRIVATE_MP4_PROBE":
+            return {"state": history["state"], "private_import_approved": False}
+
+        def scope(shop, job, attempt, lineage, root):
+            if (shop, job, attempt) != self.fence[:3] or lineage != self._package.lineage_sha256:
+                return False
+            if self._verify_submission_scope(shop, job, attempt) is not True:
+                return False
+            return verify_runtime_output_scope(shop, job, attempt, lineage, root) is True
+
+        path, inspection, pending = inspect_single_private_wan_output(
+            shot=deepcopy(self._package), private_output_root=private_output_root,
+            job_id=self.job, attempt_token=self.attempt,
+            verify_existing_fenced_output_scope=scope)
+        # The native probe is still pending human review, not publishable.
+        if pending.get("approved_for_feature4") is not False:
+            raise WanCompatibilityError("Native intake must remain pending review")
+        receipt = self.import_private(
+            inspection=inspection, private_file=path,
+            trusted_attempt_root=private_output_root, output_asset_id=asset,
+            upload_private_once=upload_private_once,
+            read_back_private_chunks=read_back_private_chunks)
+        return {"state": "PRIVATE_IMPORTED_PENDING_HUMAN_REVIEW",
+                "private_import_approved": False, "storage_receipt": receipt}
 
     def import_private(self, *, inspection, private_file, trusted_attempt_root,
                        output_asset_id, upload_private_once, read_back_private_chunks):
