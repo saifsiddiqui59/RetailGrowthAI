@@ -36,7 +36,17 @@ jobs:
       - uses: supabase/setup-cli@v3
         with:
           version: '2.84.2'
-      - run: supabase db start
+      - name: Start isolated disposable database (bounded infrastructure retry)
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Never kill an unrelated listener or connect to a preexisting DB.
+          for attempt in 1 2 3; do
+            if supabase db start; then exit 0; fi
+            if [ "$attempt" = 3 ]; then exit 1; fi
+            supabase stop --no-backup
+            sleep $((attempt * 10))
+          done
       - name: Existing F4 prerequisites then atomic ordered credit bundle
         env:
           PGPASSWORD: postgres
