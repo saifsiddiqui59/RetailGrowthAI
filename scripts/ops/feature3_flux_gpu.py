@@ -15,6 +15,7 @@ import re
 import subprocess
 import sys
 from uuid import UUID
+from feature35_gpu_admission import acquire, AdmissionDenied
 
 GROUP = "rg-retailgrowth-dev"
 ENVIRONMENT = "rgai-f5-gpu-canary-eastus"
@@ -201,6 +202,17 @@ def execute(args, *, runner=subprocess.run, environ=None):
     if args.action == "start":
         if any(str(x.get("status", "")).lower() not in TERMINAL for x in running):
             raise GPUControlDenied("Current/pending or unknown GPU execution exists; refuse second billable start")
+        # An approval flag is not a lock. All F3/F5 launchers must adopt
+        # the same reviewed shared admission protocol before either can start.
+        if env.get("RETAIL_FEATURE35_LEASE_PROTOCOL_ACTIVE") != "YES":
+            raise GPUControlDenied("Shared F3/F5 lease protocol not activated")
+        try:
+            acquire(lambda argv: _az(argv,runner),sub,
+                    lease_id=env.get("RETAIL_FEATURE35_ADMISSION_ID",""))
+        except AdmissionDenied as exc:
+            raise GPUControlDenied(str(exc)) from None
+        # Retain the infinite lease on success, failure, or uncertain start.
+        # The protected cross-feature owner releases only after terminal readback.
         # Start is only one manual attempt: no new resource, image, args or
         # environment overrides; CLI execution can still incur storage/egress.
         result = _az(["containerapp", "job", "start", "--name", args.job,
@@ -218,7 +230,8 @@ def execute(args, *, runner=subprocess.run, environ=None):
         raise GPUControlDenied("Unsupported action")
     # No success claim until operator independently reads back execution state.
     return {**plan, "result": "COMMAND_SUBMITTED_NOT_VERIFIED",
-            "azure_receipt_returned": result is not None}
+            "azure_receipt_returned": result is not None,
+            "shared_admission_retained": args.action == "start"}
 
 
 def main(argv=None):

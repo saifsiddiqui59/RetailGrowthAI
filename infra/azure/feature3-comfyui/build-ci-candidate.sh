@@ -96,6 +96,26 @@ with tempfile.TemporaryDirectory() as td:
         except subprocess.TimeoutExpired:proc.kill();proc.wait(timeout=10)
 print("CUDA-target image built; real CPU ComfyUI native node contracts passed; no GPU inference")
 '
+receipt="${RUNNER_TEMP:-$work}/feature3-comfyui-build-receipt"
+mkdir -p "$receipt"
+cp "$work/reviewed/requirements.lock" "$receipt/requirements.lock"
+cp "$work/reviewed/constraints.txt" "$receipt/constraints.txt"
+base="$base" source_rev="$rev" source_sha="$sha" image_id="$(docker image inspect --format '{{.Id}}' "$tag")" \
+  python3 - "$receipt" <<'PY'
+import hashlib,json,os,sys
+from pathlib import Path
+p=Path(sys.argv[1])
+def digest(name):return hashlib.sha256((p/name).read_bytes()).hexdigest()
+(p/"receipt.json").write_text(json.dumps({
+ "schema":"retailgrowth.feature3.comfyui-build-candidate.v1",
+ "source_commit":os.environ.get("GITHUB_SHA","local"),
+ "base_image":os.environ["base"],"comfy_revision":os.environ["source_rev"],
+ "comfy_archive_sha256":os.environ["source_sha"],"local_image_id":os.environ["image_id"],
+ "requirements_lock_sha256":digest("requirements.lock"),
+ "constraints_sha256":digest("constraints.txt"),
+ "cpu_node_contracts_passed":True,"gpu_executed":False,"registry_published":False
+},sort_keys=True,indent=2)+"\n")
+PY
 out="${GITHUB_STEP_SUMMARY:-/dev/stdout}"
 {
  echo '## Feature3 actual CUDA-target candidate build'

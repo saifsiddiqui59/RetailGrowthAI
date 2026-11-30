@@ -18,6 +18,7 @@ on:
       - 'supabase/proposals/*feature3*'
       - 'infra/azure/feature3-comfyui/**'
       - 'scripts/ops/feature3*'
+      - 'scripts/ops/feature35_gpu_admission.py'
       - 'poster-engine/gpu_worker_v2.py'
       - 'poster-engine/flux_t4_container_entrypoint.py'
       - 'azure-functions/campaign-api/admin_store.py'
@@ -508,6 +509,13 @@ jobs:
       - name: Build and smoke candidate without GPU, secrets or registry push
         shell: bash
         run: bash infra/azure/feature3-comfyui/build-ci-candidate.sh
+      - name: Retain exact public dependency lock and build evidence (no image/weights)
+        uses: actions/upload-artifact@v4
+        with:
+          name: feature3-comfyui-build-candidate-${{ github.run_id }}
+          path: ${{ runner.temp }}/feature3-comfyui-build-receipt/
+          if-no-files-found: error
+          retention-days: 14
   db-release-plan:
     name: F — exact Feature3 database release bundle fingerprint
     runs-on: ubuntu-24.04
@@ -519,7 +527,9 @@ jobs:
       - name: Validate immutable transactional bundle (no hosted connection)
         run: python3 scripts/ops/feature3_dev_candidate_release.py | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Exercise backup evidence and release denial regressions
-        run: python3 -m unittest discover -s tests/infra -p test_feature3_dev_candidate_release.py
+        run: |
+          python3 -m unittest discover -s tests/infra -p test_feature3_dev_candidate_release.py
+          python3 -m unittest discover -s tests/infra -p test_feature3_shared_gpu_admission.py
   protected-db-release:
     name: F protected — apply reviewed DEV database bundle
     needs: [a-python, a, b, c, d, container-build, db-release-plan]
