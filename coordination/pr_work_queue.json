@@ -457,22 +457,22 @@
       "pr": 1238,
       "title": "feat(#249): consolidate CPU image provenance and private MP4 verification",
       "feature": "issue249",
-      "head_sha": "e67f4805284a3db15b11822c71fae2c10caf4e47",
+      "head_sha": "db49cb683f383b5b4ea4417ee4f40b4e587d0f69",
       "base_branch": "main",
       "work_owner": "manual-integration-chat-y1-cpu",
       "priority": "P0",
       "phase": "implementation",
       "claim": {
         "owner": "manual-integration-chat-y1-cpu",
-        "head_sha": "e67f4805284a3db15b11822c71fae2c10caf4e47",
+        "head_sha": "db49cb683f383b5b4ea4417ee4f40b4e587d0f69",
         "claimed_at": "2026-11-30T14:55:00Z",
         "expires_at": "2026-11-30T16:25:00Z"
       },
       "checkpoint": {
         "owner": "manual-integration-chat-y1-cpu",
-        "head_sha": "e67f4805284a3db15b11822c71fae2c10caf4e47",
-        "ci_reported": "Prior exact head 46401493193 4/4 and CPU image smoke 46401493153 passed",
-        "next_action": "Consolidate remaining CPU release and acceptance on existing PR; no hosted mutation",
+        "head_sha": "db49cb683f383b5b4ea4417ee4f40b4e587d0f69",
+        "ci_reported": "New candidate pushed; prior CI does not cover full worker smoke",
+        "next_action": "Verify fresh exact-head four jobs and actual CPU image smoke, merge only after passing; protected dedicated CPU release and hosted private output pending",
         "evidence_status": "worker-reported-unverified"
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1238"
