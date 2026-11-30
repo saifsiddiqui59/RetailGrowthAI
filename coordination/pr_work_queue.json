@@ -406,20 +406,15 @@
       "work_owner": "manual-integration",
       "priority": "P2",
       "phase": "coding",
-      "claim": {
-        "owner": "manual-integration-chat-f1-credits",
-        "head_sha": "be65c0af7bf77235c9487d19ffb8a048035b724b",
-        "claimed_at": "2026-11-30T07:06:39.209Z",
-        "expires_at": "2026-11-30T08:36:39.209Z"
-      },
+      "claim": null,
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1231",
       "checkpoint": {
         "owner": "manual-integration-chat-f1-credits",
         "head_sha": "be65c0af7bf77235c9487d19ffb8a048035b724b",
         "feature_done": false,
         "evidence_status": "worker-reported-unverified",
-        "ci_reported": "46369782600 ledger passed, browser 5/6; mobile login helper expected desktop sidebar; fixed viewport order",
-        "next_action": "Verify exact-head browser (including F4 CPU), ledger, mandatory CI and supplementary acceptance."
+        "ci_reported": "UI 7/7 browser, disposable ledger, mandatory 4/4, F2/F4 all passed; merged a0392113",
+        "next_action": "Verify fresh main four jobs; then remove merged queue entry. No hosted activation."
       }
     }
   ],
