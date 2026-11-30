@@ -7,7 +7,7 @@ on:
         required: true
         type: choice
         default: YES-P0249-DEV-TASK3-TASK4-CONSOLIDATED-READBACK
-        options: [NO, YES-P0249-DEV-TASK3-TASK4-CONSOLIDATED-READBACK, YES-P0249-DEV-TASK3-TASK4, YES-P0249-DEV-TASK3-TASK4-STAGE-PARITY, YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER, YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE, YES-P0249-DEV-TASK3-TASK4-STAGE-PROVIDER, YES-P0249-DEV-TASK3-TASK4-VERIFY-SAVED-WRITES, YES-P0249-DEV-TASK3-TASK4-VERIFY-REVOKED-VIEWER]
+        options: [NO, YES-P0249-DEV-TASK3-TASK4-HANDOFF-REMAINING-SHORT, YES-P0249-DEV-TASK3-TASK4-CONSOLIDATED-READBACK, YES-P0249-DEV-TASK3-TASK4, YES-P0249-DEV-TASK3-TASK4-STAGE-PARITY, YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER, YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE, YES-P0249-DEV-TASK3-TASK4-STAGE-PROVIDER, YES-P0249-DEV-TASK3-TASK4-VERIFY-SAVED-WRITES, YES-P0249-DEV-TASK3-TASK4-VERIFY-REVOKED-VIEWER]
       stage_run_id:
         description: Successful inert-46 staging run (default is current verified DEV stage)
         required: false
@@ -28,7 +28,7 @@ jobs:
       github.repository == 'saifsiddiqui59/RetailGrowthAI' &&
       github.ref == 'refs/heads/main' &&
       github.event_name == 'workflow_dispatch' &&
-      (inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-CONSOLIDATED-READBACK' || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4' || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-STAGE-PARITY' || (inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER' || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE' || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-STAGE-PROVIDER') || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-VERIFY-SAVED-WRITES' || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-VERIFY-REVOKED-VIEWER')
+      (inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-REMAINING-SHORT' || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-CONSOLIDATED-READBACK' || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4' || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-STAGE-PARITY' || (inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER' || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE' || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-STAGE-PROVIDER') || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-VERIFY-SAVED-WRITES' || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-VERIFY-REVOKED-VIEWER')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -49,6 +49,7 @@ jobs:
           python3 -m unittest discover -s tests/infra -p 'test_p0249_task3_consolidated_readback.py' -v
           python3 -m unittest discover -s tests/infra -p 'test_p0249_stage_poster_runtime_parity.py' -v
           python3 -m unittest discover -s tests/infra -p 'test_p0249_handoff_retained_planner.py' -v
+          python3 -m unittest discover -s tests/infra -p 'test_p0249_handoff_remaining_short_workers.py' -v
           python3 -m unittest discover -s tests/infra -p 'test_p0249_saved_write_ledger.py' -v
           python3 -m unittest discover -s tests/infra -p 'test_p0249_rendered_download_readback.py' -v
           python3 -m unittest discover -s tests/infra -p 'test_p0249_task4_runtime_config.py' -v
@@ -58,10 +59,14 @@ jobs:
     needs: preflight
     if: (inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-STAGE-PROVIDER')
     environment: dev
+    concurrency:
+      group: rgai-dev-live-canary
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 90
     permissions:
       contents: read
+      actions: read
       id-token: write
     env:
       GITHUB_ENVIRONMENT: dev
@@ -79,7 +84,25 @@ jobs:
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
       - name: Verify or explicitly stage existing CPU poster settings only
+        if: inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-REMAINING-SHORT'
         run: python3 ops/p0249-y1-cutover/stage_poster_runtime_parity.py
+      - uses: actions/download-artifact@v4
+        if: inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-REMAINING-SHORT'
+        with:
+          name: p0249-y1-46-inert-protected-vendored-${{ inputs.stage_run_id }}
+          run-id: ${{ inputs.stage_run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/stage-proof
+      - name: Transfer remaining six short listeners after protected Task5 and drain
+        if: inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-REMAINING-SHORT'
+        env:
+          RGAI_P0249_SHORT_CONFIRM: ${{ inputs.confirm }}
+          RGAI_P0249_STAGE_RUN_ID: ${{ inputs.stage_run_id }}
+          RGAI_P0249_STAGE_ARTIFACT_DIR: ${{ runner.temp }}/stage-proof
+          RGAI_ACTIONS_READ_TOKEN: ${{ github.token }}
+          RGAI_DEV_SERVICE_KEY: ${{ secrets.RETAIL_SUPABASE_SERVICE_ROLE_KEY }}
+          RGAI_DEV_PUBLISHABLE_KEY: sb_publishable_tEqNinZfiLzrAyF4E1pAeQ_vZRvJYjq
+        run: python3 -u ops/p0249-y1-cutover/handoff_remaining_short_workers.py
       - name: End Azure session
         if: always()
         run: az logout
@@ -143,7 +166,7 @@ jobs:
         run: az logout
   task3:
     needs: [preflight, config, planner]
-    if: ${{ !cancelled() && needs.preflight.result == 'success' && (inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-STAGE-PROVIDER') }}
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && (inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-REMAINING-SHORT' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-STAGE-PROVIDER') }}
     environment: dev
     concurrency:
       group: rgai-dev-live-canary
@@ -174,7 +197,7 @@ jobs:
           exit 1
   task4:
     needs: [preflight, config, planner]
-    if: ${{ !cancelled() && needs.preflight.result == 'success' && (inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-STAGE-PROVIDER') }}
+    if: ${{ !cancelled() && needs.preflight.result == 'success' && (inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-REMAINING-SHORT' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-STAGE-PROVIDER') }}
     environment: dev
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -236,6 +259,14 @@ jobs:
             else
               echo "Planner-only handoff passed; Tasks 3/4 remain OPEN." >> "$GITHUB_STEP_SUMMARY"
             fi
+            exit 0
+          fi
+          if [ "$CONFIRM" = YES-P0249-DEV-TASK3-TASK4-HANDOFF-REMAINING-SHORT ]; then
+            test "$CONFIG" = success
+            test "$PLANNER" = skipped
+            test "$TASK3" = skipped
+            test "$TASK4" = skipped
+            echo "All eight short listeners transferred; long CPU and Tasks 3/4 remain OPEN." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           if [ "$CONFIRM" = YES-P0249-DEV-TASK3-TASK4-CONSOLIDATED-READBACK ]; then

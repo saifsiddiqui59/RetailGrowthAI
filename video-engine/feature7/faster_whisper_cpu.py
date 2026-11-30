@@ -28,7 +28,7 @@ except ImportError:
     resource = None
 
 _MODEL_FILES = ("config.json", "model.bin", "tokenizer.json")
-_OPTIONAL_MODEL_FILES = ("preprocessor_config.json", "vocabulary.json", "vocab.json",
+_OPTIONAL_MODEL_FILES = ("preprocessor_config.json", "vocabulary.txt", "vocabulary.json", "vocab.json",
                          "tokenizer_config.json", "generation_config.json")
 _APPROVED_MODEL_REVISION = "536b0662742c02347bc0e980a01041f333bce120"
 _SHA = re.compile(r"^[a-f0-9]{64}$")

@@ -1,0 +1,7 @@
+# Feature3 consolidated release preparation (2026-11-30)
+
+#1214 merged 4901e0b6; fresh main run 46267910260 all four jobs passed. Existing consolidated CI is reused, no workflow added.
+
+- F3-13: explicit public pinned upstream raw inventory collector added to existing staging planner. It reads small LFS pointers for all four weight shards (never the model bodies), hashes bounded ordinary configuration blobs, rejects redirects/encoding/oversized or malformed data. Collection returns an unapproved inventory candidate, not deployment authority. Use `python scripts/ops/feature3_flux_staging_plan.py --collect-upstream --occupied-bytes <observed occupancy>`; output must be independently reviewed. Actual live collection and cloud transfer not executed by this PR.
+- F3-02/F3-13: backend-only preparation reconstructs VTON manifest from source IDs and fresh trusted readers, verifies separate try-on grants for both sources and model use, repeats current checks, and preserves the existing pinned atomic reserve RPC and worker role-binding. Neither this code nor its tests reserve actual credits, claim a real job or execute inference. Current reader composition, protected SQL deployment, parser license and real hosted tests remain blocked. No GPU or WineShopPOS changes.
+- Existing retained-source protected workflow requires reviewed main SHA, marked synthetic credentials and protected DEV gate; it is read-only signed probes, not complete hosted production acceptance. Existing shared stage workflow targets ComfyUI format, so do not rerun it for Diffusers.
