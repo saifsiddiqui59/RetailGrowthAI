@@ -13,9 +13,9 @@
     "main_merge": "manual-integration only"
   },
   "summary": {
-    "open_prs": 20,
+    "open_prs": 21,
     "by_feature": {
-      "issue249": 10,
+      "issue249": 11,
       "shared": 2,
       "F5": 1,
       "F7": 1,
@@ -430,6 +430,31 @@
         "owner": "manual-integration-chat-y1-cpu",
         "head_sha": "e7bfcc7c652694528caa6e1a42a7146adbdc76ea",
         "ci_reported": "Mandatory #46599463151 4/4",
+        "next_action": "Source-only merge, exact main CI and protected release",
+        "evidence_status": "worker-reported-unverified",
+        "feature_done": false
+      }
+    },
+    {
+      "pr": 1260,
+      "title": "fix(#249): use configured DEV read-only management connection",
+      "feature": "issue249",
+      "head_sha": "94e9115bf22a8bb1ed9aba0bb6965dff3dbba1aa",
+      "base_branch": "main",
+      "work_owner": "manual-integration-chat-y1-cpu",
+      "priority": "P0",
+      "phase": "review",
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1260",
+      "claim": {
+        "owner": "manual-integration-chat-y1-cpu",
+        "head_sha": "94e9115bf22a8bb1ed9aba0bb6965dff3dbba1aa",
+        "claimed_at": "2026-12-01T08:41:19.522Z",
+        "expires_at": "2026-12-01T10:11:19.527Z"
+      },
+      "checkpoint": {
+        "owner": "manual-integration-chat-y1-cpu",
+        "head_sha": "94e9115bf22a8bb1ed9aba0bb6965dff3dbba1aa",
+        "ci_reported": "Mandatory #46608401208 4/4",
         "next_action": "Source-only merge, exact main CI and protected release",
         "evidence_status": "worker-reported-unverified",
         "feature_done": false
