@@ -36,8 +36,16 @@ def permit_path(shop_id, stage):
         uuid.NAMESPACE_URL, fixtures.MARK + ":p0249-output:" + stage + ":" + sid)) + ".png"
 
 
-def claim(subject, stage):
+def claim(subject, stage, adopt_existing=False, report=print):
+    """Create the durable create-only permit for one stage.
+
+    adopt_existing is only for reconcile retry stages, whose caller proves the
+    poster draft is absent right after: a prior reconcile may have claimed the
+    retry permit and then stopped before creating the draft. The existing
+    object must hold the exact permit bytes; anything else blocks.
+    """
     bearer, shop, slot, _ = subject
+    require(not adopt_existing or stage in RETRY_STAGES, "OUTPUT_PERMIT_STAGE_INVALID")
     require(fixtures.validate_memberships(bearer, shop["id"]) and
             fixtures.read_shop(bearer, shop["id"]) == [shop], "OUTPUT_OWNER_REQUIRED")
     path = permit_path(shop["id"], stage)
@@ -45,16 +53,27 @@ def claim(subject, stage):
     raw = media.png(slot)
     req = Request(base + media.BUCKET + "/" + path, data=raw, method="POST",
                   headers={**bearer, "Content-Type": "image/png", "x-upsert": "false"})
+    adopted = False
     try:
-        with fixtures.helper.NO_REDIRECT_OPENER.open(req, timeout=25) as res:
-            require(res.status in (200, 201) and res.geturl() == req.full_url
-                    and len(res.read(4097)) <= 4096, "OUTPUT_PERMIT_UNCERTAIN")
+        try:
+            with fixtures.helper.NO_REDIRECT_OPENER.open(req, timeout=25) as res:
+                require(res.status in (200, 201) and res.geturl() == req.full_url
+                        and len(res.read(4097)) <= 4096, "OUTPUT_PERMIT_UNCERTAIN")
+        except HTTPError as err:
+            # Storage reports an existing object as 409 (or 400 with a 409 body).
+            body = err.read(4097)
+            err.close()
+            require(adopt_existing and (err.code == 409 or (err.code == 400 and b'"409"' in body)),
+                    "OUTPUT_PERMIT_UNCERTAIN")
+            adopted = True
         get = Request(base + "authenticated/" + media.BUCKET + "/" + path, headers=bearer)
         with fixtures.helper.NO_REDIRECT_OPENER.open(get, timeout=25) as res:
             require(res.status == 200 and res.geturl() == get.full_url
                     and res.read(len(raw)+1) == raw, "OUTPUT_PERMIT_UNCERTAIN")
     except Exception:
         raise RuntimeError("OUTPUT_PERMIT_UNCERTAIN_NO_REPLAY") from None
+    if adopted:
+        report("P0249_OUTPUT_RETRY_PERMIT=ADOPTED_EXACT_BYTES_DRAFT_ABSENCE_REQUIRED")
 
 
 def post(path, token, body):
@@ -513,7 +532,8 @@ def admin_delete_failed_poster(key, shop_id, poster_id):
     url=(fixtures.helper.SUPABASE+"/rest/v1/poster_drafts?"+urlencode({
         "id":"eq."+pid,"shop_id":"eq."+sid,"status":"eq.FAILED","output_asset_id":"is.null",
         "select":"id"}))
-    status,body=fixtures.helper.request(url,method="DELETE",
+    # helper.request returns (status, parsed_body, headers, elapsed).
+    status,body,_,_=fixtures.helper.request(url,method="DELETE",
         headers={**fixtures.helper.admin_headers(key),"Prefer":"return=representation"},
         expected=(200,),timeout=25)
     require(status==200 and body==[{"id":pid}],"FAILED_POSTER_RESET_UNVERIFIED")
@@ -581,7 +601,7 @@ def reconcile(subjects, key, *, consent, prove, report=print, send=post, permit=
         _,failed,path,body=step
         prove()
         require(send(path,tokens[1-i],body)==denials.NOT_FOUND,"OUTPUT_FOREIGN_POST_NOT_DENIED")
-        permit(subject,"poster-draft-retry")
+        permit(subject,"poster-draft-retry",adopt_existing=True)
         if failed is not None:
             reset(key,subject[1]["id"],failed)
             report("P0249_OUTPUT_FAILED_POSTER_RESET=ONE_FAILED_FIXTURE_DRAFT")
@@ -590,7 +610,7 @@ def reconcile(subjects, key, *, consent, prove, report=print, send=post, permit=
         route="/api/poster-drafts/"+pid+"/renders"
         require(send(route,tokens[1-i],{})==denials.NOT_FOUND,"OUTPUT_FOREIGN_POSTER_NOT_DENIED")
         prove()
-        permit(subject,"poster-render-retry")
+        permit(subject,"poster-render-retry",adopt_existing=True)
         jid=accepted(send(route,tokens[i],{}),202,"job_id","QUEUED")
         poster_ids.append(jid)
         jobs.append(("/api/poster-jobs/"+jid,tokens[i],jid,pid))

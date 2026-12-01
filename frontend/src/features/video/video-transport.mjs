@@ -143,7 +143,7 @@ export function createVideoTransport({ enabled = false, baseUrl, tokenProvider, 
       if (!response.ok) {
         const err = new Error(response.status === 401 ? 'Your session expired. Sign in again.' :
           response.status === 403 || response.status === 404 ? 'This video is not available to your business.' :
-          response.status === 402 || response.status === 429 ? 'Video plan or usage quota does not allow this job.' :
+          response.status === 402 || response.status === 429 ? 'Your plan, usage limit or AI credit balance does not allow this video job. The owner can check usage and credits on the Subscription page.' :
           response.status === 503 ? 'Video service unavailable. Check job status before resubmitting.' :
           'Video request failed. Check job status before resubmitting.')
         err.status = response.status
