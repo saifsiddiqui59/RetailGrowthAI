@@ -47,18 +47,9 @@ def bundle(root=ROOT):
         sort_keys=True,separators=(",",":")).encode())
     return identity,items
 def pg_environment(uri):
-    u=urlsplit(uri)
-    allowed={"db."+PROJECT+".supabase.co":"postgres",
-             "aws-0-ap-northeast-1.pooler.supabase.com":"postgres."+PROJECT}
-    if (u.scheme not in ("postgres","postgresql") or u.hostname not in allowed
-            or unquote(u.username or "")!=allowed[u.hostname] or u.port!=5432
-            or u.path!="/postgres" or not u.password or u.fragment or u.query):
-        raise ValueError("Exact RetailGrowthAI DEV direct/session connection required")
-    env={k:v for k,v in os.environ.items() if k in ("PATH","HOME","LANG","LC_ALL")}
-    env.update(PGHOST=u.hostname,PGPORT="5432",PGDATABASE="postgres",PGUSER=allowed[u.hostname],
-               PGPASSWORD=unquote(u.password),PGSSLMODE="verify-full",
-               PGSSLROOTCERT="/etc/ssl/certs/ca-certificates.crt",PGCONNECT_TIMEOUT="15")
-    return env
+    # Shared strict parser: direct host or ap-northeast-1 session pooler, pinned Supabase CA.
+    import dev_db_connection
+    return dev_db_connection.pg_environment(uri)
 HISTORY_SQL="select version||'|'||name from supabase_migrations.schema_migrations order by version;"
 def history_rows(raw):
     rows=raw.strip().splitlines()
@@ -111,7 +102,10 @@ def psql(env,sql,*,transaction=False):
     args=["psql","-X","-qAt","-w","-v","ON_ERROR_STOP=1"]
     if transaction:args.append("--single-transaction")
     p=subprocess.run(args+["-f","-"],input=sql,text=True,env=env,capture_output=True,timeout=180)
-    if p.returncode:raise RuntimeError("DEV SQL command failed; inspect protected DB audit before any retry")
+    if p.returncode:
+        import dev_db_connection
+        print("DEV_DB_FAILURE_CATEGORY="+dev_db_connection.failure_category(p.stderr),flush=True)
+        raise RuntimeError("DEV SQL command failed; inspect protected DB audit before any retry")
     return p.stdout
 # Managed backup metadata is evidence of a completed recovery point, not a
 # restore drill. Do not download database contents or print management responses.
