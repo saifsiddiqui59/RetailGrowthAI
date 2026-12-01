@@ -289,5 +289,62 @@ begin
 end $$;
 reset role;
 
+
+-- ROOT-only platform credit watch: stale holds, wallet drift and low balance.
+set local role authenticated;
+select set_config('request.jwt.claim.role','authenticated',true);
+select set_config('request.jwt.claim.sub','fc000000-0000-4000-8000-000000000001',true);
+do $$ begin
+ begin
+  perform public.retail_credit_admin_watch(24);
+  raise exception 'non-admin credit watch allowed';
+ exception when insufficient_privilege then null; end;
+end $$;
+select set_config('request.jwt.claim.sub','fc000000-0000-4000-8000-000000000002',true);
+do $$
+declare s constant text:='fc000000-0000-4000-8000-000000000011'; v jsonb;
+begin
+ begin
+  perform public.retail_credit_admin_watch(0);
+  raise exception 'invalid hold age accepted';
+ exception when invalid_parameter_value then null; end;
+ v:=public.retail_credit_admin_watch(24);
+ if (v->>'hold_hours')::integer is distinct from 24 or (v->>'opted_in_shops')::bigint<1 then raise exception 'watch header wrong: %',v; end if;
+ if exists(select 1 from jsonb_array_elements(v->'aged_shops') e where e->>'shop_id'=s) then raise exception 'fresh hold reported as aged: %',v; end if;
+ if exists(select 1 from jsonb_array_elements(v->'drift') e where e->>'shop_id'=s) then raise exception 'consistent wallet reported as drift: %',v; end if;
+ if exists(select 1 from jsonb_array_elements(v->'low_balance') e where e->>'shop_id'=s) then raise exception 'healthy wallet reported low: %',v; end if;
+end $$;
+reset role;
+-- Simulate an abandoned 11-credit hold and an out-of-band balance corruption.
+update retail_private.credit_reservations set created_at=now()-interval '48 hours'
+ where shop_id='fc000000-0000-4000-8000-000000000011' and state='RESERVED';
+update retail_private.credit_wallets set balance=40
+ where shop_id='fc000000-0000-4000-8000-000000000011' and period_start=now();
+set local role authenticated;
+select set_config('request.jwt.claim.role','authenticated',true);
+select set_config('request.jwt.claim.sub','fc000000-0000-4000-8000-000000000002',true);
+do $$
+declare s constant text:='fc000000-0000-4000-8000-000000000011'; v jsonb; e jsonb;
+begin
+ v:=public.retail_credit_admin_watch(24);
+ select x into e from jsonb_array_elements(v->'aged_shops') x where x->>'shop_id'=s;
+ if e is null or (e->>'holds')::bigint<>1 or (e->>'credits')::bigint<>11 then raise exception 'aged hold missed: %',v; end if;
+ if (v->>'aged_hold_count')::bigint<1 or (v->>'aged_hold_credits')::bigint<11 then raise exception 'aged totals wrong: %',v; end if;
+ select x into e from jsonb_array_elements(v->'drift') x where x->>'shop_id'=s;
+ if e is null or (e->>'balance')::bigint<>40 or (e->>'expected_balance')::bigint<>489 then raise exception 'drift missed: %',v; end if;
+ select x into e from jsonb_array_elements(v->'low_balance') x where x->>'shop_id'=s;
+ if e is null or (e->>'allocated')::bigint<>500 then raise exception 'low balance missed: %',v; end if;
+ v:=public.retail_credit_admin_watch(72);
+ if exists(select 1 from jsonb_array_elements(v->'aged_shops') x where x->>'shop_id'=s) then raise exception 'hold age threshold ignored: %',v; end if;
+end $$;
+reset role;
+-- Watch is read-only: nothing was released or repaired.
+do $$ begin
+ if not exists(select 1 from retail_private.credit_reservations where shop_id='fc000000-0000-4000-8000-000000000011'
+   and state='RESERVED' and created_at<now()-interval '24 hours')
+ or (select balance from retail_private.credit_wallets where shop_id='fc000000-0000-4000-8000-000000000011' and period_start=now()) is distinct from 40::bigint
+ then raise exception 'watch changed ledger state'; end if;
+end $$;
+
 rollback;
 \echo 'PASS feature1 credit pilot disabled default, reservation, replay, refund, terminal conflict and tenant checks'

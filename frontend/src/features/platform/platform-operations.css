@@ -114,3 +114,9 @@
   .platform-page .subscription-health .platform-pager {justify-content:space-between}
   .platform-page .subscription-health .platform-pager span {flex:1 1 100%;order:-1}
 }
+
+.platform-credit-watch { display: grid; gap: 12px; }
+.platform-credit-watch-head { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; justify-content: space-between; }
+.platform-credit-watch-head p { margin: 4px 0 0; }
+.platform-credit-watch .platform-alert-item { min-width: 0; }
+.platform-credit-watch .platform-alert-body p { overflow-wrap: anywhere; }
