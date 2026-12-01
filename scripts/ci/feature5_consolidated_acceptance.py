@@ -27,6 +27,7 @@ REQUIRED = {
     "test_feature5_native_media_ci_bridge",
     "test_feature5_native_worker_full_cpu_acceptance",
     "test_feature5_part3_gpu_off_acceptance",
+    "test_feature5_native_http",
 }
 
 
@@ -76,6 +77,11 @@ def check_db():
         "-f",str(ROOT/"tests/security/poster_feature5_native_intents_negative.sql")],
         cwd=ROOT,check=True,timeout=120)
     print("PASS: native credit/intent SQL plus exact settlement-reader query; local fixture only")
+    subprocess.run(["psql","-X","-v","ON_ERROR_STOP=1","-h","127.0.0.1",
+        "-p","54322","-U","postgres","-d","postgres",
+        "-f",str(ROOT/"tests/security/poster_feature5_status_read_negative.sql")],
+        cwd=ROOT,check=True,timeout=120)
+    print("PASS: retailer motion status read; owner/viewer/foreign/anon/revoked; local fixture only")
 
 
 def main():
