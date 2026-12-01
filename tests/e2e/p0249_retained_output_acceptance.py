@@ -330,9 +330,11 @@ def postgres_readonly(sql,params,uri,runner=None):
 def private_query(sql, params=(), *, env=None):
     env=os.environ if env is None else env
     exact_private_sql(sql,params)
-    if env.get("RETAIL_SUPABASE_DB_URL"):
-        return postgres_readonly(sql,params,env["RETAIL_SUPABASE_DB_URL"])
+    # Prefer the configured management credential on the existing
+    # project-bound read-only endpoint; no retry or fallback after denial.
     token = env.get("RGAI_DEV_READONLY_MANAGEMENT_TOKEN","")
+    if not token and env.get("RETAIL_SUPABASE_DB_URL"):
+        return postgres_readonly(sql,params,env["RETAIL_SUPABASE_DB_URL"])
     require(isinstance(token,str) and len(token)>=20 and "\n" not in token and "\r" not in token,
             "POSTER_PRIVATE_READONLY_TOKEN_REQUIRED")
     req=Request(MANAGEMENT_URL, method="POST",
@@ -349,7 +351,12 @@ def private_query(sql, params=(), *, env=None):
         require(isinstance(rows,list) and len(rows)<=2 and all(isinstance(x,dict) for x in rows),
                 "POSTER_PRIVATE_READONLY_RESPONSE_INVALID")
         return rows
+    except HTTPError as exc:
+        category={401:"AUTHENTICATION",403:"PERMISSION",429:"RATE_LIMIT",500:"SERVER"}.get(exc.code,"HTTP_OTHER")
+        print("P0249_PRIVATE_MANAGEMENT_FAILURE_CATEGORY="+category,flush=True)
+        raise RuntimeError("POSTER_PRIVATE_READONLY_UNAVAILABLE") from None
     except Exception:
+        print("P0249_PRIVATE_MANAGEMENT_FAILURE_CATEGORY=TRANSPORT_OR_RESPONSE",flush=True)
         raise RuntimeError("POSTER_PRIVATE_READONLY_UNAVAILABLE") from None
 
 
