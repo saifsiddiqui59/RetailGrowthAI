@@ -98,7 +98,7 @@ jobs:
           path: .f2-swa
       - name: Offline creative plan regressions
         run: |
-          python3 -m pip install -q pytest
+          python3 -m pip install -q pytest pillow
           python3 -m pytest -q tests/ai/test_feature2_creative_plan.py tests/api/test_feature2_creative_plan_api.py tests/infra/test_f2_creative_plan_dev_acceptance.py
       - uses: azure/login@v3
         with:
