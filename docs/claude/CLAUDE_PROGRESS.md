@@ -4,7 +4,7 @@
 > Before that, work was done by ChatGPT agents. ChatGPT development is paused unless the owner says otherwise.
 > AI agents: read this file first for current status. Then read `AGENTS.md` and the newest entries at the bottom of `docs/PROJECT_STATE.md`.
 
-Last updated: 2026-12-01 15:00 IST (baseline) · main `2b0b7e0`
+Last updated: 2026-12-01 15:51 IST · main `8632747`
 
 ## Who did what
 
@@ -49,8 +49,26 @@ The "Code built" view is Claude's estimate from repo contents, checked at a high
 
 DEV database at baseline: 32 migrations (latest `20261122183402`), 4 users, 4 shops, 2 campaigns, 0 render jobs. It has no credit, F5, F7 or social tables.
 
+## Current — 1 Dec 2026, 15:51 IST
+
+| Workstream | Code built | Live on DEV | Change since 15:00 | Main gap now |
+|---|---|---|---|---|
+| Y1 / #249 | 86% | 29% (2/7) | — | Task 3/4 run at 15:37 IST failed again; #1277 open |
+| F1 Dashboard & credits | 86% | 14% | #1265 merged (credit watch + 1,000-credit pilot) | Credit tables still not on DEV; stale draft #1251 open |
+| F2 Creative Director | 86% | 43% | #1267 merged (plan v1 for F3/F4/F5/F7) | Real AI activation (#403); no hosted test |
+| F3 Poster Studio | 100% (+14) | 29% | #1263 merged: image stage on free GHCR, not paid ACR | DEV DB release |
+| F4 CPU Video Studio | 86% | 29% | #1266 opened (scale-to-zero worker) | #1256 and #1266 open; Task 6 |
+| F5 Motion (GPU off) | 86% (+15) | 29% | #1268 merged: default-off retailer panel | No DEV tables |
+| F6 Social publishing | 71% (+28) | 29% (+29) | #1271 merged: publishing ported onto main, OFF | DB, backend, page not live; hosted tests |
+| F7 Smart editing | 86% | 14% | #1262 merged (replaces #1247); #1275 merged | No F7 tables on DEV; stale draft #1229 open |
+| Auto-deploy | 75% (+50) | 75% (+50) | retail-dev-auto-release.yml added; starts by itself after merges, no SHA/phrase | First real deploy failed at 15:46 IST ("back up, dispatch and verify") |
+| **Overall** | **85% (+12)** | **32% (+8)** | 14 PRs merged since 15:00 | |
+
+DEV database at 15:51 IST: still 32 migrations (latest `20261122183402`), with no credit, F5, F7 or social tables, and 0 render jobs.
+
 ## Hourly log (newest first)
 
 | Time (IST) | Code built | Live on DEV | Change in the last hour | By |
 |---|---|---|---|---|
+| 1 Dec 15:51 | 85% | 32% | +12 / +8. 14 PRs merged (F1, F2, F3, F5, F6, F7, security, auto-deploy, Y1 fixes). Nothing new live on DEV yet. | Claude |
 | 1 Dec 15:00 | 73% | 24% | Baseline recorded | Claude |
