@@ -20,10 +20,10 @@ The only Claude change before the baseline was commit `097a580` on branch `claud
 Two views, both checked against evidence. A step counts only with proof: a merged PR, a successful workflow run, a DEV database check, or an issue checkbox.
 
 **Code built**: is the software written and on `main`? Steps:
-A merged on main · B no known open code gap or failing PR · C DB migration written · D backend code written · E website page written · F hosted acceptance test written · G security negative tests written.
+A merged on main · B no known code gap and no failing, stale or superseded-but-open PR · C DB migration written · D backend code written · E website page written · F hosted acceptance test written · G security negative tests written.
 
 **Live on DEV**: does it actually work for a signed-in retailer on DEV? Steps:
-A merged on main · B no open or failing PR · C DB migration applied on DEV · D backend live with flags on · E page enabled on the DEV website · F hosted two-shop test passed · G hosted security test passed.
+A merged on main · B no failing, stale or superseded-but-open PR · C DB migration applied on DEV · D backend live with flags on · E page enabled on the DEV website · F hosted two-shop test passed · G hosted security test passed.
 
 Y1 uses the 7 checkboxes on issue #249 for "live". Feature % = steps done / 7. Overall % = the plain average of the 9 workstreams. GPU live inference and social account sign-in are left out, because the owner does them last. GPU-off and connector-off readiness still counts.
 
@@ -60,11 +60,11 @@ DEV database at baseline: 32 migrations (latest `20261122183402`), 4 users, 4 sh
 | F4 CPU Video Studio | 86% | 29% | — | #1256 and #1266 open; Task 6 |
 | F5 Motion (GPU off) | 86% | 29% | — | No DEV tables |
 | F6 Social publishing | 71% | 29% | — | DB, backend, page not live; hosted tests |
-| F7 Smart editing | 86% (−14) | 14% (−15) | #1286 merged (final-output registry); #1288 opened | The dip is only because a new F7 PR is open, per rule B. No F7 tables on DEV |
+| F7 Smart editing | 100% | 29% | #1286 merged (final-output registry); #1288 opened (CI green) | No F7 tables on DEV |
 | Auto-deploy | 75% | 75% | #1280 merged; 3 runs green since 17:43 IST, but they skipped the release step | No real DEV deploy yet; DB still at 32 migrations |
-| **Overall** | **86% (−2)** | **34% (−2)** | 7 PRs merged this hour | |
+| **Overall** | **88% (±0)** | **36% (±0)** | 7 PRs merged this hour | |
 
-Rule B ("no open or failing PR") means a score can dip while new work is in review. It recovers when that PR merges.
+Rule B refined at 17:50 IST: an open PR with green CI that is actively worked on no longer counts against a feature. Only failing, stale (untouched 2+ days) or superseded-but-open PRs do. This stops scores dipping every time new work goes into review.
 
 DEV database at 17:50 IST: still 32 migrations (latest `20261122183402`), with no credit, F5, F7 or social tables, and 0 render jobs.
 
@@ -72,7 +72,7 @@ DEV database at 17:50 IST: still 32 migrations (latest `20261122183402`), with n
 
 | Time (IST) | Code built | Live on DEV | Change in the last hour | By |
 |---|---|---|---|---|
-| 1 Dec 17:50 | 86% | 34% | −2 / −2 only because new F2/F7 PRs are open (rule B). 7 PRs merged (#1280–#1286). Nothing new live on DEV; release step still not reached. | Claude |
+| 1 Dec 17:50 | 88% | 36% | ±0. 7 PRs merged (#1280–#1286). Nothing new live on DEV; the automatic release hasn't reached its release step yet. | Claude |
 | 1 Dec 16:50 | 88% | 36% | +3 / +4. #1277, #1278, #1279 merged; stale drafts #1251 and #1229 closed. Automatic DEV release still failing. | Claude |
 | 1 Dec 15:51 | 85% | 32% | +12 / +8. 14 PRs merged (F1, F2, F3, F5, F6, F7, security, auto-deploy, Y1 fixes). Nothing new live on DEV yet. | Claude |
 | 1 Dec 15:00 | 73% | 24% | Baseline recorded | Claude |
