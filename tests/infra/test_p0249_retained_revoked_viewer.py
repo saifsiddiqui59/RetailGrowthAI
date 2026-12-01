@@ -7,6 +7,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "tests" / "e2e"), str(ROOT / "ai-agents" / "src")]
 import p0249_retained_revoked_viewer as m
 
+AID = "00000000-0000-4000-8000-0000000000aa"
+
 
 class RevokedViewerTests(unittest.TestCase):
     def test_no_grant_without_consent(self):
@@ -56,43 +58,46 @@ class RevokedViewerTests(unittest.TestCase):
              patch.object(m.fixtures, "user_call", side_effect=user_call), \
              patch.object(m.fixtures, "read_shop", side_effect=lambda *a: [shop] if active() else []), \
              patch.object(m.media, "expected_metadata", return_value={}), \
-             patch.object(m.media, "metadata", return_value=[]), \
+             patch.object(m.media, "metadata", side_effect=lambda b, e: [{"id": AID}] if b is owner else []), \
              patch.object(m.media, "png", return_value=b"png"), \
              patch.object(m.media, "storage", side_effect=lambda *a: (200, b"png") if active() else (404, b"")), \
+             patch.object(m.media, "gateway", side_effect=lambda b, s_, a: (200, b"png") if active() and a == AID else (404, b"")) as gate, \
              patch.object(m.parity, "read_campaign", side_effect=read_campaign) as reads:
             self.assertEqual(m.verify(subjects, consent=m.CONFIRM),
                              {"active_viewer": 1, "same_jwt_revoked_denial": 1, "cleaned": 1})
         self.assertEqual([x for x in methods if x != "GET"], ["POST", "PATCH", "DELETE"])
+        self.assertTrue(gate.call_args_list and all(c.args == (viewer, sid, AID) for c in gate.call_args_list))
         self.assertEqual([c.args[2] for c in reads.call_args_list], ["b", "b", "b", "a"])
         self.assertEqual(state, [])
 
-    def _cdn_run(self, stale_reads, stale_body=b"png"):
+    def _revoke_run(self, stale_storage=False, stale_gateway=False):
         sid = "00000000-0000-4000-8000-000000000001"
         uid = "00000000-0000-4000-8000-000000000002"
         cid = "00000000-0000-4000-8000-000000000003"
         shop, other = {"id": sid}, {"owner_user_id": uid}
-        subjects = [({"Authorization": "a"}, shop, "a", ""), ({"Authorization": "b"}, other, "b", "")]
+        owner, viewer = {"Authorization": "a"}, {"Authorization": "b"}
+        subjects = [(owner, shop, "a", ""), (viewer, other, "b", "")]
         state, reports = [], []
-        stale = {"left": stale_reads, "revoked": False}
+        revoked = {"v": False}
         def user_call(bearer, url, method="GET", data=None, expected=(200,)):
             if method == "POST":
                 state.append({**data, "created_at": "2026-11-29T00:00:00+00:00"})
             elif method == "PATCH":
                 state[0]["active"] = False
-                stale["revoked"] = True
+                revoked["v"] = True
             elif method == "DELETE":
                 state.clear()
             return [dict(x) for x in state] if method == "GET" else None
         def active():
             return bool(state and state[0]["active"])
         def storage(*a):
-            if active():
+            if active() or (revoked["v"] and stale_storage):
                 return 200, b"png"
-            if stale["revoked"] and stale["left"] > 0:
-                stale["left"] -= 1
-                return 200, stale_body  # cached edge response after revoke
             return 400, b""
-        clock = {"t": 0.0}
+        def gateway(*a):
+            if active() or (revoked["v"] and stale_gateway):
+                return 200, b"png"
+            return 404, b'{"error":"NOT_FOUND"}'
         with patch.object(m.denials, "validate_subjects", return_value=["a", "b"]), \
              patch.object(m.campaign, "read_saved_pair", return_value=[{"campaign_id": cid}, {}]), \
              patch.object(m.campaign, "prepare", return_value={}), \
@@ -102,30 +107,36 @@ class RevokedViewerTests(unittest.TestCase):
              patch.object(m.fixtures, "user_call", side_effect=user_call), \
              patch.object(m.fixtures, "read_shop", side_effect=lambda *a: [shop] if active() else []), \
              patch.object(m.media, "expected_metadata", return_value={}), \
-             patch.object(m.media, "metadata", return_value=[]), \
+             patch.object(m.media, "metadata", side_effect=lambda b, e: [{"id": AID}] if b is owner else []), \
              patch.object(m.media, "png", return_value=b"png"), \
              patch.object(m.media, "storage", side_effect=storage), \
-             patch.object(m.time, "monotonic", side_effect=lambda: clock["t"]), \
+             patch.object(m.media, "gateway", side_effect=gateway), \
              patch.object(m.parity, "read_campaign", side_effect=lambda o, c, t:
                           (200, {"draft": True}) if active() or t == "a" else m.denials.NOT_FOUND):
-            result = m.verify(subjects, consent=m.CONFIRM, report=reports.append,
-                              sleep=lambda s: clock.__setitem__("t", clock["t"] + s))
-        return result, reports, state
+            try:
+                return m.verify(subjects, consent=m.CONFIRM, report=reports.append), reports, state
+            finally:
+                self.assertEqual(state, [])  # temporary relation always cleaned
 
-    def test_cdn_cached_bytes_after_revoke_bounded_and_reported(self):
-        result, reports, state = self._cdn_run(stale_reads=3)
+    def test_revoked_bytes_denied_immediately_by_gateway_and_direct_read(self):
+        result, reports, state = self._revoke_run()
         self.assertEqual(result["same_jwt_revoked_denial"], 1)
-        self.assertIn("P0249_REVOKED_MEDIA_BYTES_DENIED_AFTER_SECONDS=15", reports)
-        self.assertEqual(state, [])
+        self.assertIn("P0249_REVOKED_MEDIA_BYTES_DENIED_IMMEDIATELY=GATEWAY_AND_DIRECT", reports)
+        self.assertFalse(any("CDN_RESIDUAL" in r for r in reports))
 
-    def test_same_jwt_cdn_residual_reported_and_cleaned(self):
-        result, reports, state = self._cdn_run(stale_reads=1000)
-        self.assertEqual(result["same_jwt_revoked_denial"], 1)
-        self.assertIn("P0249_REVOKED_MEDIA_BYTES_CDN_RESIDUAL="
-                      "SAME_JWT_PREVIOUSLY_READ_OBJECT_TRACKED_FOLLOWUP", reports)
-        self.assertFalse(any("DENIED_AFTER_SECONDS" in r for r in reports))
-        self.assertEqual(state, [])
-
-    def test_residual_with_different_bytes_fails_and_cleans_up(self):
+    def test_cached_direct_bytes_after_revoke_now_hard_fail(self):
         with self.assertRaisesRegex(RuntimeError, "REVOKED_OR_FOREIGN_MEDIA_BYTES_VISIBLE"):
-            self._cdn_run(stale_reads=1000, stale_body=b"other")
+            self._revoke_run(stale_storage=True)
+
+    def test_gateway_bytes_after_revoke_hard_fail(self):
+        with self.assertRaisesRegex(RuntimeError, "REVOKED_OR_FOREIGN_MEDIA_BYTES_VISIBLE"):
+            self._revoke_run(stale_gateway=True)
+
+    def test_no_residual_window_left_in_source(self):
+        src = (ROOT / "tests" / "e2e" / "p0249_retained_revoked_viewer.py").read_text()
+        self.assertNotIn("CDN_RESIDUAL", src)
+        self.assertNotIn("MEDIA_REVOKE_WINDOW_SECONDS", src)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,131 @@
+name: Private media backend-only protected DEV release
+# Drops direct browser SELECT on REGISTERED retailgrowth-media objects (Smart CDN
+# cached that decision, so revoked members kept bytes for ~60 s). Reads go via the
+# private-media Edge Function or backend server-key signing after a membership check.
+# Offline plan + disposable rehearsal on PRs; apply only on main by manual dispatch
+# in the dev environment. Policy-only, no data change, GPU untouched.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/retail-dev-private-media-backend-only-release.yml'
+      - 'scripts/deploy/private_media_backend_only_dev_release.py'
+      - 'supabase/candidates/private_media_backend_only_20261201.sql'
+      - 'tests/infra/test_private_media_backend_only_dev_release.py'
+      - 'tests/security/private_media_backend_only_negative.sql'
+  workflow_dispatch:
+    inputs:
+      release_mode:
+        description: "Offline plan by default; apply requires protected DEV"
+        type: choice
+        default: plan
+        options: [plan, verify, YES-PRIVATE-MEDIA-BACKEND-ONLY-DEV-APPLY]
+      reviewed_main_sha:
+        type: string
+        required: false
+      reviewed_bundle_sha256:
+        type: string
+        required: false
+      reviewed_history_sha256:
+        type: string
+        required: false
+permissions:
+  contents: read
+  actions: read
+jobs:
+  plan:
+    name: Private-media bundle plan and guards
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Offline exact bundle plan and guard tests
+        run: |
+          python3 scripts/deploy/private_media_backend_only_dev_release.py | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 -m unittest discover -s tests/infra -p test_private_media_backend_only_dev_release.py
+  rehearsal:
+    name: Private-media disposable SQL rehearsal
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      PGPASSWORD: postgres
+      PGHOST: 127.0.0.1
+      PGPORT: '54322'
+      PGDATABASE: postgres
+      PGUSER: postgres
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: supabase/setup-cli@v3
+        with:
+          version: '2.84.2'
+      - name: Start disposable local Supabase Postgres (never linked to a hosted project)
+        run: |
+          set -euo pipefail
+          [ -f supabase/config.toml ] || supabase init --yes
+          for attempt in 1 2 3; do
+            supabase db start && exit 0
+            supabase stop --no-backup || true
+            sleep "$((attempt * 12))"
+          done
+          exit 1
+      - name: Negative test (rolled back), then the exact guarded release SQL, then a replay that must fail
+        run: |
+          set -euo pipefail
+          test "$PGHOST" = 127.0.0.1 && test "$PGPORT" = 54322
+          psql -X -v ON_ERROR_STOP=1 -f tests/security/private_media_backend_only_negative.sql | grep -q 'PRIVATE_MEDIA_BACKEND_ONLY_NEGATIVE=PASS'
+          psql -X -qAt -v ON_ERROR_STOP=1 -c "create schema if not exists supabase_migrations; create table if not exists supabase_migrations.schema_migrations(version text primary key, statements text[], name text); insert into supabase_migrations.schema_migrations(version,name) values ('20200101000000','rehearsal_base') on conflict do nothing;"
+          psql -X -qAt -v ON_ERROR_STOP=1 -c "select version||'|'||name from supabase_migrations.schema_migrations order by version" > "$RUNNER_TEMP/rows.txt"
+          PYTHONPATH=scripts/deploy python3 -c 'import sys, private_media_backend_only_dev_release as m; s,p=m.build_bundle(); rows=m.parse_history(open(sys.argv[1]).read()); print(m.release_sql(s,rows,p["bundle_sha256"]))' "$RUNNER_TEMP/rows.txt" > "$RUNNER_TEMP/release.sql"
+          psql -X -qAt -v ON_ERROR_STOP=1 -f "$RUNNER_TEMP/release.sql" | grep -q '^PM_COMMITTED:'
+          PYTHONPATH=scripts/deploy python3 -c 'import private_media_backend_only_dev_release as m; print(m.state_sql())' > "$RUNNER_TEMP/state.sql"
+          psql -X -qAt -v ON_ERROR_STOP=1 -f "$RUNNER_TEMP/state.sql" | jq -e '.old_read == false and .new_read == true and .select_policies == 1 and .kept == 5'
+          psql -X -qAt -c "select 1 from supabase_migrations.schema_migrations where version='20261201150000' and name='private_media_backend_only_release_bundle'" | grep -qx 1
+          if psql -X -qAt -v ON_ERROR_STOP=1 -f "$RUNNER_TEMP/release.sql" >/dev/null 2>&1; then echo "replay must fail"; exit 1; fi
+          echo "Guarded release applied once on disposable Postgres; replay refused." >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        run: supabase stop --no-backup || true
+  protected-db-release:
+    needs: [plan, rehearsal]
+    if: github.repository == 'saifsiddiqui59/RetailGrowthAI' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && (inputs.release_mode == 'YES-PRIVATE-MEDIA-BACKEND-ONLY-DEV-APPLY' || inputs.release_mode == 'verify')
+    environment: dev
+    concurrency:
+      group: rgai-dev-supabase-migration
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Verify current main and exact completed four-job main CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVIEWED_SHA: ${{ inputs.reviewed_main_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$REVIEWED_SHA" =~ ^[a-f0-9]{40}$ && "$REVIEWED_SHA" == "$GITHUB_SHA" ]]
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+          run_id="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/frontend-bootstrap.yml/runs?branch=main&event=push&head_sha=$GITHUB_SHA" --jq '.workflow_runs | sort_by(.id) | last | select(.status=="completed" and .conclusion=="success") | .id')"
+          [[ "$run_id" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/jobs" | jq -e '.jobs | length == 4 and all(.[]; .status=="completed" and .conclusion=="success") and ([.[].name]|sort) == (["Frontend build + contract tests","FFmpeg codecs + renderer tests","Python / uv + campaign contract tests","Supabase isolation + authentication client tests"]|sort)'
+      - name: Inspect protected DEV state or apply exact reviewed bundle
+        env:
+          PM_CONFIRM: ${{ inputs.release_mode }}
+          PM_MAIN_SHA: ${{ inputs.reviewed_main_sha }}
+          PM_BUNDLE_SHA: ${{ inputs.reviewed_bundle_sha256 }}
+          PM_HISTORY_SHA: ${{ inputs.reviewed_history_sha256 }}
+          RETAIL_SUPABASE_DB_URL: ${{ secrets.RETAIL_SUPABASE_DB_URL }}
+          RETAIL_SUPABASE_ACCESS_TOKEN: ${{ secrets.RETAIL_SUPABASE_ACCESS_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$PM_CONFIRM" = verify ]; then
+            python3 scripts/deploy/private_media_backend_only_dev_release.py --inspect | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            python3 scripts/deploy/private_media_backend_only_dev_release.py --apply
+          fi

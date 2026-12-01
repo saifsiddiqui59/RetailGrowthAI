@@ -183,8 +183,11 @@ def verify(subjects, request=denials._request, fetch=read_bytes):
                 "OWN_SIGNED_DOWNLOAD_UNVERIFIED")
         signed = validate_signed_url(payload["url"], path)
         signed_bytes = fetch(signed, mime)
-        # Compare actual signed download bytes with exact authenticated object
+        # Compare actual signed download bytes with the exact private object
         # bytes, not response metadata. Do not forward auth to the signed URL.
-        raw_url = ORIGIN + "/storage/v1/object/authenticated/" + BUCKET + "/" + quote(path, safe="/")
+        # Registered media is backend-only: the reference read goes through the
+        # private-media gateway, which re-checks session and membership.
+        raw_url = ORIGIN + "/functions/v1/private-media?" + urlencode(
+            {"shop_id": fixtures.canonical(shop["id"]), "asset_id": aid})
         require(fetch(raw_url, mime, bearer) == signed_bytes, "PRIVATE_DOWNLOAD_BYTE_MISMATCH")
     return {"own_status": 4, "own_download": 4, "foreign_or_invalid_denials": 24}
