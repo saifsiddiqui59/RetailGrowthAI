@@ -23,11 +23,14 @@ import p0249_rendered_download_readback as downloads
 require = fixtures.require
 CONFIRM = "YES-P0249-DEV-SUBMIT-LEGACY-OUTPUTS-ONCE"
 STAGES = ("render", "poster-draft", "poster-render")
+# Separate create-only permits for the single reconciled poster retry. The
+# original permits stay as the audit trail and are never deleted or reused.
+RETRY_STAGES = ("poster-draft-retry", "poster-render-retry")
 MAX_WAIT = 2400
 
 
 def permit_path(shop_id, stage):
-    require(stage in STAGES, "OUTPUT_PERMIT_STAGE_INVALID")
+    require(stage in STAGES + RETRY_STAGES, "OUTPUT_PERMIT_STAGE_INVALID")
     sid = fixtures.canonical(shop_id)
     return sid + "/uploads/" + str(uuid.uuid5(
         uuid.NAMESPACE_URL, fixtures.MARK + ":p0249-output:" + stage + ":" + sid)) + ".png"
@@ -489,6 +492,110 @@ def submit(subjects, key, *, consent, prove, report=print, send=post, permit=cla
     wait(jobs)
     prove()
     render_ledger(key,subjects,pair,render_ids)
+    require(readback(subjects)=={"own_status":4,"own_download":4,"foreign_or_invalid_denials":24},
+            "OUTPUT_PRIVATE_READBACK_INCOMPLETE")
+    report("P0249_OUTPUT_LEGACY_RENDER_LEDGER_AND_PRIVATE_BYTES=PASS")
+    if private_profile is not None:
+        mode=poster_ledger(key,subjects,pair,poster_ids,credit_installed=private_profile,query=private_read)
+        report("P0249_POSTER_OUTBOX_AND_BILLING="+mode)
+    else:
+        report("P0249_POSTER_PRIVATE_OUTBOX=INDEPENDENT_READBACK_REQUIRED")
+    return {"renders":2,"posters":2}
+
+
+def admin_delete_failed_poster(key, shop_id, poster_id):
+    """Remove one FAILED, output-less synthetic fixture poster draft.
+
+    Cascades only to its own FAILED job and private outbox row. Never touches
+    a READY/RENDERING draft, a render, an asset, storage or a permit.
+    """
+    sid, pid = fixtures.canonical(shop_id), fixtures.canonical(poster_id)
+    url=(fixtures.helper.SUPABASE+"/rest/v1/poster_drafts?"+urlencode({
+        "id":"eq."+pid,"shop_id":"eq."+sid,"status":"eq.FAILED","output_asset_id":"is.null",
+        "select":"id"}))
+    status,body=fixtures.helper.request(url,method="DELETE",
+        headers={**fixtures.helper.admin_headers(key),"Prefer":"return=representation"},
+        expected=(200,),timeout=25)
+    require(status==200 and body==[{"id":pid}],"FAILED_POSTER_RESET_UNVERIFIED")
+    require(admin_rows(key,"poster_drafts",id="eq."+pid,select="id",limit=1)==[]
+            and admin_rows(key,"poster_jobs",poster_id="eq."+pid,select="id",limit=1)==[],
+            "FAILED_POSTER_RESET_UNVERIFIED")
+
+
+def reconcile(subjects, key, *, consent, prove, report=print, send=post, permit=claim,
+              wait=wait_terminal, readback=downloads.verify, private_profile=None,
+              private_read=private_query, reset=admin_delete_failed_poster):
+    """Continue after the one-shot submission: never resubmit a render.
+
+    Renders must already be exactly one clean SUCCEEDED job per retained day.
+    A poster that terminally FAILED (no output, no usage reservation) is
+    reset once and resubmitted with separate create-only retry permits; a
+    READY poster is kept. Anything else is ambiguous and blocks.
+    """
+    require(consent==CONFIRM and callable(prove),"OUTPUT_EXPLICIT_CONSENT_REQUIRED")
+    tokens=denials.validate_subjects(subjects)
+    pair=campaign.read_saved_pair(subjects)
+    require([s[2] for s in subjects]==["a","b"],"OUTPUT_EXACT_PAIR_REQUIRED")
+    render_ids=[]; plan=[]
+    for i,(subject,saved) in enumerate(zip(subjects,pair)):
+        bearer,shop,slot,start=subject
+        sid=fixtures.canonical(shop["id"])
+        day={"shop_id":"eq."+sid,"campaign_id":"eq."+saved["campaign_id"],"day_id":"eq."+saved["day_id"]}
+        render=downloads.exactly_one(admin_rows(key,"render_jobs",select="id,status",limit=2,**day),
+                                     "RECONCILE_EXACT_RENDER_REQUIRED")
+        require(render["status"]=="SUCCEEDED","RECONCILE_RENDER_NOT_SUCCEEDED")
+        render_ids.append(fixtures.canonical(render["id"]))
+        drafts=admin_rows(key,"poster_drafts",select="id,status,output_asset_id",limit=2,**day)
+        require(isinstance(drafts,list) and len(drafts)<=1,"RECONCILE_POSTER_AMBIGUOUS")
+        if drafts and drafts[0]["status"]=="READY":
+            jobs=admin_rows(key,"poster_jobs",poster_id="eq."+drafts[0]["id"],select="id,status",limit=2)
+            job=downloads.exactly_one(jobs,"RECONCILE_POSTER_JOB_AMBIGUOUS")
+            require(job["status"]=="SUCCEEDED","RECONCILE_POSTER_JOB_AMBIGUOUS")
+            plan.append(("keep",fixtures.canonical(job["id"]),fixtures.canonical(drafts[0]["id"])))
+            continue
+        if drafts:
+            draft=drafts[0]
+            require(draft["status"]=="FAILED" and draft["output_asset_id"] is None,
+                    "RECONCILE_POSTER_IN_FLIGHT_OR_UNKNOWN")
+            job=downloads.exactly_one(admin_rows(key,"poster_jobs",poster_id="eq."+draft["id"],
+                    select="id,status,output_asset_id",limit=2),"RECONCILE_POSTER_JOB_AMBIGUOUS")
+            require(job["status"]=="FAILED" and job["output_asset_id"] is None
+                    and admin_rows(key,"shop_usage_reservations",job_id="eq."+job["id"],
+                                   select="job_id",limit=1)==[],"RECONCILE_POSTER_NOT_CLEAN_FAILURE")
+        prepared=campaign.prepare(bearer,shop,slot,start)
+        require(len(prepared["media_asset_ids"])==1,"OUTPUT_SINGLE_OWNED_FIXTURE_REQUIRED")
+        aid=fixtures.canonical(prepared["media_asset_ids"][0])
+        body={"day_id":fixtures.canonical(saved["day_id"]),"source_asset_id":aid,
+              "template":"editorial","format":"portrait","business_name":shop["name"],
+              "accent_color":"#AA6644","background_color":"#F5F0E8"}
+        plan.append(("submit",drafts[0]["id"] if drafts else None,
+                     "/api/campaigns/"+fixtures.canonical(saved["campaign_id"])+"/posters",body))
+    render_ledger(key,subjects,pair,render_ids)
+    report("P0249_OUTPUT_RECONCILED_RENDERS=EXACT_SUCCEEDED_NO_RESUBMIT")
+    poster_ids=[]; jobs=[]
+    for i,step in enumerate(plan):
+        subject,saved=subjects[i],pair[i]
+        if step[0]=="keep":
+            poster_ids.append(step[1])
+            continue
+        _,failed,path,body=step
+        prove()
+        require(send(path,tokens[1-i],body)==denials.NOT_FOUND,"OUTPUT_FOREIGN_POST_NOT_DENIED")
+        permit(subject,"poster-draft-retry")
+        if failed is not None:
+            reset(key,subject[1]["id"],failed)
+            report("P0249_OUTPUT_FAILED_POSTER_RESET=ONE_FAILED_FIXTURE_DRAFT")
+        require(scoped_rows(subject,saved,"poster_drafts",select="id")==[],"RECONCILE_POSTER_NOT_ABSENT")
+        pid=accepted(send(path,tokens[i],body),201,"poster_id","DRAFT")
+        route="/api/poster-drafts/"+pid+"/renders"
+        require(send(route,tokens[1-i],{})==denials.NOT_FOUND,"OUTPUT_FOREIGN_POSTER_NOT_DENIED")
+        prove()
+        permit(subject,"poster-render-retry")
+        jid=accepted(send(route,tokens[i],{}),202,"job_id","QUEUED")
+        poster_ids.append(jid)
+        jobs.append(("/api/poster-jobs/"+jid,tokens[i],jid,pid))
+    wait(jobs)
+    prove()
     require(readback(subjects)=={"own_status":4,"own_download":4,"foreign_or_invalid_denials":24},
             "OUTPUT_PRIVATE_READBACK_INCOMPLETE")
     report("P0249_OUTPUT_LEGACY_RENDER_LEDGER_AND_PRIVATE_BYTES=PASS")

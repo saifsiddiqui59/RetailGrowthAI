@@ -215,3 +215,82 @@ class OutputAcceptanceTests(unittest.TestCase):
         with patch.object(m,"postgres_readonly",return_value=[]) as pg:
             self.assertEqual(m.private_query(m.PROFILE_SQL,env={"RETAIL_SUPABASE_DB_URL":"synthetic-uri"}),[])
             pg.assert_called_once_with(m.PROFILE_SQL,(),"synthetic-uri")
+
+
+class ReconcileTests(unittest.TestCase):
+    PID=["00000000-0000-4000-8000-0000000000a1","00000000-0000-4000-8000-0000000000a2"]
+
+    def _run(self, poster_status="FAILED", render_status="SUCCEEDED", reserved=False):
+        shops=[{"id":"00000000-0000-4000-8000-00000000000%d"%(i+1),"name":"Shop","owner_user_id":"u%d"%i}
+               for i in range(2)]
+        subjects=[({"slot":i},shops[i],"ab"[i],"2026-11-29") for i in range(2)]
+        pair=[{"campaign_id":"00000000-0000-4000-8000-0000000000c%d"%i,
+               "day_id":"00000000-0000-4000-8000-0000000000d%d"%i} for i in range(2)]
+        def shop_of(q):
+            return 0 if q["shop_id"].endswith("1") else 1
+        def admin(key, table, **q):
+            if table=="render_jobs":
+                return [{"id":"00000000-0000-4000-8000-0000000000e%d"%shop_of(q),"status":render_status}]
+            if table=="poster_drafts":
+                return [{"id":self.PID[shop_of(q)],"status":poster_status,"output_asset_id":None}]
+            if table=="poster_jobs":
+                return [{"id":"00000000-0000-4000-8000-0000000000f1","output_asset_id":None,
+                         "status":"SUCCEEDED" if poster_status=="READY" else poster_status}]
+            if table=="shop_usage_reservations":
+                return [{"job_id":"x"}] if reserved else []
+            raise AssertionError(table)
+        tokens=["own0","own1"]
+        owner={}
+        sent=[]; permits=[]; resets=[]
+        def send(path, token, body):
+            shop=owner.get(path, 0 if "c0/" in path else 1)
+            sent.append((path,token))
+            if token!=tokens[shop]:
+                return m.denials.NOT_FOUND
+            n=len(sent)
+            if path.endswith("/posters"):
+                pid="00000000-0000-4000-8000-0000000001%02d"%n
+                owner["/api/poster-drafts/"+pid+"/renders"]=shop
+                return 201,{"poster_id":pid,"status":"DRAFT"}
+            return 202,{"job_id":"00000000-0000-4000-8000-0000000002%02d"%n,"status":"QUEUED"}
+        waited=[]
+        with patch.object(m.denials,"validate_subjects",return_value=tokens), \
+             patch.object(m.campaign,"read_saved_pair",return_value=pair), \
+             patch.object(m.campaign,"prepare",return_value={"media_asset_ids":[AID]}), \
+             patch.object(m,"admin_rows",side_effect=admin), \
+             patch.object(m,"scoped_rows",return_value=[]), \
+             patch.object(m,"render_ledger") as ledger:
+            result=m.reconcile(subjects,"key",consent=m.CONFIRM,prove=lambda:None,report=lambda _:None,
+                send=send,permit=lambda s,stage: permits.append(stage),wait=waited.extend,
+                readback=lambda s: {"own_status":4,"own_download":4,"foreign_or_invalid_denials":24},
+                reset=lambda key,sid,pid: resets.append(pid))
+            ledger.assert_called_once()
+        return result, sent, permits, resets, waited
+
+    def test_failed_posters_reset_once_and_resubmitted_with_retry_permits(self):
+        result,sent,permits,resets,waited=self._run()
+        self.assertEqual(result,{"renders":2,"posters":2})
+        self.assertEqual(resets,self.PID)
+        self.assertEqual(permits,["poster-draft-retry","poster-render-retry"]*2)
+        self.assertFalse(any("/renders" in p and "campaigns" in p for p,_ in sent))
+        self.assertEqual(len(waited),2)
+
+    def test_ready_posters_are_kept_without_any_write(self):
+        result,sent,permits,resets,waited=self._run(poster_status="READY")
+        self.assertEqual((sent,permits,resets,waited),([],[],[],[]))
+
+    def test_render_not_succeeded_blocks_before_any_write(self):
+        with self.assertRaisesRegex(RuntimeError,"RECONCILE_RENDER_NOT_SUCCEEDED"):
+            self._run(render_status="FAILED")
+
+    def test_in_flight_or_charged_failed_poster_blocks(self):
+        with self.assertRaisesRegex(RuntimeError,"IN_FLIGHT_OR_UNKNOWN"):
+            self._run(poster_status="RENDERING")
+        with self.assertRaisesRegex(RuntimeError,"NOT_CLEAN_FAILURE"):
+            self._run(reserved=True)
+
+    def test_retry_permits_are_distinct_from_one_shot_permits(self):
+        sid="00000000-0000-4000-8000-000000000001"
+        one=[m.permit_path(sid,s) for s in m.STAGES]
+        retry=[m.permit_path(sid,s) for s in m.RETRY_STAGES]
+        self.assertFalse(set(one)&set(retry))
