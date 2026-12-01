@@ -40,6 +40,23 @@ class ConsolidatedTests(unittest.TestCase):
                                   "P0249_TASK3_SAVED_CAMPAIGNS=FAILED_OR_BLOCKED",
                                   "P0249_TASK3_RENDERED_DOWNLOADS=FAILED_OR_BLOCKED"])
 
+    def test_failure_reports_only_fixed_reason_codes(self):
+        reports = []
+        with patch.object(m.denials, "validate_subjects"), \
+             patch.object(m.parity, "verify_auth_before_campaigns",
+                          side_effect=RuntimeError("SIGNED_AUTH_PARITY_FAILED")), \
+             patch.object(m, "verify_media", side_effect=RuntimeError("token=abc secret body")), \
+             patch.object(m.denials, "verify_denials",
+                          return_value={"signed_missing_private": 8, "invalid_write_denied": 8}), \
+             patch.object(m.parity, "verify_pair",
+                          return_value={"own": 4, "foreign_denied": 4, "invalid_denied": 8}), \
+             patch.object(m.rendered_downloads, "verify", side_effect=RuntimeError("Bearer eyJ")):
+            with self.assertRaises(RuntimeError):
+                m.verify_checks([], reports.append)
+        self.assertIn("P0249_TASK3_SIGNED_AUTH_REASON=SIGNED_AUTH_PARITY_FAILED", reports)
+        self.assertFalse(any("abc" in r or "eyJ" in r or "secret" in r for r in reports))
+        self.assertIn("P0249_TASK3_PRIVATE_PNG=FAILED_OR_BLOCKED", reports)
+
     def test_single_pair_rotation_and_logout_on_failed_probe(self):
         with patch.object(m.fixtures, "preflight", return_value="key"), \
              patch.object(m.fixtures, "inventory", return_value=EXISTING), \
