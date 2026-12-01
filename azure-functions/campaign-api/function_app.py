@@ -51,6 +51,12 @@ def build_api():
                         model_review_enabled=(
                             os.environ.get("RETAIL_FEATURE3_MODEL_REVIEW_ENABLED") == "true"))
                     if os.environ.get("RETAIL_FEATURE3_V2_ENABLED") == "true" else None)
+    feature2_plan_api = None
+    if os.environ.get("RETAIL_FEATURE2_CREATIVE_PLAN_ENABLED") == "true":
+        # Read-only, deterministic and zero-cost; OFF by default.
+        from feature2_adapter import Feature2CreativePlanAPI
+        from feature2_store import authorized_profile_reader
+        feature2_plan_api = Feature2CreativePlanAPI(store, authorized_profile_reader(store))
     return HTTPAPI(cached_supabase_verifier(url), store, queue, render_api,
                    failure_store=admin, durable_outbox=bool(connection and admin),
                    poster_api=poster_api, poster_render_api=poster_render_api,
@@ -71,7 +77,8 @@ def build_api():
                    feature4_issue_api=(Feature4PlanIssueAPI(store,admin)
                      if admin is not None and
                      os.environ.get("RETAIL_FEATURE4_PLAN_ISSUE_ENABLED") == "true"
-                     else None))
+                     else None),
+                   feature2_plan_api=feature2_plan_api)
 
 
 def dispatch(request, path):
@@ -309,6 +316,14 @@ def download_feature4_render(req: func.HttpRequest) -> func.HttpResponse:
 def issue_feature4_creative_plan(req: func.HttpRequest) -> func.HttpResponse:
     return dispatch(req, "/campaigns/" + req.route_params["campaign_id"]
                     + "/feature4-plans")
+
+
+# Feature2 structured creative plan for one saved day: read-only, JWT/RLS,
+# OFF unless RETAIL_FEATURE2_CREATIVE_PLAN_ENABLED=true.
+@app.route(route="campaigns/{campaign_id}/days/{day_id}/creative-plan", methods=["GET"])
+def read_feature2_creative_plan(req: func.HttpRequest) -> func.HttpResponse:
+    return dispatch(req, "/campaigns/" + req.route_params["campaign_id"] + "/days/"
+                    + req.route_params["day_id"] + "/creative-plan")
 
 
 @app.route(route="feature4-creative-plans/{plan_id}", methods=["GET"])
