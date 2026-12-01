@@ -350,13 +350,13 @@
       "claim": {
         "owner": "manual-f2-f4-task6-20261129",
         "head_sha": "4b44e55fe72b7952228a76a3b668049fb3c9648c",
-        "claimed_at": "2026-11-30T22:38:27.623Z",
-        "expires_at": "2026-12-01T00:08:27.623Z"
+        "claimed_at": "2026-12-01T05:39:09.300Z",
+        "expires_at": "2026-12-01T07:09:09.300Z"
       },
       "checkpoint": {
         "owner": "manual-f2-f4-task6-20261129",
-        "ci": "Actual OCI image candidate and mandatory CI pending",
-        "next_action": "Inspect OCI build/index, fix failures on same PR; then protected GHCR publish and ACA exclusive handoff with updated Task6 receipt.",
+        "ci": "Mandatory #46529038985 4/4 PASS; OCI #46529038997 failed apt libasound2t64 no installation candidate, not an application failure.",
+        "next_action": "Repair actual install candidate selection and pin the observed base digest; reconcile main, rerun consolidated CI.",
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1256"
