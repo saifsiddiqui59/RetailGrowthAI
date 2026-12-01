@@ -93,3 +93,19 @@ class OutputAcceptanceTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 m.postgres_readonly(query,params,secret,runner=bad)
             bad.assert_not_called()
+
+    def test_pooler_index_and_transaction_port_keep_project_tls_and_readonly_fences(self):
+        uri="postgresql://postgres.jeearzffnjbvghwjjjrf:synthetic@aws-1-ap-northeast-1.pooler.supabase.com:6543/postgres"
+        pg=m.pg_read_env(uri)
+        self.assertEqual(pg["PGPORT"],"6543")
+        self.assertEqual(pg["PGSSLMODE"],"verify-full")
+        self.assertIn("default_transaction_read_only=on",pg["PGOPTIONS"])
+        for bad,reason in (
+            (uri.replace("ap-northeast-1","us-east-1"),"POSTER_PRIVATE_DB_HOST_INVALID"),
+            (uri.replace("jeearzffnjbvghwjjjrf","foreign"),"POSTER_PRIVATE_DB_USER_INVALID"),
+            (uri.replace(":6543",":5433"),"POSTER_PRIVATE_DB_PORT_INVALID"),
+            (uri+"?sslmode=disable","POSTER_PRIVATE_DB_URI_OPTIONS_INVALID"),
+            (uri.replace(":synthetic@",":@"),"POSTER_PRIVATE_DB_PASSWORD_FORMAT_INVALID"),
+        ):
+            with self.assertRaisesRegex(RuntimeError,reason):
+                m.pg_read_env(bad)

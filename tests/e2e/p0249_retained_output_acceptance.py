@@ -194,25 +194,34 @@ def exact_private_sql(sql,params):
 def pg_read_env(uri):
     from urllib.parse import urlsplit,unquote
     project="jeearzffnjbvghwjjjrf"
-    allowed={"db."+project+".supabase.co":"postgres",
-             "aws-0-ap-northeast-1.pooler.supabase.com":"postgres."+project}
+    direct="db."+project+".supabase.co"
     try:
         u=urlsplit(uri)
-        require(u.scheme in ("postgresql","postgres") and u.hostname in allowed
-                and unquote(u.username or "")==allowed[u.hostname] and u.port==5432
-                and u.path=="/postgres" and bool(u.password)
-                and u.query in ("", "sslmode=require", "sslmode=verify-full") and not u.fragment,
+        require(u.scheme in ("postgresql","postgres") and u.hostname is not None,
                 "POSTER_PRIVATE_DB_SCOPE_INVALID")
-        password=unquote(u.password)
-        require(password not in ("password","changeme","YOUR-PASSWORD") and "\x00" not in password,
-                "POSTER_PRIVATE_DB_SCOPE_INVALID")
+        # Shared Supavisor hosts have a provider-assigned numeric index.
+        # Keep the exact DEV region, TLS hostname and project-bound username.
+        import re
+        shared=bool(re.fullmatch(r"aws-[0-9]{1,4}-ap-northeast-1\.pooler\.supabase\.com",u.hostname))
+        require(u.hostname==direct or shared,"POSTER_PRIVATE_DB_HOST_INVALID")
+        user="postgres."+project if shared else "postgres"
+        require(unquote(u.username or "")==user,"POSTER_PRIVATE_DB_USER_INVALID")
+        port=u.port
+        require(port in ((5432,6543) if shared else (5432,)), "POSTER_PRIVATE_DB_PORT_INVALID")
+        require(u.path=="/postgres" and u.query in ("", "sslmode=require", "sslmode=verify-full")
+                and not u.fragment,"POSTER_PRIVATE_DB_URI_OPTIONS_INVALID")
+        password=unquote(u.password or "")
+        require(bool(password) and password not in ("password","changeme","YOUR-PASSWORD")
+                and "\\x00" not in password,"POSTER_PRIVATE_DB_PASSWORD_FORMAT_INVALID")
         clean={k:v for k,v in os.environ.items() if k in ("PATH","HOME","LANG","LC_ALL")}
-        clean.update(PGHOST=u.hostname,PGPORT="5432",PGDATABASE="postgres",PGUSER=allowed[u.hostname],
+        clean.update(PGHOST=u.hostname,PGPORT=str(port),PGDATABASE="postgres",PGUSER=user,
                      PGPASSWORD=password,PGSSLMODE="verify-full",
                      PGSSLROOTCERT="/etc/ssl/certs/ca-certificates.crt",
                      PGCONNECT_TIMEOUT="15",PGOPTIONS="-c default_transaction_read_only=on")
         return clean
-    except Exception:
+    except RuntimeError:
+        raise
+    except (ValueError,TypeError,AttributeError):
         raise RuntimeError("POSTER_PRIVATE_DB_SCOPE_INVALID") from None
 
 

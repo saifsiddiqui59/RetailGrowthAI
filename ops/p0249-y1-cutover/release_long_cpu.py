@@ -353,9 +353,11 @@ def pull_credentials(env):
     require(re.fullmatch(r"ghp_[A-Za-z0-9]{36,200}",token or "") is not None,
             "CPU_GHCR_READ_PACKAGES_SECRET_REQUIRED")
     user,scopes=github_package_read(token,"/user")
-    require(isinstance(user,dict) and user.get("login","").casefold()==GHCR_OWNER
-            and {x.strip() for x in scopes.split(",") if x.strip()}=={"read:packages"},
-            "CPU_GHCR_PULL_TOKEN_OWNER_OR_SCOPE_INVALID")
+    require(isinstance(user,dict) and isinstance(user.get("login"),str)
+            and user["login"].casefold()==GHCR_OWNER, "CPU_GHCR_PULL_TOKEN_OWNER_INVALID")
+    granted={x.strip() for x in scopes.split(",") if x.strip()}
+    require("read:packages" in granted, "CPU_GHCR_READ_PACKAGES_SCOPE_MISSING")
+    require(granted=={"read:packages"}, "CPU_GHCR_PULL_TOKEN_EXTRA_SCOPES")
     verify_private_package(token,missing=True)
     return token
 
@@ -584,6 +586,9 @@ def transfer(env, old, new, manual, active):
 
 PROFILE_REASONS = frozenset((
     "POSTER_PRIVATE_DB_SCOPE_INVALID", "POSTER_PRIVATE_DB_READONLY_FAILED",
+    "POSTER_PRIVATE_DB_HOST_INVALID", "POSTER_PRIVATE_DB_USER_INVALID",
+    "POSTER_PRIVATE_DB_PORT_INVALID", "POSTER_PRIVATE_DB_URI_OPTIONS_INVALID",
+    "POSTER_PRIVATE_DB_PASSWORD_FORMAT_INVALID",
     "POSTER_PRIVATE_READONLY_TOKEN_REQUIRED", "POSTER_PRIVATE_READONLY_UNAVAILABLE",
     "POSTER_PRIVATE_QUERY_NOT_ALLOWLISTED", "POSTER_PRIVATE_QUERY_PARAM_INVALID",
     "POSTER_PRIVATE_READONLY_RESPONSE_INVALID", "POSTER_BILLING_PROFILE_REQUIRED",
