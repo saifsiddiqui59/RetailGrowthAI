@@ -78,7 +78,7 @@ export function createFeature7ReviewAdapter({enabled=false,supabaseUrl,publishab
     const timeout=AbortSignal.timeout(20000)
     const combined=signal?AbortSignal.any([signal,timeout]):timeout
     const response=await fetchImpl(DEV+path,{method:body===undefined?'GET':'POST',
-      cache:'no-store',redirect:'error',signal:combined,headers:{apikey:publishableKey,
+      cache:'no-store',credentials:'omit',redirect:'error',signal:combined,headers:{apikey:publishableKey,
       authorization:'Bearer '+token,accept:exact?'video/mp4':'application/json',
       ...(body===undefined?{}:{'content-type':'application/json'})},
       ...(body===undefined?{}:{body:JSON.stringify(body)})})

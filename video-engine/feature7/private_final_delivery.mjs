@@ -11,6 +11,18 @@ const id=x=>typeof x==='string'&&UUID.test(x)
 const hash=x=>typeof x==='string'&&SHA.test(x)
 const need=(ok)=>{if(!ok)throw Error('F7_FINAL_DELIVERY_DENIED')}
 const scopeKeys=['shop_id','campaign_id','actor_id','review_id','job_id']
+// Use this exact versioned digest as the worker's terminal settlement evidence
+// after actual native render QA and private byte readback. This only defines
+// evidence, not billing, admission, settlement or a job writer.
+export function finalOutputEvidenceSha256(row){
+  need(row&&scopeKeys.every(k=>id(row[k]))&&id(row.output_asset_id)&&id(row.attempt_token)&&
+    id(row.object_id)&&hash(row.binding_sha256)&&hash(row.output_sha256)&&
+    Number.isSafeInteger(row.output_bytes)&&row.output_bytes>=100&&row.output_bytes<=MAX&&
+    row.object_path===row.shop_id+'/renders/'+row.job_id+'/'+row.attempt_token+'.mp4')
+  return createHash('sha256').update(['retailgrowth.feature7.final-output.v1',
+    ...scopeKeys.map(k=>row[k]),row.output_asset_id,row.attempt_token,row.object_id,
+    row.binding_sha256,row.output_sha256,String(row.output_bytes),row.object_path].join('\n')).digest('hex')
+}
 function snapshot(row,scope){
   need(row&&scopeKeys.every(k=>row[k]===scope[k])&&row.operation==='intelligent_edit'&&
     row.status==='SUCCEEDED'&&row.review_revision===1&&row.review_current===true&&
@@ -19,10 +31,13 @@ function snapshot(row,scope){
     id(row.object_id)&&typeof row.object_updated_at==='string'&&Number.isFinite(Date.parse(row.object_updated_at))&&
     hash(row.binding_sha256)&&hash(row.output_sha256)&&
     Number.isSafeInteger(row.output_bytes)&&row.output_bytes>=100&&row.output_bytes<=MAX&&
-    row.mime_type==='video/mp4'&&row.object_path===scope.shop_id+'/renders/'+scope.job_id+'/'+row.attempt_token+'.mp4')
+    row.mime_type==='video/mp4'&&row.object_path===scope.shop_id+'/renders/'+scope.job_id+'/'+row.attempt_token+'.mp4'&&
+    hash(row.terminal_evidence_sha256)&&row.terminal_evidence_sha256===row.attempt_evidence_sha256&&
+    row.terminal_evidence_sha256===finalOutputEvidenceSha256(row))
   return Object.freeze({...scope,output_asset_id:row.output_asset_id,attempt_token:row.attempt_token,
     object_id:row.object_id,object_updated_at:row.object_updated_at,binding_sha256:row.binding_sha256,
-    output_sha256:row.output_sha256,output_bytes:row.output_bytes,object_path:row.object_path})
+    output_sha256:row.output_sha256,output_bytes:row.output_bytes,object_path:row.object_path,
+    terminal_evidence_sha256:row.terminal_evidence_sha256})
 }
 function signedUrl(receipt,snap){
   need(receipt&&receipt.object_path===snap.object_path&&Number.isInteger(receipt.expires_in_seconds)&&
