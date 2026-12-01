@@ -18,6 +18,7 @@ select to_regclass('retail_private.feature57_jobs') is null as coordinator_missi
 \set ON_ERROR_STOP on
 \i supabase/candidates/feature7_private_video_review_20261130.sql
 \i supabase/candidates/feature7_credit_integration_20261130.sql
+\i supabase/candidates/feature7_final_output_registry_20261201.sql
 begin;
 insert into auth.users(id,instance_id,aud,role,email,encrypted_password,created_at,updated_at)
 values
@@ -137,10 +138,60 @@ begin
  insert into storage.objects(bucket_id,name,metadata) values('retailgrowth-media',path,'{"mimetype":"video/mp4","size":2048}');
  insert into public.media_assets(id,shop_id,created_by,storage_bucket,object_path,mime_type,source)
  values(asset,s,a,'retailgrowth-media',path,'video/mp4','GENERATED');
- if not retail_private.feature7_credit_finish_private(s,j,token,asset,2048,repeat('a',64)) then raise exception 'F7 private settlement denied'; end if;
+ -- Final-output registry: SQL digest must equal the JS delivery verifier's digest.
+ if retail_private.feature7_final_output_evidence('f7000000-0000-4000-8000-000000000001','f7100000-0000-4000-8000-000000000001',
+  'f7010000-0000-4000-8000-000000000001','f7500000-0000-4000-8000-000000000001','f7300000-0000-4000-8000-000000000001',
+  'f7300000-0000-4000-8000-000000000002','f7400000-0000-4000-8000-000000000001','f7600000-0000-4000-8000-000000000001',
+  repeat('b',64),repeat('a',64),2048,
+  'f7000000-0000-4000-8000-000000000001/renders/f7300000-0000-4000-8000-000000000001/f7400000-0000-4000-8000-000000000001.mp4')
+  <>'b9f1835da6bd1fa6c7ff6468db188141f8e9b4d28611ff85f6b2a7d1cf297b85' then raise exception 'Final output digest differs from JS verifier'; end if;
+ if has_function_privilege('service_role','retail_private.feature7_finish_with_output(uuid,uuid,uuid,uuid,bigint,text)','EXECUTE')
+ or has_function_privilege('authenticated','public.feature7_final_output(uuid,uuid,uuid,uuid,uuid)','EXECUTE')
+ or has_function_privilege('anon','public.feature7_final_output(uuid,uuid,uuid,uuid,uuid)','EXECUTE')
+ or not has_function_privilege('service_role','public.feature7_final_output(uuid,uuid,uuid,uuid,uuid)','EXECUTE')
+ then raise exception 'Final output registry privileges wrong'; end if;
+ if retail_private.feature7_finish_with_output(s,j,gen_random_uuid(),asset,2048,repeat('a',64))
+ or retail_private.feature7_finish_with_output(s,j,token,asset,2048,'not-a-digest')
+ or retail_private.feature7_finish_with_output(gen_random_uuid(),j,token,asset,2048,repeat('a',64))
+ or retail_private.feature7_finish_with_output(s,j,token,asset,4096,repeat('a',64))
+ then raise exception 'Foreign, stale or mismatched final output accepted'; end if;
+ if exists(select 1 from retail_private.feature7_final_outputs) then raise exception 'Denied finish left a registry row'; end if;
+ if public.feature7_final_output(s,(select campaign_id from retail_private.feature57_jobs where id=j),a,approval,j) is not null
+ then raise exception 'Running job exposed as final output'; end if;
+ if not retail_private.feature7_finish_with_output(s,j,token,asset,2048,repeat('a',64)) then raise exception 'F7 private settlement denied'; end if;
  if not exists(select 1 from retail_private.credit_reservations where job_id=j and state='CHARGED') then raise exception 'F7 credit not charged'; end if;
- if retail_private.feature7_credit_finish_private(s,j,token,asset,2048,repeat('a',64)) then raise exception 'Stale settlement accepted'; end if;
+ if retail_private.feature7_credit_finish_private(s,j,token,asset,2048,repeat('a',64))
+ or retail_private.feature7_finish_with_output(s,j,token,asset,2048,repeat('a',64)) then raise exception 'Stale settlement accepted'; end if;
+ perform set_config('f7.job',j::text,true);
 end $credit$;
+do $final$
+declare s constant uuid:='f7000000-0000-4000-8000-000000000001'; a constant uuid:='f7010000-0000-4000-8000-000000000001';
+ j uuid:=current_setting('f7.job')::uuid; approval uuid:=current_setting('f7.review')::uuid;
+ c uuid; row jsonb; f retail_private.feature7_final_outputs%rowtype; jb retail_private.feature57_jobs%rowtype;
+begin
+ select * into jb from retail_private.feature57_jobs where id=j; c:=jb.campaign_id;
+ select * into f from retail_private.feature7_final_outputs where job_id=j;
+ row:=public.feature7_final_output(s,c,a,approval,j);
+ if row is null or row->>'status'<>'SUCCEEDED' or row->>'operation'<>'intelligent_edit'
+ or (row->>'review_revision')::int<>1 or row->>'output_bytes'<>'2048' or row->>'mime_type'<>'video/mp4'
+ or row->>'terminal_evidence_sha256'<>f.evidence_sha256 or row->>'attempt_evidence_sha256'<>f.evidence_sha256
+ or row->>'binding_sha256'<>jb.binding_sha256 or row->>'object_path'<>f.object_path
+ or f.evidence_sha256<>retail_private.feature7_final_output_evidence(s,c,a,approval,j,f.output_asset_id,
+   f.attempt_token,f.object_id,jb.binding_sha256,f.output_sha256,f.output_bytes,f.object_path)
+ then raise exception 'Final output read wrong: %',row; end if;
+ if public.feature7_final_output(gen_random_uuid(),c,a,approval,j) is not null
+ or public.feature7_final_output(s,gen_random_uuid(),a,approval,j) is not null
+ or public.feature7_final_output(s,c,'f7010000-0000-4000-8000-000000000003',approval,j) is not null
+ or public.feature7_final_output(s,c,a,current_setting('f7.second')::uuid,j) is not null
+ then raise exception 'Foreign final output scope exposed'; end if;
+ update storage.objects set metadata='{"mimetype":"video/mp4","size":4096}' where name=f.object_path;
+ if public.feature7_final_output(s,c,a,approval,j) is not null then raise exception 'Changed object still delivered'; end if;
+ update storage.objects set metadata='{"mimetype":"video/mp4","size":2048}' where name=f.object_path;
+ update public.shop_memberships set active=false where shop_id=s and user_id=a;
+ if public.feature7_final_output(s,c,a,approval,j) is not null then raise exception 'Inactive member delivered'; end if;
+ update public.shop_memberships set active=true where shop_id=s and user_id=a;
+ if public.feature7_final_output(s,c,a,approval,j) is null then raise exception 'Restored output not readable'; end if;
+end $final$;
 update retail_private.feature7_video_sources set revoked_at=now(),rights_revision=rights_revision+1 where asset_id=current_setting('f7.asset')::uuid;
 set local role authenticated;
 select set_config('request.jwt.claims','{"role":"authenticated","sub":"f7010000-0000-4000-8000-000000000001","is_anonymous":false}',true);
@@ -151,5 +202,11 @@ begin
   if receipt is null or receipt->>'state'<>'REVOKED' then raise exception 'FAIL: owner revoke'; end if;
 end $$;
 reset role;
+do $$ begin
+ if public.feature7_final_output('f7000000-0000-4000-8000-000000000001',
+   (select campaign_id from retail_private.feature57_jobs where id=current_setting('f7.job')::uuid),
+   'f7010000-0000-4000-8000-000000000001',current_setting('f7.review')::uuid,current_setting('f7.job')::uuid) is not null
+ then raise exception 'Revoked rights still delivered'; end if;
+end $$;
 rollback;
 \echo FEATURE7_PRIVATE_VIDEO_REVIEW_DISPOSABLE_SQL=PASS
