@@ -28,7 +28,7 @@ on:
         description: "Default source and container validation; protected DEV apply only after separate release review"
         type: choice
         default: source
-        options: [source, YES-F3-DEV-APPLY, YES-F3-DEV-APPLY-AND-STAGE-IMAGE]
+        options: [source, YES-F3-DEV-APPLY, YES-F3-DEV-APPLY-AND-STAGE-IMAGE, YES-F3-DEV-STAGE-IMAGE]
       reviewed_main_sha:
         type: string
         required: false
@@ -45,8 +45,13 @@ on:
         type: string
         required: false
         default: "logical:retailgrowth-dev"
+      registry_target:
+        description: "ghcr (default, free private GitHub package via job token) or acr (legacy existing paid Azure registry only)"
+        type: choice
+        default: ghcr
+        options: [ghcr, acr]
       reviewed_registry_name:
-        description: "Optional exact existing tagged DEV registry; blank selects exactly one; no creation"
+        description: "acr only: optional exact existing tagged DEV registry; blank selects exactly one; no creation"
         type: string
         required: false
 permissions:
@@ -596,22 +601,23 @@ jobs:
         if: always() && inputs.verified_backup_reference == 'logical:retailgrowth-dev'
         run: az logout
   protected-image-stage:
-    name: E protected — publish verified image to existing DEV registry, no GPU
+    name: E protected — publish verified private image (GHCR default), no GPU
     needs: [a-python, a, b, c, d, container-build, db-release-plan]
     if: >-
       github.repository == 'saifsiddiqui59/RetailGrowthAI' &&
       github.ref == 'refs/heads/main' &&
       github.event_name == 'workflow_dispatch' &&
-      inputs.release_mode == 'YES-F3-DEV-APPLY-AND-STAGE-IMAGE'
+      (inputs.release_mode == 'YES-F3-DEV-APPLY-AND-STAGE-IMAGE' || inputs.release_mode == 'YES-F3-DEV-STAGE-IMAGE')
     environment: dev
     concurrency:
       group: rgai-dev-feature3-private-image-stage
       cancel-in-progress: false
     runs-on: ubuntu-24.04
-    timeout-minutes: 65
+    timeout-minutes: 80
     permissions:
       contents: read
       id-token: write
+      packages: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -630,6 +636,7 @@ jobs:
       - name: Rebuild and run isolated CPU smoke before Azure credentials
         run: bash infra/azure/feature3-comfyui/build-ci-candidate.sh
       - uses: azure/login@v3
+        if: inputs.registry_target == 'acr'
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
@@ -638,7 +645,10 @@ jobs:
         env:
           F3_CONFIRM: ${{ inputs.release_mode }}
           F3_MAIN_SHA: ${{ inputs.reviewed_main_sha }}
-          F3_DEV_SUBSCRIPTION: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          F3_REGISTRY_TARGET: ${{ inputs.registry_target }}
+          # Short-lived job token, packages:write on this repository's GHCR package only.
+          F3_GHCR_TOKEN: ${{ inputs.registry_target == 'ghcr' && secrets.GITHUB_TOKEN || '' }}
+          F3_DEV_SUBSCRIPTION: ${{ inputs.registry_target == 'acr' && secrets.AZURE_SUBSCRIPTION_ID || '' }}
           F3_REVIEWED_REGISTRY: ${{ inputs.reviewed_registry_name }}
         run: |
           python3 scripts/ops/feature3_stage_reviewed_image.py \
@@ -652,7 +662,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: End Azure session
-        if: always()
+        if: always() && inputs.registry_target == 'acr'
         run: az logout
   summary:
     name: Consolidated acceptance summary (source, image and protected DB)
@@ -700,6 +710,7 @@ jobs:
           case "$MODE" in
             YES-F3-DEV-APPLY-AND-STAGE-IMAGE) test "$DB_RELEASE" = success; test "$IMAGE_STAGE" = success ;;
             YES-F3-DEV-APPLY) test "$DB_RELEASE" = success; test "$IMAGE_STAGE" = skipped ;;
+            YES-F3-DEV-STAGE-IMAGE) test "$DB_RELEASE" = skipped; test "$IMAGE_STAGE" = success ;;
             source) test "$DB_RELEASE" = skipped; test "$IMAGE_STAGE" = skipped ;;
             *) exit 1 ;;
           esac
