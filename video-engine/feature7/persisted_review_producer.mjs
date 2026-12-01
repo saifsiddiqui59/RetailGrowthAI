@@ -35,7 +35,8 @@ export function assemblePersistedReview({f4View,verifiedProposal,actor_id,role}=
  need(ids.length>=1&&ids.length<=12&&ids.every(x=>ID.test(x))&&Buffer.byteLength(JSON.stringify(proposal))<=96000)
  return {review,request:{shop_id:draft.shop_id,campaign_id:draft.campaign_id,actor_id,
   canonical_draft_sha256:f4View.canonical_draft_sha256,candidate_sha256:hash(proposal),
-  proposal,source_ids:ids}}
+  proposal,source_ids:ids,
+  ...(typeof f4View.canonical_draft_text==='string'?{canonical_draft_text:f4View.canonical_draft_text}:{})}}
 }
 export async function stageAuthoritativeF4Review({f4View,actor_id,role,workerInput,transport,reviewMode='SIGNED_ASR'}={}){
  need(['SIGNED_ASR','MANUAL_NO_ASR'].includes(reviewMode))

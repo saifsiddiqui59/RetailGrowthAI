@@ -49,7 +49,7 @@ jobs:
         with:
           node-version: '22'
           package-manager-cache: false
-      - run: node --test tests/frontend/feature7-review-transport.test.mjs tests/frontend/feature7-private-final-delivery.test.mjs tests/frontend/feature7-private-final-delivery-runtime.test.mjs tests/frontend/feature7-persisted-review-discovery.test.mjs
+      - run: node --test tests/frontend/feature7-review-transport.test.mjs tests/frontend/feature7-private-final-delivery.test.mjs tests/frontend/feature7-private-final-delivery-runtime.test.mjs tests/frontend/feature7-persisted-review-discovery.test.mjs tests/frontend/feature7-render-request.test.mjs
   cpu-speech-source:
     name: B — offline CPU speech and provenance regression
     runs-on: ubuntu-24.04

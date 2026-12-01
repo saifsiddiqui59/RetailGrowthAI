@@ -117,7 +117,10 @@ export function createFeature7DevTransport({supabase_url,service_role_key,publis
  // This method is invoked only after the existing trusted trim/caption
  // reconstruction and canonical F4 fingerprint; it is not a browser endpoint.
  async function stageVerifiedReview({shop_id,campaign_id,actor_id,canonical_draft_sha256,
-   candidate_sha256,proposal,source_ids}){
+   candidate_sha256,proposal,source_ids,canonical_draft_text}){
+  check(canonical_draft_text===undefined||(typeof canonical_draft_text==='string'&&
+   Buffer.byteLength(canonical_draft_text)<=96000&&crypto.createHash('sha256')
+    .update(canonical_draft_text,'utf8').digest('hex')===canonical_draft_sha256),'F7_STAGE_DRAFT');
   check([shop_id,campaign_id,actor_id].every(id)&&hash(canonical_draft_sha256)&&
    hash(candidate_sha256)&&Array.isArray(source_ids)&&source_ids.length>=1&&
    source_ids.length<=12&&source_ids.every(id)&&new Set(source_ids).size===source_ids.length&&
@@ -130,6 +133,10 @@ export function createFeature7DevTransport({supabase_url,service_role_key,publis
   check(out&&id(out.review_id)&&out.shop_id===shop_id&&out.campaign_id===campaign_id&&
    out.candidate_sha256===candidate_sha256&&hash(out.proposal_sha256)&&out.revision===0&&
    out.state==='PENDING'&&out.approved===false&&out.renderable===false,'F7_STAGE_UNCONFIRMED_RECONCILE');
+  // Server-held F4 draft for the render worker; render admission refuses a review without it.
+  if(canonical_draft_text!==undefined)
+   check(await rpc('feature7_attach_review_draft',{p_shop:shop_id,p_review:out.review_id,
+    p_draft:canonical_draft_text})===true,'F7_STAGE_DRAFT_UNCONFIRMED_RECONCILE');
   return out;
  }
  return Object.freeze({register,currentApprovedReview,decide,loadPrivateReviewSource,stageVerifiedReview});
