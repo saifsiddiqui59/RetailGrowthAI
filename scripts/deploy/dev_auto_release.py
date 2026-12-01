@@ -74,11 +74,13 @@ def stages():
     import feature3_dev_candidate_release as f3
     import feature7_protected_dev_release as f7
     import feature4_protected_dev_release as f4
+    import feature7_final_output_dev_release as f7o
     return (
         Stage("feature3", f3.VERSION, f3.NAME, "retailgrowthai-feature3-workstreams.yml", "YES-F3-DEV-APPLY", True),
         Stage("feature7", f7.VERSION, f7.NAME, "retail-dev-f7-private-release.yml", "YES-F7-DEV-APPLY", False),
         Stage("credit", credit.VERSION, credit.NAME, "credit-dev-readiness.yml", "YES-CREDIT-DEV-SCHEMA", False),
         Stage("feature4", f4.VERSION, f4.NAME, "retail-dev-f4-poster-sources-release.yml", f4.CONFIRM, False),
+        Stage("feature7_final_output", f7o.VERSION, f7o.NAME, "retail-dev-f7-final-output-release.yml", f7o.CONFIRM, False),
     )
 
 
@@ -96,6 +98,9 @@ def bundle_identity(key):
     if key == "feature4":
         import feature4_protected_dev_release as f4
         return f4.build_bundle()[1]["bundle_sha256"]
+    if key == "feature7_final_output":
+        import feature7_final_output_dev_release as f7o
+        return f7o.build_bundle()[1]["bundle_sha256"]
     raise ValueError("Unknown stage")
 
 
@@ -265,7 +270,7 @@ def cmd_run(args):
         rows, env = read_history()
         todo = pending(rows, stages())
         if not todo:
-            summary("All Feature 3, Feature 7, credit and Feature 4 DEV bundles are recorded. Nothing to do.")
+            summary("All Feature 3, Feature 7, credit, Feature 4 and Feature 7 final-output DEV bundles are recorded. Nothing to do.")
             print("Nothing pending", flush=True)
             return
         stage = todo[0]
