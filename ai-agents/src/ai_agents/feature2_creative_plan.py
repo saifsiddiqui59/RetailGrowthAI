@@ -32,10 +32,8 @@ import copy
 import hashlib
 import json
 import re
-from datetime import datetime
 from uuid import UUID, uuid5
 
-from .feature2_music_recommender import recommend_audio
 from .schemas import ContractError, validate_campaign
 
 SCHEMA = "retailgrowth.feature2.creative_plan.v1"
@@ -111,9 +109,6 @@ _CAMERA = (
     {"framing": "close-up", "lens": "85mm", "composition": "tight centered detail",
      "movement": "near-static hold with subtle drift"},
 )
-# recommend_audio has no "general" context; generic retail ranks as clothing-neutral.
-_MUSIC_CONTEXT = {"clothing": "clothing", "restaurant": "restaurant",
-                  "technology": "technology", "general": "clothing"}
 _NEGATIVES = ["no extra people", "no clothing or product changes", "no malformed hands or faces",
               "no embedded text, letters or logos", "no flicker or warping"]
 
@@ -198,9 +193,13 @@ def _captions(segments):
     return cues
 
 
-def build_creative_plan(*, campaign, day_id, retailer, music_candidates=None,
-                        observed_now=None):
-    """Return a DRAFT creative plan for one saved day. Offline and deterministic."""
+def build_creative_plan(*, campaign, day_id, retailer, music_recommendations=None):
+    """Return a DRAFT creative plan for one saved day. Offline and deterministic.
+
+    `music_recommendations` is optional output of
+    `feature2_music_recommender.recommend_audio` computed by the caller (kept
+    out of this module so the HTTP runtime closure stays small).
+    """
     try:
         checked = validate_campaign(copy.deepcopy(campaign))
     except ContractError as exc:
@@ -251,19 +250,27 @@ def build_creative_plan(*, campaign, day_id, retailer, music_candidates=None,
 
     full_text = " ".join(s["text"] for s in segments)
     music_recs = []
-    if music_candidates:
-        if not isinstance(observed_now, datetime):
-            raise CreativePlanError("Music discovery needs a server observation time")
-        try:
-            result = recommend_audio(
-                shop_id=day["shop_id"], creative_brief=f"{topic} {business}",
-                duration_seconds=DURATION_SECONDS, candidates=list(music_candidates),
-                observed_now=observed_now,
-                category=_MUSIC_CONTEXT[ctx["category"]])
-        except ValueError as exc:
-            raise CreativePlanError("Music discovery candidates rejected") from exc
-        music_recs = [{k: r[k] for k in ("audio_id", "source", "title", "relevance_score",
-                                         "rights_status")} for r in result["recommendations"]]
+    if music_recommendations is not None:
+        rec = music_recommendations
+        if (type(rec) is not dict or rec.get("mode") != "DRAFT_AUDIO_RECOMMENDATIONS"
+                or rec.get("shop_id") != day["shop_id"]
+                or rec.get("selected_audio_id") is not None
+                or rec.get("can_publish") is not False
+                or type(rec.get("recommendations")) is not list
+                or len(rec["recommendations"]) > 3):
+            raise CreativePlanError("Music recommendations must be review-only for this shop")
+        for row in rec["recommendations"]:
+            if type(row) is not dict or row.get("can_attach_to_export") is not False:
+                raise CreativePlanError("Music recommendation cannot be attached")
+            music_recs.append({
+                "audio_id": _clean(row.get("audio_id"), "audio ID", 100),
+                "source": _clean(row.get("source"), "audio source", 40),
+                "title": _clean(row.get("title"), "track title", 180),
+                "relevance_score": row.get("relevance_score"),
+                "rights_status": _clean(row.get("rights_status"), "rights status", 60),
+            })
+            if type(music_recs[-1]["relevance_score"]) not in (int, float):
+                raise CreativePlanError("Invalid relevance score")
 
     motion_shots = []
     for scene_index, scene in enumerate(scenes):

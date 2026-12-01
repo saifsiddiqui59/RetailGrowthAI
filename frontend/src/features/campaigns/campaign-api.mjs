@@ -105,6 +105,7 @@ export function createCampaignApi({ baseUrl, tokenProvider, fetchImpl = fetch,
             ? 'Campaign service is temporarily unavailable. Try again.'
             : 'Campaign API request failed'))
         error.status = response.status
+        if (typeof errorCode === 'string') error.code = errorCode
         throw error
       }
       return data
@@ -114,6 +115,9 @@ export function createCampaignApi({ baseUrl, tokenProvider, fetchImpl = fetch,
   return {
     createCampaign: (payload) => request('POST', '/campaigns', payload),
     getCampaign: (campaignId) => request('GET', '/campaigns/' + uuid(campaignId)),
+    // Feature #2 read-only creative plan for one saved day (server-built, DRAFT).
+    getCreativePlan: (campaignId, dayId) => request('GET',
+      '/campaigns/' + uuid(campaignId) + '/days/' + uuid(dayId) + '/creative-plan'),
     saveDay: (campaignId, dayId, day) => {
       if (!day || typeof day !== 'object') throw new Error('A complete draft day is required')
       return request('PATCH', '/campaigns/' + uuid(campaignId) + '/days/' + uuid(dayId), {

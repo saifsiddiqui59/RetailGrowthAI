@@ -30,6 +30,7 @@ export default defineConfig({
       VITE_PART2_SOCIAL_ENABLED: 'true',
       VITE_PART2_SOCIAL_AUTHORING_ENABLED: 'true',
       VITE_PART2_SOCIAL_OAUTH_ENABLED: 'false',
+      VITE_FEATURE2_CREATIVE_PLAN_ENABLED: 'true',
     },
   },
 })

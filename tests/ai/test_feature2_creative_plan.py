@@ -22,6 +22,7 @@ from ai_agents.feature2_creative_plan import (  # noqa: E402
     to_feature7_review_inputs, validate_creative_plan,
 )
 from ai_agents.planner import generate_campaign  # noqa: E402
+from ai_agents.feature2_music_recommender import recommend_audio  # noqa: E402
 from ai_agents.schemas import CampaignBrief  # noqa: E402
 
 SHA = "a" * 64
@@ -123,14 +124,23 @@ class CreativePlanTests(unittest.TestCase):
             "tags": ["elegant", "festive"], "popularity_score": 40,
             "rights_status": "COMMERCIAL_LICENSE_REVIEW_REQUIRED",
         }]
+        recs = recommend_audio(shop_id=self.campaign["shop_id"],
+                               creative_brief="festive kurti boutique", duration_seconds=30,
+                               candidates=candidates,
+                               observed_now=datetime(2026, 12, 1, 9, tzinfo=timezone.utc))
         plan = build_creative_plan(campaign=self.campaign, day_id=self.day["id"],
-                                   retailer=RETAILER, music_candidates=candidates,
-                                   observed_now=datetime(2026, 12, 1, 9, tzinfo=timezone.utc))
+                                   retailer=RETAILER, music_recommendations=recs)
         self.assertEqual(plan["music"]["recommendations"][0]["audio_id"], "stock-1")
         self.assertIsNone(plan["music"]["selected_audio_id"])
+        foreign = {**recs, "shop_id": str(uuid4())}
         with self.assertRaises(CreativePlanError):
             build_creative_plan(campaign=self.campaign, day_id=self.day["id"],
-                                retailer=RETAILER, music_candidates=candidates)
+                                retailer=RETAILER, music_recommendations=foreign)
+        attached = copy.deepcopy(recs)
+        attached["recommendations"][0]["can_attach_to_export"] = True
+        with self.assertRaises(CreativePlanError):
+            build_creative_plan(campaign=self.campaign, day_id=self.day["id"],
+                                retailer=RETAILER, music_recommendations=attached)
 
     def test_every_category_produces_valid_plan(self):
         for category, brief in (("restaurant", "Cafe food menu"),
@@ -231,6 +241,23 @@ class DownstreamConsumerTests(unittest.TestCase):
         tampered["voiceover"]["full_text"] += " extra"
         with self.assertRaises(CreativePlanError):
             to_feature7_review_inputs(tampered)
+
+
+
+class BrowserFixtureSyncTests(unittest.TestCase):
+    def test_e2e_plan_fixture_is_current_builder_output(self):
+        import json
+        fixture = json.loads((ROOT / "frontend/e2e/fixtures/feature2-creative-plan.json").read_text("utf-8"))
+        validate_creative_plan(fixture)
+        sample = json.loads((ROOT / "frontend/src/features/campaigns/fixtures/sample-campaign.json").read_text("utf-8"))
+        shop, camp = fixture["source"]["shop_id"], fixture["source"]["campaign_id"]
+        sample.update(id=camp, shop_id=shop)
+        for day in sample["days"]:
+            day.update(shop_id=shop, campaign_id=camp)
+        rebuilt = build_creative_plan(campaign=sample, day_id=fixture["source"]["day_id"],
+                                      retailer={"business_name": "Boutique A",
+                                                "category": "clothing", "city": "Nagpur"})
+        self.assertEqual(rebuilt, fixture)
 
 
 if __name__ == "__main__":

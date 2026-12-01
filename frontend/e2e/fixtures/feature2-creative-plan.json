@@ -1,0 +1,457 @@
+{
+ "captions": {
+  "burn_in": true,
+  "cues": [
+   {
+    "end_ms": 7142,
+    "start_ms": 0,
+    "text": "Meet the everyday collection, from",
+    "voiceover_segment_index": 0
+   },
+   {
+    "end_ms": 10000,
+    "start_ms": 7142,
+    "text": "Boutique A.",
+    "voiceover_segment_index": 0
+   },
+   {
+    "end_ms": 15000,
+    "start_ms": 10000,
+    "text": "Find a look that feels like",
+    "voiceover_segment_index": 1
+   },
+   {
+    "end_ms": 20000,
+    "start_ms": 15000,
+    "text": "you, and try it in store.",
+    "voiceover_segment_index": 1
+   },
+   {
+    "end_ms": 30000,
+    "start_ms": 20000,
+    "text": "Visit our store.",
+    "voiceover_segment_index": 2
+   }
+  ],
+  "max_chars_per_cue": 42
+ },
+ "editing": {
+  "broll_windows": [
+   {
+    "at_ms": 10000,
+    "max_duration_ms": 2000,
+    "reason": "scene boundary; keep narration audible under cutaway"
+   },
+   {
+    "at_ms": 20000,
+    "max_duration_ms": 2000,
+    "reason": "scene boundary; keep narration audible under cutaway"
+   }
+  ],
+  "max_silence_trim_ms": 600,
+  "preserve_captions": true,
+  "preserve_voiceover": true,
+  "subtitle_source": "voiceover.segments"
+ },
+ "motion": {
+  "inference_approved": false,
+  "requires_feature3_reference": true,
+  "shot_seconds": 5,
+  "shots": [
+   {
+    "camera": {
+     "composition": "centered subject, rule of thirds headroom",
+     "framing": "medium wide",
+     "lens": "35mm",
+     "movement": "slow steady push-in"
+    },
+    "choreography": [
+     {
+      "camera_action": "slow steady push-in",
+      "end_seconds": 2,
+      "fabric_response": "fabric moves gently and naturally with the turn",
+      "human_action": "begins in a relaxed natural pose and turns slightly toward camera",
+      "start_seconds": 0
+     },
+     {
+      "camera_action": "eases to a steady centered hold",
+      "end_seconds": 5,
+      "fabric_response": "fabric settles without changing shape or pattern",
+      "human_action": "settles into a confident still pose showing the product",
+      "start_seconds": 2
+     }
+    ],
+    "duration_seconds": 5,
+    "environment": "bright, tidy boutique interior with soft depth of field",
+    "lighting": "soft, even key light with a warm fill",
+    "negative_constraints": [
+     "no extra people",
+     "no clothing or product changes",
+     "no malformed hands or faces",
+     "no embedded text, letters or logos",
+     "no flicker or warping"
+    ],
+    "next_shot_id": "725ef43e-4947-5e16-8364-deafe57fdd7e",
+    "previous_shot_id": null,
+    "scene_goal": "Present meet the everyday collection for Boutique A with the product in clear focus",
+    "scene_id": "aa719bf4-559e-52c5-8137-fe93e3aea056",
+    "shot_id": "fe949e1f-acef-5e1f-bffb-d1f4763e61eb",
+    "shot_start_seconds": 0
+   },
+   {
+    "camera": {
+     "composition": "centered subject, rule of thirds headroom",
+     "framing": "medium wide",
+     "lens": "35mm",
+     "movement": "slow steady push-in"
+    },
+    "choreography": [
+     {
+      "camera_action": "slow steady push-in",
+      "end_seconds": 2,
+      "fabric_response": "fabric moves gently and naturally with the turn",
+      "human_action": "begins in a relaxed natural pose and turns slightly toward camera",
+      "start_seconds": 0
+     },
+     {
+      "camera_action": "eases to a steady centered hold",
+      "end_seconds": 5,
+      "fabric_response": "fabric settles without changing shape or pattern",
+      "human_action": "settles into a confident still pose showing the product",
+      "start_seconds": 2
+     }
+    ],
+    "duration_seconds": 5,
+    "environment": "bright, tidy boutique interior with soft depth of field",
+    "lighting": "soft, even key light with a warm fill",
+    "negative_constraints": [
+     "no extra people",
+     "no clothing or product changes",
+     "no malformed hands or faces",
+     "no embedded text, letters or logos",
+     "no flicker or warping"
+    ],
+    "next_shot_id": "f8af41af-5d76-5999-90e8-f2602157035d",
+    "previous_shot_id": "fe949e1f-acef-5e1f-bffb-d1f4763e61eb",
+    "scene_goal": "Present meet the everyday collection for Boutique A with the product in clear focus",
+    "scene_id": "aa719bf4-559e-52c5-8137-fe93e3aea056",
+    "shot_id": "725ef43e-4947-5e16-8364-deafe57fdd7e",
+    "shot_start_seconds": 5
+   },
+   {
+    "camera": {
+     "composition": "subject offset left with clear negative space",
+     "framing": "medium",
+     "lens": "50mm",
+     "movement": "gentle lateral glide"
+    },
+    "choreography": [
+     {
+      "camera_action": "gentle lateral glide",
+      "end_seconds": 2,
+      "fabric_response": "fabric moves gently and naturally with the turn",
+      "human_action": "begins in a relaxed natural pose and turns slightly toward camera",
+      "start_seconds": 0
+     },
+     {
+      "camera_action": "eases to a steady centered hold",
+      "end_seconds": 5,
+      "fabric_response": "fabric settles without changing shape or pattern",
+      "human_action": "settles into a confident still pose showing the product",
+      "start_seconds": 2
+     }
+    ],
+    "duration_seconds": 5,
+    "environment": "bright, tidy boutique interior with soft depth of field",
+    "lighting": "soft, even key light with a warm fill",
+    "negative_constraints": [
+     "no extra people",
+     "no clothing or product changes",
+     "no malformed hands or faces",
+     "no embedded text, letters or logos",
+     "no flicker or warping"
+    ],
+    "next_shot_id": "dea27a54-7357-59ff-8aec-079061c64a19",
+    "previous_shot_id": "725ef43e-4947-5e16-8364-deafe57fdd7e",
+    "scene_goal": "Present meet the everyday collection for Boutique A with the product in clear focus",
+    "scene_id": "dc2ca727-89d5-5696-9509-116eb27c30b1",
+    "shot_id": "f8af41af-5d76-5999-90e8-f2602157035d",
+    "shot_start_seconds": 10
+   },
+   {
+    "camera": {
+     "composition": "subject offset left with clear negative space",
+     "framing": "medium",
+     "lens": "50mm",
+     "movement": "gentle lateral glide"
+    },
+    "choreography": [
+     {
+      "camera_action": "gentle lateral glide",
+      "end_seconds": 2,
+      "fabric_response": "fabric moves gently and naturally with the turn",
+      "human_action": "begins in a relaxed natural pose and turns slightly toward camera",
+      "start_seconds": 0
+     },
+     {
+      "camera_action": "eases to a steady centered hold",
+      "end_seconds": 5,
+      "fabric_response": "fabric settles without changing shape or pattern",
+      "human_action": "settles into a confident still pose showing the product",
+      "start_seconds": 2
+     }
+    ],
+    "duration_seconds": 5,
+    "environment": "bright, tidy boutique interior with soft depth of field",
+    "lighting": "soft, even key light with a warm fill",
+    "negative_constraints": [
+     "no extra people",
+     "no clothing or product changes",
+     "no malformed hands or faces",
+     "no embedded text, letters or logos",
+     "no flicker or warping"
+    ],
+    "next_shot_id": "1a37b21c-3884-5b19-9692-cedbec13f11e",
+    "previous_shot_id": "f8af41af-5d76-5999-90e8-f2602157035d",
+    "scene_goal": "Present meet the everyday collection for Boutique A with the product in clear focus",
+    "scene_id": "dc2ca727-89d5-5696-9509-116eb27c30b1",
+    "shot_id": "dea27a54-7357-59ff-8aec-079061c64a19",
+    "shot_start_seconds": 15
+   },
+   {
+    "camera": {
+     "composition": "tight centered detail",
+     "framing": "close-up",
+     "lens": "85mm",
+     "movement": "near-static hold with subtle drift"
+    },
+    "choreography": [
+     {
+      "camera_action": "near-static hold with subtle drift",
+      "end_seconds": 2,
+      "fabric_response": "fabric moves gently and naturally with the turn",
+      "human_action": "begins in a relaxed natural pose and turns slightly toward camera",
+      "start_seconds": 0
+     },
+     {
+      "camera_action": "eases to a steady centered hold",
+      "end_seconds": 5,
+      "fabric_response": "fabric settles without changing shape or pattern",
+      "human_action": "settles into a confident still pose showing the product",
+      "start_seconds": 2
+     }
+    ],
+    "duration_seconds": 5,
+    "environment": "bright, tidy boutique interior with soft depth of field",
+    "lighting": "soft, even key light with a warm fill",
+    "negative_constraints": [
+     "no extra people",
+     "no clothing or product changes",
+     "no malformed hands or faces",
+     "no embedded text, letters or logos",
+     "no flicker or warping"
+    ],
+    "next_shot_id": "4fbe599e-85cf-5287-a852-216f3db1fd67",
+    "previous_shot_id": "dea27a54-7357-59ff-8aec-079061c64a19",
+    "scene_goal": "Present meet the everyday collection for Boutique A with the product in clear focus",
+    "scene_id": "2d11b779-0320-5132-ad32-392a7c4ba30c",
+    "shot_id": "1a37b21c-3884-5b19-9692-cedbec13f11e",
+    "shot_start_seconds": 20
+   },
+   {
+    "camera": {
+     "composition": "tight centered detail",
+     "framing": "close-up",
+     "lens": "85mm",
+     "movement": "near-static hold with subtle drift"
+    },
+    "choreography": [
+     {
+      "camera_action": "near-static hold with subtle drift",
+      "end_seconds": 2,
+      "fabric_response": "fabric moves gently and naturally with the turn",
+      "human_action": "begins in a relaxed natural pose and turns slightly toward camera",
+      "start_seconds": 0
+     },
+     {
+      "camera_action": "eases to a steady centered hold",
+      "end_seconds": 5,
+      "fabric_response": "fabric settles without changing shape or pattern",
+      "human_action": "settles into a confident still pose showing the product",
+      "start_seconds": 2
+     }
+    ],
+    "duration_seconds": 5,
+    "environment": "bright, tidy boutique interior with soft depth of field",
+    "lighting": "soft, even key light with a warm fill",
+    "negative_constraints": [
+     "no extra people",
+     "no clothing or product changes",
+     "no malformed hands or faces",
+     "no embedded text, letters or logos",
+     "no flicker or warping"
+    ],
+    "next_shot_id": null,
+    "previous_shot_id": "1a37b21c-3884-5b19-9692-cedbec13f11e",
+    "scene_goal": "Present meet the everyday collection for Boutique A with the product in clear focus",
+    "scene_id": "2d11b779-0320-5132-ad32-392a7c4ba30c",
+    "shot_id": "4fbe599e-85cf-5287-a852-216f3db1fd67",
+    "shot_start_seconds": 25
+   }
+  ]
+ },
+ "music": {
+  "brief": {
+   "energy": "medium",
+   "instrumentation": "light percussion with warm melodic strings",
+   "mood": "elegant",
+   "tempo_bpm": [
+    90,
+    115
+   ]
+  },
+  "music_asset_id": null,
+  "recommendations": [],
+  "rights_gate": "CURRENT_PRIVATE_LICENSE_AND_PLATFORM_REVIEW_REQUIRED",
+  "selected_audio_id": null
+ },
+ "plan_sha256": "ab59187a9526c32ce9a1ab29a3c6d00a610066327de9c731202005a0a16bfb8b",
+ "plan_version": 1,
+ "poster": {
+  "cta": "Visit our store",
+  "format": "square",
+  "headline": "Meet the everyday collection",
+  "offer_text": null,
+  "template": "fashion",
+  "visual_brief": "fashion poster for Boutique A: Meet the everyday collection. Use only the retailer's authorized product photo and brand colors; no prices, discounts or claims unless approved."
+ },
+ "retailer": {
+  "business_name": "Boutique A",
+  "category": "clothing",
+  "city": "Nagpur",
+  "verified_offer": null
+ },
+ "review": {
+  "can_publish": false,
+  "can_submit_provider": false,
+  "gpu_enabled": false,
+  "human_review_required": true,
+  "paid_calls_performed": 0,
+  "state": "DRAFT"
+ },
+ "schema": "retailgrowth.feature2.creative_plan.v1",
+ "script": {
+  "beats": [
+   "Find a look that feels like you, and try it in store."
+  ],
+  "cta_line": "Visit our store.",
+  "duration_seconds": 30,
+  "hashtags": [
+   "#EverydayStyle",
+   "#RetailInspiration"
+  ],
+  "hook": "Meet the everyday collection, from Boutique A.",
+  "instagram_caption": "Day 1: Discover everyday style ideas. Browse the collection in store. #StyleInspiration",
+  "linkedin_post": "Refresh your wardrobe with thoughtful everyday pieces. Explore combinations that feel like you, and visit our store to see the collection."
+ },
+ "source": {
+  "campaign_id": "c9000000-0000-4000-8000-000000000001",
+  "day_id": "d1000000-0000-4000-8000-000000000001",
+  "day_index": 1,
+  "scheduled_date": "2026-11-01",
+  "shop_id": "b1000000-0000-4000-8000-000000000001",
+  "source_day_sha256": "7c36bd3cb2de49203ff6298c174733be0076b21ee6479b0b8a9b142750eae4cd"
+ },
+ "storyboard": {
+  "aspect_ratio": "9:16",
+  "duration_seconds": 30,
+  "scenes": [
+   {
+    "asset_id": "a1000000-0000-4000-8000-000000000001",
+    "direction": {
+     "animation_preset": "subtle_zoom",
+     "camera_movement": "slow steady push-in",
+     "on_screen_action": "Feature the retailer's own authorized photo; overlay text appears in the safe area",
+     "shot_type": "establishing medium wide",
+     "transition_in": "cut"
+    },
+    "duration_seconds": 10,
+    "overlay_text": "Day 1",
+    "scene_id": "aa719bf4-559e-52c5-8137-fe93e3aea056",
+    "start_seconds": 0,
+    "voiceover_segment_index": 0
+   },
+   {
+    "asset_id": "a1000000-0000-4000-8000-000000000002",
+    "direction": {
+     "animation_preset": "subtle_zoom",
+     "camera_movement": "gentle lateral glide",
+     "on_screen_action": "Feature the retailer's own authorized photo; overlay text appears in the safe area",
+     "shot_type": "medium product detail",
+     "transition_in": "fade"
+    },
+    "duration_seconds": 10,
+    "overlay_text": "Meet the everyday collection",
+    "scene_id": "dc2ca727-89d5-5696-9509-116eb27c30b1",
+    "start_seconds": 10,
+    "voiceover_segment_index": 1
+   },
+   {
+    "asset_id": "a1000000-0000-4000-8000-000000000003",
+    "direction": {
+     "animation_preset": "subtle_zoom",
+     "camera_movement": "near-static hold with subtle drift",
+     "on_screen_action": "Feature the retailer's own authorized photo; overlay text appears in the safe area",
+     "shot_type": "close-up hero detail",
+     "transition_in": "fade"
+    },
+    "duration_seconds": 10,
+    "overlay_text": "Visit our store",
+    "scene_id": "2d11b779-0320-5132-ad32-392a7c4ba30c",
+    "start_seconds": 20,
+    "voiceover_segment_index": 2
+   }
+  ]
+ },
+ "strategy": {
+  "angle": "Meet the everyday collection",
+  "audience": "Local shoppers looking for everyday and occasion outfits in Nagpur",
+  "channels": [
+   "instagram_reel",
+   "instagram_post",
+   "linkedin_post",
+   "poster"
+  ],
+  "cta": "Visit our store",
+  "key_message": "Meet the everyday collection, from Boutique A.",
+  "objective": "Bring shoppers into the store to try the featured looks",
+  "posting_date": "2026-11-01"
+ },
+ "voiceover": {
+  "full_text": "Meet the everyday collection, from Boutique A. Find a look that feels like you, and try it in store. Visit our store.",
+  "language": "en-IN",
+  "max_words_per_second": 2.5,
+  "segments": [
+   {
+    "end_ms": 10000,
+    "scene_index": 0,
+    "start_ms": 0,
+    "text": "Meet the everyday collection, from Boutique A."
+   },
+   {
+    "end_ms": 20000,
+    "scene_index": 1,
+    "start_ms": 10000,
+    "text": "Find a look that feels like you, and try it in store."
+   },
+   {
+    "end_ms": 30000,
+    "scene_index": 2,
+    "start_ms": 20000,
+    "text": "Visit our store."
+   }
+  ],
+  "synthesis_approved": false,
+  "voice_selected": null
+ }
+}
