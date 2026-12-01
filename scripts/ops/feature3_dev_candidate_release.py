@@ -14,12 +14,16 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 import uuid
 from urllib.parse import urlsplit, unquote
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 
 ROOT=Path(__file__).resolve().parents[2]
+if str(ROOT/"scripts/ops") not in sys.path:
+    sys.path.insert(0,str(ROOT/"scripts/ops"))
+import dev_db_connection
 FILES=("supabase/proposals/feature3_current_model_review_20261029.sql",
        "supabase/proposals/feature3_operator_evidence_read_20261029.sql",
        "supabase/candidates/feature3_vton_job_pin_20261129.sql")
@@ -48,7 +52,6 @@ def bundle(root=ROOT):
     return identity,items
 def pg_environment(uri):
     # Shared strict parser: direct host or ap-northeast-1 session pooler, pinned Supabase CA.
-    import dev_db_connection
     return dev_db_connection.pg_environment(uri)
 HISTORY_SQL="select version||'|'||name from supabase_migrations.schema_migrations order by version;"
 def history_rows(raw):
@@ -103,7 +106,6 @@ def psql(env,sql,*,transaction=False):
     if transaction:args.append("--single-transaction")
     p=subprocess.run(args+["-f","-"],input=sql,text=True,env=env,capture_output=True,timeout=180)
     if p.returncode:
-        import dev_db_connection
         print("DEV_DB_FAILURE_CATEGORY="+dev_db_connection.failure_category(p.stderr),flush=True)
         raise RuntimeError("DEV SQL command failed; inspect protected DB audit before any retry")
     return p.stdout
