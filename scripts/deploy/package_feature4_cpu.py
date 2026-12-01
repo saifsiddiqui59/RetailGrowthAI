@@ -37,7 +37,9 @@ SERVICE_MODULES = (
     "admin_store.py", "tenant_store.py", "queue_adapter.py",
     "private_media.py", "recovery_runtime.py", "security.py",
 )
-ISOLATED_MODULES = ("function_app.py", "cpu_backend.py")
+ISOLATED_MODULES = ("function_app.py", "cpu_backend.py", "feature7_edit_worker.py")
+# F7 approved-edit orchestration runs inside this worker (default OFF).
+FEATURE7_MODULES = ("edit_execution.py",)
 STATIC_FILES = ("render.mjs", "package.json", "package-lock.json")
 
 
@@ -58,6 +60,10 @@ def sources():
         if path.name in mapping:
             raise ValueError("Duplicate Python module name in separate F4 worker: " + path.name)
         mapping[path.name] = path
+    for name in FEATURE7_MODULES:
+        if name in mapping:
+            raise ValueError("Duplicate Python module name in separate F4 worker: " + name)
+        mapping[name] = VIDEO / "feature7" / name
     for name in STATIC_FILES:
         mapping["hyperframes/" + name] = VIDEO / "hyperframes" / name
     for rel, file in mapping.items():
@@ -87,7 +93,7 @@ def sources():
     # A verified ZIP is unusable if a local module imported at worker startup
     # was accidentally omitted, as happened to tenant_store -> security.
     candidates = {}
-    for base in (SERVICE, ISOLATED, VIDEO):
+    for base in (SERVICE, ISOLATED, VIDEO, VIDEO / "feature7"):
         for file in base.glob("*.py"):
             candidates[file.stem] = file
     packaged = {
