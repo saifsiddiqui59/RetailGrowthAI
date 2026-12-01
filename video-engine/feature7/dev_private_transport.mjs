@@ -83,8 +83,8 @@ export function createFeature7DevTransport({supabase_url,service_role_key,publis
    result.proposal_sha256===proposal_sha256&&result.renderable===false,'F7_DECISION_UNCONFIRMED_RECONCILE');
   return result;
  }
- // Read exact source bytes using the user's JWT and current RLS, never a
- // service-role download for reviewer playback. No signed bearer URL is emitted.
+ // Read exact source bytes with the user's JWT through the private-media gateway,
+ // never a service-role download for reviewer playback. No signed bearer URL is emitted.
  async function loadPrivateReviewSource({userJwt,shop_id,campaign_id,actor_id,review_id,asset_id,
    revision,canonical_draft_sha256,candidate_sha256}){
   check(token(userJwt)&&userJwt!==service_role_key&&
@@ -105,8 +105,9 @@ export function createFeature7DevTransport({supabase_url,service_role_key,publis
     rights_revision:a.rights_revision,object_id:a.object_id,object_updated_at:a.object_updated_at};
   };
   const before=await read();
-  const bytes=await request('/storage/v1/object/authenticated/retailgrowth-media/'+
-    before.object_path.split('/').map(encodeURIComponent).join('/'),
+  // private-media gateway: live session + ACTIVE membership per read, no-store.
+  // A direct user-JWT Storage read is CDN-cached past a membership revocation.
+  const bytes=await request('/functions/v1/private-media?'+new URLSearchParams({shop_id,asset_id}),
     {method:'GET',limit:before.source_bytes,exact:true,userJwt});
   try{
    check(crypto.createHash('sha256').update(bytes).digest('hex')===before.source_sha256,'F7_PREVIEW_HASH');

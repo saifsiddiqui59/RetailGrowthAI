@@ -15,6 +15,10 @@ on:
     paths:
       - 'supabase/functions/private-media/**'
       - 'tests/security/private-media-edge.test.mjs'
+      - 'supabase/candidates/private_media_backend_only_*.sql'
+      - 'tests/security/private_media_backend_only_negative.sql'
+      - 'azure-functions/campaign-api/tenant_store.py'
+      - 'tests/api/test_signed_download.py'
       - '.github/workflows/supabase-private-media-dev.yml'
   workflow_dispatch: {}
 permissions:
@@ -35,6 +39,42 @@ jobs:
         with:
           node-version: '22'
       - run: node --test tests/security/private-media-edge.test.mjs
+  disposable-sql:
+    name: Disposable Postgres - registered media not readable directly
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: supabase/setup-cli@v3
+        with:
+          version: '2.84.2'
+      - name: Start disposable local Supabase Postgres (never linked to a hosted project)
+        run: |
+          set -euo pipefail
+          [ -f supabase/config.toml ] || supabase init --yes
+          for attempt in 1 2 3; do
+            supabase db start && exit 0
+            supabase stop --no-backup || true
+            sleep "$((attempt * 12))"
+          done
+          exit 1
+      - name: Run the negative SQL test on loopback only
+        env:
+          PGPASSWORD: postgres
+          PGHOST: 127.0.0.1
+          PGPORT: '54322'
+          PGDATABASE: postgres
+          PGUSER: postgres
+        run: |
+          set -euo pipefail
+          test "$PGHOST" = 127.0.0.1 && test "$PGPORT" = 54322
+          psql -X -v ON_ERROR_STOP=1 -f tests/security/private_media_backend_only_negative.sql | tee "$RUNNER_TEMP/out.txt"
+          grep -q 'PRIVATE_MEDIA_BACKEND_ONLY_NEGATIVE=PASS' "$RUNNER_TEMP/out.txt"
+      - if: always()
+        run: supabase stop --no-backup || true
   deploy:
     name: Deploy private-media to DEV and smoke-test denials
     needs: offline

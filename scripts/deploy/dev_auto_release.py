@@ -73,12 +73,14 @@ def stages():
     import credit_dev_protected_release as credit
     import feature3_dev_candidate_release as f3
     import feature7_protected_dev_release as f7
+    import feature4_protected_dev_release as f4
     import feature7_final_output_dev_release as f7o
     import feature6_social_dev_release as f6
     return (
         Stage("feature3", f3.VERSION, f3.NAME, "retailgrowthai-feature3-workstreams.yml", "YES-F3-DEV-APPLY", True),
         Stage("feature7", f7.VERSION, f7.NAME, "retail-dev-f7-private-release.yml", "YES-F7-DEV-APPLY", False),
         Stage("credit", credit.VERSION, credit.NAME, "credit-dev-readiness.yml", "YES-CREDIT-DEV-SCHEMA", False),
+        Stage("feature4", f4.VERSION, f4.NAME, "retail-dev-f4-poster-sources-release.yml", f4.CONFIRM, False),
         Stage("feature7_final_output", f7o.VERSION, f7o.NAME, "retail-dev-f7-final-output-release.yml", f7o.CONFIRM, False),
         Stage("feature6_social", f6.VERSION, f6.NAME, "retail-dev-f6-social-release.yml", f6.CONFIRM, False),
     )
@@ -95,6 +97,9 @@ def bundle_identity(key):
     if key == "credit":
         import credit_dev_protected_release as credit
         return credit.manifest_and_entries()[0]["release_sha256"]
+    if key == "feature4":
+        import feature4_protected_dev_release as f4
+        return f4.build_bundle()[1]["bundle_sha256"]
     if key == "feature7_final_output":
         import feature7_final_output_dev_release as f7o
         return f7o.build_bundle()[1]["bundle_sha256"]
@@ -213,9 +218,11 @@ def dispatch_and_wait(stage, inputs, sha, *, poll=30, limit=150 * 60):
 # ---------------------------------------------------------------- database
 def read_history():
     import feature3_dev_candidate_release as f3
+    import dev_db_connection
+    # A stage run that was dispatched in between re-issued the temporary login password.
+    dev_db_connection.reset_login()
     env = f3.pg_environment(os.environ.get("RETAIL_SUPABASE_DB_URL", ""))
     env["PGOPTIONS"] = (env.get("PGOPTIONS", "") + " " + READ_ONLY).strip()
-    import dev_db_connection
     proc = subprocess.run(["psql", "-X", "-qAt", "-w", "-v", "ON_ERROR_STOP=1", "-f", "-"],
                           input=dev_db_connection.session_sql(env) + HISTORY_SQL,
                           text=True, env=env, capture_output=True, timeout=60)
@@ -270,7 +277,7 @@ def cmd_run(args):
         rows, env = read_history()
         todo = pending(rows, stages())
         if not todo:
-            summary("All Feature 3, Feature 7, credit and Feature 7 final-output DEV bundles are recorded. Nothing to do.")
+            summary("All Feature 3, Feature 7, credit, Feature 4 and Feature 7 final-output DEV bundles are recorded. Nothing to do.")
             print("Nothing pending", flush=True)
             return
         stage = todo[0]

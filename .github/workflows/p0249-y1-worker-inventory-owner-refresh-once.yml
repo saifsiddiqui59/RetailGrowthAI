@@ -36,7 +36,7 @@ jobs:
           pin tests/infra/test_p0249_release_long_cpu.py 770d0cb4ffd81c09028e7a983986c34ce3cc97f5
           pin ops/p0249-y1-cutover/inspect_worker_ownership.py ef8a9795b1ac8c7c11342fe1fd6860325e5956b8
           pin ops/p0249-y1-cutover/inspect_azure_connections_readonly.py 73a6a51f429f37a92c3ef01d81de0bd22393bfe2
-          pin ops/p0249-y1-cutover/retirement_gate.py 373d4fe2f96233512d7aac96e39a93a1e05f971b
+          pin ops/p0249-y1-cutover/retirement_gate.py 12154ed761992548f3433b5c5ef077de022c4342
           pin tests/infra/test_p0249_worker_ownership_inventory.py 060e1381482d98472721d888d8e4b54a4bfac4cb
       - name: Wait for successful four-job CI on exact main
         shell: bash
