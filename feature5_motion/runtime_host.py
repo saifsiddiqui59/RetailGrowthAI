@@ -129,8 +129,12 @@ class MotionWorker:
         self._frame=verify_first_frame
         self._resolve=resolve_recovery
         self._transport=transport
+        def guarded_runtime(mode,shop,job,attempt):
+            return (self._allowed(mode,shop,job,attempt)
+                    and callable(verify_protected_runtime)
+                    and verify_protected_runtime(mode,shop,job,attempt) is True)
         self._invocation=NativeWorkerInvocation(admission=admission,
-            verify_protected_runtime=verify_protected_runtime,
+            verify_protected_runtime=guarded_runtime,
             enabled=flags.worker or flags.maintenance)
 
     def _allowed(self, mode, shop, job=None, attempt=None):

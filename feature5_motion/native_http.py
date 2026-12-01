@@ -60,6 +60,15 @@ def _bearer(headers):
     return match.group(1)
 
 
+def _unique_json_keys(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate request field")
+        result[key] = value
+    return result
+
+
 def _uuid(value):
     try:
         return canonical_uuid(value)
@@ -119,7 +128,7 @@ class NativeMotionHttp:
         if not isinstance(body, (bytes, bytearray)) or not 0 < len(body) <= MAX_BODY:
             return _error(400, "invalid_request")
         try:
-            payload = json.loads(bytes(body).decode("utf-8"))
+            payload = json.loads(bytes(body).decode("utf-8"), object_pairs_hook=_unique_json_keys)
         except (UnicodeDecodeError, ValueError):
             return _error(400, "invalid_request")
         if not isinstance(payload, dict) or set(payload) != SUBMIT_KEYS:

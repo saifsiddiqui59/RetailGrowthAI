@@ -133,3 +133,30 @@ class WorkerTests(TestCase):
         with patch.object(worker._invocation,"expire_once",return_value=(JOB,)) as expire:
             self.assertEqual(worker.expire_once(shop_id=SHOP),{"state":"EXPIRED_HELD","count":1})
             expire.assert_called_once_with(shop_id=SHOP,limit=10)
+    def test_scope_is_rechecked_at_actual_runtime_boundary(self):
+        worker=self.worker(RuntimeFlags(worker=True,gpu=True))
+        self.assertTrue(worker._invocation._verify("SUBMIT",SHOP,JOB,ATTEMPT))
+        self.scope.return_value=False
+        self.assertFalse(worker._invocation._verify("SUBMIT",SHOP,JOB,ATTEMPT))
+        self.runtime.assert_called_once_with("SUBMIT",SHOP,JOB,ATTEMPT)
+
+    def test_release_revocation_blocks_next_runtime_boundary(self):
+        release=Mock(return_value=True)
+        worker=self.worker(RuntimeFlags(worker=True,gpu=True),verify_release=release)
+        self.assertTrue(worker._invocation._verify("RECOVER",SHOP,JOB,ATTEMPT))
+        release.return_value=False
+        self.assertFalse(worker._invocation._verify("RECOVER",SHOP,JOB,ATTEMPT))
+        self.runtime.assert_called_once_with("RECOVER",SHOP,JOB,ATTEMPT)
+
+
+class DuplicateJsonTests(TestCase):
+    def test_duplicate_submit_keys_denied_without_admission(self):
+        admission=NativeJobAdmission(connection_factory=Mock(),verify_user=Mock(),
+             read_locked_package=Mock(),verify_locked_authorization=Mock(),enabled=True)
+        host=MotionHost(flags=RuntimeFlags(admission=True,worker=True,gpu=True),
+                        admission=admission,verify_release=lambda mode:True)
+        body=('{"shop_id":"'+SHOP+'","shop_id":"'+SHOP+'","job_id":"'+JOB+
+              '","campaign_id":"'+SHOP+'","approval_id":"'+ATTEMPT+'"}').encode()
+        with patch.object(admission,"admit") as admit:
+            self.assertEqual(host.handle(method="POST",headers=HEADERS,shop_id=SHOP,query={},body=body)[0],400)
+            admit.assert_not_called()
