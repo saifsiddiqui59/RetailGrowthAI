@@ -146,6 +146,26 @@ def pg_environment(uri):
     return env
 
 
+SESSION_SETTINGS = ("role", "default_transaction_read_only", "statement_timeout")
+
+
+def session_sql(env):
+    """Repeat PGOPTIONS settings as SQL: the Supavisor pooler does not forward startup options.
+
+    The temporary CLI login role is NOINHERIT, so it must SET ROLE postgres in the session.
+    """
+    out = []
+    for key, value in re.findall(r"-c\s+([a-z_]+)=([A-Za-z0-9_]+)", (env or {}).get("PGOPTIONS", "")):
+        if key not in SESSION_SETTINGS:
+            raise ValueError("Unexpected session setting")
+        out.append("set session " + key + " = '" + value + "';")
+    return "\n".join(out) + ("\n" if out else "")
+
+
+def dump_role_args(env):
+    return ["--role=postgres"] if "-c role=postgres" in (env or {}).get("PGOPTIONS", "") else []
+
+
 def failure_category(stderr):
     """Fixed diagnostic label only; never echo stderr, which can contain hostnames or SQL."""
     m = (stderr or "").lower()

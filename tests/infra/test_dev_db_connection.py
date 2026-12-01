@@ -125,6 +125,16 @@ class AccessTokenRoute(unittest.TestCase):
         with mock.patch.dict(os.environ, {"RETAIL_SUPABASE_ACCESS_TOKEN": ""}):
             self.assertEqual(c.pg_environment("postgresql://postgres:x@db." + P + ".supabase.co:5432/postgres")["PGUSER"], "postgres")
 
+    def test_session_settings_are_repeated_as_sql_because_pooler_drops_options(self):
+        env = {"PGOPTIONS": "-c role=postgres -c default_transaction_read_only=on -c statement_timeout=15000"}
+        self.assertEqual(c.session_sql(env), "set session role = 'postgres';\n"
+                         "set session default_transaction_read_only = 'on';\n"
+                         "set session statement_timeout = '15000';\n")
+        self.assertEqual(c.dump_role_args(env), ["--role=postgres"])
+        self.assertEqual((c.session_sql({}), c.dump_role_args({})), ("", []))
+        with self.assertRaises(ValueError):
+            c.session_sql({"PGOPTIONS": "-c search_path=evil"})
+
     def test_unexpected_api_answers_are_rejected(self):
         good_login = {"role": "cli_login_postgres", "password": "tmp"}
         for pooler, login in (

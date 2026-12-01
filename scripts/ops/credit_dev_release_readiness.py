@@ -101,7 +101,8 @@ end $verify$;
 def query(env,sql,transaction=False):
     args=["psql","-X","-qAt","-w","-v","ON_ERROR_STOP=1"]
     if transaction: args.append("--single-transaction")
-    p=subprocess.run(args+["-f","-"],input=sql,text=True,env=env,capture_output=True,timeout=180)
+    import dev_db_connection
+    p=subprocess.run(args+["-f","-"],input=dev_db_connection.session_sql(env)+sql,text=True,env=env,capture_output=True,timeout=180)
     if p.returncode: raise RuntimeError("Credit SQL failed; no automatic replay"+("\\n"+p.stderr[-2000:] if env.get("PGHOST")=="127.0.0.1" else ""))
     return p.stdout.strip()
 def local_env():
