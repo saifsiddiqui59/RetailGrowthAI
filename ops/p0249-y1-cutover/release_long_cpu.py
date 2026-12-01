@@ -53,9 +53,24 @@ def command_failure_report(args, stderr):
         if not isinstance(item, str) or COMMAND_STEP.fullmatch(item) is None:
             break
         step.append(item)
-    codes = sorted(set(ERROR_CODE.findall(stderr if isinstance(stderr, str) else "")))[:6]
-    return ("P0249_CPU_COMMAND_FAILURE=" + json.dumps(
-        {"step": " ".join(step) or "unknown", "codes": codes}, sort_keys=True))
+    text = stderr if isinstance(stderr, str) else ""
+    codes = sorted(set(ERROR_CODE.findall(text)))[:6]
+    report = {"step": " ".join(step) or "unknown", "codes": codes}
+    if report["step"] in ("az deployment group validate", "az deployment group what-if"):
+        # The secret-free CPU template is the only input to these two steps.
+        # Keep the innermost provider message, with identifiers redacted.
+        report["detail"] = template_failure_detail(text)
+    return "P0249_CPU_COMMAND_FAILURE=" + json.dumps(report, sort_keys=True)
+
+
+def template_failure_detail(text):
+    found = re.findall(r'"message"\s*:\s*"((?:[^"\\]|\\.){1,600})"', text)
+    detail = found[-1] if found else ""
+    for pattern in (r"/subscriptions/[^\s'\",]*",
+                    r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}",
+                    r"https?://\S+", r"[A-Za-z0-9+/=_-]{24,}"):
+        detail = re.sub(pattern, "<redacted>", detail)
+    return re.sub(r"[^ -~]", "", detail)[:300]
 
 
 def command(args, *, timeout=60, runner=subprocess.run):
@@ -205,7 +220,7 @@ def discover(subscription, *, rows=None):
             and profiles[0].get("workloadProfileType")=="Consumption"
             and not profiles[0].get("minimumCount") and not profiles[0].get("maximumCount")
             and not props.get("zoneRedundant")
-            and (props.get("appLogsConfiguration") or {}).get("destination")=="none",
+            and (props.get("appLogsConfiguration") or {}).get("destination") in (None,"","none"),
             "CPU_ENVIRONMENT_NOT_CONSUMPTION_ONLY")
     print("P0249_CPU_EXISTING_INFRA=VERIFIED_GHCR_NO_ACR_REQUIRED",flush=True)
     return item["id"]
