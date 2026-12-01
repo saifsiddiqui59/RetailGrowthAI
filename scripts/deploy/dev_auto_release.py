@@ -208,7 +208,10 @@ def read_history():
     proc = subprocess.run(["psql", "-X", "-qAt", "-w", "-v", "ON_ERROR_STOP=1", "-c", HISTORY_SQL],
                           text=True, env=env, capture_output=True, timeout=60)
     if proc.returncode:
-        raise RuntimeError("Read-only DEV migration history unavailable (check the dev RETAIL_SUPABASE_DB_URL secret)")
+        import dev_db_connection
+        raise RuntimeError("Read-only DEV migration history unavailable: "
+                           + dev_db_connection.failure_category(proc.stderr)
+                           + " (check the dev RETAIL_SUPABASE_DB_URL secret)")
     return parse_history(proc.stdout), env
 
 

@@ -10,7 +10,11 @@ import os
 import re
 import subprocess
 from urllib.parse import urlsplit, unquote
+import sys
 from feature7_private_release_bundle import ROOT, DEV_PROJECT, build_bundle
+if str(ROOT / "scripts/ops") not in sys.path:
+    sys.path.insert(0, str(ROOT / "scripts/ops"))
+import dev_db_connection
 
 VERSION = "20261130150000"
 NAME = "feature7_private_video_review_release_bundle"
@@ -44,23 +48,13 @@ def parse_history(raw):
             "Unrecognized DEV history")
     return rows
 def pg_environment(uri):
-    u = urlsplit(uri)
-    allowed = {"db."+DEV_PROJECT+".supabase.co": "postgres",
-               "aws-0-ap-northeast-1.pooler.supabase.com": "postgres."+DEV_PROJECT}
-    require(u.scheme in ("postgres", "postgresql") and u.hostname in allowed
-            and unquote(u.username or "") == allowed[u.hostname] and u.port == 5432
-            and u.path == "/postgres" and bool(u.password) and not u.fragment and not u.query,
-            "Exact DEV direct/session connection required")
-    env = {k:v for k,v in os.environ.items() if k in ("PATH","HOME","LANG","LC_ALL")}
-    env.update(PGHOST=u.hostname, PGPORT="5432", PGDATABASE="postgres",
-        PGUSER=allowed[u.hostname], PGPASSWORD=unquote(u.password),
-        PGSSLMODE="verify-full", PGSSLROOTCERT="/etc/ssl/certs/ca-certificates.crt",
-        PGCONNECT_TIMEOUT="15")
-    return env
+    # Shared strict parser: direct host or ap-northeast-1 session pooler, pinned Supabase CA.
+    return dev_db_connection.pg_environment(uri)
 def psql(env, sql):
     proc = subprocess.run(["psql","-X","-qAt","-w","-v","ON_ERROR_STOP=1","-f","-"],
         input=sql, text=True, env=env, capture_output=True, timeout=180)
     if proc.returncode:
+        print("DEV_DB_FAILURE_CATEGORY=" + dev_db_connection.failure_category(proc.stderr), flush=True)
         raise RuntimeError("Protected DEV SQL denied or uncertain; inspect audit before any retry")
     return proc.stdout
 def release_sql(sql, rows, identity):

@@ -17,6 +17,8 @@ on:
       - '.github/workflows/retail-dev-auto-release.yml'
       - 'scripts/deploy/dev_auto_release.py'
       - 'tests/infra/test_dev_auto_release.py'
+      - 'scripts/ops/dev_db_connection.py'
+      - 'tests/infra/test_dev_db_connection.py'
 permissions:
   contents: read
 concurrency:
@@ -36,6 +38,7 @@ jobs:
           set -euo pipefail
           python3 scripts/deploy/dev_auto_release.py plan | tee -a "$GITHUB_STEP_SUMMARY"
           python3 -m unittest discover -s tests/infra -p test_dev_auto_release.py
+          python3 -m unittest discover -s tests/infra -p test_dev_db_connection.py
   release:
     name: Release pending DEV database bundles
     needs: offline-plan
