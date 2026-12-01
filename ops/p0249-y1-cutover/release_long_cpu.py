@@ -727,6 +727,56 @@ def release_prerequisites(env, *, output_module=None, report=print):
     return token, private_profile
 
 
+WORKFLOW_PATH = ".github/workflows/p0249-task3-task4-completion.yml"
+
+
+def accept_completed_handoff(env, prior, old, new, pull_token, private_profile):
+    """Acceptance-only continuation after an earlier run made the CPU job the
+    exclusive long-render owner but its same-run acceptance did not finish.
+
+    Never repeats the drain or the activation PUT, never changes Flex or Y1
+    settings, and re-verifies the exact live owner, job and image first.
+    """
+    sub = env["AZURE_SUBSCRIPTION_ID"]
+    require(re.fullmatch(r"[1-9][0-9]{0,19}", str(prior)) is not None
+            and prior != env.get("GITHUB_RUN_ID")
+            and old.get(FLAG) == "true" and bool(old.get(BACKUP))
+            and old.get(short.OWNER) == new.get(short.OWNER) == SHORT_RUN
+            and not any(k.casefold() in {OWNER.casefold(), BACKUP.casefold()} for k in new),
+            "CPU_PRIOR_HANDOFF_STATE_UNVERIFIED")
+    meta = short.github_read(env, "/actions/runs/" + prior)
+    require(isinstance(meta, dict) and str(meta.get("id")) == prior
+            and meta.get("path") == WORKFLOW_PATH and meta.get("head_branch") == "main"
+            and meta.get("event") == "workflow_dispatch" and meta.get("status") == "completed"
+            and (meta.get("repository") or {}).get("full_name") == short.REPO
+            and re.fullmatch(r"[a-f0-9]{40}", meta.get("head_sha", "")) is not None,
+            "CPU_PRIOR_HANDOFF_RUN_UNVERIFIED")
+    storage, service = old.get("RETAIL_STORAGE"), old.get("RETAIL_SUPABASE_SERVICE_ROLE_KEY")
+    require(exact_storage_connection(storage) and storage == new.get("RETAIL_STORAGE")
+            and isinstance(service, str) and len(service) >= 40
+            and service == new.get("RETAIL_SUPABASE_SERVICE_ROLE_KEY") == env.get("RGAI_DEV_SERVICE_KEY")
+            and old.get("RETAIL_SUPABASE_URL") == new.get("RETAIL_SUPABASE_URL") == SUPABASE,
+            "CPU_EXACT_DEV_CREDENTIALS_UNVERIFIED")
+    env_id = discover(sub)
+    live = arm(runtime.job_id(sub))
+    tags = live.get("tags") or {}
+    containers = ((live.get("properties") or {}).get("template") or {}).get("containers") or [{}]
+    image = containers[0].get("image", "")
+    require(tags.get("handoffRun") == prior and tags.get("activation") == "protected-event-cutover"
+            and tags.get("sourceSha") == meta["head_sha"], "CPU_PRIOR_HANDOFF_JOB_UNVERIFIED")
+    active = job_body(env_id, pull_token, image, storage, service, meta["head_sha"], prior, active=True)
+    verify_job(live, active, sub)
+    verify_secrets(sub, active)
+    runtime.validate_ownership(inventory())
+    check_jobs(sub, expect_target=True)
+    print("P0249_CPU_LONG_HANDOFF=EXCLUSIVE_FROM_PRIOR_RUN_VERIFIED_NO_REPLAY", flush=True)
+    if env.get("RGAI_P0249_CPU_OUTPUT_CONFIRM") == "YES-P0249-DEV-SUBMIT-LEGACY-OUTPUTS-ONCE":
+        accept_outputs(env, new, active, private_profile=private_profile, handoff_run=prior)
+        if private_profile is not None and env.get("GITHUB_OUTPUT"):
+            with open(env["GITHUB_OUTPUT"], "a", encoding="utf-8") as receipt:
+                receipt.write("full_acceptance=true\nhandoff_run=" + prior + "\n")
+
+
 def run(env):
     require(env.get("RGAI_P0249_CPU_CONFIRM") == CONFIRM, "CPU_EXPLICIT_CONFIRM_REQUIRED")
     owner, _ = h.trusted({**env, "RGAI_P0249_HANDOFF_CONFIRM": h.CONFIRM})
@@ -735,8 +785,11 @@ def run(env):
     h.guard.verify()
     pull_token, private_profile = release_prerequisites(env)
     sub = env["AZURE_SUBSCRIPTION_ID"]
-    evidence = inventory()
     old, new = h.settings(FLEX), h.settings(Y1)
+    if old.get(OWNER) is not None:
+        accept_completed_handoff(env, old.get(OWNER), old, new, pull_token, private_profile)
+        return
+    evidence = inventory()
     require(old.get(short.OWNER) == new.get(short.OWNER) == SHORT_RUN
             and old.get(short.BACKUP) and new.get(short.BACKUP)
             and not any(k.casefold() in {OWNER.casefold(), BACKUP.casefold()} for host in (old,new) for k in host)
@@ -803,8 +856,9 @@ def execution_snapshot(subscription, expected_image):
     return seen
 
 
-def accept_outputs(env, y1_settings, active, *, private_profile=None):
+def accept_outputs(env, y1_settings, active, *, private_profile=None, handoff_run=None):
     """Same protected runner and live-canary lock; never replay handoff on failure."""
+    handoff_run = env["GITHUB_RUN_ID"] if handoff_run is None else handoff_run
     from datetime import datetime, timezone
     sys.path[:0] = [str(h.ROOT / "tests/e2e"), str(h.ROOT / "ai-agents/src")]
     import p0249_task3_consolidated_readback as task3
@@ -813,7 +867,7 @@ def accept_outputs(env, y1_settings, active, *, private_profile=None):
     image = active["properties"]["template"]["containers"][0]["image"]
 
     def prove():
-        require(h.settings(FLEX).get(OWNER) == env["GITHUB_RUN_ID"]
+        require(h.settings(FLEX).get(OWNER) == handoff_run
                 and h.settings(FLEX).get(FLAG) == "true", "CPU_LIVE_OWNER_CHANGED")
         h.prove_exact(Y1, y1_settings)
         runtime.validate_ownership(inventory())

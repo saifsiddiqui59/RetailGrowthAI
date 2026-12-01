@@ -58,7 +58,12 @@ def prepare(env, root):
     cpu.runtime.validate_cpu_job(cpu.arm(cpu.runtime.job_id(sub)),sub)
     cpu.check_jobs(sub,expect_target=True)
     old,new=cpu.h.settings(FLEX),cpu.h.settings(Y1)
-    require(old.get(cpu.OWNER)==env.get("GITHUB_RUN_ID") and old.get(cpu.FLAG)=="true"
+    # The exclusive long-render owner is this run, or the earlier handoff run
+    # that this run re-verified before its own acceptance (handoff_run output).
+    owners={env.get("GITHUB_RUN_ID")}
+    if re.fullmatch(r"[1-9][0-9]{0,19}",env.get("RGAI_P0249_LONG_HANDOFF_RUN","")):
+        owners.add(env["RGAI_P0249_LONG_HANDOFF_RUN"])
+    require(old.get(cpu.OWNER) in owners and old.get(cpu.FLAG)=="true"
             and old.get("RETAIL_STORAGE")==new.get("RETAIL_STORAGE")
             and cpu.exact_storage_connection(new.get("RETAIL_STORAGE"))
             and old.get("RETAIL_SUPABASE_URL")==new.get("RETAIL_SUPABASE_URL")==cpu.SUPABASE,

@@ -1,7 +1,7 @@
 """Offline tests; no hosted credentials or connections."""
 import sys
 from io import BytesIO
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -126,6 +126,85 @@ class ParityTests(unittest.TestCase):
                              {"own": 4, "foreign_denied": 4, "invalid_denied": 8})
             self.assertEqual(call.call_count, 16)
 
+
+    def _auth_subjects(self):
+        owners = ["11111111-1111-4111-8111-111111111111",
+                  "22222222-2222-4222-8222-222222222222"]
+        shops = [m.fixtures.expected_shop(slot, name, uid)
+                 for (slot, _, name), uid in zip(m.fixtures.ACCOUNTS, owners)]
+        subjects = [({"slot": i}, shop, slot, "2026-11-29")
+                    for i, (shop, (slot, _, _)) in enumerate(zip(shops, m.fixtures.ACCOUNTS))]
+        def read_shop(bearer, sid):
+            return [shops[bearer["slot"]]] if sid == shops[bearer["slot"]]["id"] else []
+        return subjects, read_shop
+
+    def _run_auth(self, response):
+        subjects, read_shop = self._auth_subjects()
+        with patch.object(m, "bearer_token", side_effect=["a.payload.ZZ", "b.payload.ZZ"]), \
+             patch.object(m.fixtures, "validate_memberships", return_value=True), \
+             patch.object(m.fixtures, "read_shop", side_effect=read_shop), \
+             patch.object(m, "read_campaign", side_effect=response):
+            return m.verify_auth_before_campaigns(subjects)
+
+    def test_unreachable_flex_tolerated_but_wrong_flex_or_any_y1_failure_is_not(self):
+        def good(origin, cid, token):
+            return ((404, {"error": "NOT_FOUND"}) if token in ("a.payload.ZZ", "b.payload.ZZ")
+                    else (401, {"error": "UNAUTHORIZED"}))
+        def flex_down(origin, cid, token):
+            if origin == m.ORIGINS[0]:
+                raise URLError("timed out")
+            return good(origin, cid, token)
+        self.assertEqual(self._run_auth(flex_down), {"signed_not_found": 4, "invalid_denied": 8})
+        def flex_wrong(origin, cid, token):
+            if origin == m.ORIGINS[0] and token is None:
+                return 200, {"id": cid}
+            return good(origin, cid, token)
+        with self.assertRaisesRegex(RuntimeError, "SIGNED_AUTH_PARITY_FAILED"):
+            self._run_auth(flex_wrong)
+        def y1_down(origin, cid, token):
+            if origin == m.ORIGINS[1]:
+                raise URLError("timed out")
+            return good(origin, cid, token)
+        with self.assertRaisesRegex(RuntimeError, "SIGNED_AUTH_PARITY_FAILED"):
+            self._run_auth(y1_down)
+
+    def _run_pair(self, read):
+        subjects = [({"session": "a"}, {"owner_user_id": "a"}, "a", "2026-11-29"),
+                    ({"session": "b"}, {"owner_user_id": "b"}, "b", "2026-11-29")]
+        pair = [{"campaign_id": "a"}, {"campaign_id": "b"}]
+        current = [{"campaign_id": "a", "status": "DRAFT", "request": {}},
+                   {"campaign_id": "b", "status": "DRAFT", "request": {}}]
+        with patch.object(m, "bearer_token", side_effect=["a.payload.ZZ", "b.payload.ZZ"]), \
+             patch.object(m.campaign, "read_saved_pair", return_value=pair), \
+             patch.object(m.campaign, "prepare", return_value={}), \
+             patch.object(m.campaign, "inspect_campaign", side_effect=[current[0], current[0], current[1], current[1]]), \
+             patch.object(m.campaign.CampaignBrief, "from_dict", return_value={}), \
+             patch.object(m.campaign, "generate_campaign", side_effect=lambda _, campaign_id: {"id": campaign_id}), \
+             patch.object(m, "read_campaign", side_effect=read):
+            return m.verify_pair(subjects)
+
+    def test_pair_tolerates_only_unreachable_flex(self):
+        def good(origin, cid, token):
+            return ((401, {"error": "UNAUTHORIZED"}) if token is None or token.endswith(".AZ")
+                    else (200, {"id": cid}) if token == cid + ".payload.ZZ"
+                    else (404, {"error": "NOT_FOUND"}))
+        def flex_down(origin, cid, token):
+            if origin == m.ORIGINS[0]:
+                raise URLError("timed out")
+            return good(origin, cid, token)
+        self.assertEqual(self._run_pair(flex_down), {"own": 4, "foreign_denied": 4, "invalid_denied": 8})
+        def y1_down(origin, cid, token):
+            if origin == m.ORIGINS[1]:
+                raise URLError("timed out")
+            return good(origin, cid, token)
+        with self.assertRaises(RuntimeError):
+            self._run_pair(y1_down)
+        def flex_leaks(origin, cid, token):
+            if origin == m.ORIGINS[0] and token == "a.payload.ZZ" and cid == "b":
+                return 200, {"id": cid}
+            return good(origin, cid, token)
+        with self.assertRaisesRegex(RuntimeError, "FOREIGN_CAMPAIGN_DENIAL_FAILED"):
+            self._run_pair(flex_leaks)
 
 if __name__ == "__main__":
     unittest.main()
