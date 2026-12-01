@@ -71,9 +71,30 @@ if os.environ.get("RETAIL_FEATURE4_CPU_WORKER_ENABLED") == "true":
         # No job status or credit mutation from a possibly malformed payload.
         record_feature4_cpu_poison(admin, message.get_body())
 
-    @app.timer_trigger(
-        schedule="0 */2 * * * *", arg_name="timer", run_on_startup=False)
-    def feature4_cpu_dispatch_timer(timer: func.TimerRequest):
-        from recovery_runtime import reconcile_feature4_cpu
-        admin, _, queue = _feature4_cpu_dependencies()
-        reconcile_feature4_cpu(admin, queue)
+    from recovery_runtime import feature7_edit_worker_enabled
+    if feature7_edit_worker_enabled(os.environ):
+        # Approved F7 edits reuse this image's CPU renderer. Messages carry
+        # only "<shop_id>:<job_id>"; every step is fenced by service-role SQL.
+        # OFF by default; the always-ready app's recover_stale_jobs enqueues.
+        @app.queue_trigger(
+            arg_name="message", queue_name="retail-feature7-edit-render",
+            connection="RETAIL_STORAGE")
+        def feature7_edit_render_message(message: func.QueueMessage):
+            from edit_execution import parse_queue_message, process_feature7_edit
+            from feature7_edit_worker import Feature7EditDeps
+            store, media, _ = _feature4_cpu_dependencies()
+            shop_id, job_id = parse_queue_message(
+                message.get_body().decode("ascii", "strict"))
+            process_feature7_edit(shop_id, job_id,
+                                  deps=Feature7EditDeps(store, media))
+
+    from recovery_runtime import feature4_worker_dispatch_timer_enabled
+    if feature4_worker_dispatch_timer_enabled(os.environ):
+        # Native ZIP only. The OCI image sets this OFF so it can scale to zero;
+        # the always-ready app's recover_stale_jobs then owns dispatch.
+        @app.timer_trigger(
+            schedule="0 */2 * * * *", arg_name="timer", run_on_startup=False)
+        def feature4_cpu_dispatch_timer(timer: func.TimerRequest):
+            from recovery_runtime import reconcile_feature4_cpu
+            admin, _, queue = _feature4_cpu_dependencies()
+            reconcile_feature4_cpu(admin, queue)

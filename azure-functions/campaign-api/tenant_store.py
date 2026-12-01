@@ -656,3 +656,54 @@ class TenantStore:
                 or not item["object_path"].startswith(sid + "/")):
             return None
         return item
+
+
+# Feature 4 reel still eligibility (kept here: the Functions ZIP has a fixed
+# member budget, so no new module).
+# Which private still images may feed a Feature 4 CPU reel.
+#
+# Two sources only, both same-shop, private bucket and ``license_name='owned'``:
+#
+# * ``UPLOAD``: a retailer upload registered at ``{shop}/uploads/{uuid}.{ext}``.
+# * ``POSTER``: a Feature 3 CPU poster output, ``source='GENERATED'``, PNG at
+#   ``{shop}/posters/{poster}/{token}.png``. Authenticated users cannot insert
+#   media rows or change ``object_path``, so only ``complete_poster_job`` can
+#   create that path. The SQL review/claim gates additionally bind the asset to
+#   a SUCCEEDED same-shop ``poster_jobs`` output, because ``license_name`` is
+#   user-editable. Unreviewed F3 GPU outputs (``/feature3/gpu/``, null
+#   license) and STOCK media stay ineligible.
+#
+# This is a fast pre-check; the SQL gates remain authoritative.
+
+
+_F4_BUCKET = "retailgrowth-media"
+_F4_EXTENSIONS = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}
+_F4_UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"
+_F4_UPLOAD = re.compile(r"^(" + _F4_UUID + r")/uploads/" + _F4_UUID + r"\.(png|jpg|webp)$")
+_F4_POSTER = re.compile(r"^(" + _F4_UUID + r")/posters/" + _F4_UUID + "/" + _F4_UUID + r"\.png$")
+
+FEATURE4_RIGHTS_SOURCE = {
+    "UPLOAD": "retailer-owned-upload",
+    "POSTER": "retailer-owned-feature3-poster",
+}
+
+
+def feature4_source_kind(row, shop_id):
+    """Return ``"UPLOAD"``, ``"POSTER"`` or None. Never raises on bad input."""
+    if (type(row) is not dict or type(shop_id) is not str
+            or row.get("shop_id") != shop_id
+            or row.get("storage_bucket") != _F4_BUCKET
+            or row.get("license_name") != "owned"):
+        return None
+    path, mime, source = row.get("object_path"), row.get("mime_type"), row.get("source")
+    if type(path) is not str or mime not in _F4_EXTENSIONS:
+        return None
+    if source == "UPLOAD":
+        match = _F4_UPLOAD.fullmatch(path)
+        if match and match[1] == shop_id and match[2] == _F4_EXTENSIONS[mime]:
+            return "UPLOAD"
+    elif source == "GENERATED" and mime == "image/png":
+        match = _F4_POSTER.fullmatch(path)
+        if match and match[1] == shop_id:
+            return "POSTER"
+    return None

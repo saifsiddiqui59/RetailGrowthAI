@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 
+const creativePlan = JSON.parse(readFileSync(new URL('./fixtures/feature2-creative-plan.json', import.meta.url), 'utf8'))
 const fixture = JSON.parse(readFileSync(new URL('../src/features/campaigns/fixtures/sample-campaign.json', import.meta.url), 'utf8'))
 const SHOP = 'b1000000-0000-4000-8000-000000000001'
 const FOREIGN_SHOP = 'b2000000-0000-4000-8000-000000000001'
@@ -150,6 +151,16 @@ async function mockServices(page, options = {}) {
       if (!day) return payload(404, { error: 'NOT_FOUND' }, route)
       Object.assign(day, body)
       return payload(200, { day }, route)
+    }
+    if (method === 'GET' && path.endsWith('/creative-plan')) {
+      state.planReads = (state.planReads || 0) + 1
+      if (options.planDisabled) return payload(503, { error: 'FEATURE2_CREATIVE_PLAN_DISABLED' }, route)
+      if (path !== '/api/campaigns/' + CAMPAIGN + '/days/' + creativePlan.source.day_id + '/creative-plan') {
+        return payload(404, { error: 'NOT_FOUND' }, route)
+      }
+      return payload(200, { plan: options.foreignPlan
+        ? { ...creativePlan, source: { ...creativePlan.source, shop_id: FOREIGN_SHOP } }
+        : creativePlan }, route)
     }
     if (method === 'POST' && path === '/api/campaigns/' + CAMPAIGN + '/renders') {
       state.renders.push(req.postDataJSON())
@@ -739,4 +750,46 @@ test('credit estimate buttons on campaign and saved Reel are lazy, tenant scoped
  await expect(page.getByLabel('cloud poster credit estimate')).toContainText('10 estimated credits')
  expect(reads).toEqual(['campaign','render','poster'])
  expect(state.renders).toHaveLength(0)
+})
+
+test('Feature 2 creative plan: saved day shows the server-built plan', async ({ page }) => {
+  const state = await mockServices(page)
+  await login(page)
+  await business(page)
+  await submit(page)
+  await loaded(page)
+  const show = page.getByRole('button', { name: 'Show creative plan' })
+  await expect(show).toBeEnabled()
+  await page.getByLabel('Post body').fill('Unsaved edit')
+  await expect(show).toBeDisabled()
+  await page.getByRole('button', { name: 'Save day' }).click()
+  await expect(page.getByText('Draft day saved to your secure workspace.')).toBeVisible()
+  await show.click()
+  await expect(page.getByRole('heading', { name: 'Voiceover script' })).toBeVisible()
+  await expect(page.locator('.rg-plan-list').first().locator('li').first()).toContainText(creativePlan.voiceover.segments[0].text)
+  await expect(page.locator('.rg-plan-block').first()).toContainText(creativePlan.strategy.audience)
+  await expect(page.getByText(/No track is attached/)).toBeVisible()
+  await expect(page.locator('[data-plan-sha]')).toHaveAttribute('data-plan-sha', creativePlan.plan_sha256)
+  expect(state.planReads).toBe(1)
+})
+
+test('Feature 2 creative plan fails closed for a foreign shop', async ({ page }) => {
+  await mockServices(page, { foreignPlan: true })
+  await login(page)
+  await business(page)
+  await submit(page)
+  await loaded(page)
+  await page.getByRole('button', { name: 'Show creative plan' }).click()
+  await expect(page.getByRole('alert')).toContainText('another shop')
+  await expect(page.getByRole('heading', { name: 'Voiceover script' })).toHaveCount(0)
+})
+
+test('Feature 2 creative plan explains when the server has it switched off', async ({ page }) => {
+  await mockServices(page, { planDisabled: true })
+  await login(page)
+  await business(page)
+  await submit(page)
+  await loaded(page)
+  await page.getByRole('button', { name: 'Show creative plan' }).click()
+  await expect(page.getByRole('alert')).toContainText('not switched on')
 })
