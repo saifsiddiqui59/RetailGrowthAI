@@ -77,7 +77,8 @@ class OutputAcceptanceTests(unittest.TestCase):
     def test_existing_db_secret_allows_only_exact_dev_session_and_readonly_query(self):
         uri="postgresql://postgres.jeearzffnjbvghwjjjrf:synthetic%21@aws-0-ap-northeast-1.pooler.supabase.com:5432/postgres"
         fake=Mock(return_value=Mock(returncode=0,stdout='[{"job_id":"'+JID+'"}]'))
-        self.assertEqual(m.postgres_readonly(m.OUTBOX_SQL,(JID,),uri,runner=fake),[{"job_id":JID}])
+        with patch.object(m,"fetch_supabase_ca",return_value=b"synthetic public CA"):
+            self.assertEqual(m.postgres_readonly(m.OUTBOX_SQL,(JID,),uri,runner=fake),[{"job_id":JID}])
         self.assertIn("BEGIN READ ONLY;",fake.call_args.kwargs["input"])
         self.assertIn("ROLLBACK;",fake.call_args.kwargs["input"])
         self.assertIn("'"+JID+"'::uuid",fake.call_args.kwargs["input"])
@@ -131,3 +132,52 @@ class OutputAcceptanceTests(unittest.TestCase):
                 with self.assertRaises(RuntimeError):
                     m.postgres_readonly(m.PROFILE_SQL,(),invalid,runner=run)
                 run.assert_not_called()
+
+    def test_pinned_public_ca_download_is_bounded_and_exact(self):
+        import base64
+        import hashlib
+        der=b"synthetic certificate test bytes"
+        raw=b"-----BEGIN CERTIFICATE-----\n"+base64.b64encode(der)+b"\n-----END CERTIFICATE-----\n"
+        response=Mock(status=200)
+        response.geturl.return_value=m.SUPABASE_CA_URL
+        response.read.return_value=raw
+        handle=Mock()
+        handle.__enter__=Mock(return_value=response)
+        handle.__exit__=Mock(return_value=False)
+        with patch.object(m.fixtures.helper.NO_REDIRECT_OPENER,"open",return_value=handle) as opener:
+            with patch.object(m,"SUPABASE_CA_SHA256",hashlib.sha256(der).hexdigest()):
+                self.assertEqual(m.fetch_supabase_ca(),raw)
+                self.assertEqual(opener.call_args.args[0].full_url,m.SUPABASE_CA_URL)
+                self.assertIsNone(opener.call_args.args[0].get_header("Authorization"))
+                response.read.assert_called_with(16385)
+                response.geturl.return_value="https://example.invalid/root.crt"
+                with self.assertRaises(RuntimeError):
+                    m.fetch_supabase_ca()
+            response.geturl.return_value=m.SUPABASE_CA_URL
+            with self.assertRaises(RuntimeError):
+                m.fetch_supabase_ca()
+
+    def test_db_failure_categories_and_no_raw_error_logging(self):
+        uri="postgresql://postgres.jeearzffnjbvghwjjjrf:synthetic@aws-0-ap-northeast-1.pooler.supabase.com:5432/postgres"
+        for message,expected in (
+            ("SSL error: certificate verify failed","TLS_CERTIFICATE_OR_HANDSHAKE"),
+            ("FATAL: password authentication failed","AUTHENTICATION"),
+            ("FATAL: Tenant or user not found","POOLER_USER"),
+            ("FATAL: unsupported startup parameter: options","STARTUP_PARAMETER"),
+            ("connection refused","NETWORK"),
+            ("ERROR: permission denied for table","SQL_PERMISSION"),
+        ):
+            runner=Mock(return_value=Mock(returncode=1,stdout="",stderr=message+" synthetic-secret"))
+            with patch.object(m,"fetch_supabase_ca",return_value=b"synthetic public CA"), patch("builtins.print") as report:
+                with self.assertRaisesRegex(RuntimeError,"POSTER_PRIVATE_DB_READONLY_FAILED"):
+                    m.postgres_readonly(m.PROFILE_SQL,(),uri,runner=runner)
+                report.assert_called_once_with("P0249_PRIVATE_DB_FAILURE_CATEGORY="+expected,flush=True)
+                self.assertEqual(runner.call_args.kwargs["env"]["PGSSLMODE"],"verify-full")
+                self.assertTrue(runner.call_args.kwargs["env"]["PGSSLROOTCERT"].endswith("/supabase-ca.crt"))
+                self.assertIn("BEGIN READ ONLY;",runner.call_args.kwargs["input"])
+        with patch.object(m,"fetch_supabase_ca",side_effect=RuntimeError("synthetic-secret")), patch("builtins.print") as report:
+            runner=Mock()
+            with self.assertRaises(RuntimeError):
+                m.postgres_readonly(m.PROFILE_SQL,(),uri,runner=runner)
+            runner.assert_not_called()
+            report.assert_called_once_with("P0249_PRIVATE_DB_FAILURE_CATEGORY=CA_DOWNLOAD_OR_PIN",flush=True)

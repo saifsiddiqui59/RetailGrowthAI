@@ -241,23 +241,89 @@ def pg_read_env(uri):
         raise RuntimeError("POSTER_PRIVATE_DB_SCOPE_INVALID") from None
 
 
+SUPABASE_CA_URL = "https://supabase-downloads.s3-ap-southeast-1.amazonaws.com/prod/ssl/prod-ca-2021.crt"
+SUPABASE_CA_SHA256 = "807025ad50d4ed219d2c9c7d299c004f824eb00cf7f65afef607d07b72e6cafa"
+
+
+def fetch_supabase_ca():
+    """Public root CA only; HTTPS, exact endpoint, no redirects, pinned DER."""
+    import hashlib
+    import ssl
+    try:
+        req=Request(SUPABASE_CA_URL)
+        with fixtures.helper.NO_REDIRECT_OPENER.open(req,timeout=15) as res:
+            require(res.status==200 and res.geturl()==SUPABASE_CA_URL,
+                    "POSTER_PRIVATE_DB_CA_DOWNLOAD_FAILED")
+            raw=res.read(16385)
+        require(0<len(raw)<=16384 and raw.count(b"-----BEGIN CERTIFICATE-----")==1
+                and raw.count(b"-----END CERTIFICATE-----")==1,
+                "POSTER_PRIVATE_DB_CA_DOWNLOAD_FAILED")
+        der=ssl.PEM_cert_to_DER_cert(raw.decode("ascii").strip())
+        require(hashlib.sha256(der).hexdigest()==SUPABASE_CA_SHA256,
+                "POSTER_PRIVATE_DB_CA_DOWNLOAD_FAILED")
+        return raw
+    except Exception:
+        raise RuntimeError("POSTER_PRIVATE_DB_CA_DOWNLOAD_FAILED") from None
+
+
+def private_db_failure_category(stderr):
+    """Classify locally; never emit stderr, credentials, or database rows."""
+    message=stderr.lower() if isinstance(stderr,str) else ""
+    if any(x in message for x in ("certificate verify failed","certificate verification failed",
+            "certificate does not match host","root certificate","self-signed certificate",
+            "ssl error","ssl handshake","certificate has expired")):
+        return "TLS_CERTIFICATE_OR_HANDSHAKE"
+    if any(x in message for x in ("password authentication failed","sasl authentication failed",
+            "sasl_signature_mismatch","no password supplied")):
+        return "AUTHENTICATION"
+    if any(x in message for x in ("tenant or user not found","user not found")):
+        return "POOLER_USER"
+    if any(x in message for x in ("unsupported startup parameter","unrecognized configuration parameter")):
+        return "STARTUP_PARAMETER"
+    if any(x in message for x in ("could not translate host name","connection refused","timeout expired",
+            "network is unreachable","could not connect to server","connection timed out")):
+        return "NETWORK"
+    if "permission denied" in message:
+        return "SQL_PERMISSION"
+    if "error:" in message and "psql:" in message:
+        return "SQL_OR_CLIENT_ERROR"
+    return "OTHER"
+
+
 def postgres_readonly(sql,params,uri,runner=None):
     import subprocess
+    import tempfile
+    from pathlib import Path
     query=exact_private_sql(sql,params)
     pg=pg_read_env(uri)
     runner=subprocess.run if runner is None else runner
     wrapped=("BEGIN READ ONLY;\nSET LOCAL statement_timeout='15s';\n"
              "SELECT coalesce(json_agg(q),'[]'::json) FROM ("+query+") q;\nROLLBACK;\n")
+    category="OTHER"
     try:
-        proc=runner(["psql","-X","-qAt","-w","-v","ON_ERROR_STOP=1","-f","-"],
-                    input=wrapped,env=pg,capture_output=True,text=True,timeout=35)
-        require(proc.returncode==0 and len(proc.stdout)<=65536,
-                "POSTER_PRIVATE_DB_READONLY_FAILED")
+        category="CA_DOWNLOAD_OR_PIN"
+        ca=fetch_supabase_ca()
+        with tempfile.TemporaryDirectory(prefix="rgai-dev-db-ca-") as directory:
+            path=Path(directory)/"supabase-ca.crt"
+            path.write_bytes(ca)
+            pg["PGSSLROOTCERT"]=str(path)
+            category="CLIENT_EXECUTION"
+            proc=runner(["psql","-X","-qAt","-w","-v","ON_ERROR_STOP=1","-f","-"],
+                        input=wrapped,env=pg,capture_output=True,text=True,timeout=35)
+        if proc.returncode!=0:
+            category=private_db_failure_category(proc.stderr)
+            raise RuntimeError("POSTER_PRIVATE_DB_READONLY_FAILED")
+        category="RESPONSE_FORMAT"
+        require(len(proc.stdout)<=65536,"POSTER_PRIVATE_DB_READONLY_FAILED")
         rows=json.loads(proc.stdout)
         require(isinstance(rows,list) and len(rows)<=2 and all(isinstance(x,dict) for x in rows),
                 "POSTER_PRIVATE_DB_READONLY_FAILED")
         return rows
+    except subprocess.TimeoutExpired:
+        print("P0249_PRIVATE_DB_FAILURE_CATEGORY=CLIENT_TIMEOUT",flush=True)
+        raise RuntimeError("POSTER_PRIVATE_DB_READONLY_FAILED") from None
     except Exception:
+        print("P0249_PRIVATE_DB_FAILURE_CATEGORY="+category,flush=True)
         raise RuntimeError("POSTER_PRIVATE_DB_READONLY_FAILED") from None
 
 
