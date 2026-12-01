@@ -105,7 +105,7 @@ def main():
     credit=receipt(VERSION,NAME,[i["body"] for i in entries])
     guard="if not "+f7+" or not "+credit+" then raise exception 'Reviewed migration receipts missing'; end if;"
     env=pg_environment(e.get("RETAIL_SUPABASE_DB_URL",""))
-    ro=dict(env,PGOPTIONS="-c default_transaction_read_only=on -c statement_timeout=15000")
+    ro=dict(env,PGOPTIONS=(env.get("PGOPTIONS","")+" -c default_transaction_read_only=on -c statement_timeout=15000").strip())
     if query(ro,"select "+f7+" and "+credit+";")!="t":
         raise ValueError("Reviewed migration receipts missing")
     if mode!="status":
