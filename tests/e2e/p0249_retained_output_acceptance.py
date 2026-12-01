@@ -513,7 +513,8 @@ def admin_delete_failed_poster(key, shop_id, poster_id):
     url=(fixtures.helper.SUPABASE+"/rest/v1/poster_drafts?"+urlencode({
         "id":"eq."+pid,"shop_id":"eq."+sid,"status":"eq.FAILED","output_asset_id":"is.null",
         "select":"id"}))
-    status,body=fixtures.helper.request(url,method="DELETE",
+    # helper.request returns (status, parsed_body, headers, elapsed).
+    status,body,_,_=fixtures.helper.request(url,method="DELETE",
         headers={**fixtures.helper.admin_headers(key),"Prefer":"return=representation"},
         expected=(200,),timeout=25)
     require(status==200 and body==[{"id":pid}],"FAILED_POSTER_RESET_UNVERIFIED")
