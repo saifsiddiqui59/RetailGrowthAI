@@ -13,9 +13,9 @@
     "main_merge": "manual-integration only"
   },
   "summary": {
-    "open_prs": 18,
+    "open_prs": 19,
     "by_feature": {
-      "issue249": 7,
+      "issue249": 8,
       "shared": 2,
       "F5": 1,
       "F7": 1,
@@ -378,6 +378,31 @@
         "head_sha": "39f4e5ea5d09c230aaf39a2723a8534410bf1598",
         "ci_reported": "Mandatory #46528304731 4/4; frontend #46528304754, HTTP #46528304751 and CPU #46528304724 all passed",
         "next_action": "Source-only merge; verify main CI before protected deployment",
+        "evidence_status": "worker-reported-unverified",
+        "feature_done": false
+      }
+    },
+    {
+      "pr": 1257,
+      "title": "fix(#249): accept documented DEV pooler URI formats and diagnose GHCR scopes",
+      "feature": "issue249",
+      "head_sha": "ce9cee9448933b7eb5f86035f5f92cdf8d4eb2fa",
+      "base_branch": "main",
+      "work_owner": "manual-integration-chat-y1-cpu",
+      "priority": "P0",
+      "phase": "review",
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1257",
+      "claim": {
+        "owner": "manual-integration-chat-y1-cpu",
+        "head_sha": "ce9cee9448933b7eb5f86035f5f92cdf8d4eb2fa",
+        "claimed_at": "2026-12-01T06:03:09.780Z",
+        "expires_at": "2026-12-01T07:33:09.783Z"
+      },
+      "checkpoint": {
+        "owner": "manual-integration-chat-y1-cpu",
+        "head_sha": "ce9cee9448933b7eb5f86035f5f92cdf8d4eb2fa",
+        "ci_reported": "Mandatory #46586819973 4/4; HTTP #46586819963 and CPU #46586819840 passed",
+        "next_action": "Source review and main CI before protected deployment",
         "evidence_status": "worker-reported-unverified",
         "feature_done": false
       }
