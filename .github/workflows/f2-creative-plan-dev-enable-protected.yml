@@ -1,0 +1,166 @@
+name: "RetailGrowthAI Feature 2 creative plan DEV enable (Y1 + SWA)"
+# Manual, DEV-protected. Turns on the reviewed Feature 2 creative plan route on
+# the existing Y1 app, proves it with the retained two-shop signed readback, then
+# uploads the reviewed Y1-origin SWA build with the panel flag on. A failed
+# signed readback turns the Y1 setting back off and uploads nothing.
+# No new resources, GPU, paid AI, campaign, render or credit.
+on:
+  workflow_dispatch:
+    inputs:
+      reviewed_main_sha:
+        description: Exact reviewed current main SHA
+        required: true
+        type: string
+      confirm:
+        description: Type YES-F2-DEV-CREATIVE-PLAN-ENABLE
+        required: true
+        type: string
+        default: "NO"
+permissions:
+  contents: read
+concurrency:
+  group: rgai-p0249-y1-five-get-release
+  cancel-in-progress: false
+env:
+  RG: rg-retailgrowth-dev
+  Y1_APP: rgai-dev-y1-p0249-d4e5ddbd
+  SWA: retailgrowthai-dev-preview
+jobs:
+  build:
+    if: >-
+      github.repository == 'saifsiddiqui59/RetailGrowthAI' &&
+      github.ref == 'refs/heads/main' &&
+      inputs.confirm == 'YES-F2-DEV-CREATIVE-PLAN-ENABLE'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Require exact reviewed main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVIEWED: ${{ inputs.reviewed_main_sha }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_SHA" = "$REVIEWED"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Build the Y1-origin frontend with the creative plan panel on
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          if [ ! -f package-lock.json ]; then
+            npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          fi
+          npm ci --no-audit --no-fund
+          npm test
+          VITE_CAMPAIGN_API_BASE_URL=https://rgai-dev-y1-p0249-d4e5ddbd.azurewebsites.net \
+          VITE_FEATURE2_CREATIVE_PLAN_ENABLED=true \
+            npm run build -- --outDir "$RUNNER_TEMP/f2-swa" --emptyOutDir
+          git diff --exit-code -- .env.production package.json
+      - name: Verify artifact graph, panel and no secrets
+        run: |
+          set -euo pipefail
+          python3 scripts/deploy/verify_p0249_local_swa_build.py --dist "$RUNNER_TEMP/f2-swa" --expected y1
+          test -s "$RUNNER_TEMP/f2-swa/staticwebapp.config.json"
+          grep -FRq 'Show creative plan' "$RUNNER_TEMP/f2-swa/assets/"
+          grep -FRq 'creative-plan' "$RUNNER_TEMP/f2-swa/assets/"
+          if grep -REq 'sb_secret_|SERVICE_ROLE_KEY|RETAIL_FOUNDRY_API_KEY' "$RUNNER_TEMP/f2-swa"; then
+            echo "::error::secret marker in public artifact"; exit 3
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: f2-swa-${{ github.run_id }}
+          path: ${{ runner.temp }}/f2-swa
+          if-no-files-found: error
+          retention-days: 1
+  release:
+    needs: build
+    environment: dev
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      id-token: write
+      contents: read
+    env:
+      PYTHONPATH: ai-agents/src
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: f2-swa-${{ github.run_id }}
+          path: .f2-swa
+      - name: Offline creative plan regressions
+        run: |
+          python3 -m pip install -q pytest
+          python3 -m pytest -q tests/ai/test_feature2_creative_plan.py tests/api/test_feature2_creative_plan_api.py tests/infra/test_f2_creative_plan_dev_acceptance.py
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Turn on the creative plan route on Y1
+        run: |
+          set -euo pipefail
+          test "$(az functionapp show -g "$RG" -n "$Y1_APP" --query name -o tsv)" = "$Y1_APP"
+          az functionapp config appsettings set -g "$RG" -n "$Y1_APP" -o none \
+            --settings RETAIL_FEATURE2_CREATIVE_PLAN_ENABLED=true
+      - name: Signed two-shop creative plan readback on live Y1
+        id: signed
+        env:
+          RGAI_F2_PLAN_CONFIRM: ${{ inputs.confirm }}
+          RGAI_REVIEWED_MAIN_SHA: ${{ inputs.reviewed_main_sha }}
+          RGAI_DEV_SERVICE_KEY: ${{ secrets.RETAIL_SUPABASE_SERVICE_ROLE_KEY }}
+          RGAI_DEV_PUBLISHABLE_KEY: sb_publishable_tEqNinZfiLzrAyF4E1pAeQ_vZRvJYjq
+        run: python3 -u tests/e2e/f2_creative_plan_dev_acceptance.py
+      - name: Turn the route back off if the signed readback failed
+        if: failure() && steps.signed.outcome == 'failure'
+        run: |
+          az functionapp config appsettings set -g "$RG" -n "$Y1_APP" -o none \
+            --settings RETAIL_FEATURE2_CREATIVE_PLAN_ENABLED=false
+          echo "F2_CREATIVE_PLAN_ROLLBACK=ROUTE_DISABLED"
+      - name: Fetch masked ephemeral token for exact existing DEV SWA
+        id: swa_token
+        run: |
+          set -euo pipefail
+          t="$(az staticwebapp secrets list -g "$RG" -n "$SWA" --query properties.apiKey -o tsv)"
+          test -n "$t"
+          echo "::add-mask::$t"
+          echo "token=$t" >> "$GITHUB_OUTPUT"
+      - name: Upload the tested Y1-origin frontend once
+        uses: Azure/static-web-apps-deploy@1a947af9992250f3bc2e68ad0754c0b0c11566c9
+        with:
+          azure_static_web_apps_api_token: ${{ steps.swa_token.outputs.token }}
+          action: upload
+          app_location: .f2-swa
+          api_location: ''
+          output_location: ''
+          skip_app_build: true
+          skip_api_build: true
+          production_branch: main
+      - name: Verify the served frontend uses Y1 and ships the panel
+        run: |
+          set -euo pipefail
+          for n in 1 2 3 4 5 6; do
+            if python3 scripts/deploy/verify_p0249_swa_origin.py --expected y1; then ok=1; break; fi
+            ok=0; sleep 20
+          done
+          test "$ok" = 1
+          python3 - <<'PY'
+          import pathlib, re, urllib.request
+          base = "https://purple-dune-06b5da200.2.azurestaticapps.net"
+          html = urllib.request.urlopen(base + "/campaigns", timeout=25).read().decode()
+          names = set(re.findall(r"/assets/[A-Za-z0-9_-]+\.js", html))
+          local = {"/assets/" + p.name for p in pathlib.Path(".f2-swa/assets").glob("*.js")}
+          assert names and names <= local, "SERVED_ENTRY_NOT_FROM_TESTED_BUILD"
+          print("F2_CREATIVE_PLAN_SWA=SERVED_TESTED_BUILD")
+          PY
+      - name: Clear Azure session
+        if: always()
+        run: az logout || true
