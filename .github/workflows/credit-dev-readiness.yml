@@ -2,14 +2,14 @@ name: Credit DEV release readiness - atomic local rehearsal
 on:
   pull_request:
     branches: [main]
-    paths: ['scripts/ops/credit_dev_release_readiness.py','scripts/ops/credit_dev_protected_release.py','scripts/ops/credit_dev_test_pilot.py','tests/infra/test_credit_dev_test_pilot.py','tests/security/credit_dev_test_pilot_rehearsal.py','tests/infra/test_credit_dev_release_readiness.py','supabase/candidates/**','docs/feature1/CREDIT_DEV_RELEASE_READINESS_20261130.md','.github/workflows/credit-dev-readiness.yml']
+    paths: ['scripts/ops/credit_dev_release_readiness.py','scripts/ops/credit_dev_protected_release.py','scripts/ops/credit_dev_test_pilot.py','tests/infra/test_credit_dev_test_pilot.py','tests/infra/test_f1_credit_two_shop_acceptance.py','tests/e2e/f1_credit_two_shop_acceptance.py','tests/security/credit_dev_test_pilot_rehearsal.py','tests/infra/test_credit_dev_release_readiness.py','supabase/candidates/**','docs/feature1/CREDIT_DEV_RELEASE_READINESS_20261130.md','.github/workflows/credit-dev-readiness.yml']
   workflow_dispatch:
     inputs:
       release_mode:
         description: 'Plan, protected preflight, reviewed schema apply or read-only postdeploy'
         type: choice
         default: plan
-        options: [plan, preflight, YES-CREDIT-DEV-SCHEMA, postdeploy, pilot-status, YES-CREDIT-DEV-PILOT, pilot-disable]
+        options: [plan, preflight, YES-CREDIT-DEV-SCHEMA, postdeploy, pilot-status, YES-CREDIT-DEV-PILOT, pilot-disable, two-shop-acceptance]
       reviewed_main_sha:
         type: string
         required: false
@@ -70,13 +70,14 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -f tests/security/feature4_cpu_render_jobs_negative.sql
           python3 scripts/ops/credit_dev_protected_release.py rehearse
           python3 -m unittest discover -s tests/infra -p test_credit_dev_test_pilot.py
+          python3 -m unittest discover -s tests/infra -p test_f1_credit_two_shop_acceptance.py
           python3 tests/security/credit_dev_test_pilot_rehearsal.py
           psql -X -v ON_ERROR_STOP=1 -f tests/security/poster_feature1_credit_pilot_negative.sql
           psql -X -v ON_ERROR_STOP=1 -f tests/security/poster_feature1_f4_credit_integration.sql
       - if: always()
         run: supabase stop --no-backup
   protected-release:
-    if: github.event_name == 'workflow_dispatch' && inputs.release_mode != 'plan' && github.ref == 'refs/heads/main' && github.repository == 'saifsiddiqui59/RetailGrowthAI'
+    if: github.event_name == 'workflow_dispatch' && inputs.release_mode != 'plan' && inputs.release_mode != 'two-shop-acceptance' && github.ref == 'refs/heads/main' && github.repository == 'saifsiddiqui59/RetailGrowthAI'
     needs: rehearsal
     environment: dev
     concurrency:
@@ -139,3 +140,25 @@ jobs:
             *) exit 2 ;;
           esac
           python3 scripts/ops/credit_dev_protected_release.py "$mode"
+  two-shop-acceptance:
+    # Read-only signed checks with the retained two DEV fixture shops; no credit
+    # mutation, job, paid model or GPU call. Shares the live-canary lock with F4.
+    if: github.event_name == 'workflow_dispatch' && inputs.release_mode == 'two-shop-acceptance' && github.ref == 'refs/heads/main' && github.repository == 'saifsiddiqui59/RetailGrowthAI'
+    needs: rehearsal
+    environment: dev
+    concurrency:
+      group: rgai-dev-live-canary
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Signed two-shop credit boundaries (pilot shop vs control shop)
+        env:
+          RGAI_F1_CREDIT_ACCEPTANCE_CONFIRM: OWNER-AUTHORIZED-F1-CREDIT-ACCEPTANCE
+          RGAI_DEV_SERVICE_KEY: ${{ secrets.RETAIL_SUPABASE_SERVICE_ROLE_KEY }}
+          RGAI_DEV_PUBLISHABLE_KEY: sb_publishable_tEqNinZfiLzrAyF4E1pAeQ_vZRvJYjq
+          CREDIT_APPROVED_SHOP: ${{ vars.RETAIL_CREDIT_PILOT_SHOP_ID }}
+        run: python3 -u tests/e2e/f1_credit_two_shop_acceptance.py
