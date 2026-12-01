@@ -185,5 +185,23 @@ class Feature7WorkerRpcTests(unittest.TestCase):
             Feature7WorkerRpc(None)
 
 
+
+class Feature7QueueTests(unittest.TestCase):
+    def test_pending_jobs_become_canonical_messages(self):
+        from edit_execution import enqueue_pending_feature7_edits, parse_queue_message
+        shop, job = "f7000000-0000-4000-8000-000000000001", JOB
+        sent = []
+        n = enqueue_pending_feature7_edits(lambda name, body: [{"shop_id": shop, "job_id": job}], sent.append)
+        self.assertEqual((n, sent), (1, [shop + ":" + job]))
+        self.assertEqual(parse_queue_message(sent[0]), (shop, job))
+        for bad in (shop, shop + ":" + job + "x", shop.upper() + ":" + job, "x" * 36 + ":" + job, None):
+            with self.subTest(bad=bad), self.assertRaises(Feature7ExecutionError):
+                parse_queue_message(bad)
+        with self.assertRaises(Feature7ExecutionError):
+            enqueue_pending_feature7_edits(lambda n, b: [{"shop_id": "x", "job_id": job}], sent.append)
+        with self.assertRaises(Feature7ExecutionError):
+            enqueue_pending_feature7_edits(lambda n, b: None, sent.append)
+
+
 if __name__ == "__main__":
     unittest.main()

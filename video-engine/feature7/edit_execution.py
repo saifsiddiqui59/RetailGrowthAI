@@ -159,3 +159,30 @@ class Feature7WorkerRpc:
         return self._rpc("feature7_worker_finish_error", {"p_shop": shop_id, "p_job": job_id,
                                                           "p_token": token, "p_outcome": outcome,
                                                           "p_evidence": evidence}) is True
+
+
+def enqueue_pending_feature7_edits(rpc, send, *, limit=10):
+    """Timer body: re-enqueue QUEUED edit jobs as ``"<shop_id>:<job_id>"`` messages.
+
+    Duplicates are harmless (claims are fenced). Returns the number sent.
+    """
+    rows = rpc("feature7_worker_pending", {"p_limit": limit})
+    if not isinstance(rows, list) or len(rows) > 50:
+        raise Feature7ExecutionError("Unexpected pending-job listing")
+    sent = 0
+    for row in rows:
+        if not (isinstance(row, dict) and _uuid(row.get("shop_id")) and _uuid(row.get("job_id"))):
+            raise Feature7ExecutionError("Malformed pending job")
+        send(row["shop_id"] + ":" + row["job_id"])
+        sent += 1
+    return sent
+
+
+def parse_queue_message(body):
+    """Decode one queue message; never trusts anything but two canonical UUIDs."""
+    if not isinstance(body, str) or len(body) != 73 or body[36] != ":":
+        raise Feature7ExecutionError("Malformed Feature7 edit message")
+    shop_id, job_id = body[:36], body[37:]
+    if not (_uuid(shop_id) and _uuid(job_id)):
+        raise Feature7ExecutionError("Malformed Feature7 edit message")
+    return shop_id, job_id
