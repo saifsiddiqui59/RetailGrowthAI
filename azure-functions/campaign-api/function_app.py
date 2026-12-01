@@ -14,7 +14,9 @@ from worker_span_store import configured_worker_span_sink
 from planning_worker import process_campaign
 from render_api import RenderAPI
 from poster_draft_api import PosterDraftAPI
-from recovery_runtime import dispatch_outbox, record_poison, reconcile_and_dispatch
+from recovery_runtime import (dispatch_outbox, feature4_cpu_dispatch_enabled,
+                              feature7_edit_dispatch_enabled,
+                              record_poison, reconcile_and_dispatch)
 from notification_store import NotificationStore
 from notification_worker import dispatch_notifications, SmtpSender
 from poster_render_api import PosterRenderAPI
@@ -367,7 +369,27 @@ def _recovery_dependencies():
 def recover_stale_jobs(timer: func.TimerRequest):
     # Never silently swallow a database failure; retry on the next scheduled tick.
     admin, planning, rendering = _recovery_dependencies()
-    reconcile_and_dispatch(admin, planning, rendering)
+    try:
+        reconcile_and_dispatch(admin, planning, rendering)
+    finally:
+        # F4 CPU outbox/lease recovery runs here, on the always-ready app, so
+        # the scale-to-zero F4 container needs no timer of its own. OFF by
+        # default; exactly one owner: enable only when the F4 worker image
+        # runs with RETAIL_FEATURE4_CPU_WORKER_DISPATCH_TIMER=false.
+        try:
+            if feature4_cpu_dispatch_enabled(os.environ):
+                from queue_adapter import AzureFeature4CpuQueue
+                from recovery_runtime import reconcile_feature4_cpu
+                reconcile_feature4_cpu(
+                    admin, AzureFeature4CpuQueue(os.environ["RETAIL_STORAGE"]))
+        finally:
+            # Approved F7 edits run on the same F4 CPU image; enqueue here for
+            # the same scale-to-zero reason. OFF by default.
+            if feature7_edit_dispatch_enabled(os.environ):
+                from queue_adapter import AzureFeature7EditQueue
+                from recovery_runtime import dispatch_feature7_edits
+                dispatch_feature7_edits(
+                    admin, AzureFeature7EditQueue(os.environ["RETAIL_STORAGE"]))
 
 
 @app.queue_trigger(arg_name="message", queue_name="retail-campaign-planning-poison",

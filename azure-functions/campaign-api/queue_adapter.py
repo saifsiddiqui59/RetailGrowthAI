@@ -43,3 +43,22 @@ class AzureFeature4CpuQueue(AzurePlanningQueue):
         self.client = QueueClient.from_connection_string(
             connection_string, queue_name=self.NAME
         )  # no create_queue, no paid worker provisioning
+
+
+class AzureFeature7EditQueue(AzurePlanningQueue):
+    """F7 approved-edit renders, consumed only by the isolated F4 CPU worker."""
+    NAME = "retail-feature7-edit-render"
+
+    def __init__(self, connection_string: str):
+        if not connection_string:
+            raise ValueError("Feature7 edit queue connection required")
+        self.client = QueueClient.from_connection_string(
+            connection_string, queue_name=self.NAME
+        )  # no create_queue, no paid worker provisioning
+
+    def enqueue_edit(self, shop_id: str, job_id: str):
+        for value in (shop_id, job_id):
+            if (not isinstance(value, str) or not UUID_RE.fullmatch(value)
+                    or str(UUID(value)) != value):
+                raise ValueError("invalid Feature7 edit identity")
+        self.client.send_message(shop_id + ":" + job_id)

@@ -99,6 +99,28 @@ def dispatch_feature4_cpu_outbox(admin, cpu_queue, *, limit=10):
     return sent
 
 
+def _strict_flag(environ, name, default):
+    value = environ.get(name, default)
+    if value not in ("true", "false"):
+        raise ValueError(name + " must be exactly true or false")
+    return value == "true"
+
+
+def feature4_cpu_dispatch_enabled(environ):
+    """Always-ready scheduler owns F4 outbox dispatch only when explicitly ON."""
+    return _strict_flag(environ, "RETAIL_FEATURE4_CPU_DISPATCH_ENABLED", "false")
+
+
+def feature4_worker_dispatch_timer_enabled(environ):
+    """Legacy native ZIP keeps its in-worker timer; the OCI image turns it OFF.
+
+    A timer inside a scale-to-zero container keeps a replica awake (and the
+    queue it feeds stays empty while scaled in), so the container delegates
+    dispatch to the always-ready app instead.
+    """
+    return _strict_flag(environ, "RETAIL_FEATURE4_CPU_WORKER_DISPATCH_TIMER", "true")
+
+
 def reconcile_feature4_cpu(admin, cpu_queue):
     """Recover bounded stale leases, then dispatch the distinct F4 v2 outbox."""
     recovered = admin.feature4_reconcile()
@@ -108,6 +130,26 @@ def reconcile_feature4_cpu(admin, cpu_queue):
         "recovered": recovered,
         "dispatched": dispatch_feature4_cpu_outbox(admin, cpu_queue),
     }
+
+
+def feature7_edit_dispatch_enabled(environ):
+    """Always-ready scheduler enqueues approved F7 edit jobs only when ON."""
+    return _strict_flag(environ, "RETAIL_FEATURE7_EDIT_DISPATCH_ENABLED", "false")
+
+
+def feature7_edit_worker_enabled(environ):
+    """The F4 CPU image indexes the F7 edit queue trigger only when ON."""
+    return _strict_flag(environ, "RETAIL_FEATURE7_EDIT_WORKER_ENABLED", "false")
+
+
+def dispatch_feature7_edits(admin, edit_queue, limit=10):
+    """QUEUED F7 edit jobs -> "<shop_id>:<job_id>" messages. Claims are fenced
+    in SQL, so a duplicate message (two recover runs) is harmless."""
+    sent = 0
+    for shop_id, job_id in admin.feature7_pending_edits(limit):
+        edit_queue.enqueue_edit(shop_id, job_id)
+        sent += 1
+    return sent
 
 
 def record_feature4_cpu_poison(admin, raw_body):

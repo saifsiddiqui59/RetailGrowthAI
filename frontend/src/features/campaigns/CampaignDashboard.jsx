@@ -9,6 +9,8 @@ import {
 import PosterStudio from '../creative/PosterStudio.jsx'
 import ActionCreditEstimate from '../subscription/ActionCreditEstimate.jsx'
 import Feature3PosterHost from '../creative/Feature3PosterHost.jsx'
+import CreativePlanPanel from './CreativePlanPanel.jsx'
+import { creativePlanEnabled } from './creative-plan-model.mjs'
 import './CampaignDashboard.css'
 
 const INITIAL_BRIEF = 'Create seven days of helpful style inspiration for my clothing boutique, with LinkedIn posts and Instagram Reel concepts.'
@@ -683,6 +685,9 @@ export default function CampaignDashboard() {
         {loaded && <ActionCreditEstimate key={user.id+':'+shopId+':render'} client={client} shopId={shopId} operation="render" label="Reel" />}
         <RenderStatus day={day} valid={storyErrors.length === 0} live={loaded} dirty={changed || savingDay}
           job={renderJob} onRender={startRender} onDownload={downloadRender} />
+        {loaded && api && creativePlanEnabled(import.meta.env) &&
+          <CreativePlanPanel key={campaignId + ':' + day.id} api={api} shopId={shopId}
+            campaignId={campaignId} day={day} ready={!changed && !savingDay} />}
       </section>
       {(!client.configured || (shopId && shops.some(shop => shop.id === shopId))) && (
         <Feature3PosterHost client={client} shopId={shopId}>
