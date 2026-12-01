@@ -202,7 +202,7 @@ def pg_read_env(uri):
         # Shared Supavisor hosts have a provider-assigned numeric index.
         # Keep the exact DEV region, TLS hostname and project-bound username.
         import re
-        shared=bool(re.fullmatch(r"aws-[0-9]{1,4}-ap-northeast-1\\.pooler\\.supabase\\.com",u.hostname))
+        shared=bool(re.fullmatch(r"aws-[0-9]{1,4}-ap-northeast-1\.pooler\.supabase\.com",u.hostname))
         require(u.hostname==direct or shared,"POSTER_PRIVATE_DB_HOST_INVALID")
         user="postgres."+project if shared else "postgres"
         require(unquote(u.username or "")==user,"POSTER_PRIVATE_DB_USER_INVALID")
