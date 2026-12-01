@@ -75,6 +75,45 @@ class CpuReleaseTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 m.check_jobs(SUB,expect_target=False)
 
+    def test_arm_readback_empty_fields_and_ephemeral_storage_accepted(self):
+        for active in (False,True):
+            b=body(active)
+            row=observed(b)
+            row["properties"]["configuration"]["registries"][0]["identity"]=""
+            row["properties"]["configuration"]["scheduleTriggerConfig"]=None
+            if not active:
+                row["properties"]["configuration"]["eventTriggerConfig"]=None
+            row["properties"]["template"]["containers"][0]["resources"]["ephemeralStorage"]="4Gi"
+            row["properties"]["template"]["containers"][0]["resources"]["cpu"]=1.0
+            with patch.object(m.runtime,"validate_cpu_job"):
+                m.verify_job(row,b,SUB)
+            bad=copy.deepcopy(row)
+            bad["properties"]["configuration"]["registries"][0]["username"]="someone"
+            with patch("builtins.print") as printed:
+                with self.assertRaisesRegex(RuntimeError,"CPU_JOB_CONFIGURATION_DRIFT"):
+                    m.verify_job(bad,b,SUB)
+            self.assertNotIn("synthetic-pull-token",str(printed.call_args_list))
+            bad=copy.deepcopy(row)
+            bad["properties"]["template"]["containers"][0]["resources"]["memory"]="4Gi"
+            with self.assertRaisesRegex(RuntimeError,"CPU_JOB_RUNTIME_DRIFT"):
+                m.verify_job(bad,b,SUB)
+
+    def test_only_inert_manual_prior_job_is_replaceable(self):
+        inert=observed(body())
+        with patch.object(m,"job_list",return_value=[inert]),patch.object(m,"no_executions") as none:
+            m.check_jobs(SUB,expect_target=False,allow_inert=True)
+            none.assert_called_once()
+            with self.assertRaisesRegex(RuntimeError,"CPU_PRIOR_JOB_RECONCILIATION_REQUIRED"):
+                m.check_jobs(SUB,expect_target=False)
+        active=observed(body(True))
+        with patch.object(m,"job_list",return_value=[active]),patch.object(m,"no_executions"):
+            with self.assertRaisesRegex(RuntimeError,"CPU_PRIOR_JOB_RECONCILIATION_REQUIRED"):
+                m.check_jobs(SUB,expect_target=False,allow_inert=True)
+        with patch.object(m,"job_list",return_value=[inert]), \
+             patch.object(m,"no_executions",side_effect=RuntimeError("CPU_JOB_EXECUTION_PRESENT_OR_UNKNOWN")):
+            with self.assertRaisesRegex(RuntimeError,"CPU_JOB_EXECUTION_PRESENT_OR_UNKNOWN"):
+                m.check_jobs(SUB,expect_target=False,allow_inert=True)
+
     def test_no_host_access_without_explicit_confirmation(self):
         with patch.object(m,"verify_receipt") as check,patch.object(m,"arm") as arm:
             with self.assertRaises(RuntimeError):
