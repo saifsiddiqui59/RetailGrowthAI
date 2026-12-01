@@ -220,7 +220,7 @@ class OutputAcceptanceTests(unittest.TestCase):
 class ReconcileTests(unittest.TestCase):
     PID=["00000000-0000-4000-8000-0000000000a1","00000000-0000-4000-8000-0000000000a2"]
 
-    def _run(self, poster_status="FAILED", render_status="SUCCEEDED", reserved=False):
+    def _run(self, poster_status="FAILED", render_status="SUCCEEDED", reserved=False, absent=()):
         shops=[{"id":"00000000-0000-4000-8000-00000000000%d"%(i+1),"name":"Shop","owner_user_id":"u%d"%i}
                for i in range(2)]
         subjects=[({"slot":i},shops[i],"ab"[i],"2026-11-29") for i in range(2)]
@@ -232,6 +232,8 @@ class ReconcileTests(unittest.TestCase):
             if table=="render_jobs":
                 return [{"id":"00000000-0000-4000-8000-0000000000e%d"%shop_of(q),"status":render_status}]
             if table=="poster_drafts":
+                if shop_of(q) in absent:
+                    return []
                 return [{"id":self.PID[shop_of(q)],"status":poster_status,"output_asset_id":None}]
             if table=="poster_jobs":
                 return [{"id":"00000000-0000-4000-8000-0000000000f1","output_asset_id":None,
@@ -261,7 +263,7 @@ class ReconcileTests(unittest.TestCase):
              patch.object(m,"scoped_rows",return_value=[]), \
              patch.object(m,"render_ledger") as ledger:
             result=m.reconcile(subjects,"key",consent=m.CONFIRM,prove=lambda:None,report=lambda _:None,
-                send=send,permit=lambda s,stage: permits.append(stage),wait=waited.extend,
+                send=send,permit=lambda s,stage,adopt_existing=False: permits.append((stage,adopt_existing)),wait=waited.extend,
                 readback=lambda s: {"own_status":4,"own_download":4,"foreign_or_invalid_denials":24},
                 reset=lambda key,sid,pid: resets.append(pid))
             ledger.assert_called_once()
@@ -271,7 +273,7 @@ class ReconcileTests(unittest.TestCase):
         result,sent,permits,resets,waited=self._run()
         self.assertEqual(result,{"renders":2,"posters":2})
         self.assertEqual(resets,self.PID)
-        self.assertEqual(permits,["poster-draft-retry","poster-render-retry"]*2)
+        self.assertEqual(permits,[("poster-draft-retry",True),("poster-render-retry",True)]*2)
         self.assertFalse(any("/renders" in p and "campaigns" in p for p,_ in sent))
         self.assertEqual(len(waited),2)
 
@@ -288,6 +290,13 @@ class ReconcileTests(unittest.TestCase):
             self._run(poster_status="RENDERING")
         with self.assertRaisesRegex(RuntimeError,"NOT_CLEAN_FAILURE"):
             self._run(reserved=True)
+
+    def test_absent_draft_after_interrupted_reset_is_resubmitted_without_reset(self):
+        # Run 46653629563 reset shop A and stopped; shop B is still FAILED.
+        result,sent,permits,resets,waited=self._run(absent=(0,))
+        self.assertEqual(result,{"renders":2,"posters":2})
+        self.assertEqual(resets,[self.PID[1]])
+        self.assertEqual(len(waited),2)
 
     def test_retry_permits_are_distinct_from_one_shot_permits(self):
         sid="00000000-0000-4000-8000-000000000001"
@@ -320,3 +329,56 @@ class FailedPosterResetTests(unittest.TestCase):
              patch.object(m,"admin_rows",return_value=[]):
             with self.assertRaisesRegex(RuntimeError,"FAILED_POSTER_RESET_UNVERIFIED"):
                 m.admin_delete_failed_poster("key",SID,self.PID)
+
+
+class _Res:
+    def __init__(self, status, url, body=b""):
+        self.status, self._url, self._body = status, url, body
+    def geturl(self):
+        return self._url
+    def read(self, n=-1):
+        return self._body
+    def __enter__(self):
+        return self
+    def __exit__(self, *a):
+        return False
+
+
+class PermitClaimTests(unittest.TestCase):
+    SHOP={"id":SID}
+
+    def _claim(self, post_error, stage="poster-draft-retry", adopt=True, stored=None):
+        raw=m.media.png("a")
+        reports=[]
+        def opener(req, timeout=None):
+            if req.get_method()=="POST":
+                if post_error is None:
+                    return _Res(200,req.full_url,b"{}")
+                code,body=post_error
+                raise m.HTTPError(req.full_url,code,"x",{},__import__("io").BytesIO(body))
+            return _Res(200,req.full_url,raw if stored is None else stored)
+        with patch.object(m.fixtures,"validate_memberships",return_value=True), \
+             patch.object(m.fixtures,"read_shop",return_value=[self.SHOP]), \
+             patch.object(m.fixtures.helper.NO_REDIRECT_OPENER,"open",side_effect=opener):
+            m.claim(({},self.SHOP,"a",None),stage,adopt_existing=adopt,report=reports.append)
+        return reports
+
+    def test_new_permit_is_created_without_adoption(self):
+        self.assertEqual(self._claim(None),[])
+
+    def test_existing_retry_permit_with_exact_bytes_is_adopted(self):
+        for err in ((409,b"{}"),(400,b'{"statusCode":"409","error":"Duplicate"}')):
+            reports=self._claim(err)
+            self.assertEqual(reports,["P0249_OUTPUT_RETRY_PERMIT=ADOPTED_EXACT_BYTES_DRAFT_ABSENCE_REQUIRED"])
+
+    def test_existing_permit_blocks_without_adoption_or_on_other_bytes_or_errors(self):
+        for kwargs in ({"post_error":(409,b"{}"),"adopt":False},
+                       {"post_error":(409,b"{}"),"stored":b"other"},
+                       {"post_error":(403,b"{}")},
+                       {"post_error":(400,b'{"statusCode":"403"}')}):
+            with self.assertRaisesRegex(RuntimeError,"OUTPUT_PERMIT_UNCERTAIN_NO_REPLAY"):
+                self._claim(**kwargs)
+
+    def test_one_shot_stages_can_never_adopt(self):
+        with self.assertRaisesRegex(RuntimeError,"OUTPUT_PERMIT_STAGE_INVALID"):
+            self._claim((409,b"{}"),stage="poster-draft")
