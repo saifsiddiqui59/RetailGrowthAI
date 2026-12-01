@@ -212,7 +212,12 @@ def backup_failure_category(stderr):
     for token in found:
         if token not in safe:
             safe.append(token)
-    return "OTHER" + ("[" + ",".join(safe[:4]) + "]" if safe else "")
+    if safe:
+        return "OTHER[" + ",".join(safe[:4]) + "]"
+    # Letters-only words (no digits, punctuation, URLs, hex or base64 tokens) so the
+    # reason is readable without ever echoing identifiers, paths or credentials.
+    words = [w for w in re.split(r"\s+", text) if re.fullmatch(r"[A-Za-z]{2,24}[.,:;]?", w)]
+    return "OTHER(" + " ".join(w.rstrip(".,:;") for w in words[:30]) + ")" if words else "OTHER(empty)"
 
 def run_backup_command(args, env, *, capture=False, timeout=120):
     result = subprocess.run(args, env=env, stdout=subprocess.PIPE if capture else subprocess.DEVNULL,

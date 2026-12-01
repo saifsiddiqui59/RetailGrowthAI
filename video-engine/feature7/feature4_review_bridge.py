@@ -7,6 +7,8 @@ F4's canonical fingerprint and F7's review-view hash are distinct contracts.
 from __future__ import annotations
 
 from creative_contract import CreativeContractError
+import json
+
 from feature4_edit_execution import draft_fingerprint
 from feature4_intent_compiler import compile_approved_storyboard
 
@@ -36,6 +38,10 @@ def build_feature7_review_view(draft, trusted_snapshot):
             "scenes": scenes,
         },
         "canonical_draft_sha256": draft_fingerprint(draft),
+        # Exact draft_fingerprint bytes; persisted server-side with the review
+        # (feature7_attach_review_draft) so the render worker can compile it.
+        "canonical_draft_text": json.dumps(draft, sort_keys=True, ensure_ascii=False,
+                                           separators=(",", ":"), allow_nan=False),
         "requires_current_source_grants": True,
         "requires_authoritative_db_persistence": True,
         "approved": False,
