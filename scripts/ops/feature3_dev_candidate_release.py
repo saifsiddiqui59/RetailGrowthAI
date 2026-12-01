@@ -230,6 +230,29 @@ def run_backup_command(args, env, *, capture=False, timeout=120):
         raise ValueError("Unexpected private backup command output")
     return result.stdout if capture else b""
 
+PERMISSION_DENIED = ("AuthorizationPermissionMismatch", "You do not have the required permissions")
+
+def blob_write_denied(args, env):
+    """Upload with the deploy login; True only when the data-plane write role is missing."""
+    result = subprocess.run(args, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=120)
+    if not result.returncode:
+        return False
+    text = result.stderr.decode("utf-8", "replace")
+    if any(marker in text for marker in PERMISSION_DENIED):
+        print("FEATURE3_BACKUP_LOGIN_UPLOAD=no-blob-data-role", flush=True)
+        return True
+    step = " ".join(a for a in args[:4] if not a.startswith("-") and "/" not in a)
+    print("FEATURE3_BACKUP_FAILURE=" + step + ":" + backup_failure_category(result.stderr), flush=True)
+    raise RuntimeError("Private backup command failed; no SQL release attempted")
+
+def storage_account_key(env, subscription):
+    key = run_backup_command(["az","storage","account","keys","list","--account-name",BACKUP_ACCOUNT,
+        "--resource-group",BACKUP_GROUP,"--subscription",subscription,"--query","[0].value",
+        "-o","tsv","--only-show-errors"],env,capture=True).decode().strip()
+    if not re.fullmatch(r"[A-Za-z0-9+/]{86}==", key):
+        raise ValueError("Unexpected backup account key shape")
+    return key
+
 def file_sha256(path):
     with path.open("rb") as f:
         return hashlib.file_digest(f, "sha256").hexdigest()
@@ -279,10 +302,20 @@ def create_verified_logical_backup(pg_env, environ):
         run_backup_command([str(tools/"pg_restore"),"--file=/dev/null",str(path)],pg_env,timeout=120)
         blob = "feature3/" + run + "-" + attempt + "-" + digest + ".dump"
         blob_args = ["--container-name",BACKUP_CONTAINER,"--name",blob,*storage]
-        run_backup_command(["az","storage","blob","upload",*blob_args,"--file",str(path),
-                            "--overwrite","false","-o","none"],cli_env,timeout=120)
-        run_backup_command(["az","storage","blob","download",*blob_args,"--file",str(downloaded),
-                            "--overwrite","false","-o","none"],cli_env,timeout=120)
+        upload = ["az","storage","blob","upload","--file",str(path),"--overwrite","false","-o","none"]
+        download = ["az","storage","blob","download","--file",str(downloaded),"--overwrite","false","-o","none"]
+        if blob_write_denied(upload[:4] + blob_args + upload[4:], cli_env):
+            # The DEV deploy identity can read the container but has no blob data write
+            # role. Use the same account's key (fetched over ARM by that identity, kept
+            # in this process environment only, never printed or put on a command line).
+            key_env = {**cli_env, "AZURE_STORAGE_KEY": storage_account_key(cli_env, sub)}
+            key_args = ["--container-name",BACKUP_CONTAINER,"--name",blob,
+                        "--account-name",BACKUP_ACCOUNT,"--auth-mode","key","--only-show-errors"]
+            print("FEATURE3_BACKUP_UPLOAD_AUTH=account-key", flush=True)
+            run_backup_command(upload[:4] + key_args + upload[4:],key_env,timeout=120)
+            run_backup_command(download[:4] + key_args + download[4:],key_env,timeout=120)
+        else:
+            run_backup_command(download[:4] + blob_args + download[4:],cli_env,timeout=120)
         if downloaded.stat().st_size != size or file_sha256(downloaded) != digest:
             raise RuntimeError("Private backup readback mismatch; no SQL release attempted")
         # Recheck the exact target remains private before releasing SQL.

@@ -10,7 +10,7 @@ from draft_api import DraftAPI
 
 
 class HTTPAPI:
-    def __init__(self, verify_token, store, planning_queue=None, render_api=None, failure_store=None, durable_outbox=False, poster_api=None, poster_render_api=None, feature3_api=None, feature4_api=None, feature4_review_api=None, feature4_issue_api=None):
+    def __init__(self, verify_token, store, planning_queue=None, render_api=None, failure_store=None, durable_outbox=False, poster_api=None, poster_render_api=None, feature3_api=None, feature4_api=None, feature4_review_api=None, feature4_issue_api=None, feature2_plan_api=None):
         self.verify_token = verify_token
         self.store = store
         self.planning_queue = planning_queue
@@ -24,6 +24,8 @@ class HTTPAPI:
         self.feature4_api = feature4_api
         self.feature4_review_api = feature4_review_api
         self.feature4_issue_api = feature4_issue_api
+        # Read-only F2 creative plan; OFF unless RETAIL_FEATURE2_CREATIVE_PLAN_ENABLED.
+        self.feature2_plan_api = feature2_plan_api
 
     def handle(self, method, path, authorization, body=None):
         try:
@@ -100,6 +102,14 @@ class HTTPAPI:
                 if method != "GET" or len(parts) != 3 or parts[0] != "shops":
                     return 404, {"error": "NOT_FOUND"}
                 return self.feature3_api.models(token, user_id, parts[1])
+            if path.startswith("/campaigns/") and path.endswith("/creative-plan"):
+                parts = path.strip("/").split("/")
+                if (method != "GET" or len(parts) != 5 or parts[0] != "campaigns"
+                        or parts[2] != "days" or parts[4] != "creative-plan"):
+                    return 404, {"error": "NOT_FOUND"}
+                if self.feature2_plan_api is None:
+                    return 503, {"error": "FEATURE2_CREATIVE_PLAN_DISABLED"}
+                return self.feature2_plan_api.read(token, user_id, parts[1], parts[3])
             if "/feature3-designs" in path:
                 if self.feature3_api is None:
                     return 503, {"error": "FEATURE3_V2_DISABLED"}

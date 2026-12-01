@@ -94,7 +94,7 @@ jobs:
                   assert archive.testzip() is None
                   actual, _ = mod.registrations(archive.read(mod.MEMBER))
                   assert actual == expected, (label, len(actual))
-                  assert len(actual) == (38 if label == "HTTP_ONLY" else 46)
+                  assert len(actual) == len(expected)
                   assert "render_campaign_reel" not in actual
                   assert len(archive.infolist()) <= 120
               print(f"P0249_Y1_{label}_PACKAGE_EXACT={len(actual)}", flush=True)

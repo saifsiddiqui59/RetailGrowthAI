@@ -59,8 +59,17 @@ key, always `Cache-Control: no-store`. The browser no longer reads or signs Stor
 objects with the user JWT (`lib/supabase.js`, F7 review transport, render fallback).
 Feature 3 GPU outputs stay on their own current-rights route.
 
-Remaining steps (after the Y1 freeze lifts): move `tenant_store.sign_download` and
-`feature3_private_png_reader._read` to the server key after their existing RLS reads,
-update `video-engine/feature7/dev_private_transport.mjs`, then drop the
-`retailgrowth_media_read` Storage SELECT policy (keeping orphan-upload delete working)
-and make the Y1 revoked-viewer test strict again.
+Steps 2 and 3 (PR #1299):
+- `tenant_store.sign_download` signs with the server key only after the caller's RLS read
+  of the exact `media_assets` row; the F7 dev reviewer transport uses the gateway.
+- `supabase/candidates/private_media_backend_only_20261201.sql` replaces
+  `retailgrowth_media_read` with `retailgrowth_media_orphan_read` (OWNER/EDITOR, own shop,
+  unregistered objects only, so orphan-upload cleanup still works). It is applied only by
+  `retail-dev-private-media-backend-only-release.yml` (manual dispatch on main, dev
+  environment, exact bundle/history guards, before/after policy checks, ledger row,
+  disposable rehearsal). Rollback SQL is printed by the plan step.
+- DEV e2e harnesses read registered media through the gateway, and the Y1 revoked-viewer
+  check is strict again: the same JWT is denied by the gateway and by direct Storage
+  immediately after revoke (no CDN window).
+- Feature 3's `feature3_private_png_reader._read` (route disabled today) must switch to a
+  server-key read before that route is enabled; the Feature 3 thread owns that.

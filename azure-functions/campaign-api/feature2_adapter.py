@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from uuid import UUID
 
 from ai_agents.content_intelligence import RetailerProfile, create_content_draft
+from ai_agents.feature2_creative_plan import CreativePlanError, build_creative_plan
 from ai_agents.schemas import CampaignBrief, ContractError
 from ai_agents.providers import FoundryUnavailable
 from ai_agents.trend_intelligence import recommendations
@@ -218,3 +219,42 @@ class TrendFeatureAdapter:
             return 400, {"error": "INVALID_REQUEST"}
         except (StorageUnavailable, SigningKeysUnavailable):
             return 503, {"error": "CONTENT_DRAFT_READ_UNAVAILABLE"}
+
+
+# GET a Feature #2 creative plan for one saved campaign day (read-only).
+# The browser sends only campaign/day UUIDs; campaign, days and business
+# profile are re-read with the caller JWT under RLS; viewer membership is
+# enough. Deterministic rebuild: no writes, queue, billing, AI or GPU.
+class Feature2CreativePlanAPI:
+    def __init__(self, users, profile_reader):
+        if users is None or not callable(profile_reader):
+            raise ValueError("Creative plan API requires tenant store and profile reader")
+        self.users, self.profile_reader = users, profile_reader
+
+    def read(self, token, user_id, campaign_id, day_id):
+        try:
+            cid, did = canonical_uuid(campaign_id), canonical_uuid(day_id)
+        except (TypeError, ValueError, AttributeError):
+            return 404, {"error": "NOT_FOUND"}
+        campaign = self.users.campaign(token, user_id, cid)
+        if campaign is None:
+            return 404, {"error": "NOT_FOUND"}
+        sid = canonical_uuid(campaign["shop_id"])
+        if not self.users.member(token, user_id, sid):
+            return 404, {"error": "NOT_FOUND"}
+        if not any(isinstance(d, dict) and d.get("id") == did for d in campaign.get("days") or []):
+            return 404, {"error": "NOT_FOUND"}
+        profile = self.profile_reader(token, user_id, sid)
+        if (type(profile) is not dict or profile.get("shop_id") != sid
+                or not isinstance(profile.get("name"), str) or not profile["name"].strip()):
+            return 409, {"error": "BUSINESS_PROFILE_INCOMPLETE"}
+        retailer = {"business_name": profile["name"].strip()[:70],
+                    "category": profile.get("category") or "general"}
+        city = profile.get("city")
+        if isinstance(city, str) and city.strip():
+            retailer["city"] = city.strip()[:60]
+        try:
+            plan = build_creative_plan(campaign=campaign, day_id=did, retailer=retailer)
+        except CreativePlanError:
+            return 409, {"error": "SOURCE_DRAFT_NOT_READY"}
+        return 200, {"plan": plan}

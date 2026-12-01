@@ -4,7 +4,7 @@ from pathlib import Path
 from datetime import datetime, timedelta, timezone
 import sys
 import pytest
-ROOT = Path(__file__).resolve().parents[2] / "azure-functions" / "campaign-api" / "social_publishing"
+ROOT = Path(__file__).resolve().parents[2] / "azure-functions" / "campaign-api"
 
 def load(name):
     spec = importlib.util.spec_from_file_location(name, ROOT / (name + ".py"))
