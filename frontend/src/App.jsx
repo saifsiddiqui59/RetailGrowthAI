@@ -8,6 +8,7 @@ import { AuthProvider, useRetailAuth } from './auth/AuthProvider.jsx'
 
 
 import LoginPage from './auth/LoginPage.jsx'
+import { socialRoutes } from './features/social/socialRoutes.jsx'
 
 
 
@@ -28,6 +29,9 @@ const MediaLibrary = lazy(() => import('./features/dashboard/MediaLibrary.jsx'))
 const RetailerInbox = lazy(() => import('./features/dashboard/RetailerInbox.jsx'))
 const RecentCampaignCalendar = lazy(() => import('./features/dashboard/RecentCampaignCalendar.jsx'))
 const BusinessSettings = lazy(() => import('./features/dashboard/BusinessSettings.jsx'))
+// Feature 6 social publishing. Build-time OFF unless VITE_PART2_SOCIAL_ENABLED
+// is 'true'; until then /social is not routed and no social page is loaded.
+const socialPublishingEnabled = import.meta.env?.VITE_PART2_SOCIAL_ENABLED === 'true'
 
 const links = [
   { to: '/', label: 'Overview', icon: '▦', end: true, group: 'WORKSPACE' },
@@ -39,6 +43,7 @@ const links = [
   { to: '/media-library', label: 'Media library', icon: '▧' },
   { to: '/connections', label: 'Social accounts', icon: '◎', group: 'PUBLISH' },
   { to: '/publishing', label: 'Publishing history', icon: '◷' },
+  ...(socialPublishingEnabled ? [{ to: '/social', label: 'Social publishing', icon: '◴' }] : []),
   { to: '/subscription', label: 'Subscription', icon: '◈', group: 'ACCOUNT' },
   { to: '/notifications', label: 'My inbox', icon: '◇' },
   { to: '/settings', label: 'Settings', icon: '⚙' },
@@ -208,6 +213,7 @@ function AppShell() {
             <Route path="/media-library" element={<MediaLibrary />} />
             <Route path="/connections" element={<WorkspacePage section="connections" />} />
             <Route path="/publishing" element={<WorkspacePage section="publishing" />} />
+            {socialPublishingEnabled ? socialRoutes() : null}
             <Route path="/notifications" element={<RetailerInbox />} />
             <Route path="/settings" element={<BusinessSettings />} />
             <Route path="/platform-admin" element={<PlatformBoundary />} />

@@ -78,7 +78,9 @@ export function mountFeature7ReviewPanel({
   approve.type='button';
   const reject=el('button','Reject AI suggestion');
   reject.type='button';
-  const warning=el('p','Caption overlays, B-roll and multi-cut changes are suggestions only. Final renderer integration is pending.');
+  const warning=el('p',proposal.review_mode==='MANUAL_NO_ASR'?
+    'Manual trim only: the speech model is unavailable. No automatic speech captions or speech-aware cut suggestions were produced.':
+    'Caption overlays, B-roll and multi-cut changes are suggestions only. Final renderer integration is pending.');
   const update=()=>{
     if(disposed)return;
     const index=Number(select.value);

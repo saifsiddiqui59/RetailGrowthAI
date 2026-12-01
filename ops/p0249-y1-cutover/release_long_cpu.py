@@ -33,14 +33,51 @@ REPOSITORY = "saifsiddiqui59/retailgrowthai-p0249-cpu-render"
 REGISTRY = "ghcr.io"
 GHCR_OWNER = "saifsiddiqui59"
 GHCR_PACKAGE = "retailgrowthai-p0249-cpu-render"
+GHCR_SOURCE_REPOSITORY = "saifsiddiqui59/RetailGrowthAI"
 GHCR_SECRET = "retail-ghcr-pull"
 DIGEST = re.compile(r"sha256:[a-f0-9]{64}")
 require = h.require
 
 
+COMMAND_STEP = re.compile(r"[a-z][a-z-]{0,30}")
+ERROR_CODE = re.compile(r"(?:\(|\"code\"\s*:\s*\")([A-Z][A-Za-z]{2,79})(?:\)|\")")
+
+
+def command_failure_report(args, stderr):
+    """Sanitized failure marker: fixed CLI verbs and provider error codes only.
+
+    Never prints arguments, messages, resource IDs, URLs or credentials.
+    """
+    step = []
+    for item in args[:4] if isinstance(args, (list, tuple)) else ():
+        if not isinstance(item, str) or COMMAND_STEP.fullmatch(item) is None:
+            break
+        step.append(item)
+    text = stderr if isinstance(stderr, str) else ""
+    codes = sorted(set(ERROR_CODE.findall(text)))[:6]
+    report = {"step": " ".join(step) or "unknown", "codes": codes}
+    if report["step"] in ("az deployment group validate", "az deployment group what-if"):
+        # The secret-free CPU template is the only input to these two steps.
+        # Keep the innermost provider message, with identifiers redacted.
+        report["detail"] = template_failure_detail(text)
+    return "P0249_CPU_COMMAND_FAILURE=" + json.dumps(report, sort_keys=True)
+
+
+def template_failure_detail(text):
+    found = re.findall(r'"message"\s*:\s*"((?:[^"\\]|\\.){1,600})"', text)
+    detail = found[-1] if found else ""
+    for pattern in (r"/subscriptions/[^\s'\",]*",
+                    r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}",
+                    r"https?://\S+", r"[A-Za-z0-9+/=_-]{24,}"):
+        detail = re.sub(pattern, "<redacted>", detail)
+    return re.sub(r"[^ -~]", "", detail)[:300]
+
+
 def command(args, *, timeout=60, runner=subprocess.run):
     # Do not print subprocess output: Azure responses can contain secrets.
     result = runner(args, capture_output=True, text=True, timeout=timeout, check=False)
+    if result.returncode != 0:
+        print(command_failure_report(args, result.stderr), flush=True)
     require(result.returncode == 0, "CPU_COMMAND_FAILED")
     require(len(result.stdout) <= 2_000_000, "CPU_RESPONSE_TOO_LARGE")
     return result.stdout
@@ -183,7 +220,7 @@ def discover(subscription, *, rows=None):
             and profiles[0].get("workloadProfileType")=="Consumption"
             and not profiles[0].get("minimumCount") and not profiles[0].get("maximumCount")
             and not props.get("zoneRedundant")
-            and (props.get("appLogsConfiguration") or {}).get("destination")=="none",
+            and (props.get("appLogsConfiguration") or {}).get("destination") in (None,"","none"),
             "CPU_ENVIRONMENT_NOT_CONSUMPTION_ONLY")
     print("P0249_CPU_EXISTING_INFRA=VERIFIED_GHCR_NO_ACR_REQUIRED",flush=True)
     return item["id"]
@@ -274,7 +311,28 @@ def job_list(subscription):
     return data["value"]
 
 
-def check_jobs(subscription, *, expect_target):
+def arm_clean(value):
+    """ARM readback adds empty optional fields (for example registry identity "").
+
+    Drop None/"" dict values recursively before exact comparison; real values
+    are still compared exactly.
+    """
+    if isinstance(value, dict):
+        return {k: arm_clean(v) for k, v in value.items() if v is not None and v != ""}
+    if isinstance(value, list):
+        return [arm_clean(v) for v in value]
+    return value
+
+
+def inert_prior_job(row):
+    tags = row.get("tags") or {}
+    cfg = (row.get("properties") or {}).get("configuration") or {}
+    return (tags.get("activation") == "disabled-manual-only" and tags.get("issue") == "249"
+            and tags.get("app") == "RetailGrowthAI" and tags.get("environment") == "dev"
+            and cfg.get("triggerType") == "Manual" and not cfg.get("eventTriggerConfig"))
+
+
+def check_jobs(subscription, *, expect_target, allow_inert=False):
     target = []
     for row in job_list(subscription):
         require(isinstance(row, dict), "CPU_JOB_INVENTORY_INCOMPLETE")
@@ -288,6 +346,12 @@ def check_jobs(subscription, *, expect_target):
             require(isinstance(rules, list), "CPU_OTHER_JOB_RULES_UNVERIFIED")
             require(not any((rule.get("metadata") or {}).get("queueName") == "retail-reel-render"
                             for rule in rules), "CPU_OTHER_RENDER_CONSUMER")
+    if allow_inert and not expect_target and len(target) == 1 and inert_prior_job(target[0]):
+        # A failed earlier run may leave only its disabled manual-trigger stage.
+        # It never consumed the queue; with zero executions the PUT replaces it.
+        no_executions(subscription)
+        print("P0249_CPU_PRIOR_INERT_JOB=MANUAL_ZERO_EXECUTIONS_REPLACEABLE", flush=True)
+        return
     require(len(target) == int(expect_target), "CPU_PRIOR_JOB_RECONCILIATION_REQUIRED")
 
 
@@ -342,10 +406,23 @@ def verify_private_package(token,*,missing=False):
     package,_=github_package_read(token,"/users/"+GHCR_OWNER+"/packages/container/"+GHCR_PACKAGE,missing=missing)
     if package is None and missing:
         return
-    require(isinstance(package,dict) and package.get("visibility")=="private"
+    require(isinstance(package,dict)
             and package.get("name")==GHCR_PACKAGE and package.get("package_type")=="container"
             and (package.get("owner") or {}).get("login","").casefold()==GHCR_OWNER,
             "CPU_GHCR_PACKAGE_NOT_PRIVATE")
+    visibility=package.get("visibility")
+    if visibility=="private":
+        return
+    # GHCR packages published by GITHUB_TOKEN from a public repository inherit
+    # public visibility, and a public package can never be made private again.
+    # The image is a credential-free build of that already-public source
+    # (build_cpu_release_image.sh), so public visibility is accepted only when
+    # GitHub itself links the package to exactly this public repository.
+    repo=package.get("repository") if isinstance(package.get("repository"),dict) else {}
+    require(visibility=="public" and str(repo.get("full_name","")).casefold()==GHCR_SOURCE_REPOSITORY.casefold()
+            and repo.get("private") is False and repo.get("visibility") in (None,"public"),
+            "CPU_GHCR_PACKAGE_NOT_PRIVATE")
+    print("P0249_CPU_GHCR_PACKAGE_VISIBILITY=PUBLIC_LINKED_TO_PUBLIC_SOURCE",flush=True)
 
 
 def pull_credentials(env):
@@ -463,21 +540,39 @@ def verify_job(resource, expected, subscription):
     identity = resource.get("identity") or {}
     require(identity.get("type") in (None,"None") and not identity.get("userAssignedIdentities"),
             "CPU_JOB_UNEXPECTED_IDENTITY")
-    cfg, desired = props["configuration"], exp["configuration"]
+    cfg, desired = arm_clean(props["configuration"]), exp["configuration"]
+    drift = [key for key in ("triggerType", "replicaTimeout", "replicaRetryLimit", "registries",
+                             "eventTriggerConfig", "manualTriggerConfig")
+             if cfg.get(key) != desired.get(key)]
+    if drift:
+        # Field names only; registries/trigger values hold no secret values.
+        print("P0249_CPU_JOB_DRIFT_FIELDS=" + ",".join(drift), flush=True)
+        for key in drift:
+            if key in ("triggerType", "replicaTimeout", "replicaRetryLimit", "registries"):
+                print("P0249_CPU_JOB_DRIFT_OBSERVED_" + key + "=" + json.dumps(cfg.get(key), sort_keys=True), flush=True)
     for key in ("triggerType", "replicaTimeout", "replicaRetryLimit", "registries"):
         require(cfg.get(key) == desired[key], "CPU_JOB_CONFIGURATION_DRIFT")
     for key in ("eventTriggerConfig", "manualTriggerConfig"):
         require(cfg.get(key) == desired.get(key), "CPU_JOB_TRIGGER_DRIFT")
     require(set(runtime.unique_named(cfg.get("secrets"))) == {s["name"] for s in desired["secrets"]},
             "CPU_JOB_SECRET_NAMES_DRIFT")
-    template = props["template"]
+    template = arm_clean(props["template"])
     require(not template.get("initContainers") and not template.get("volumes"),
             "CPU_JOB_UNEXPECTED_CONTAINER_OR_VOLUME")
     containers = runtime.unique_named(template.get("containers"))
     target = exp["template"]["containers"][0]
     require(set(containers) == {target["name"]}, "CPU_JOB_CONTAINER_DRIFT")
     actual = containers[target["name"]]
-    require(actual.get("image") == target["image"] and actual.get("resources") == target["resources"]
+    resources = dict(actual.get("resources") or {})
+    resources.pop("ephemeralStorage", None)  # platform default added on readback
+    if not (actual.get("image") == target["image"] and resources == target["resources"]
+            and runtime.unique_named(actual.get("env")) == runtime.unique_named(target["env"])):
+        print("P0249_CPU_JOB_RUNTIME_DRIFT_FIELDS=" + ",".join(name for name, ok in (
+            ("image", actual.get("image") == target["image"]),
+            ("resources", resources == target["resources"]),
+            ("env", runtime.unique_named(actual.get("env")) == runtime.unique_named(target["env"])))
+            if not ok), flush=True)
+    require(actual.get("image") == target["image"] and resources == target["resources"]
             and runtime.unique_named(actual.get("env")) == runtime.unique_named(target["env"])
             and not any(actual.get(k) for k in ("command", "args", "volumeMounts")),
             "CPU_JOB_RUNTIME_DRIFT")
@@ -632,6 +727,56 @@ def release_prerequisites(env, *, output_module=None, report=print):
     return token, private_profile
 
 
+WORKFLOW_PATH = ".github/workflows/p0249-task3-task4-completion.yml"
+
+
+def accept_completed_handoff(env, prior, old, new, pull_token, private_profile):
+    """Acceptance-only continuation after an earlier run made the CPU job the
+    exclusive long-render owner but its same-run acceptance did not finish.
+
+    Never repeats the drain or the activation PUT, never changes Flex or Y1
+    settings, and re-verifies the exact live owner, job and image first.
+    """
+    sub = env["AZURE_SUBSCRIPTION_ID"]
+    require(re.fullmatch(r"[1-9][0-9]{0,19}", str(prior)) is not None
+            and prior != env.get("GITHUB_RUN_ID")
+            and old.get(FLAG) == "true" and bool(old.get(BACKUP))
+            and old.get(short.OWNER) == new.get(short.OWNER) == SHORT_RUN
+            and not any(k.casefold() in {OWNER.casefold(), BACKUP.casefold()} for k in new),
+            "CPU_PRIOR_HANDOFF_STATE_UNVERIFIED")
+    meta = short.github_read(env, "/actions/runs/" + prior)
+    require(isinstance(meta, dict) and str(meta.get("id")) == prior
+            and meta.get("path") == WORKFLOW_PATH and meta.get("head_branch") == "main"
+            and meta.get("event") == "workflow_dispatch" and meta.get("status") == "completed"
+            and (meta.get("repository") or {}).get("full_name") == short.REPO
+            and re.fullmatch(r"[a-f0-9]{40}", meta.get("head_sha", "")) is not None,
+            "CPU_PRIOR_HANDOFF_RUN_UNVERIFIED")
+    storage, service = old.get("RETAIL_STORAGE"), old.get("RETAIL_SUPABASE_SERVICE_ROLE_KEY")
+    require(exact_storage_connection(storage) and storage == new.get("RETAIL_STORAGE")
+            and isinstance(service, str) and len(service) >= 40
+            and service == new.get("RETAIL_SUPABASE_SERVICE_ROLE_KEY") == env.get("RGAI_DEV_SERVICE_KEY")
+            and old.get("RETAIL_SUPABASE_URL") == new.get("RETAIL_SUPABASE_URL") == SUPABASE,
+            "CPU_EXACT_DEV_CREDENTIALS_UNVERIFIED")
+    env_id = discover(sub)
+    live = arm(runtime.job_id(sub))
+    tags = live.get("tags") or {}
+    containers = ((live.get("properties") or {}).get("template") or {}).get("containers") or [{}]
+    image = containers[0].get("image", "")
+    require(tags.get("handoffRun") == prior and tags.get("activation") == "protected-event-cutover"
+            and tags.get("sourceSha") == meta["head_sha"], "CPU_PRIOR_HANDOFF_JOB_UNVERIFIED")
+    active = job_body(env_id, pull_token, image, storage, service, meta["head_sha"], prior, active=True)
+    verify_job(live, active, sub)
+    verify_secrets(sub, active)
+    runtime.validate_ownership(inventory())
+    check_jobs(sub, expect_target=True)
+    print("P0249_CPU_LONG_HANDOFF=EXCLUSIVE_FROM_PRIOR_RUN_VERIFIED_NO_REPLAY", flush=True)
+    if env.get("RGAI_P0249_CPU_OUTPUT_CONFIRM") == "YES-P0249-DEV-SUBMIT-LEGACY-OUTPUTS-ONCE":
+        accept_outputs(env, new, active, private_profile=private_profile, handoff_run=prior)
+        if private_profile is not None and env.get("GITHUB_OUTPUT"):
+            with open(env["GITHUB_OUTPUT"], "a", encoding="utf-8") as receipt:
+                receipt.write("full_acceptance=true\nhandoff_run=" + prior + "\n")
+
+
 def run(env):
     require(env.get("RGAI_P0249_CPU_CONFIRM") == CONFIRM, "CPU_EXPLICIT_CONFIRM_REQUIRED")
     owner, _ = h.trusted({**env, "RGAI_P0249_HANDOFF_CONFIRM": h.CONFIRM})
@@ -640,8 +785,11 @@ def run(env):
     h.guard.verify()
     pull_token, private_profile = release_prerequisites(env)
     sub = env["AZURE_SUBSCRIPTION_ID"]
-    evidence = inventory()
     old, new = h.settings(FLEX), h.settings(Y1)
+    if old.get(OWNER) is not None:
+        accept_completed_handoff(env, old.get(OWNER), old, new, pull_token, private_profile)
+        return
+    evidence = inventory()
     require(old.get(short.OWNER) == new.get(short.OWNER) == SHORT_RUN
             and old.get(short.BACKUP) and new.get(short.BACKUP)
             and not any(k.casefold() in {OWNER.casefold(), BACKUP.casefold()} for host in (old,new) for k in host)
@@ -654,7 +802,7 @@ def run(env):
             and old.get("RETAIL_SUPABASE_URL") == new.get("RETAIL_SUPABASE_URL") == SUPABASE,
             "CPU_EXACT_DEV_CREDENTIALS_UNVERIFIED")
     short.idle(env)
-    check_jobs(sub, expect_target=False)
+    check_jobs(sub, expect_target=False, allow_inert=True)
     image_archive(env["RGAI_P0249_CPU_IMAGE_DIR"], env["GITHUB_SHA"])
     rows=read_infra_inventory(sub)
     infrastructure_plan(env,rows)
@@ -665,7 +813,7 @@ def run(env):
                               env["GITHUB_SHA"], owner, active=enabled) for enabled in (False, True))
     h.prove_exact(FLEX, old)
     h.prove_exact(Y1, new)
-    check_jobs(sub, expect_target=False)
+    check_jobs(sub, expect_target=False, allow_inert=True)
     short.idle(env)
     arm(runtime.job_id(sub), "put", manual)
     await_job(sub, manual)
@@ -708,8 +856,9 @@ def execution_snapshot(subscription, expected_image):
     return seen
 
 
-def accept_outputs(env, y1_settings, active, *, private_profile=None):
+def accept_outputs(env, y1_settings, active, *, private_profile=None, handoff_run=None):
     """Same protected runner and live-canary lock; never replay handoff on failure."""
+    handoff_run = env["GITHUB_RUN_ID"] if handoff_run is None else handoff_run
     from datetime import datetime, timezone
     sys.path[:0] = [str(h.ROOT / "tests/e2e"), str(h.ROOT / "ai-agents/src")]
     import p0249_task3_consolidated_readback as task3
@@ -718,7 +867,7 @@ def accept_outputs(env, y1_settings, active, *, private_profile=None):
     image = active["properties"]["template"]["containers"][0]["image"]
 
     def prove():
-        require(h.settings(FLEX).get(OWNER) == env["GITHUB_RUN_ID"]
+        require(h.settings(FLEX).get(OWNER) == handoff_run
                 and h.settings(FLEX).get(FLAG) == "true", "CPU_LIVE_OWNER_CHANGED")
         h.prove_exact(Y1, y1_settings)
         runtime.validate_ownership(inventory())

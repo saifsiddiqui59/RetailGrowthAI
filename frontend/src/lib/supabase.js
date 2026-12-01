@@ -270,7 +270,7 @@ export function createRetailClient({
   }
   // Credits are additive and explicitly opened; original quota calls stay intact.
   async function creditRpc(name, body) {
-    if (!['retail_credit_owner_summary','retail_credit_admin_summary','retail_credit_admin_grant','retail_credit_admin_set_rate','retail_credit_estimate','retail_credit_admin_grant_receipt','retail_credit_admin_period_audit'].includes(name)) throw new Error('Unsupported credit operation')
+    if (!['retail_credit_owner_summary','retail_credit_admin_summary','retail_credit_admin_grant','retail_credit_admin_set_rate','retail_credit_estimate','retail_credit_admin_grant_receipt','retail_credit_admin_period_audit','retail_credit_admin_watch'].includes(name)) throw new Error('Unsupported credit operation')
     return send('/rest/v1/rpc/' + name, { method: 'POST', body, token: await accessToken() })
   }
   async function getCreditGrantReceipt(shopId, requestId) {
@@ -280,6 +280,10 @@ export function createRetailClient({
   async function getCreditPeriodAudit(shopId,periodStart) {
     if(!UUID_V4.test(shopId||'')||typeof periodStart!=='string'||!Number.isFinite(Date.parse(periodStart)))throw new Error('Invalid audit scope')
     return creditRpc('retail_credit_admin_period_audit',{p_shop:shopId,p_period_start:periodStart})
+  }
+  async function getCreditWatch(holdHours) {
+    if(!Number.isSafeInteger(holdHours)||holdHours<1||holdHours>168)throw new Error('Invalid hold age')
+    return creditRpc('retail_credit_admin_watch',{p_hold_hours:holdHours})
   }
   async function getCreditEstimate(shopId, operation) {
     if (!UUID_V4.test(shopId || '') || !['campaign','render','poster','feature4_cpu_render'].includes(operation)) throw new Error('Invalid credit estimate scope')
@@ -884,7 +888,7 @@ export function createRetailClient({
   return {
     configured, getStoredSession: () => session, getAccessToken: accessToken,
     signIn, signUp, signOut, getUser, requestPasswordReset, acceptEmailLinkSession, updatePassword,
-    listShops, createShop, getShopSubscription, getShopMetrics, getShopUsage, getCreditSummary, getCreditEstimate, grantShopCredits, setCreditRate, getCreditGrantReceipt, getCreditPeriodAudit,
+    listShops, createShop, getShopSubscription, getShopMetrics, getShopUsage, getCreditSummary, getCreditEstimate, grantShopCredits, setCreditRate, getCreditGrantReceipt, getCreditPeriodAudit, getCreditWatch,
     isPlatformAdmin, getPlatformSummary, listPlatformShops, setPlatformSubscription,
     listPlatformNotifications, setPlatformNotificationRead, listPlatformSubscriptionWatch,
     getOnboardingStatus, listPlatformOnboardingRequests, reviewPlatformOnboarding, getBusinessProfile, updateBusinessProfile, listShopCalendarMonth, listFeature4SourceDays, issueFeature4CreativePlan, listFeature4CreativePlans, reviewFeature4CreativePlan, revokeFeature4CreativePlan, listMediaAssets, listMediaAssetsPage, listMediaAssetsKeysetPage, listRetailerInbox, setRetailerInboxRead, downloadPrivateImage, uploadImageAsset, uploadModelOriginal,

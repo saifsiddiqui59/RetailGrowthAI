@@ -10,7 +10,11 @@ import os
 import re
 import subprocess
 from urllib.parse import urlsplit, unquote
+import sys
 from feature7_private_release_bundle import ROOT, DEV_PROJECT, build_bundle
+if str(ROOT / "scripts/ops") not in sys.path:
+    sys.path.insert(0, str(ROOT / "scripts/ops"))
+import dev_db_connection
 
 VERSION = "20261130150000"
 NAME = "feature7_private_video_review_release_bundle"
@@ -44,23 +48,13 @@ def parse_history(raw):
             "Unrecognized DEV history")
     return rows
 def pg_environment(uri):
-    u = urlsplit(uri)
-    allowed = {"db."+DEV_PROJECT+".supabase.co": "postgres",
-               "aws-0-ap-northeast-1.pooler.supabase.com": "postgres."+DEV_PROJECT}
-    require(u.scheme in ("postgres", "postgresql") and u.hostname in allowed
-            and unquote(u.username or "") == allowed[u.hostname] and u.port == 5432
-            and u.path == "/postgres" and bool(u.password) and not u.fragment and not u.query,
-            "Exact DEV direct/session connection required")
-    env = {k:v for k,v in os.environ.items() if k in ("PATH","HOME","LANG","LC_ALL")}
-    env.update(PGHOST=u.hostname, PGPORT="5432", PGDATABASE="postgres",
-        PGUSER=allowed[u.hostname], PGPASSWORD=unquote(u.password),
-        PGSSLMODE="verify-full", PGSSLROOTCERT="/etc/ssl/certs/ca-certificates.crt",
-        PGCONNECT_TIMEOUT="15")
-    return env
+    # Shared strict parser: direct host or ap-northeast-1 session pooler, pinned Supabase CA.
+    return dev_db_connection.pg_environment(uri)
 def psql(env, sql):
     proc = subprocess.run(["psql","-X","-qAt","-w","-v","ON_ERROR_STOP=1","-f","-"],
-        input=sql, text=True, env=env, capture_output=True, timeout=180)
+        input=dev_db_connection.session_sql(env) + sql, text=True, env=env, capture_output=True, timeout=180)
     if proc.returncode:
+        print("DEV_DB_FAILURE_CATEGORY=" + dev_db_connection.failure_category(proc.stderr), flush=True)
         raise RuntimeError("Protected DEV SQL denied or uncertain; inspect audit before any retry")
     return proc.stdout
 def release_sql(sql, rows, identity):
@@ -114,28 +108,47 @@ end $f7_acl$;
     return sql.replace("\nbegin;\n","\nbegin;\n"+guard,1).removesuffix("\ncommit;\n") + "\n" + post + "\n" + ledger + "\ncommit;\nselect " + quote("F7_COMMITTED:"+identity) + ";\n"
 def main(argv=None):
     p=argparse.ArgumentParser()
-    p.add_argument("--apply",action="store_true")
+    mode=p.add_mutually_exclusive_group()
+    mode.add_argument("--apply",action="store_true")
+    mode.add_argument("--inspect",action="store_true")
     args=p.parse_args(argv)
     sql, plan = build_bundle()
     identity=plan["bundle_sha256"]
-    if not args.apply:
+    if not args.apply and not args.inspect:
         print(json.dumps({**plan,"migration_version":VERSION,"migration_name":NAME},sort_keys=True))
         return
     e=os.environ
     require(e.get("GITHUB_REPOSITORY")=="saifsiddiqui59/RetailGrowthAI"
         and e.get("GITHUB_REF")=="refs/heads/main"
         and e.get("GITHUB_EVENT_NAME")=="workflow_dispatch"
-        and e.get("F7_CONFIRM")=="YES-F7-DEV-APPLY"
+        and e.get("F7_CONFIRM")==("verify" if args.inspect else "YES-F7-DEV-APPLY")
         and re.fullmatch("[a-f0-9]{40}",e.get("F7_MAIN_SHA",""))
-        and e["F7_MAIN_SHA"]==e.get("GITHUB_SHA")
-        and e.get("F7_BUNDLE_SHA")==identity
-        and HEX.fullmatch(e.get("F7_HISTORY_SHA",""))
-        and re.fullmatch("[A-Za-z0-9_.:/-]{8,200}",e.get("F7_BACKUP_REF","")),
-        "Exact-main reviewed source, history and independently verified backup required")
+        and e["F7_MAIN_SHA"]==e.get("GITHUB_SHA"),
+        "Protected exact-main DEV workflow required")
+    if args.apply:
+        require(e.get("F7_BUNDLE_SHA")==identity
+            and HEX.fullmatch(e.get("F7_HISTORY_SHA",""))
+            and re.fullmatch("[A-Za-z0-9_.:/-]{8,200}",e.get("F7_BACKUP_REF","")),
+            "Reviewed bundle, history and independently verified backup required")
     env=pg_environment(e.get("RETAIL_SUPABASE_DB_URL",""))
     rows=parse_history(psql(env,HISTORY))
-    require(digest("\n".join(rows)+"\n")==e["F7_HISTORY_SHA"],"Reviewed DEV history changed")
+    history_sha=digest("\n".join(rows)+"\n")
     required={p.name.split("_",1)[0] for p in (ROOT/"supabase/migrations").glob("*.sql")}
+    if args.inspect:
+        # Only fixed, non-secret catalog facts. One read-only transaction.
+        status=psql(env, """begin read only;
+select json_build_object('reviews',to_regclass('public.feature7_private_reviews') is not null,
+ 'sources',to_regclass('retail_private.feature7_video_sources') is not null,
+ 'rights',to_regclass('retail_private.feature7_upload_rights') is not null,
+ 'private_bucket',exists(select 1 from storage.buckets where id='retailgrowth-media' and not public));
+commit;""").strip()
+        print(json.dumps({"main_sha":e["F7_MAIN_SHA"],"bundle_sha256":identity,
+            "history_sha256":history_sha,"migration_count":len(rows),
+            "base_migrations_present":required<={r[:14] for r in rows},
+            "release_recorded":VERSION+"|"+NAME in rows,"catalog":json.loads(status),
+            "backup_verified":False,"hosted_mutated":False},sort_keys=True))
+        return
+    require(history_sha==e["F7_HISTORY_SHA"],"Reviewed DEV history changed")
     require(required<={r[:14] for r in rows} and not any(r[:14]==VERSION for r in rows),
             "Missing base migration or existing F7 release")
     result=psql(env,release_sql(sql,rows,identity))

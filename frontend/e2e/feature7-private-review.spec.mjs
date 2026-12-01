@@ -325,3 +325,12 @@ test('F7 React mount: default off and foreign scope do not load; scope replaceme
   expect(await page.evaluate(()=>window.__writes.length)).toBe(0)
   await page.evaluate(()=>window.__dispose())
 })
+
+// Revocation must invalidate the displayed private footage even without a decision click.
+test('F7 mounted private preview is removed on authorization loss at focus',async({page})=>{
+  await openReviewer(page,{host:true})
+  await expect(page.getByRole('heading',{name:'Review AI video edits'})).toBeVisible()
+  await page.evaluate(()=>{window.__revoked=true;window.dispatchEvent(new Event('focus'))})
+  await expect(page.getByRole('heading',{name:'Review AI video edits'})).toHaveCount(0)
+  expect(await page.evaluate(()=>window.__writes.length)).toBe(0)
+})

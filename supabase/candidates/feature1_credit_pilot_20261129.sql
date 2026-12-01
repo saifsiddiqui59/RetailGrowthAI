@@ -592,4 +592,46 @@ revoke all on function public.retail_credit_admin_grant_receipt(uuid,uuid),
 grant execute on function public.retail_credit_admin_grant_receipt(uuid,uuid),
  public.retail_credit_admin_period_audit(uuid,timestamptz) to authenticated;
 
+-- ROOT-only, read-only operator watch across all shops. It reports stale holds
+-- and current-period wallet drift; it never releases, refunds or grants.
+create function public.retail_credit_admin_watch(p_hold_hours integer default 24)
+returns jsonb language plpgsql stable security definer set search_path=''
+as $$
+declare cutoff timestamptz; aged jsonb; drift jsonb; low jsonb;
+ aged_n bigint; aged_credits bigint; oldest timestamptz; drift_n bigint; low_n bigint; opted bigint;
+begin
+ perform retail_private.assert_platform_admin();
+ if p_hold_hours is null or p_hold_hours not between 1 and 168 then
+   raise exception 'Invalid hold age' using errcode='22023'; end if;
+ cutoff:=now()-make_interval(hours=>p_hold_hours);
+ select count(*) into opted from retail_private.credit_controls where enabled;
+ select count(*),coalesce(sum(amount),0),min(created_at) into aged_n,aged_credits,oldest
+ from retail_private.credit_reservations where state='RESERVED' and created_at<=cutoff;
+ select coalesce(jsonb_agg(to_jsonb(x) order by x.oldest_hold_at,x.shop_id),'[]'::jsonb) into aged
+ from (select r.shop_id,left(sh.name,120) as name,count(*) as holds,sum(r.amount) as credits,min(r.created_at) as oldest_hold_at
+  from retail_private.credit_reservations r join public.shops sh on sh.id=r.shop_id
+  where r.state='RESERVED' and r.created_at<=cutoff group by r.shop_id,sh.name
+  order by min(r.created_at),r.shop_id limit 25) x;
+ with cur as (
+  select w.shop_id,left(sh.name,120) as name,w.period_start,w.allowance,w.balance,
+   coalesce((select sum(g.amount) from retail_private.credit_grants g where g.shop_id=w.shop_id and g.period_start=w.period_start),0) as grants,
+   coalesce((select sum(r.amount) from retail_private.credit_reservations r where r.shop_id=w.shop_id and r.period_start=w.period_start and r.state in ('RESERVED','CHARGED')),0) as used
+  from retail_private.credit_wallets w join public.shop_subscriptions s on s.shop_id=w.shop_id and s.period_start=w.period_start
+  join public.shops sh on sh.id=w.shop_id),
+ d as (select shop_id,name,period_start,balance,allowance+grants-used as expected_balance from cur where balance<>allowance+grants-used),
+ l as (select c.shop_id,c.name,c.period_start,c.balance,c.allowance+c.grants as allocated from cur c
+  join retail_private.credit_controls k on k.shop_id=c.shop_id and k.enabled
+  where c.balance*10<c.allowance+c.grants)
+ select (select count(*) from d),
+  (select coalesce(jsonb_agg(to_jsonb(x) order by x.shop_id),'[]'::jsonb) from (select * from d order by shop_id limit 25) x),
+  (select count(*) from l),
+  (select coalesce(jsonb_agg(to_jsonb(x) order by x.balance,x.shop_id),'[]'::jsonb) from (select * from l order by balance,shop_id limit 25) x)
+ into drift_n,drift,low_n,low;
+ return jsonb_build_object('checked_at',now(),'hold_hours',p_hold_hours,'opted_in_shops',opted,
+  'aged_hold_count',aged_n,'aged_hold_credits',aged_credits,'oldest_hold_at',oldest,'aged_shops',aged,
+  'drift_count',drift_n,'drift',drift,'low_balance_count',low_n,'low_balance',low);
+end $$;
+revoke all on function public.retail_credit_admin_watch(integer) from public,anon,service_role;
+grant execute on function public.retail_credit_admin_watch(integer) to authenticated;
+
 commit;

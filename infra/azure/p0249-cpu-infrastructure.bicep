@@ -9,7 +9,9 @@ resource env 'Microsoft.App/managedEnvironments@2026-01-01' = {
     purpose: 'p0249-cpu-render'
   }
   properties: {
-    appLogsConfiguration: { destination: 'none' }
+    // No log destination: omit appLogsConfiguration (the CLI's 'none').
+    // The literal string 'none' is rejected by ARM validation
+    // (run 46621446267: InvalidRequestParameterWithDetails).
     workloadProfiles: [
       {
         name: 'Consumption'

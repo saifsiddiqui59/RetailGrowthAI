@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { useRetailAuth } from '../../auth/AuthProvider.jsx'
 import { Button } from '../../components/ui/button.jsx'
 import { Card } from '../../components/ui/card.jsx'
+import CreditWatchPanel from './CreditWatchPanel.jsx'
 import './platform-operations.css'
 
 const CATEGORIES = [
@@ -73,6 +74,7 @@ export default function PlatformAlerts() {
       subscription dates. <strong>Azure infrastructure uptime and real queue depths are not connected.</strong>
       No emails or publishing actions are sent.
     </Card>
+    <CreditWatchPanel client={client} />
     {loading && <p role="status">Refreshing verified platform notifications…</p>}
     {error && <p className="notice-error" role="alert">{error}</p>}
     {data && !loading && <>

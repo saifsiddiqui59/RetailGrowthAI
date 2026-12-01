@@ -1,7 +1,10 @@
 -- Disposable local Supabase only. No hosted writes. Storage rows and source
 -- digests are synthetic DB fixtures, not actual verified media.
 \set ON_ERROR_STOP on
+\if :{?F7_ALREADY_APPLIED}
+\else
 \i supabase/candidates/feature7_private_release_fences_20261130.sql
+\endif
 begin;
 insert into auth.users(id,instance_id,aud,role,email,encrypted_password,created_at,updated_at)
 values

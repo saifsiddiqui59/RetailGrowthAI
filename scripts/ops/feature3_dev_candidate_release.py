@@ -14,12 +14,16 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 import uuid
 from urllib.parse import urlsplit, unquote
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 
 ROOT=Path(__file__).resolve().parents[2]
+if str(ROOT/"scripts/ops") not in sys.path:
+    sys.path.insert(0,str(ROOT/"scripts/ops"))
+import dev_db_connection
 FILES=("supabase/proposals/feature3_current_model_review_20261029.sql",
        "supabase/proposals/feature3_operator_evidence_read_20261029.sql",
        "supabase/candidates/feature3_vton_job_pin_20261129.sql")
@@ -47,18 +51,8 @@ def bundle(root=ROOT):
         sort_keys=True,separators=(",",":")).encode())
     return identity,items
 def pg_environment(uri):
-    u=urlsplit(uri)
-    allowed={"db."+PROJECT+".supabase.co":"postgres",
-             "aws-0-ap-northeast-1.pooler.supabase.com":"postgres."+PROJECT}
-    if (u.scheme not in ("postgres","postgresql") or u.hostname not in allowed
-            or unquote(u.username or "")!=allowed[u.hostname] or u.port!=5432
-            or u.path!="/postgres" or not u.password or u.fragment or u.query):
-        raise ValueError("Exact RetailGrowthAI DEV direct/session connection required")
-    env={k:v for k,v in os.environ.items() if k in ("PATH","HOME","LANG","LC_ALL")}
-    env.update(PGHOST=u.hostname,PGPORT="5432",PGDATABASE="postgres",PGUSER=allowed[u.hostname],
-               PGPASSWORD=unquote(u.password),PGSSLMODE="verify-full",
-               PGSSLROOTCERT="/etc/ssl/certs/ca-certificates.crt",PGCONNECT_TIMEOUT="15")
-    return env
+    # Shared strict parser: direct host or ap-northeast-1 session pooler, pinned Supabase CA.
+    return dev_db_connection.pg_environment(uri)
 HISTORY_SQL="select version||'|'||name from supabase_migrations.schema_migrations order by version;"
 def history_rows(raw):
     rows=raw.strip().splitlines()
@@ -110,8 +104,10 @@ end $verify$;
 def psql(env,sql,*,transaction=False):
     args=["psql","-X","-qAt","-w","-v","ON_ERROR_STOP=1"]
     if transaction:args.append("--single-transaction")
-    p=subprocess.run(args+["-f","-"],input=sql,text=True,env=env,capture_output=True,timeout=180)
-    if p.returncode:raise RuntimeError("DEV SQL command failed; inspect protected DB audit before any retry")
+    p=subprocess.run(args+["-f","-"],input=dev_db_connection.session_sql(env)+sql,text=True,env=env,capture_output=True,timeout=180)
+    if p.returncode:
+        print("DEV_DB_FAILURE_CATEGORY="+dev_db_connection.failure_category(p.stderr),flush=True)
+        raise RuntimeError("DEV SQL command failed; inspect protected DB audit before any retry")
     return p.stdout
 # Managed backup metadata is evidence of a completed recovery point, not a
 # restore drill. Do not download database contents or print management responses.
@@ -190,10 +186,24 @@ def private_backup_target(account, container, subscription):
             or container["properties"]["publicAccess"] not in (None, "None")):
         raise ValueError("Existing nonpublic dedicated DEV backup container required")
 
+BACKUP_ERROR_CODES = ("ContainerNotFound", "ResourceNotFound", "AuthorizationPermissionMismatch",
+                      "AuthorizationFailure", "AuthenticationFailed", "InsufficientAccountPermissions",
+                      "SubscriptionNotFound", "AuthorizationFailed", "BlobAlreadyExists", "KeyBasedAuthenticationNotPermitted")
+
+def backup_failure_category(stderr):
+    """Fixed label only; Azure CLI/pg stderr is never printed."""
+    text = stderr.decode("utf-8", "replace") if isinstance(stderr, bytes) else (stderr or "")
+    for code in BACKUP_ERROR_CODES:
+        if code in text:
+            return code
+    return dev_db_connection.failure_category(text)
+
 def run_backup_command(args, env, *, capture=False, timeout=120):
     result = subprocess.run(args, env=env, stdout=subprocess.PIPE if capture else subprocess.DEVNULL,
-                            stderr=subprocess.DEVNULL, timeout=timeout)
+                            stderr=subprocess.PIPE, timeout=timeout)
     if result.returncode:
+        step = " ".join(a for a in args[:4] if not a.startswith("-") and "/" not in a)
+        print("FEATURE3_BACKUP_FAILURE=" + step + ":" + backup_failure_category(result.stderr), flush=True)
         raise RuntimeError("Private backup command failed; no SQL release attempted")
     if capture and len(result.stdout) > 1024 * 1024:
         raise ValueError("Unexpected private backup command output")
@@ -221,6 +231,16 @@ def create_verified_logical_backup(pg_env, environ):
     account = json.loads(run_backup_command(["az","storage","account","show","--name",BACKUP_ACCOUNT,
         "--resource-group",BACKUP_GROUP,"--subscription",sub,"-o","json","--only-show-errors"],cli_env,capture=True))
     storage = ["--account-name",BACKUP_ACCOUNT,"--auth-mode","login","--only-show-errors"]
+    exists = json.loads(run_backup_command(["az","storage","container","exists","--name",BACKUP_CONTAINER,
+        *storage,"-o","json"],cli_env,capture=True))
+    if not isinstance(exists, dict) or not isinstance(exists.get("exists"), bool):
+        raise ValueError("Unexpected backup container inventory")
+    if not exists["exists"]:
+        # Dedicated private DEV backup container in the existing hardened account (checked above).
+        private_backup_target(account,{"name":BACKUP_CONTAINER,"properties":{"publicAccess":None}},sub)
+        run_backup_command(["az","storage","container","create","--name",BACKUP_CONTAINER,
+            "--public-access","off","--fail-on-exist",*storage,"-o","none"],cli_env)
+        print("FEATURE3_PRIVATE_BACKUP_CONTAINER_CREATED=" + BACKUP_CONTAINER, flush=True)
     container = json.loads(run_backup_command(["az","storage","container","show","--name",BACKUP_CONTAINER,
         *storage,"-o","json"],cli_env,capture=True))
     private_backup_target(account,container,sub)
@@ -228,7 +248,7 @@ def create_verified_logical_backup(pg_env, environ):
         path = Path(tmp) / "dev.dump"
         downloaded = Path(tmp) / "readback.dump"
         tools = Path("/usr/lib/postgresql/17/bin")
-        run_backup_command([str(tools/"pg_dump"),"--format=custom","--no-password","--file",str(path)],
+        run_backup_command([str(tools/"pg_dump"),"--format=custom","--no-password",*dev_db_connection.dump_role_args(pg_env),"--file",str(path)],
                            pg_env,timeout=240)
         size = path.stat().st_size
         if not 0 < size <= BACKUP_LIMIT:

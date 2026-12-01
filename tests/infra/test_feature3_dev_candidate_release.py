@@ -72,5 +72,32 @@ class LogicalBackupGate(unittest.TestCase):
                     "GITHUB_RUN_ID":"123","GITHUB_RUN_ATTEMPT":"1"})
             self.assertEqual(runner.call_count,1)
 
+    def test_failure_labels_are_fixed(self):
+        self.assertEqual(release.backup_failure_category(b"ErrorCode:ContainerNotFound secret"), "ContainerNotFound")
+        self.assertEqual(release.backup_failure_category("This request is not authorized. AuthorizationPermissionMismatch"),
+                         "AuthorizationPermissionMismatch")
+        self.assertEqual(release.backup_failure_category(b"something else"), "OTHER")
+    def test_missing_container_is_created_private_then_rechecked(self):
+        sub=self.subscription
+        import json as _json
+        calls=[]
+        answers=iter([sub.encode(), _json.dumps(self.account()).encode(), b'{"exists": false}', b"",
+                      _json.dumps(self.container()).encode()])
+        def fake(args, env, *, capture=False, timeout=120):
+            calls.append(args)
+            value=next(answers)
+            if args[:3]==["az","storage","container"] and args[3]=="show":
+                raise RuntimeError("stop before dump")
+            return value
+        with patch.object(release,"run_backup_command",side_effect=fake):
+            with self.assertRaises(RuntimeError):
+                release.create_verified_logical_backup({},{"F3_BACKUP_AZURE_SUBSCRIPTION":sub,
+                    "GITHUB_RUN_ID":"123","GITHUB_RUN_ATTEMPT":"1"})
+        create=[a for a in calls if a[:4]==["az","storage","container","create"]]
+        self.assertEqual(len(create),1)
+        self.assertIn("off",create[0][create[0].index("--public-access")+1:create[0].index("--public-access")+2])
+        self.assertIn("--fail-on-exist",create[0])
+        self.assertEqual(calls[-1][:4],["az","storage","container","show"])
+
 if __name__ == "__main__":
     unittest.main()
