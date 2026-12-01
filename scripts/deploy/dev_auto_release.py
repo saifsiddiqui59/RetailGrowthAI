@@ -73,10 +73,12 @@ def stages():
     import credit_dev_protected_release as credit
     import feature3_dev_candidate_release as f3
     import feature7_protected_dev_release as f7
+    import feature7_final_output_dev_release as f7o
     return (
         Stage("feature3", f3.VERSION, f3.NAME, "retailgrowthai-feature3-workstreams.yml", "YES-F3-DEV-APPLY", True),
         Stage("feature7", f7.VERSION, f7.NAME, "retail-dev-f7-private-release.yml", "YES-F7-DEV-APPLY", False),
         Stage("credit", credit.VERSION, credit.NAME, "credit-dev-readiness.yml", "YES-CREDIT-DEV-SCHEMA", False),
+        Stage("feature7_final_output", f7o.VERSION, f7o.NAME, "retail-dev-f7-final-output-release.yml", f7o.CONFIRM, False),
     )
 
 
@@ -91,6 +93,9 @@ def bundle_identity(key):
     if key == "credit":
         import credit_dev_protected_release as credit
         return credit.manifest_and_entries()[0]["release_sha256"]
+    if key == "feature7_final_output":
+        import feature7_final_output_dev_release as f7o
+        return f7o.build_bundle()[1]["bundle_sha256"]
     raise ValueError("Unknown stage")
 
 
@@ -260,7 +265,7 @@ def cmd_run(args):
         rows, env = read_history()
         todo = pending(rows, stages())
         if not todo:
-            summary("All Feature 3, Feature 7 and credit DEV bundles are recorded. Nothing to do.")
+            summary("All Feature 3, Feature 7, credit and Feature 7 final-output DEV bundles are recorded. Nothing to do.")
             print("Nothing pending", flush=True)
             return
         stage = todo[0]
