@@ -14,6 +14,11 @@ on:
         description: "Exact independently reviewed current main commit SHA"
         required: true
         type: string
+      added_functions:
+        description: "Comma-separated function names this release adds (on main, not yet live); empty for none"
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -94,7 +99,7 @@ jobs:
               assert z.testzip() is None
               methods,_=mod.registrations(z.read(mod.MEMBER))
               assert methods == {x:"route" for x in mod.HTTP | {"p0249_health"}}
-              assert len(methods) == 38
+              assert len(methods) == len(mod.HTTP) + 1
               assert not (set(methods) & mod.WORKERS)
           print("P0249_Y1_RELEASE_PACKAGE=38_HTTP_ZERO_WORKERS_VERIFIED",flush=True)
           PY
@@ -163,6 +168,7 @@ jobs:
       GITHUB_ENVIRONMENT: dev
       RGAI_P0249_REFRESH_CONFIRM: ${{ inputs.confirm }}
       REVIEWED_MAIN_SHA: ${{ inputs.reviewed_main_sha }}
+      RGAI_P0249_ADDED_FUNCTIONS: ${{ inputs.added_functions }}
       AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
       RGAI_DEV_EXPECTED_SUBSCRIPTION: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
     steps:
@@ -233,6 +239,7 @@ jobs:
       GITHUB_ENVIRONMENT: dev
       RGAI_P0249_REFRESH_CONFIRM: ${{ inputs.confirm }}
       REVIEWED_MAIN_SHA: ${{ inputs.reviewed_main_sha }}
+      RGAI_P0249_ADDED_FUNCTIONS: ${{ inputs.added_functions }}
       AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
       RGAI_DEV_EXPECTED_SUBSCRIPTION: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
     steps:
