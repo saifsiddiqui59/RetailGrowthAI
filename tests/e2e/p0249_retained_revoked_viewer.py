@@ -8,6 +8,7 @@ A cancelled/uncertain run must reconcile the exact fixture membership before
 any further fixture tests; never silently retry a grant.
 """
 import sys
+import time
 from urllib.parse import urlencode
 
 import f4_reusable_dev_campaign as campaign
@@ -17,6 +18,8 @@ import p0249_retained_y1_campaign_parity as parity
 import p0249_y1_api_denials as denials
 
 CONFIRM = "YES-P0249-DEV-VERIFY-REVOKED-VIEWER"
+MEDIA_REVOKE_WINDOW_SECONDS = 90
+MEDIA_REVOKE_POLL_SECONDS = 5
 FIELDS = "shop_id,user_id,role,active,created_at"
 
 
@@ -24,7 +27,7 @@ def require(ok, reason):
     fixtures.require(ok, reason)
 
 
-def verify(subjects, *, consent, report=lambda _: None):
+def verify(subjects, *, consent, report=lambda _: None, sleep=time.sleep):
     require(consent == CONFIRM, "EXPLICIT_REVOKED_VIEWER_CONSENT_REQUIRED")
     tokens = denials.validate_subjects(subjects)
     require([s[2] for s in subjects] == ["a", "b"], "EXACT_FIXTURE_SLOT_ORDER_REQUIRED")
@@ -57,14 +60,30 @@ def verify(subjects, *, consent, report=lambda _: None):
                 "TEMP_VIEWER_RELATION_DRIFT")
         return row
 
-    def denied():
+    def bytes_denied():
+        status, _ = media.storage(viewer, path)
+        return status in (400, 403, 404)
+
+    def denied(*, after_revoke=False):
         require(parity.read_campaign(parity.ORIGINS[1], cid, tokens[1]) == denials.NOT_FOUND,
                 "REVOKED_OR_FOREIGN_CAMPAIGN_VISIBLE")
         require(fixtures.read_shop(viewer, sid) == [], "REVOKED_OR_FOREIGN_SHOP_VISIBLE")
         require(media.metadata(viewer, media.expected_metadata(shop)) == [],
                 "REVOKED_OR_FOREIGN_MEDIA_METADATA_VISIBLE")
-        status, _ = media.storage(viewer, path)
-        require(status in (400, 403, 404), "REVOKED_OR_FOREIGN_MEDIA_BYTES_VISIBLE")
+        if not after_revoke:
+            require(bytes_denied(), "REVOKED_OR_FOREIGN_MEDIA_BYTES_VISIBLE")
+            return
+        # Supabase Smart CDN can keep serving an authenticated object to a
+        # token that was authorized moments ago; invalidation is documented
+        # as taking up to 60 seconds. API, shop and metadata access above are
+        # denied immediately. Bytes must be denied within a bounded window,
+        # and the observed delay is reported, never silently accepted.
+        start = time.monotonic()
+        while not bytes_denied():
+            require(time.monotonic() - start < MEDIA_REVOKE_WINDOW_SECONDS,
+                    "REVOKED_OR_FOREIGN_MEDIA_BYTES_VISIBLE")
+            sleep(MEDIA_REVOKE_POLL_SECONDS)
+        report("P0249_REVOKED_MEDIA_BYTES_DENIED_AFTER_SECONDS=%d" % int(time.monotonic() - start))
 
     require(relation() == [], "PREEXISTING_VIEWER_RELATION_REFUSED")
     denied()
@@ -90,7 +109,7 @@ def verify(subjects, *, consent, report=lambda _: None):
                            data={"active": False}, expected=(200, 204))
         require(relation() == [{**created, "active": False}], "VIEWER_REVOKE_READBACK_FAILED")
         # Keep the same JWT: a refreshed token could hide cached authorization.
-        denied()
+        denied(after_revoke=True)
         require(parity.read_campaign(parity.ORIGINS[1], cid, tokens[0]) == (200, expected),
                 "OWNER_ACCESS_CHANGED")
     finally:
