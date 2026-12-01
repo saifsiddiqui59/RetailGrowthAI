@@ -1,0 +1,64 @@
+name: "RetailGrowthAI #249 Task 6 two-shop E2E and measured Y1 reliability"
+# Manual, DEV-protected, Azure-free. Signs in the two retained synthetic
+# owners, reruns the reviewed Task 3 checks, duplicate POSTs (same job, no new
+# work), two measured signed read windows 240 s apart, and a real expired
+# token check. Creates no campaign, render, poster or credit.
+on:
+  workflow_dispatch:
+    inputs:
+      reviewed_main_sha:
+        description: Exact reviewed current main SHA
+        required: true
+        type: string
+      confirm:
+        description: Type YES-P0249-DEV-TASK6-TWO-SHOP-RELIABILITY
+        required: true
+        type: string
+        default: "NO"
+permissions:
+  contents: read
+concurrency:
+  group: rgai-dev-live-canary
+  cancel-in-progress: false
+jobs:
+  task6:
+    if: >-
+      github.repository == 'saifsiddiqui59/RetailGrowthAI' &&
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      inputs.confirm == 'YES-P0249-DEV-TASK6-TWO-SHOP-RELIABILITY'
+    environment: dev
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      GITHUB_ENVIRONMENT: dev
+      PYTHONPATH: ai-agents/src
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Require exact reviewed main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVIEWED: ${{ inputs.reviewed_main_sha }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_SHA" = "$REVIEWED"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+      - name: Offline runner regressions
+        run: |
+          python3 -m unittest discover -s tests/infra -p 'test_p0249_task6_reliability.py' -v
+          python3 -m unittest discover -s tests/infra -p 'test_p0249_retained_output_acceptance.py'
+      - name: Install FFprobe for private MP4 readback
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg
+      - name: Verify the served DEV frontend uses the Y1 origin (read only)
+        run: python3 scripts/deploy/verify_p0249_swa_origin.py --expected y1
+      - name: Two-shop E2E, duplicates, latency windows and expired token
+        env:
+          RGAI_P0249_TASK6_CONFIRM: ${{ inputs.confirm }}
+          RGAI_REVIEWED_MAIN_SHA: ${{ inputs.reviewed_main_sha }}
+          RGAI_DEV_SERVICE_KEY: ${{ secrets.RETAIL_SUPABASE_SERVICE_ROLE_KEY }}
+          RGAI_DEV_PUBLISHABLE_KEY: sb_publishable_tEqNinZfiLzrAyF4E1pAeQ_vZRvJYjq
+        run: python3 -u tests/e2e/p0249_task6_reliability.py
