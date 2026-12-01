@@ -97,7 +97,7 @@ export function createCampaignApi({ baseUrl, tokenProvider, fetchImpl = fetch,
       if (!response.ok) {
         const errorCode = data?.error
         const friendly = {
-          QUOTA_EXCEEDED: 'This business has reached its current campaign or render limit. Existing drafts are still available.',
+          QUOTA_EXCEEDED: 'This business has reached its current campaign or render limit, or has no AI credits left this period. Existing drafts are still available. The owner can check usage and credits on the Subscription page.',
           SUBSCRIPTION_REQUIRED: 'This business’s trial or subscription has expired or is inactive. Existing drafts remain available.',
         }
         const error = new Error(friendly[errorCode] || errorCode ||
