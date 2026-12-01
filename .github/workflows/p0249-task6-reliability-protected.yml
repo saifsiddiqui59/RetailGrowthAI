@@ -18,7 +18,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: rgai-dev-live-canary
+  group: rgai-p0249-task6-reliability
   cancel-in-progress: false
 jobs:
   task6:
