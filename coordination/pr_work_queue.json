@@ -15,7 +15,7 @@
   "summary": {
     "open_prs": 20,
     "by_feature": {
-      "issue249": 9,
+      "issue249": 10,
       "shared": 2,
       "F5": 1,
       "F7": 1,
@@ -405,6 +405,31 @@
         "owner": "manual-integration-chat-y1-cpu",
         "head_sha": "5fc1367bb8a254ce11b5f00b7c0f0a738a8d37d3",
         "ci_reported": "Mandatory #46596477661 4/4",
+        "next_action": "Source-only merge, exact main CI and protected release",
+        "evidence_status": "worker-reported-unverified",
+        "feature_done": false
+      }
+    },
+    {
+      "pr": 1259,
+      "title": "fix(#249): automatic pinned Supabase CA and safe SQL diagnostics",
+      "feature": "issue249",
+      "head_sha": "e7bfcc7c652694528caa6e1a42a7146adbdc76ea",
+      "base_branch": "main",
+      "work_owner": "manual-integration-chat-y1-cpu",
+      "priority": "P0",
+      "phase": "review",
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1259",
+      "claim": {
+        "owner": "manual-integration-chat-y1-cpu",
+        "head_sha": "e7bfcc7c652694528caa6e1a42a7146adbdc76ea",
+        "claimed_at": "2026-12-01T07:55:32.386Z",
+        "expires_at": "2026-12-01T09:25:32.389Z"
+      },
+      "checkpoint": {
+        "owner": "manual-integration-chat-y1-cpu",
+        "head_sha": "e7bfcc7c652694528caa6e1a42a7146adbdc76ea",
+        "ci_reported": "Mandatory #46599463151 4/4",
         "next_action": "Source-only merge, exact main CI and protected release",
         "evidence_status": "worker-reported-unverified",
         "feature_done": false
