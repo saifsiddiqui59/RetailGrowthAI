@@ -79,7 +79,7 @@ def check_db():
     print("PASS: native credit/intent SQL plus exact settlement-reader query; local fixture only")
     subprocess.run(["psql","-X","-v","ON_ERROR_STOP=1","-h","127.0.0.1",
         "-p","54322","-U","postgres","-d","postgres",
-        "-f",str(ROOT/"tests/security/poster_feature5_motion_status_negative.sql")],
+        "-f",str(ROOT/"tests/security/poster_feature5_status_read_negative.sql")],
         cwd=ROOT,check=True,timeout=120)
     print("PASS: retailer motion status read; owner/viewer/foreign/anon/revoked; local fixture only")
 

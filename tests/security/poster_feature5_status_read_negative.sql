@@ -1,5 +1,8 @@
 -- Disposable SQL acceptance for the retailer-facing F5 motion status read.
 -- Local fixture only: no hosted DB, storage bytes, provider or paid calls.
+-- Named to sort after poster_feature5_native_intents_negative.sql: the shared
+-- security job runs fixtures alphabetically and that fixture applies the
+-- intents candidate unconditionally; this one only applies what is missing.
 \set ON_ERROR_STOP on
 select (:'HOST'='127.0.0.1' and :'PORT'='54322' and :'DBNAME'='postgres') as disposable \gset
 \if :disposable

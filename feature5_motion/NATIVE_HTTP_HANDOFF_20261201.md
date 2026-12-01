@@ -6,7 +6,7 @@ GPU OFF. Nothing here is registered, deployed or visible to pilot users.
 | Piece | File | Default |
 |---|---|---|
 | Retailer status read RPC `public.feature5_motion_jobs(shop, limit)` | `supabase/candidates/feature5_motion_status_20261201.sql` | candidate, not a migration |
-| SQL negative fixture (owner/viewer read, foreign/anon/service_role/revoked denied, no internal fields, limits) | `tests/security/poster_feature5_motion_status_negative.sql` | runs in F5 consolidated CI |
+| SQL negative fixture (owner/viewer read, foreign/anon/service_role/revoked denied, no internal fields, limits) | `tests/security/poster_feature5_status_read_negative.sql` | runs in F5 consolidated CI |
 | HTTP handlers `NativeMotionHttp.submit/status` + `postgrest_status_reader` | `feature5_motion/native_http.py` | `enabled=False` → 503 `premium_motion_disabled` |
 | Browser client + retailer panel | `frontend/src/features/motion/` | renders nothing unless `VITE_FEATURE5_PREMIUM_MOTION_ENABLED=true`; not mounted |
 
