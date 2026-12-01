@@ -64,3 +64,32 @@ test('edited candidate is never approved; uncertain write cannot retry',async()=
   await assert.rejects(()=>adapter.submit_review_request(packet,scope))
   assert.equal(calls.filter(x=>x.includes('feature7_decide_private_review')).length,1)
 })
+test('private source bytes come from the private-media gateway, never Storage directly',async()=>{
+  const calls=[]
+  const adapter=createFeature7ReviewAdapter({enabled:true,supabaseUrl:'https://jeearzffnjbvghwjjjrf.supabase.co',
+    publishableKey:'sb_publishable_fixture_123456789',tokenProvider:async()=>jwt(),review,binding,
+    fetchImpl:async(url,opts)=>{
+      calls.push(url)
+      const u=new URL(url)
+      if(u.pathname==='/functions/v1/private-media'){
+        assert.equal(opts.headers.authorization,'Bearer '+jwt())
+        return new Response(new Uint8Array(100),{headers:{'content-type':'video/mp4','content-length':'100'}})
+      }
+      let result
+      if(u.pathname.endsWith('/feature7_private_reviews'))result=[{id,shop_id:shop,campaign_id:campaign,
+        reviewer_id:actor,canonical_draft_sha256:sha,candidate_sha256:candidate,proposal_sha256:proposalHash,
+        proposal:review.proposal,source_ids:[asset],revision:0,state:'PENDING'}]
+      else if(u.pathname.endsWith('/shop_memberships'))result=[{active:true,role:'OWNER'}]
+      else if(u.pathname.endsWith('/feature7_review_source'))result={review_id:id,shop_id:shop,
+        campaign_id:campaign,actor_id:actor,asset_id:asset,revision:0,canonical_draft_sha256:sha,candidate_sha256:candidate,
+        source_sha256:sha,object_path:shop+'/uploads/'+object+'.mp4',source_bytes:100,
+        rights_revision:1,object_id:object,object_updated_at:'2026-11-30T00:00:00Z'}
+      else throw Error('Unexpected route '+u.pathname)
+      return new Response(JSON.stringify(result))
+    }})
+  // Zero bytes do not hash to the fixture digest, so the load fails closed after the read.
+  await assert.rejects(()=>adapter.load_private_video({...scope,asset_id:asset,source_sha256:sha}),/F7 private bytes changed/)
+  const media=calls.filter(x=>x.includes('/functions/v1/private-media'))
+  assert.deepEqual(media,['https://jeearzffnjbvghwjjjrf.supabase.co/functions/v1/private-media?shop_id='+shop+'&asset_id='+asset])
+  assert.ok(!calls.some(x=>x.includes('/storage/v1/')))
+})

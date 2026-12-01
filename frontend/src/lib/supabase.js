@@ -565,7 +565,7 @@ export function createRetailClient({
     }
     return records
   }
-  // Private image read: both metadata and Storage enforce the retailer JWT/RLS.
+  // Private image read: metadata (RLS) and the private-media gateway enforce the retailer JWT.
   // Do not create public/signed Storage URLs or accept browser-provided object paths.
   async function downloadPrivateImage(shopId, assetId) {
     if (!UUID_V4.test(shopId || '') || !UUID_V4.test(assetId || '')) {
@@ -591,8 +591,11 @@ export function createRetailClient({
           modelPath.test(row.object_path)))) {
       throw new Error('This private uploaded image is not registered or authorized')
     }
-    const endpoint = origin + '/storage/v1/object/authenticated/retailgrowth-media/' +
-      row.object_path.split('/').map(encodeURIComponent).join('/')
+    // Bytes come from the private-media gateway, which re-checks the live
+    // session and ACTIVE membership on every request and is never cached.
+    // Direct Storage reads are not used: the CDN caches their authorization.
+    const endpoint = origin + '/functions/v1/private-media?' +
+      new URLSearchParams({shop_id: shopId, asset_id: assetId})
     const response = await fetchImpl(endpoint, {
       method: 'GET', redirect: 'error', cache: 'no-store',
       headers: {apikey:key, Authorization:'Bearer ' + await accessToken(),

@@ -134,8 +134,9 @@ export function createFeature7ReviewAdapter({enabled=false,supabaseUrl,publishab
     need(assets.has(s.asset_id)&&assets.get(s.asset_id)===s.source_sha256,'F7 foreign asset')
     await row(signal)
     const a=await source(s.asset_id,signal)
-    const blob=await request('/storage/v1/object/authenticated/retailgrowth-media/'+
-      a.object_path.split('/').map(encodeURIComponent).join('/'),{signal,max:a.source_bytes,exact:true})
+    // Private-media gateway: live session + ACTIVE membership on every read, no CDN cache.
+    const blob=await request('/functions/v1/private-media?'+new URLSearchParams({shop_id:scope.shop_id,
+      asset_id:s.asset_id}),{signal,max:a.source_bytes,exact:true})
     const bytes=await blob.arrayBuffer()
     const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('')
     need(hash===a.source_sha256,'F7 private bytes changed')

@@ -263,7 +263,7 @@ test('private registered media is read only on preview through user JWT, never p
       headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*'},
       body:JSON.stringify(u.searchParams.has('id')?[registered]:[registered])})
   })
-  await page.route(HOST+'/storage/v1/object/authenticated/**',route=>{
+  await page.route(u=>u.href.startsWith(HOST+'/functions/v1/private-media?'),route=>{
     privateReads++
     expect(route.request().headers().authorization).toBe('Bearer offline-test-JWT')
     const png=Buffer.alloc(256)
@@ -309,7 +309,7 @@ test('Media Library rejects mixed-tenant media responses rather than silently fi
         shop_id:'a1000000-0000-4000-8000-000000000002',
         created_at:'2026-10-28T11:59:00Z'}])})
   })
-  await page.route(HOST+'/storage/v1/object/authenticated/**',route=>{
+  await page.route(u=>u.href.startsWith(HOST+'/functions/v1/private-media?'),route=>{
     privateReads++;return route.abort()
   })
   await page.setViewportSize({width:320,height:740})
@@ -821,7 +821,7 @@ test('private image close revokes blob and a late Storage response cannot reopen
   const started=new Promise(resolve=>{readStarted=resolve})
   const gate=new Promise(resolve=>{releaseRead=resolve})
   let privateReads=0
-  await page.route(HOST+'/storage/v1/object/authenticated/**',async route=>{
+  await page.route(u=>u.href.startsWith(HOST+'/functions/v1/private-media?'),async route=>{
     privateReads++
     expect(route.request().headers().authorization).toBe('Bearer offline-test-JWT')
     if(hold){readStarted();await gate}
@@ -850,7 +850,7 @@ test('private image close revokes blob and a late Storage response cannot reopen
     await expect(page.getByText('Reading private image with your current session…')).toBeVisible()
     await page.getByRole('button',{name:'Close private preview'}).click()
     const delayedResponse=page.waitForResponse(response=>
-      response.url().includes('/storage/v1/object/authenticated/'))
+      response.url().includes('/functions/v1/private-media?'))
     releaseRead()
     await delayedResponse
     await expect(img).toHaveCount(0)
@@ -880,7 +880,7 @@ test('private preview is revoked if refreshed rights change from UPLOAD to GENER
   })
   const png=Buffer.alloc(256)
   Buffer.from([137,80,78,71,13,10,26,10]).copy(png)
-  await page.route(HOST+'/storage/v1/object/authenticated/**',route=>{
+  await page.route(u=>u.href.startsWith(HOST+'/functions/v1/private-media?'),route=>{
     privateReads++
     expect(route.request().headers().authorization).toBe('Bearer offline-test-JWT')
     return route.fulfill({status:200,body:png,headers:{
@@ -929,7 +929,7 @@ test('private preview revokes its Blob when the current UPLOAD licence changes',
   })
   const png=Buffer.alloc(256)
   Buffer.from([137,80,78,71,13,10,26,10]).copy(png)
-  await page.route(HOST+'/storage/v1/object/authenticated/**',route=>{
+  await page.route(u=>u.href.startsWith(HOST+'/functions/v1/private-media?'),route=>{
     reads++
     expect(route.request().headers().authorization).toBe('Bearer offline-test-JWT')
     return route.fulfill({status:200,body:png,headers:{
