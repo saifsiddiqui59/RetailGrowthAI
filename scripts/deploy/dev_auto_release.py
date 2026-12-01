@@ -204,21 +204,22 @@ def dispatch_and_wait(stage, inputs, sha, *, poll=30, limit=150 * 60):
 def read_history():
     import feature3_dev_candidate_release as f3
     env = f3.pg_environment(os.environ.get("RETAIL_SUPABASE_DB_URL", ""))
-    env["PGOPTIONS"] = READ_ONLY
+    env["PGOPTIONS"] = (env.get("PGOPTIONS", "") + " " + READ_ONLY).strip()
     proc = subprocess.run(["psql", "-X", "-qAt", "-w", "-v", "ON_ERROR_STOP=1", "-c", HISTORY_SQL],
                           text=True, env=env, capture_output=True, timeout=60)
     if proc.returncode:
         import dev_db_connection
         raise RuntimeError("Read-only DEV migration history unavailable: "
                            + dev_db_connection.failure_category(proc.stderr)
-                           + " (check the dev RETAIL_SUPABASE_DB_URL secret)")
+                           + " (dev RETAIL_SUPABASE_ACCESS_TOKEN or RETAIL_SUPABASE_DB_URL)")
     return parse_history(proc.stdout), env
 
 
 def fresh_backup(env):
     import feature3_dev_candidate_release as f3
-    pg_env = {k: v for k, v in env.items() if k != "PGOPTIONS"}
-    pg_env["PGOPTIONS"] = "-c default_transaction_read_only=on"
+    # Same identity as the release (session role postgres when using the access token), read-only.
+    pg_env = dict(env)
+    pg_env["PGOPTIONS"] = pg_env["PGOPTIONS"].replace("-c statement_timeout=15000", "").strip()
     return f3.create_verified_logical_backup(pg_env, {
         "F3_BACKUP_AZURE_SUBSCRIPTION": os.environ.get("AZURE_SUBSCRIPTION_ID", ""),
         "GITHUB_RUN_ID": os.environ.get("GITHUB_RUN_ID", ""),
