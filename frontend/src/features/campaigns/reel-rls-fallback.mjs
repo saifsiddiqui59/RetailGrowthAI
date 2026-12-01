@@ -103,17 +103,18 @@ export function createRenderReadFallback({supabaseOrigin='',publishableKey='',to
         !asset.object_path.endsWith('.mp4') ||
         asset.object_path.split('/').some(part=>part===''||part==='.'||part==='..') ||
         !/^[a-zA-Z0-9_./-]+$/.test(asset.object_path)) throw unavailable()
-    const parts=asset.object_path.split('/').map(encodeURIComponent).join('/')
-    // Supabase Storage SELECT RLS checks the user's actual shop membership.
-    // This is a signing request only, never creates/updates customer media.
-    const signed=await read('POST','/storage/v1/object/sign/'+BUCKET+'/'+parts,
-      token,{expiresIn:60})
-    if (!signed || typeof signed.signedURL!=='string' ||
-        !signed.signedURL.startsWith('/object/sign/'+BUCKET+'/'+asset.object_path+'?token=')) {
+    // The private-media gateway re-checks the live session and ACTIVE membership
+    // and signs with the server key for 60 s. Never sign with the user JWT: the
+    // Storage CDN caches that per-JWT authorization after a revocation.
+    const signed=await read('GET','/functions/v1/private-media?'+new URLSearchParams({
+      shop_id:job.shop_id,asset_id:output,mode:'sign'}),token)
+    const prefix=origin+'/storage/v1/object/sign/'+BUCKET+'/'+
+      asset.object_path.split('/').map(encodeURIComponent).join('/')+'?token='
+    if (!signed || typeof signed.url!=='string' || !signed.url.startsWith(prefix) ||
+        signed.expires_in_seconds!==60) {
       throw unavailable()
     }
-    const url=origin+'/storage/v1'+signed.signedURL
-    const parsed=new URL(url)
+    const parsed=new URL(signed.url)
     if (parsed.origin!==origin ||
         !parsed.pathname.startsWith('/storage/v1/object/sign/'+BUCKET+'/'+job.shop_id+'/') ||
         !parsed.searchParams.has('token')) throw unavailable()

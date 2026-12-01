@@ -877,7 +877,14 @@ def accept_outputs(env, y1_settings, active, *, private_profile=None, handoff_ru
     try:
         prove()
         before = execution_snapshot(sub, image)
-        require(not before, "CPU_PREEXISTING_EXECUTIONS_RECONCILE_ONLY")
+        # The one-shot submission already produced CPU executions. Never
+        # resubmit renders: reconcile them read-only and retry only a cleanly
+        # FAILED poster (Functions-side, no CPU execution).
+        reconcile = bool(before)
+        if reconcile:
+            require(len(before) >= 2 and all(state == "Succeeded" for state, _ in before.values()),
+                    "CPU_PREEXISTING_EXECUTIONS_RECONCILE_ONLY")
+            print("P0249_CPU_PRIOR_EXECUTIONS=SUCCEEDED_RECONCILE_NO_RESUBMIT", flush=True)
         start = datetime.now(timezone.utc)
         # This callback runs only after both signed auth, media, saved PATCH
         # and revoke checks pass. No submission on a failed security check.
@@ -886,11 +893,12 @@ def accept_outputs(env, y1_settings, active, *, private_profile=None, handoff_ru
             "RGAI_P0249_SAVED_WRITE_CONFIRM": "YES-P0249-DEV-VERIFY-SAVED-WRITES",
             "RGAI_P0249_REVOKED_VIEWER_CONFIRM": task3.revoked_viewer.CONFIRM},
             report=lambda line: print(line, flush=True),
-            submit_outputs=lambda subjects, key: output.submit(subjects, key,
+            submit_outputs=lambda subjects, key: (output.reconcile if reconcile else output.submit)(
+                subjects, key,
                 consent=output.CONFIRM, prove=prove, private_profile=private_profile,
                 private_read=lambda sql, params=(): output.private_query(sql, params, env=env)))
         deadline=time.monotonic()+180
-        while True:
+        while not reconcile:
             prove()
             observed=execution_snapshot(sub,image)
             require(all(state in ("Running","Processing","Succeeded") and started>=start
@@ -902,7 +910,11 @@ def accept_outputs(env, y1_settings, active, *, private_profile=None, handoff_ru
         short.idle(env)
         await_job(sub, active)
         prove()
-        print("P0249_CPU_SAME_RUN_EXECUTIONS_AND_PRIVATE_MP4=PASS", flush=True)
+        if reconcile:
+            require(execution_snapshot(sub, image) == before, "CPU_EXECUTION_FAILURE_OR_DRIFT")
+            print("P0249_CPU_RECONCILED_EXECUTIONS_AND_PRIVATE_MP4=PASS", flush=True)
+        else:
+            print("P0249_CPU_SAME_RUN_EXECUTIONS_AND_PRIVATE_MP4=PASS", flush=True)
         # Do not claim full Task4 from only a successful queue: poison and
         # rollback are covered offline, and private poster outbox/credit
         # acceptance must still be separately evidenced before issue closure.

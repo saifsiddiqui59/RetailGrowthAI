@@ -196,7 +196,23 @@ def backup_failure_category(stderr):
     for code in BACKUP_ERROR_CODES:
         if code in text:
             return code
-    return dev_db_connection.failure_category(text)
+    for label, needles in (("CLI_ARGUMENTS", ("unrecognized arguments", "usage: az", "the following arguments are required",
+                                             "cannot be used together", "mutually exclusive")),
+                           ("CONDITION_NOT_MET", ("ConditionNotMet", "condition specified using http conditional header")),
+                           ("BLOB_EXISTS", ("already exists",))):
+        if any(n.lower() in text.lower() for n in needles):
+            return label
+    category = dev_db_connection.failure_category(text)
+    if category != "OTHER":
+        return category
+    # Identifier-shaped tokens only (Azure error codes, exception class names); never free text.
+    found = re.findall(r"(?:ErrorCode|\bcode)[\"']?\s*[:=]\s*[\"']?([A-Za-z][A-Za-z0-9]{2,63})\b", text)
+    found += re.findall(r"\b([A-Z][A-Za-z0-9]{2,60}(?:Error|Exception))\b", text)
+    safe = []
+    for token in found:
+        if token not in safe:
+            safe.append(token)
+    return "OTHER" + ("[" + ",".join(safe[:4]) + "]" if safe else "")
 
 def run_backup_command(args, env, *, capture=False, timeout=120):
     result = subprocess.run(args, env=env, stdout=subprocess.PIPE if capture else subprocess.DEVNULL,
@@ -259,7 +275,7 @@ def create_verified_logical_backup(pg_env, environ):
         blob = "feature3/" + run + "-" + attempt + "-" + digest + ".dump"
         blob_args = ["--container-name",BACKUP_CONTAINER,"--name",blob,*storage]
         run_backup_command(["az","storage","blob","upload",*blob_args,"--file",str(path),
-                            "--overwrite","false","--if-none-match","*","-o","none"],cli_env,timeout=120)
+                            "--overwrite","false","-o","none"],cli_env,timeout=120)
         run_backup_command(["az","storage","blob","download",*blob_args,"--file",str(downloaded),
                             "--overwrite","false","-o","none"],cli_env,timeout=120)
         if downloaded.stat().st_size != size or file_sha256(downloaded) != digest:

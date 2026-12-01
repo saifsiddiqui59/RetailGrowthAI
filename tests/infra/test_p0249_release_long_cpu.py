@@ -188,6 +188,39 @@ class CpuReleaseTests(unittest.TestCase):
                 m.execution_snapshot(SUB,IMAGE.replace("a"*64,"b"*64))
 
 
+    def _accept(self, before, after=None):
+        sys.path[:0]=[str(m.h.ROOT/"tests/e2e"),str(m.h.ROOT/"ai-agents/src")]
+        import p0249_task3_consolidated_readback as task3
+        import p0249_retained_output_acceptance as output
+        active={"properties":{"template":{"containers":[{"image":IMAGE}]}}}
+        snaps=[before, after if after is not None else before]
+        calls={}
+        def run(env, report, submit_outputs):
+            calls["result"]=submit_outputs(["s"],"key")
+        flex={m.OWNER:"555",m.FLAG:"true"}
+        with patch.object(m.h,"settings",return_value=flex), patch.object(m.h,"prove_exact"), \
+             patch.object(m.runtime,"validate_ownership"), patch.object(m,"inventory"), \
+             patch.object(m,"verify_job"), patch.object(m,"arm"), patch.object(m,"check_jobs"), \
+             patch.object(m,"execution_snapshot",side_effect=snaps), patch.object(m.short,"idle"), \
+             patch.object(m,"await_job"), patch.object(task3,"run",side_effect=run), \
+             patch.object(output,"submit",return_value="fresh") as fresh, \
+             patch.object(output,"reconcile",return_value="reconciled") as rec:
+            m.accept_outputs({"AZURE_SUBSCRIPTION_ID":SUB,"GITHUB_SHA":"a"*40},{},active,handoff_run="555")
+        return calls["result"], fresh, rec
+
+    def test_prior_succeeded_executions_reconcile_without_resubmitting(self):
+        from datetime import datetime, timezone
+        t=datetime(2026,12,1,12,44,tzinfo=timezone.utc)
+        prior={"one":("Succeeded",t),"two":("Succeeded",t)}
+        result,fresh,rec=self._accept(prior)
+        self.assertEqual(result,"reconciled")
+        fresh.assert_not_called(); rec.assert_called_once()
+        for bad in ({"one":("Succeeded",t)},{"one":("Succeeded",t),"two":("Failed",t)}):
+            with self.assertRaisesRegex(RuntimeError,"NO_REPLAY"):
+                self._accept(bad)
+        with self.assertRaisesRegex(RuntimeError,"NO_REPLAY"):
+            self._accept(prior,{**prior,"three":("Running",t)})
+
     def test_inventory_reports_all_three_types_and_distinct_missing_ambiguous(self):
         import json
         kind="Microsoft.App/managedEnvironments"

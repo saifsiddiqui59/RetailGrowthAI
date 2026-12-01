@@ -18,6 +18,10 @@ ROOT = Path(__file__).resolve().parents[2]
 SERVICE = ROOT / "azure-functions" / "campaign-api"
 RENDER = ROOT / "video-engine"
 POSTER = ROOT / "poster-engine"
+RUNTIME_POSTER_MODULES = frozenset({"render"})
+# Fonts render.py loads by path; the Functions Linux host has no system fonts.
+RUNTIME_POSTER_FILES = ("fonts/DejaVuSans.ttf", "fonts/DejaVuSans-Bold.ttf",
+                        "fonts/LICENSE-DejaVu.txt")
 AGENTS = ROOT / "ai-agents" / "src" / "ai_agents"
 # Only modules imported by registered Azure Functions, their safe workers and
 # optional source-controlled Feature2 AI routes belong in the small Functions
@@ -279,6 +283,22 @@ def verify_worker_budget(host, lease_sql, renderer_source):
         raise ValueError("FFmpeg subprocess must retain its 780-second hard limit")
 
 
+
+def verify_runtime_poster_imports(entries):
+    """Fail if a packaged poster module imports a sibling that is not packaged."""
+    import ast
+    siblings = {p.stem for p in POSTER.glob("*.py")}
+    for name, data in entries.items():
+        if not name.startswith("poster-engine/"):
+            continue
+        tree = ast.parse(data.decode("utf-8"))
+        used = {a.name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
+        used |= {n.module.split(".")[0] for n in ast.walk(tree)
+                 if isinstance(n, ast.ImportFrom) and n.module and not n.level}
+        missing = (used & siblings) - RUNTIME_POSTER_MODULES
+        if missing:
+            raise ValueError("Packaged poster module imports unpackaged sibling: " + ", ".join(sorted(missing)))
+
 def source_files():
     required = [
         SERVICE / "function_app.py", SERVICE / "render_worker.py",
@@ -292,11 +312,25 @@ def source_files():
         if not path.is_file():
             raise ValueError("Required source missing: " + str(path.relative_to(ROOT)))
     entries = {}
-    for folder in (SERVICE, POSTER):
-        for path in sorted(folder.glob("*.py")):
-            if folder == SERVICE and path.stem in F3_SOURCE_ONLY_MODULES:
-                continue
-            entries[path.relative_to(ROOT).as_posix()] = path.read_bytes()
+    for path in sorted(SERVICE.glob("*.py")):
+        if path.stem in F3_SOURCE_ONLY_MODULES:
+            continue
+        entries[path.relative_to(ROOT).as_posix()] = path.read_bytes()
+    # The Functions runtime loads only poster-engine/render.py (poster_worker
+    # uses spec_from_file_location on that exact file, and render.py imports
+    # no sibling module). Feature3 GPU/model/demo modules run elsewhere and
+    # must not consume the protected 120-member budget.
+    for name in sorted(RUNTIME_POSTER_MODULES):
+        path = POSTER / (name + ".py")
+        if not path.is_file():
+            raise ValueError("Approved Functions poster dependency missing: " + name)
+        entries["poster-engine/" + path.name] = path.read_bytes()
+    verify_runtime_poster_imports(entries)
+    for rel in RUNTIME_POSTER_FILES:
+        path = POSTER / rel
+        if not path.is_file() or path.is_symlink():
+            raise ValueError("Approved Functions poster asset missing: " + rel)
+        entries["poster-engine/" + rel] = path.read_bytes()
     for module in sorted(RUNTIME_VIDEO_MODULES):
         path = RENDER / (module + ".py")
         if not path.is_file():
@@ -367,6 +401,7 @@ def verify_zip(path: Path):
             "ai_agents/schemas.py", "azure-functions/campaign-api/render_worker.py",
             "video-engine/render.py", "poster-engine/render.py",
             "azure-functions/campaign-api/poster_worker.py",
+            *("poster-engine/" + rel for rel in RUNTIME_POSTER_FILES),
             "bin/ffmpeg", "bin/ffprobe",
             "bin/THIRD_PARTY_NOTICES.txt",
         }
