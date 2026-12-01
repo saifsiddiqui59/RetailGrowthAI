@@ -147,6 +147,49 @@ class GPUControls(unittest.TestCase):
         self.lease.assert_not_called()
         self.assertFalse(any("start" in x or "stop" in x for x in self.calls))
 
+    def ghcr(self):
+        image=__import__("feature3_flux_gpu").GHCR_REPOSITORY+"@sha256:"+"c"*64
+        self.data["properties"]["template"]["containers"][0]["image"]=image
+        self.data["properties"]["configuration"]["registries"]=[
+            {"server":"ghcr.io","username":"saifsiddiqui59","passwordSecretRef":"ghcr-pull"}]
+        self.data["properties"]["configuration"]["secrets"]=[{"name":"ghcr-pull"}]
+        self.env["RETAIL_FEATURE3_FLUX_REVIEWED_IMAGE"]=image
+
+    def test_private_ghcr_image_requires_exact_secret_referenced_pull_credential(self):
+        self.ghcr()
+        self.env.pop("RETAIL_FEATURE3_GPU_ENABLED")
+        report=self.invoke("inspect",execute=True)
+        self.assertEqual((report["registry"],report["registry_pull_credential_checked"]),("ghcr.io",True))
+        self.assertEqual(report["result"],"CONFIG_VERIFIED_ONLY")
+        cfg=lambda: self.data["properties"]["configuration"]
+        breaks={
+            "no_registry":lambda: cfg().pop("registries"),
+            "two_ghcr":lambda: cfg()["registries"].append(dict(cfg()["registries"][0])),
+            "identity":lambda: cfg()["registries"][0].update(identity="system"),
+            "inline_or_missing_ref":lambda: cfg()["registries"][0].pop("passwordSecretRef"),
+            "no_user":lambda: cfg()["registries"][0].update(username=" "),
+            "secret_absent":lambda: cfg().update(secrets=[{"name":"other"}]),
+        }
+        for mode,broken in breaks.items():
+            self.setUp(); self.ghcr(); broken()
+            with self.subTest(mode=mode),self.assertRaises(GPUControlDenied):
+                self.invoke(execute=True)
+            self.assertFalse(any(x[1:4]==["containerapp","job","start"] for x in self.calls))
+
+    def test_other_ghcr_package_refused(self):
+        self.ghcr()
+        image="ghcr.io/someone/feature3-comfyui@sha256:"+"c"*64
+        self.data["properties"]["template"]["containers"][0]["image"]=image
+        self.env["RETAIL_FEATURE3_FLUX_REVIEWED_IMAGE"]=image
+        with self.assertRaises(GPUControlDenied):
+            self.invoke("inspect",execute=True)
+
+    def test_ghcr_start_reaches_single_start_after_credential_check(self):
+        self.ghcr()
+        report=self.invoke(execute=True)
+        self.assertEqual(report["result"],"COMMAND_SUBMITTED_NOT_VERIFIED")
+        self.assertEqual(sum(x[1:4]==["containerapp","job","start"] for x in self.calls),1)
+
     def test_wrong_digest_rw_binding_and_overrides_block_start(self):
         for mode in ("wrong_digest","rw","override","overlap","wrong_volume","subpath"):
             self.setUp()
