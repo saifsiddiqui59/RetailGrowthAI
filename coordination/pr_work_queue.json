@@ -352,7 +352,8 @@
         "owner": "manual-f2-f4-task6-20261129",
         "ci": "Mandatory #46584582498 4/4 PASS. OCI #46584582517 built image; runtime import failed GLIBC_2.33 (cryptography wheel). Proposed target-ABI dependency fix not committed due to tool operation block.",
         "next_action": "Use target-runtime compatible dependency installation when authorized editing is available. Coordinate with Y1 #249: existing secret RGAI_GHCR_TOKEN, registry ghcr.io/saifsiddiqui59; Y1 owns retailgrowthai-p0249-cpu-render package and shared Consumption environment. F4 requires distinct image/package and separate render/poison/timer ownership. Y1 #46583919421 config failed; no verified shared environment/handoff. No ZIP, ACR or duplicate provisioning.",
-        "feature_done": false
+        "feature_done": false,
+        "cost_design": "F4 CPU pilot target minReplicas=0,maxReplicas=1, start 1vCPU/2GiB only if measured safe. Shared Azure subscription Consumption free grant 180000 vCPU-s/360000 GiB-s monthly, illustrative Central India active rates $0.000024/vCPU-s and $0.000003/GiB-s. Timer every 2min may defeat scale-to-zero; prove real idle interval and timer/recovery correctness, consider moving recovery to existing approved scheduler or separate bounded scheduled job only after review. No new always-on CPU, ACR, GPU, extra environment or cost activation without hosted validation. GHCR storage and bandwidth currently free; other Azure costs excluded. Pricing references https://azure.microsoft.com/en-in/pricing/details/container-apps/ and https://learn.microsoft.com/azure/container-apps/billing; GHCR https://docs.github.com/en/billing/concepts/product-billing/github-packages."
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1256"
     },
