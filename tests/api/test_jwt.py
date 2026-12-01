@@ -141,7 +141,7 @@ def test_actual_functions_build_api_uses_warm_cache_without_reusing_tenant_state
                     "RETAIL_SUPABASE_PUBLISHABLE_KEY": "public-fixture"}
     state = {"os": SimpleNamespace(environ=environments),
              "cached_supabase_verifier": cache,
-             "TenantStore": lambda *args: object(),
+             "TenantStore": lambda *args, **kwargs: object(),
              "HTTPAPI": lambda verifier, store, *args, **kwargs:
                 SimpleNamespace(verifier=verifier, store=store),
              "AzurePlanningQueue": lambda *args: None,

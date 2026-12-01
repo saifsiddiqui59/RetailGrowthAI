@@ -61,6 +61,42 @@ class MediaTests(unittest.TestCase):
             self.assertEqual(s.call_count, 2)
             self.assertEqual(rpc.call_count, 1)
 
+    def _bearer(self):
+        return {"apikey": m.fixtures.helper.PUBLIC, "Authorization": "Bearer x.y.z"}
+
+    def test_registered_read_goes_through_gateway_never_direct(self):
+        path = m.object_path(SHOP["id"])
+        row = [{"id": ASSET, "shop_id": SHOP["id"], "object_path": path}]
+        with patch.object(m, "metadata", return_value=row), \
+             patch.object(m, "_open", return_value=(200, b"png")) as opened:
+            self.assertEqual(m.storage(self._bearer(), path), (200, b"png"))
+        url = opened.call_args.args[0].full_url
+        self.assertEqual(url, m.fixtures.helper.SUPABASE + "/functions/v1/private-media?shop_id="
+                         + SHOP["id"] + "&asset_id=" + ASSET)
+        self.assertNotIn("/storage/v1/", url)
+
+    def test_unregistered_or_invisible_read_stays_direct(self):
+        path = m.object_path(SHOP["id"])
+        with patch.object(m, "metadata", return_value=[]), \
+             patch.object(m, "_open", return_value=(400, b"")) as opened:
+            self.assertEqual(m.storage(self._bearer(), path), (400, b""))
+        self.assertTrue(opened.call_args.args[0].full_url.endswith(
+            "/storage/v1/object/authenticated/" + m.BUCKET + "/" + path))
+
+    def test_mismatched_row_is_refused(self):
+        path = m.object_path(SHOP["id"])
+        with patch.object(m, "metadata", return_value=[{"id": ASSET, "shop_id": UID, "object_path": path}]), \
+             patch.object(m, "_open") as opened, self.assertRaisesRegex(RuntimeError, "MEDIA_ROW_MISMATCH"):
+            m.storage(self._bearer(), path)
+        opened.assert_not_called()
+
+    def test_upload_post_never_uses_gateway(self):
+        path = m.object_path(SHOP["id"])
+        with patch.object(m, "metadata") as meta, patch.object(m, "_open", return_value=(201, b"")) as opened:
+            m.storage(self._bearer(), path, b"raw")
+        meta.assert_not_called()
+        self.assertIn("/storage/v1/object/" + m.BUCKET + "/", opened.call_args.args[0].full_url)
+
     def test_no_unapproved_execution(self):
         with patch.dict(m.os.environ, {}, clear=True), patch.object(m.fixtures, "preflight") as gate:
             with self.assertRaisesRegex(RuntimeError, "MEDIA_CONFIRM_REQUIRED"):

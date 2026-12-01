@@ -213,9 +213,11 @@ def dispatch_and_wait(stage, inputs, sha, *, poll=30, limit=150 * 60):
 # ---------------------------------------------------------------- database
 def read_history():
     import feature3_dev_candidate_release as f3
+    import dev_db_connection
+    # A stage run that was dispatched in between re-issued the temporary login password.
+    dev_db_connection.reset_login()
     env = f3.pg_environment(os.environ.get("RETAIL_SUPABASE_DB_URL", ""))
     env["PGOPTIONS"] = (env.get("PGOPTIONS", "") + " " + READ_ONLY).strip()
-    import dev_db_connection
     proc = subprocess.run(["psql", "-X", "-qAt", "-w", "-v", "ON_ERROR_STOP=1", "-f", "-"],
                           input=dev_db_connection.session_sql(env) + HISTORY_SQL,
                           text=True, env=env, capture_output=True, timeout=60)

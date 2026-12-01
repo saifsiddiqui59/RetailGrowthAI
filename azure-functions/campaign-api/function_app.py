@@ -37,8 +37,9 @@ def build_api():
     # Queue is only usable if an existing Azure Storage Queue has been configured.
     connection = os.environ.get("RETAIL_STORAGE")
     queue = AzurePlanningQueue(connection) if connection else None
-    store = TenantStore(url, key)
     admin_key = os.environ.get("RETAIL_SUPABASE_SERVICE_ROLE_KEY")
+    # Server-key signing after a fresh JWT/RLS row check (see TenantStore).
+    store = TenantStore(url, key, signing_key=admin_key or None)
     admin = AdminStore(url, admin_key) if admin_key else None
     render_api = (
         RenderAPI(store, admin, AzureRenderQueue(connection), durable_outbox=True)

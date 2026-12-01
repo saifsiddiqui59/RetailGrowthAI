@@ -1,0 +1,84 @@
+name: "RetailGrowthAI #249 Task 7 retire original DEV Flex (owner-authorized)"
+# Owner authorized deleting the original DEV Flex on 2026-12-01 18:05 UTC.
+# Manual only. Requires a successful Task 6 run on main, then: read-only gate,
+# stop Flex (restart on failed Y1 proof), delete the Flex site and its empty
+# FC1 plan, and prove Y1 and the served frontend still work.
+on:
+  workflow_dispatch:
+    inputs:
+      reviewed_main_sha:
+        description: Exact reviewed current main SHA
+        required: true
+        type: string
+      task6_run_id:
+        description: Successful Task 6 run ID on main
+        required: true
+        type: string
+      confirm:
+        description: Type YES-P0249-DEV-RETIRE-FLEX-DELETE
+        required: true
+        type: string
+        default: "NO"
+permissions:
+  contents: read
+concurrency:
+  group: rgai-p0249-y1-five-get-release
+  cancel-in-progress: false
+jobs:
+  retire:
+    if: >-
+      github.repository == 'saifsiddiqui59/RetailGrowthAI' &&
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      inputs.confirm == 'YES-P0249-DEV-RETIRE-FLEX-DELETE'
+    environment: dev
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    env:
+      GITHUB_ENVIRONMENT: dev
+      REVIEWED_MAIN_SHA: ${{ inputs.reviewed_main_sha }}
+      RGAI_P0249_RETIRE_CONFIRM: ${{ inputs.confirm }}
+      AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      RGAI_DEV_EXPECTED_SUBSCRIPTION: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Require exact main and a successful Task 6 run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TASK6: ${{ inputs.task6_run_id }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_SHA" = "$REVIEWED_MAIN_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+          [[ "$TASK6" =~ ^[0-9]{6,20}$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$TASK6" | jq -e '
+            .path == ".github/workflows/p0249-task6-reliability-protected.yml" and
+            .head_branch == "main" and .event == "workflow_dispatch" and
+            .status == "completed" and .conclusion == "success"' >/dev/null
+          echo "P0249_RETIRE_TASK6_RUN=VERIFIED_SUCCESS"
+      - name: Offline regressions
+        run: python3 -m unittest discover -s tests/infra -p 'test_p0249_retire_flex.py' -v
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Served DEV frontend uses Y1 (read only)
+        run: python3 scripts/deploy/verify_p0249_swa_origin.py --expected y1
+      - name: Read-only retirement gate
+        run: python3 -u ops/p0249-y1-cutover/retire_flex.py gate
+      - name: Stop Flex and prove Y1 healthy (restart Flex on failure)
+        run: python3 -u ops/p0249-y1-cutover/retire_flex.py stop
+      - name: Served DEV frontend still uses Y1 with Flex stopped
+        run: python3 scripts/deploy/verify_p0249_swa_origin.py --expected y1
+      - name: Delete Flex site and its empty FC1 plan, prove Y1 healthy
+        run: python3 -u ops/p0249-y1-cutover/retire_flex.py delete
+      - name: End Azure session
+        if: always()
+        run: az logout
