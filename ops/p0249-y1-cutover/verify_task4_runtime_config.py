@@ -70,7 +70,17 @@ def unique_named(items):
     return out
 
 
+def _drop_empty(value):
+    # ARM readback adds empty optional fields (None/""); real values stay exact.
+    if isinstance(value, dict):
+        return {k: _drop_empty(v) for k, v in value.items() if v is not None and v != ""}
+    if isinstance(value, list):
+        return [_drop_empty(v) for v in value]
+    return value
+
+
 def validate_cpu_job(resource, subscription):
+    resource = _drop_empty(resource)
     require(isinstance(resource, dict) and resource.get("name") == JOB
             and isinstance(resource.get("id"), str)
             and resource["id"].lower() == job_id(subscription).lower()
@@ -110,7 +120,9 @@ def validate_cpu_job(resource, subscription):
     secrets = unique_named(config.get("secrets"))
     require(set(secrets) == {"retail-storage", "retail-supabase-service", "retail-ghcr-pull"},
             "CPU_JOB_SECRET_REFERENCES_MISMATCH")
-    require(config.get("registries")==[{"server":"ghcr.io","username":"saifsiddiqui59",
+    registries=[{k:v for k,v in r.items() if v not in (None,"")} if isinstance(r,dict) else r
+                for r in (config.get("registries") or [])]
+    require(registries==[{"server":"ghcr.io","username":"saifsiddiqui59",
             "passwordSecretRef":"retail-ghcr-pull"}], "CPU_JOB_PRIVATE_GHCR_REGISTRY_REQUIRED")
     identity=resource.get("identity") or {}
     require(identity.get("type") in (None,"None") and not identity.get("userAssignedIdentities"),
@@ -123,7 +135,8 @@ def validate_cpu_job(resource, subscription):
     require(isinstance(c.get("image"), str) and
             re.fullmatch(r"ghcr\.io/saifsiddiqui59/retailgrowthai-p0249-cpu-render@sha256:[a-f0-9]{64}", c["image"]),
             "CPU_JOB_IMAGE_NOT_IMMUTABLE")
-    require(c.get("resources") == {"cpu": 1, "memory": "2Gi"},
+    require({k: v for k, v in (c.get("resources") or {}).items() if k != "ephemeralStorage"}
+            == {"cpu": 1, "memory": "2Gi"},
             "CPU_JOB_RESOURCE_BUDGET_MISMATCH")
     require(not c.get("command") and not c.get("args") and not c.get("volumeMounts"),
             "CPU_JOB_ENTRYPOINT_OR_MOUNT_OVERRIDE")

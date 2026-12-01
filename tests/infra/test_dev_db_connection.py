@@ -1,7 +1,11 @@
 """Offline tests for the shared strict DEV Postgres connection parser (no network)."""
 from pathlib import Path
+import io
+import json
+import os
 import sys
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts/ops"))
@@ -64,6 +68,76 @@ class Denials(unittest.TestCase):
         self.assertEqual(c.failure_category("SSL error: certificate verify failed"), "TLS_CERTIFICATE_OR_HANDSHAKE")
         self.assertEqual(c.failure_category("FATAL: Tenant or user not found"), "POOLER_USER")
         self.assertEqual(c.failure_category(None), "OTHER")
+
+
+class FakeResponse(io.BytesIO):
+    def __init__(self, body, url, status=200):
+        super().__init__(json.dumps(body).encode())
+        self.status, self._url = status, url
+
+    def geturl(self):
+        return self._url
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+
+class FakeOpener:
+    def __init__(self, pooler, login):
+        self.pooler, self.login, self.calls = pooler, login, []
+
+    def open(self, req, timeout):
+        self.calls.append((req.get_method(), req.full_url, req.data))
+        body = self.pooler if req.full_url.endswith("/config/database/pooler") else self.login
+        return FakeResponse(body, req.full_url)
+
+
+TOKEN = "sbp_" + "a" * 40
+POOLERS = [{"db_host": POOL, "db_port": 6543, "pool_mode": "transaction"},
+           {"db_host": POOL, "db_port": 5432, "pool_mode": "session"}]
+
+
+class AccessTokenRoute(unittest.TestCase):
+    def setUp(self):
+        c._TOKEN_ENV.clear()
+
+    def test_temporary_login_role_switches_to_postgres_with_pinned_tls(self):
+        opener = FakeOpener(POOLERS, {"role": "cli_login_postgres", "password": "tmp", "ttl_seconds": 300})
+        env = c.token_environment(TOKEN, opener=opener)
+        self.assertEqual((env["PGHOST"], env["PGPORT"], env["PGUSER"], env["PGPASSWORD"]),
+                         (POOL, "5432", "cli_login_postgres." + P, "tmp"))
+        self.assertEqual((env["PGSSLMODE"], env["PGSSLROOTCERT"], env["PGOPTIONS"]),
+                         ("verify-full", str(c.CA_FILE), "-c role=postgres"))
+        self.assertEqual([x[0] for x in opener.calls], ["GET", "POST"])
+        self.assertTrue(all(x[1].startswith(c.API + "/") for x in opener.calls))
+        self.assertEqual(json.loads(opener.calls[1][2]), {"read_only": False})
+        c.token_environment(TOKEN, opener=opener)
+        self.assertEqual(len(opener.calls), 2, "one temporary role per process")
+
+    def test_token_preferred_over_stored_url(self):
+        with mock.patch.dict(os.environ, {"RETAIL_SUPABASE_ACCESS_TOKEN": TOKEN}), \
+                mock.patch.object(c, "token_environment", return_value={"PGUSER": "t"}) as tok:
+            self.assertEqual(c.pg_environment("not a url"), {"PGUSER": "t"})
+            tok.assert_called_once_with(TOKEN)
+        with mock.patch.dict(os.environ, {"RETAIL_SUPABASE_ACCESS_TOKEN": ""}):
+            self.assertEqual(c.pg_environment("postgresql://postgres:x@db." + P + ".supabase.co:5432/postgres")["PGUSER"], "postgres")
+
+    def test_unexpected_api_answers_are_rejected(self):
+        good_login = {"role": "cli_login_postgres", "password": "tmp"}
+        for pooler, login in (
+            ([{"db_host": "evil.example.com"}], good_login),
+            ([{"db_host": POOL}, {"db_host": "aws-1-ap-northeast-1.pooler.supabase.com"}], good_login),
+            (POOLERS, {"role": "Robert'); drop", "password": "x"}),
+            (POOLERS, {"role": "cli_login_postgres", "password": ""}),
+        ):
+            with self.subTest(pooler=pooler, login=login), self.assertRaises(ValueError):
+                c._TOKEN_ENV.clear()
+                c.token_environment(TOKEN, opener=FakeOpener(pooler, login))
+        with self.assertRaises(ValueError):
+            c.token_environment("short")
 
 
 if __name__ == "__main__":

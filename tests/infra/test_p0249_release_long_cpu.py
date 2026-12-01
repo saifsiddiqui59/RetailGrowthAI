@@ -75,6 +75,88 @@ class CpuReleaseTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 m.check_jobs(SUB,expect_target=False)
 
+    def test_arm_readback_empty_fields_and_ephemeral_storage_accepted(self):
+        for active in (False,True):
+            b=body(active)
+            row=observed(b)
+            row["properties"]["configuration"]["registries"][0]["identity"]=""
+            row["properties"]["configuration"]["scheduleTriggerConfig"]=None
+            if not active:
+                row["properties"]["configuration"]["eventTriggerConfig"]=None
+            row["properties"]["template"]["containers"][0]["resources"]["ephemeralStorage"]="4Gi"
+            row["properties"]["template"]["containers"][0]["resources"]["cpu"]=1.0
+            with patch.object(m.runtime,"validate_cpu_job"):
+                m.verify_job(row,b,SUB)
+            bad=copy.deepcopy(row)
+            bad["properties"]["configuration"]["registries"][0]["username"]="someone"
+            with patch("builtins.print") as printed:
+                with self.assertRaisesRegex(RuntimeError,"CPU_JOB_CONFIGURATION_DRIFT"):
+                    m.verify_job(bad,b,SUB)
+            self.assertNotIn("synthetic-pull-token",str(printed.call_args_list))
+            bad=copy.deepcopy(row)
+            bad["properties"]["template"]["containers"][0]["resources"]["memory"]="4Gi"
+            with self.assertRaisesRegex(RuntimeError,"CPU_JOB_RUNTIME_DRIFT"):
+                m.verify_job(bad,b,SUB)
+
+    def test_only_inert_manual_prior_job_is_replaceable(self):
+        inert=observed(body())
+        with patch.object(m,"job_list",return_value=[inert]),patch.object(m,"no_executions") as none:
+            m.check_jobs(SUB,expect_target=False,allow_inert=True)
+            none.assert_called_once()
+            with self.assertRaisesRegex(RuntimeError,"CPU_PRIOR_JOB_RECONCILIATION_REQUIRED"):
+                m.check_jobs(SUB,expect_target=False)
+        active=observed(body(True))
+        with patch.object(m,"job_list",return_value=[active]),patch.object(m,"no_executions"):
+            with self.assertRaisesRegex(RuntimeError,"CPU_PRIOR_JOB_RECONCILIATION_REQUIRED"):
+                m.check_jobs(SUB,expect_target=False,allow_inert=True)
+        with patch.object(m,"job_list",return_value=[inert]), \
+             patch.object(m,"no_executions",side_effect=RuntimeError("CPU_JOB_EXECUTION_PRESENT_OR_UNKNOWN")):
+            with self.assertRaisesRegex(RuntimeError,"CPU_JOB_EXECUTION_PRESENT_OR_UNKNOWN"):
+                m.check_jobs(SUB,expect_target=False,allow_inert=True)
+
+    def _prior(self):
+        prior="46626390925"
+        sha="c"*40
+        old={m.FLAG:"true",m.OWNER:prior,m.BACKUP:"saved",m.short.OWNER:m.SHORT_RUN,
+             "RETAIL_STORAGE":"st","RETAIL_SUPABASE_SERVICE_ROLE_KEY":"k"*40,"RETAIL_SUPABASE_URL":m.SUPABASE}
+        new={m.short.OWNER:m.SHORT_RUN,"RETAIL_STORAGE":"st","RETAIL_SUPABASE_SERVICE_ROLE_KEY":"k"*40,
+             "RETAIL_SUPABASE_URL":m.SUPABASE}
+        meta={"id":int(prior),"path":m.WORKFLOW_PATH,"head_branch":"main","event":"workflow_dispatch",
+              "status":"completed","conclusion":"failure","repository":{"full_name":m.short.REPO},"head_sha":sha}
+        active=m.job_body(ENV,"synthetic-pull-token",IMAGE,"st","k"*40,sha,prior,active=True)
+        env={"AZURE_SUBSCRIPTION_ID":SUB,"GITHUB_RUN_ID":"999","RGAI_DEV_SERVICE_KEY":"k"*40,
+             "RGAI_P0249_CPU_OUTPUT_CONFIRM":"YES-P0249-DEV-SUBMIT-LEGACY-OUTPUTS-ONCE"}
+        return prior,old,new,meta,observed(active),env
+
+    def test_acceptance_only_after_prior_exclusive_handoff_never_replays(self):
+        prior,old,new,meta,live,env=self._prior()
+        with patch.object(m.short,"github_read",return_value=meta), \
+             patch.object(m,"exact_storage_connection",return_value=True), \
+             patch.object(m,"discover",return_value=ENV), patch.object(m,"arm",return_value=live) as arm, \
+             patch.object(m,"verify_secrets"), patch.object(m,"inventory"), \
+             patch.object(m.runtime,"validate_ownership"), patch.object(m.runtime,"validate_cpu_job"), \
+             patch.object(m,"check_jobs"), patch.object(m,"long_settings") as change, \
+             patch.object(m,"accept_outputs") as accept:
+            m.accept_completed_handoff(env,prior,old,new,"synthetic-pull-token",False)
+            change.assert_not_called()
+            self.assertTrue(all(c.args[1:2] in ((),) for c in arm.call_args_list))
+            self.assertEqual(accept.call_args.kwargs["handoff_run"],prior)
+        for mutate in (lambda o,n,mt,l: o.update({m.FLAG:"false"}),
+                       lambda o,n,mt,l: mt.update(path=".github/workflows/other.yml"),
+                       lambda o,n,mt,l: l["tags"].update(handoffRun="1"),
+                       lambda o,n,mt,l: n.update({m.OWNER:prior})):
+            prior,old,new,meta,live,env=self._prior()
+            mutate(old,new,meta,live)
+            with patch.object(m.short,"github_read",return_value=meta), \
+                 patch.object(m,"exact_storage_connection",return_value=True), \
+                 patch.object(m,"discover",return_value=ENV), patch.object(m,"arm",return_value=live), \
+                 patch.object(m,"verify_secrets"), patch.object(m,"inventory"), \
+                 patch.object(m.runtime,"validate_ownership"), patch.object(m.runtime,"validate_cpu_job"), \
+                 patch.object(m,"check_jobs"), patch.object(m,"accept_outputs") as accept:
+                with self.assertRaises(RuntimeError):
+                    m.accept_completed_handoff(env,prior,old,new,"synthetic-pull-token",False)
+                accept.assert_not_called()
+
     def test_no_host_access_without_explicit_confirmation(self):
         with patch.object(m,"verify_receipt") as check,patch.object(m,"arm") as arm:
             with self.assertRaises(RuntimeError):

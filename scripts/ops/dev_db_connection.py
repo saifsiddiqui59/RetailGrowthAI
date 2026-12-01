@@ -15,6 +15,14 @@ accepts for the same secret, and nothing broader:
 TLS is always ``verify-full`` against Supabase's public root CA, committed here
 and pinned by DER SHA-256 (the GitHub runner's system store does not include it).
 Nothing here prints or returns the password except inside the psql environment.
+
+Preferred route (no stored database password): when the existing dev secret
+RETAIL_SUPABASE_ACCESS_TOKEN (the project's Supabase access token, already used
+by the passwordless Supabase CLI workflows and the Y1 read-only path) is
+present, a short-lived login role is requested from the Supabase Management
+API exactly as ``supabase db push --linked`` does, and the session switches to
+``postgres`` so objects keep their normal owner. RETAIL_SUPABASE_DB_URL is used
+only when no access token is configured.
 """
 from __future__ import annotations
 
@@ -23,13 +31,18 @@ import os
 import re
 import ssl
 from pathlib import Path
+import json
 from urllib.parse import quote, unquote, urlsplit
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 PROJECT = "jeearzffnjbvghwjjjrf"
 DIRECT_HOST = "db." + PROJECT + ".supabase.co"
 POOLER_HOST = re.compile(r"aws-[0-9]{1,4}-ap-northeast-1\.pooler\.supabase\.com")
 CA_FILE = Path(__file__).resolve().parent / "certs" / "supabase-prod-ca-2021.crt"
 CA_SHA256 = "807025ad50d4ed219d2c9c7d299c004f824eb00cf7f65afef607d07b72e6cafa"
+API = "https://api.supabase.com/v1/projects/" + PROJECT
+ROLE = re.compile(r"[a-z_][a-z0-9_]{0,62}")
+_TOKEN_ENV = {}
 PLACEHOLDERS = ("password", "changeme", "YOUR-PASSWORD", "[YOUR-PASSWORD]")
 
 
@@ -72,7 +85,59 @@ def ca_file():
     return str(CA_FILE)
 
 
+class _NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def _api(token, method, path, body=None, opener=None):
+    req = Request(API + path, method=method,
+                  data=None if body is None else json.dumps(body).encode(),
+                  headers={"Authorization": "Bearer " + token, "Accept": "application/json",
+                           "Content-Type": "application/json", "User-Agent": "retailgrowthai-dev-release"})
+    try:
+        with (opener or build_opener(_NoRedirect)).open(req, timeout=30) as res:
+            if res.status not in (200, 201) or res.geturl() != req.full_url:
+                raise ValueError("Supabase Management API response rejected")
+            raw = res.read(65537)
+    except ValueError:
+        raise
+    except Exception as exc:
+        code = getattr(exc, "code", None)
+        raise RuntimeError("Supabase Management API " + path + " failed" + (": HTTP " + str(code) if code else "")) from None
+    if len(raw) > 65536:
+        raise ValueError("Supabase Management API response too large")
+    return json.loads(raw)
+
+
+def token_environment(token, opener=None):
+    """Short-lived login role via the project's existing Supabase access token (no stored DB password)."""
+    if not isinstance(token, str) or len(token) < 20 or any(c.isspace() for c in token):
+        raise ValueError("Supabase access token format invalid")
+    if token in _TOKEN_ENV:
+        return dict(_TOKEN_ENV[token])
+    poolers = _api(token, "GET", "/config/database/pooler", opener=opener)
+    hosts = sorted({p.get("db_host") for p in (poolers if isinstance(poolers, list) else [])
+                    if isinstance(p, dict) and isinstance(p.get("db_host"), str) and POOLER_HOST.fullmatch(p["db_host"])})
+    if len(hosts) != 1:
+        raise ValueError("Exactly one ap-northeast-1 session pooler host required")
+    login = _api(token, "POST", "/cli/login-role", {"read_only": False}, opener=opener)
+    role, password = login.get("role"), login.get("password")
+    if not (isinstance(role, str) and ROLE.fullmatch(role) and isinstance(password, str) and password
+            and "\x00" not in password):
+        raise ValueError("Unexpected temporary login role response")
+    env = {k: v for k, v in os.environ.items() if k in ("PATH", "HOME", "LANG", "LC_ALL")}
+    env.update(PGHOST=hosts[0], PGPORT="5432", PGDATABASE="postgres", PGUSER=role + "." + PROJECT,
+               PGPASSWORD=password, PGSSLMODE="verify-full", PGSSLROOTCERT=ca_file(),
+               PGCONNECT_TIMEOUT="15", PGOPTIONS="-c role=postgres")
+    _TOKEN_ENV[token] = env
+    return dict(env)
+
+
 def pg_environment(uri):
+    token = os.environ.get("RETAIL_SUPABASE_ACCESS_TOKEN", "")
+    if token:
+        return token_environment(token)
     host, port, user, password = parse(uri)
     env = {k: v for k, v in os.environ.items() if k in ("PATH", "HOME", "LANG", "LC_ALL")}
     env.update(PGHOST=host, PGPORT=str(port), PGDATABASE="postgres", PGUSER=user,
@@ -88,6 +153,7 @@ def failure_category(stderr):
         ("TLS_CERTIFICATE_OR_HANDSHAKE", ("certificate", "ssl error", "ssl handshake", "ssl syscall")),
         ("AUTHENTICATION", ("password authentication failed", "sasl", "no password supplied")),
         ("POOLER_USER", ("tenant or user not found", "user not found")),
+        ("STARTUP_PARAMETER", ("unsupported startup parameter", "unrecognized configuration parameter")),
         ("NETWORK", ("could not translate host name", "connection refused", "timeout expired",
                      "network is unreachable", "could not connect to server", "connection timed out")),
         ("SQL_PERMISSION", ("permission denied",)),
