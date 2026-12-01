@@ -48,9 +48,7 @@ class Fake:
     def patches(self):
         return [patch.object(m, "settings", self.settings), patch.object(m, "index", self.index),
                 patch.object(m, "write", self.write), patch.object(m, "mutate", self.mutate),
-                patch.object(m, "live_owner_state", return_value={}),
-                patch.object(m, "inspect", return_value={"y1_exact_full_short_worker_index": True}),
-                patch.object(m.guard, "verify"), patch.object(m.guard, "probe")]
+                patch.object(m, "scoped"), patch.object(m.guard, "probe")]
 
 
 def run(fake, fn, *args):
@@ -120,6 +118,32 @@ class RefreshTests(unittest.TestCase):
         run(fake, m.rollback, "777")
         self.assertEqual(fake.writes, [])
 
+    def test_added_functions_mode_accepts_only_main_growth(self):
+        new = sorted(m.EXPECTED_FULL_Y1_INDEX - {"p0249_health"})[0]
+        with patch.dict(m.os.environ, {"RGAI_P0249_ADDED_FUNCTIONS": " " + new + " ,"}):
+            self.assertEqual(m.added_functions(), {new})
+            fake = Fake()
+            fake.names = set(m.EXPECTED_FULL_Y1_INDEX) - {new}
+            run(fake, m.prepare, "777")  # live lacks only the added name
+            fake.names = set(m.EXPECTED_FULL_Y1_INDEX)
+            fake.state[m.POINTER] = NEW
+            run(fake, m.verify, "777", {k: fake.state[k] for k in m.FLAGS})
+        for bad in ("not_a_function", "p0249_health", "render_campaign_reel"):
+            with patch.dict(m.os.environ, {"RGAI_P0249_ADDED_FUNCTIONS": bad}):
+                with self.assertRaisesRegex(RuntimeError, "ADDED_FUNCTIONS_NOT_ON_MAIN"):
+                    m.added_functions()
+
+    def test_worker_state_requires_enabled_short_workers_and_no_long_render(self):
+        names = set(m.EXPECTED_FULL_Y1_INDEX)
+        m.live_owner_state(names, {})
+        with self.assertRaisesRegex(RuntimeError, "LEGACY_LONG"):
+            m.live_owner_state(names | {m.LONG}, {})
+        short = sorted(m.WORKERS - {m.LONG})[0]
+        with self.assertRaisesRegex(RuntimeError, "EIGHT_SHORT"):
+            m.live_owner_state(names, {"AzureWebJobs." + short + ".Disabled": "true"})
+        with self.assertRaisesRegex(RuntimeError, "WORKER_INVENTORY_INCOMPLETE"):
+            m.live_owner_state(names - {short}, {})
+
     def test_workflow_is_manual_protected_and_restores(self):
         text = (ROOT / ".github/workflows/p0249-y1-live-refresh-protected.yml").read_text()
         self.assertIn("workflow_dispatch:", text)
@@ -128,6 +152,8 @@ class RefreshTests(unittest.TestCase):
         self.assertIn("environment: dev", text)
         self.assertIn("refresh_live_package.py rollback", text)
         self.assertIn("group: rgai-p0249-y1-five-get-release", text)
+        self.assertNotIn("len(methods) == 38", text)
+        self.assertIn("RGAI_P0249_ADDED_FUNCTIONS: ${{ inputs.added_functions }}", text)
 
 
 if __name__ == "__main__":
