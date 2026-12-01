@@ -48,7 +48,8 @@ update public.campaigns set status='DRAFT' where id='f7100000-0000-4000-8000-000
 set local role service_role;
 select set_config('request.jwt.claims','{"role":"service_role"}',true);
 do $$
-declare asset uuid; receipt jsonb; generation jsonb; proposal jsonb:='{"shop_id":"f7000000-0000-4000-8000-000000000001","campaign_id":"f7100000-0000-4000-8000-000000000001","source_feature":"feature7","approved":false,"renderable":false}';
+declare asset uuid; receipt jsonb; generation jsonb; proposal jsonb:='{"shop_id":"f7000000-0000-4000-8000-000000000001","campaign_id":"f7100000-0000-4000-8000-000000000001","source_feature":"feature7","approved":false,"renderable":false,"scenes":[{"source_scene_index":0,"duration":15,"animation_preset":"none","transition":"cut","trim_start":5,"mute_source":false}]}';
+ d text:='{"campaign_id":"f7100000-0000-4000-8000-000000000001","duration_seconds":15,"scenes":[],"shop_id":"f7000000-0000-4000-8000-000000000001"}';
 begin
   generation:=public.feature7_read_upload_generation(
     p_shop=>'f7000000-0000-4000-8000-000000000001',
@@ -74,7 +75,9 @@ begin
     p_expected_object_updated_at=>(generation->>'object_updated_at')::timestamptz);
   if asset is null then raise exception 'FAIL: service verified registration'; end if;
   perform set_config('f7.asset',asset::text,true);
-  receipt:=public.feature7_stage_verified_review(p_shop=>'f7000000-0000-4000-8000-000000000001',p_campaign=>'f7100000-0000-4000-8000-000000000001',p_actor=>'f7010000-0000-4000-8000-000000000001',p_draft=>repeat('c',64),p_candidate=>repeat('d',64),p_proposal=>proposal,p_ids=>array[asset]);
+  perform set_config('f7.draft',d,true);
+  perform set_config('f7.draftsha',encode(extensions.digest(convert_to(d,'UTF8'),'sha256'),'hex'),true);
+  receipt:=public.feature7_stage_verified_review(p_shop=>'f7000000-0000-4000-8000-000000000001',p_campaign=>'f7100000-0000-4000-8000-000000000001',p_actor=>'f7010000-0000-4000-8000-000000000001',p_draft=>current_setting('f7.draftsha'),p_candidate=>repeat('d',64),p_proposal=>proposal,p_ids=>array[asset]);
   if receipt is null or receipt->>'state'<>'PENDING' then raise exception 'FAIL: service stage'; end if;
   perform set_config('f7.review',receipt->>'review_id',true);
   perform set_config('f7.digest',receipt->>'proposal_sha256',true);
@@ -83,6 +86,14 @@ begin
   receipt:=public.feature7_stage_verified_review('f7000000-0000-4000-8000-000000000001','f7100000-0000-4000-8000-000000000001','f7010000-0000-4000-8000-000000000001',repeat('c',64),repeat('e',64),proposal,array[asset]);
   if receipt is null then raise exception 'FAIL: second fixture stage'; end if;
   perform set_config('f7.second',receipt->>'review_id',true);
+  -- Server-held F4 draft: exact digest, same tenant/campaign, PENDING only, write-once.
+  if public.feature7_attach_review_draft('f7000000-0000-4000-8000-000000000001',current_setting('f7.review')::uuid,d||' ')
+  or public.feature7_attach_review_draft(gen_random_uuid(),current_setting('f7.review')::uuid,d)
+  or public.feature7_attach_review_draft('f7000000-0000-4000-8000-000000000001',current_setting('f7.second')::uuid,d)
+  then raise exception 'FAIL: mismatched or foreign draft attached'; end if;
+  if not public.feature7_attach_review_draft('f7000000-0000-4000-8000-000000000001',current_setting('f7.review')::uuid,d)
+  or not public.feature7_attach_review_draft('f7000000-0000-4000-8000-000000000001',current_setting('f7.review')::uuid,d)
+  then raise exception 'FAIL: exact draft not attached or replay refused'; end if;
 end $$;
 reset role;
 set local role authenticated;
@@ -114,8 +125,8 @@ insert into retail_private.credit_controls(shop_id,enabled) values('f7000000-000
 insert into retail_private.feature57_controls(shop_id,enabled) values('f7000000-0000-4000-8000-000000000001',true);
 do $credit$
 declare s constant uuid:='f7000000-0000-4000-8000-000000000001'; a constant uuid:='f7010000-0000-4000-8000-000000000001';
- j constant uuid:='f7300000-0000-4000-8000-000000000001'; asset constant uuid:='f7300000-0000-4000-8000-000000000002';
- approval uuid:=current_setting('f7.review')::uuid; token uuid; claim jsonb; path text;
+ j constant uuid:='f7300000-0000-4000-8000-000000000001'; asset uuid;
+ approval uuid:=current_setting('f7.review')::uuid; token uuid; claim jsonb; path text; edit jsonb;
 begin
  if has_function_privilege('authenticated','retail_private.feature7_credit_admit(uuid,uuid,uuid)','EXECUTE')
  or has_function_privilege('service_role','retail_private.feature7_credit_finish_private(uuid,uuid,uuid,uuid,bigint,text)','EXECUTE') then
@@ -135,13 +146,14 @@ begin
  claim:=retail_private.feature7_credit_claim(s,j); token:=(claim->>'attempt_token')::uuid;
  if token is null or retail_private.feature7_credit_claim(s,j) is not null then raise exception 'Claim not fenced'; end if;
  if public.feature7_worker_review(s,j,token)->>'review_id' is distinct from approval::text
- or public.feature7_worker_review(s,j,token)->>'canonical_draft_sha256' is distinct from repeat('c',64)
+ or public.feature7_worker_review(s,j,token)->>'canonical_draft_sha256' is distinct from current_setting('f7.draftsha')
  or public.feature7_worker_review(s,j,gen_random_uuid()) is not null
  or public.feature7_worker_review(gen_random_uuid(),j,token) is not null
  or public.feature7_worker_claim(s,j) is not null then raise exception 'Worker review/claim not fenced'; end if;
  if exists(select 1 from unnest(array['public.feature7_worker_claim(uuid,uuid)','public.feature7_worker_review(uuid,uuid,uuid)',
    'public.feature7_worker_record_dispatch(uuid,uuid,uuid)','public.feature7_worker_finish(uuid,uuid,uuid,uuid,bigint,text)',
-   'public.feature7_worker_finish_error(uuid,uuid,uuid,text,text)']) f
+   'public.feature7_worker_finish_error(uuid,uuid,uuid,text,text)','public.feature7_attach_review_draft(uuid,uuid,text)',
+   'public.feature7_worker_approved_edit(uuid,uuid,uuid)','public.feature7_worker_register_output(uuid,uuid,uuid,bigint,text)']) f
    where not has_function_privilege('service_role',f,'EXECUTE') or has_function_privilege('authenticated',f,'EXECUTE')
    or has_function_privilege('anon',f,'EXECUTE')) then raise exception 'Worker entry point privileges wrong'; end if;
  update retail_private.credit_controls set enabled=false where shop_id=s;
@@ -150,11 +162,31 @@ begin
  if retail_private.feature7_credit_record_dispatch(s,j,gen_random_uuid())
  or not retail_private.feature7_credit_record_dispatch(s,j,token)
  or retail_private.feature7_credit_record_dispatch(s,j,token) then raise exception 'Dispatch not one-shot'; end if;
- if retail_private.feature7_credit_finish_private(s,j,token,asset,2048,repeat('a',64)) then raise exception 'Absent private output accepted'; end if;
+ -- Approved edit for load_approved_edit: same shape as buildFeature4EditHandoff.
+ edit:=public.feature7_worker_approved_edit(s,j,token);
+ if edit is null or edit->>'draft_canonical' is distinct from current_setting('f7.draft')
+ or edit->'edit_plan'<>jsonb_build_object('source_feature','feature7','approved',true,'approval_id',approval::text,'timeline_version','creative_reel_v1')
+ or edit->'approved_edits'<>(edit->'edit_plan')||jsonb_build_object('shop_id',s::text,
+   'campaign_id','f7100000-0000-4000-8000-000000000001','draft_sha256',current_setting('f7.draftsha'),
+   'scenes','[{"source_scene_index":0,"duration":15,"animation_preset":"none","transition":"cut","trim_start":5,"mute_source":false}]'::jsonb)
+ or jsonb_array_length(edit->'media_snapshot')<>1 or edit->'media_snapshot'->0->>'asset_id'<>current_setting('f7.asset')
+ or edit->'media_snapshot'->0->>'mime_type'<>'video/mp4' or edit->'media_snapshot'->0->>'license_name'<>'owned'
+ or public.feature7_worker_approved_edit(s,j,gen_random_uuid()) is not null
+ or public.feature7_worker_approved_edit(gen_random_uuid(),j,token) is not null
+ then raise exception 'Worker approved edit wrong: %',edit; end if;
+ if retail_private.feature7_credit_finish_private(s,j,token,gen_random_uuid(),2048,repeat('a',64)) then raise exception 'Absent private output accepted'; end if;
  path:=s::text||'/renders/'||j::text||'/'||token::text||'.mp4';
+ if public.feature7_worker_register_output(s,j,token,2048,repeat('a',64)) is not null then raise exception 'Absent object registered'; end if;
  insert into storage.objects(bucket_id,name,metadata) values('retailgrowth-media',path,'{"mimetype":"video/mp4","size":2048}');
- insert into public.media_assets(id,shop_id,created_by,storage_bucket,object_path,mime_type,source)
- values(asset,s,a,'retailgrowth-media',path,'video/mp4','GENERATED');
+ if public.feature7_worker_register_output(s,j,token,4096,repeat('a',64)) is not null
+ or public.feature7_worker_register_output(s,j,gen_random_uuid(),2048,repeat('a',64)) is not null
+ or public.feature7_worker_register_output(gen_random_uuid(),j,token,2048,repeat('a',64)) is not null
+ then raise exception 'Mismatched output registered'; end if;
+ asset:=public.feature7_worker_register_output(s,j,token,2048,repeat('a',64));
+ if asset is null or public.feature7_worker_register_output(s,j,token,2048,repeat('a',64)) is distinct from asset
+ or not exists(select 1 from public.media_assets where id=asset and created_by=a and source='GENERATED'
+   and mime_type='video/mp4' and object_path=path and license_name='owned')
+ then raise exception 'Output registration wrong or not idempotent'; end if;
  -- Final-output registry: SQL digest must equal the JS delivery verifier's digest.
  if retail_private.feature7_final_output_evidence('f7000000-0000-4000-8000-000000000001','f7100000-0000-4000-8000-000000000001',
   'f7010000-0000-4000-8000-000000000001','f7500000-0000-4000-8000-000000000001','f7300000-0000-4000-8000-000000000001',

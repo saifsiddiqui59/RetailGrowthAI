@@ -110,6 +110,93 @@ returns jsonb language sql security definer set search_path='' as $wrap$
  select retail_private.feature7_final_output_internal(p_shop,p_campaign,p_actor,p_review,p_job)
 $wrap$;
 
+-- Server-held original F4 storyboard for a review. The exact bytes are F4's
+-- draft_fingerprint serialisation, so its SQL digest IS canonical_draft_sha256.
+create table retail_private.feature7_review_drafts (
+ review_id uuid primary key references public.feature7_private_reviews(id),
+ shop_id uuid not null,
+ draft_canonical text not null check(octet_length(draft_canonical) between 2 and 96000),
+ attached_at timestamptz not null default now()
+);
+alter table retail_private.feature7_review_drafts enable row level security;
+revoke all on retail_private.feature7_review_drafts from public,anon,authenticated,service_role;
+
+create function public.feature7_attach_review_draft(p_shop uuid,p_review uuid,p_draft text)
+returns boolean language plpgsql security definer set search_path='' as $att$
+declare r public.feature7_private_reviews%rowtype; d jsonb; old text;
+begin
+ if (select auth.jwt())->>'role' is distinct from 'service_role' or p_shop is null or p_review is null
+ or p_draft is null or octet_length(p_draft) not between 2 and 96000 then return false; end if;
+ select * into r from public.feature7_private_reviews where id=p_review and shop_id=p_shop for update;
+ if not found or encode(extensions.digest(convert_to(p_draft,'UTF8'),'sha256'),'hex') is distinct from r.canonical_draft_sha256
+ then return false; end if;
+ select draft_canonical into old from retail_private.feature7_review_drafts where review_id=p_review;
+ if found then return old=p_draft; end if;
+ if r.state<>'PENDING' then return false; end if;
+ begin d:=p_draft::jsonb; exception when others then return false; end;
+ if jsonb_typeof(d) is distinct from 'object' or d->>'shop_id' is distinct from p_shop::text
+ or d->>'campaign_id' is distinct from r.campaign_id::text then return false; end if;
+ insert into retail_private.feature7_review_drafts(review_id,shop_id,draft_canonical) values(p_review,p_shop,p_draft);
+ return true;
+end $att$;
+
+-- Worker read of everything load_approved_edit needs, rebuilt from the
+-- persisted human decision (same shape as review_fence.buildFeature4EditHandoff;
+-- approval_id = review id). The media snapshot is rechecked against current
+-- rows by feature7_credit_review. Null unless the attempt is still current.
+create function public.feature7_worker_approved_edit(p_shop uuid,p_job uuid,p_token uuid)
+returns jsonb language plpgsql security definer set search_path='' as $wae$
+declare j retail_private.feature57_jobs%rowtype; r public.feature7_private_reviews%rowtype; d text; plan jsonb;
+begin
+ select * into j from retail_private.feature57_jobs where shop_id=p_shop and id=p_job
+ and operation='intelligent_edit' and status='RUNNING' and attempt_token=p_token
+ and lease_until>clock_timestamp();
+ if not found then return null; end if;
+ r:=retail_private.feature7_credit_review(p_shop,j.approval_id);
+ if r.id is null or retail_private.feature7_credit_binding(p_job,r) is distinct from j.binding_sha256
+ or jsonb_typeof(r.proposal->'scenes') is distinct from 'array' then return null; end if;
+ select draft_canonical into d from retail_private.feature7_review_drafts where review_id=r.id and shop_id=p_shop;
+ if not found or encode(extensions.digest(convert_to(d,'UTF8'),'sha256'),'hex') is distinct from r.canonical_draft_sha256
+ then return null; end if;
+ plan:=jsonb_build_object('source_feature','feature7','approved',true,'approval_id',r.id::text,
+  'timeline_version','creative_reel_v1');
+ return jsonb_build_object('review_id',r.id,'shop_id',r.shop_id,'campaign_id',r.campaign_id,
+  'actor_id',r.reviewer_id,'draft_canonical',d,'edit_plan',plan,
+  'approved_edits',plan||jsonb_build_object('shop_id',r.shop_id::text,'campaign_id',r.campaign_id::text,
+    'draft_sha256',r.canonical_draft_sha256,'scenes',r.proposal->'scenes'),
+  'media_snapshot',(select jsonb_agg(e||jsonb_build_object('mime_type','video/mp4','source','UPLOAD',
+    'storage_bucket','retailgrowth-media','shop_id',r.shop_id) order by e->>'asset_id')
+    from jsonb_array_elements(r.media_snapshot) e));
+end $wae$;
+
+-- Registers the worker's uploaded private render as the job's GENERATED
+-- asset. Fenced on the live attempt and a recorded dispatch; actor from the job.
+create function public.feature7_worker_register_output(
+ p_shop uuid,p_job uuid,p_token uuid,p_bytes bigint,p_sha256 text)
+returns uuid language plpgsql security definer set search_path='' as $reg$
+declare j retail_private.feature57_jobs%rowtype; path text; asset uuid;
+begin
+ if p_bytes is null or p_bytes not between 100 and 52428800 or p_sha256 is null
+ or p_sha256 !~ '^[a-f0-9]{64}$' then return null; end if;
+ select * into j from retail_private.feature57_jobs where shop_id=p_shop and id=p_job
+ and operation='intelligent_edit' and status='RUNNING' and attempt_token=p_token
+ and lease_until>clock_timestamp() for update;
+ if not found or not exists(select 1 from retail_private.feature7_credit_dispatch
+  where job_id=p_job and attempt_token=p_token) then return null; end if;
+ path:=p_shop::text||'/renders/'||p_job::text||'/'||p_token::text||'.mp4';
+ perform 1 from storage.objects o join storage.buckets b on b.id=o.bucket_id
+ where o.bucket_id='retailgrowth-media' and o.name=path and not b.public
+ and o.metadata->>'mimetype'='video/mp4' and o.metadata->>'size'=p_bytes::text for share of o;
+ if not found then return null; end if;
+ select id into asset from public.media_assets where storage_bucket='retailgrowth-media' and object_path=path
+ and shop_id=p_shop and created_by=j.actor_id and mime_type='video/mp4' and source='GENERATED';
+ if found then return asset; end if;
+ insert into public.media_assets(shop_id,created_by,storage_bucket,object_path,mime_type,source,license_name,attribution)
+ values(p_shop,j.actor_id,'retailgrowth-media',path,'video/mp4','GENERATED','owned','RetailGrowthAI Feature7 edit')
+ on conflict(storage_bucket,object_path) do nothing returning id into asset;
+ return asset;
+end $reg$;
+
 -- Service-role worker entry points for the F4 CPU worker (video-engine/feature7/
 -- edit_execution.py). Thin wrappers over the fenced internal routines; the
 -- browser roles can call none of them.
@@ -165,6 +252,8 @@ begin
   if j.actor_id<>uid then return null; end if;
   return jsonb_build_object('job_id',j.id,'status',j.status,'review_id',r.id);
  end if;
+ if not exists(select 1 from retail_private.feature7_review_drafts where review_id=r.id and shop_id=r.shop_id)
+ then return null; end if;
  job:=retail_private.feature7_credit_admit(r.shop_id,r.id,gen_random_uuid());
  if job is null then return null; end if;
  return jsonb_build_object('job_id',job,'status','QUEUED','review_id',r.id);
@@ -188,7 +277,9 @@ revoke all on function retail_private.feature7_final_output_evidence(uuid,uuid,u
  public.feature7_worker_record_dispatch(uuid,uuid,uuid),
  public.feature7_worker_finish(uuid,uuid,uuid,uuid,bigint,text),
  public.feature7_worker_finish_error(uuid,uuid,uuid,text,text),
- public.feature7_request_edit_render(uuid),public.feature7_worker_pending(integer)
+ public.feature7_request_edit_render(uuid),public.feature7_worker_pending(integer),
+ public.feature7_attach_review_draft(uuid,uuid,text),public.feature7_worker_approved_edit(uuid,uuid,uuid),
+ public.feature7_worker_register_output(uuid,uuid,uuid,bigint,text)
  from public,anon,authenticated,service_role;
 grant execute on function public.feature7_request_edit_render(uuid) to authenticated;
 grant execute on function public.feature7_final_output(uuid,uuid,uuid,uuid,uuid),
@@ -196,5 +287,7 @@ grant execute on function public.feature7_final_output(uuid,uuid,uuid,uuid,uuid)
  public.feature7_worker_record_dispatch(uuid,uuid,uuid),
  public.feature7_worker_finish(uuid,uuid,uuid,uuid,bigint,text),
  public.feature7_worker_finish_error(uuid,uuid,uuid,text,text),
- public.feature7_worker_pending(integer) to service_role;
+ public.feature7_worker_pending(integer),public.feature7_attach_review_draft(uuid,uuid,text),
+ public.feature7_worker_approved_edit(uuid,uuid,uuid),
+ public.feature7_worker_register_output(uuid,uuid,uuid,bigint,text) to service_role;
 commit;

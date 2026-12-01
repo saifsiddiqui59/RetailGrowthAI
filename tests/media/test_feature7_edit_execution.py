@@ -165,6 +165,41 @@ class Feature7EditExecutionTests(unittest.TestCase):
             process_feature7_edit("not-a-uuid", JOB, deps=Deps(self.approved))
 
 
+@unittest.skipUnless(shutil.which("node"), "Node required")
+class Feature7PersistedEditMappingTests(unittest.TestCase):
+    """The SQL row (feature7_worker_approved_edit) maps to the same inputs the
+    verified F4 fixture compiles, and the bridge's persisted draft text hashes
+    to canonical_draft_sha256."""
+
+    def test_row_maps_to_compilable_approved_edit(self):
+        import json
+        from edit_execution import approved_edit_from_worker_row
+        from feature4_edit_execution import execute_approved_edit
+        from feature4_review_bridge import build_feature7_review_view
+        from feature7_native_render_acceptance import approved_fixture
+        from test_feature7_feature4_native_review_bridge import video_pair
+        _, trusted, edits = approved_fixture()
+        draft, _ = video_pair()
+        draft["music_asset_id"] = None
+        draft["scenes"][0]["transition"] = "cut"
+        view = build_feature7_review_view(draft, {k: v for k, v in trusted.items()
+                                                  if k not in ("edit_plan", "edit_decision_sha256")})
+        text = view["canonical_draft_text"]
+        self.assertEqual(hashlib.sha256(text.encode()).hexdigest(), view["canonical_draft_sha256"])
+        plan = trusted["edit_plan"]
+        row = {"shop_id": trusted["shop_id"], "draft_canonical": text, "edit_plan": plan,
+               "approved_edits": json.loads(json.dumps(edits))}
+        f4 = {k: v for k, v in trusted.items() if k not in ("edit_plan", "edit_decision_sha256")}
+        loaded = approved_edit_from_worker_row(row, f4, shop_id=trusted["shop_id"])
+        self.assertEqual(loaded["snapshot"]["edit_decision_sha256"], trusted["edit_decision_sha256"])
+        execute_approved_edit(loaded["draft"], loaded["snapshot"], loaded["approved_edits"])
+        for bad in ({**row, "draft_canonical": text.replace("Diwali", "Diwalj")},
+                    {**row, "shop_id": "f7000000-0000-4000-8000-00000000abcd"},
+                    {**row, "edit_plan": {**plan, "approval_id": "other"}}):
+            with self.subTest(), self.assertRaises(Exception):
+                approved_edit_from_worker_row(bad, f4, shop_id=trusted["shop_id"])
+
+
 class Feature7WorkerRpcTests(unittest.TestCase):
     def test_rpc_names_and_strict_booleans(self):
         from edit_execution import Feature7WorkerRpc
@@ -183,6 +218,10 @@ class Feature7WorkerRpcTests(unittest.TestCase):
         self.assertEqual(calls[2][1], ["p_asset", "p_bytes", "p_job", "p_sha256", "p_shop", "p_token"])
         with self.assertRaises(Feature7ExecutionError):
             Feature7WorkerRpc(None)
+        reg = Feature7WorkerRpc(lambda n, b: (calls.append((n, sorted(b))), "not-a-uuid")[1])
+        self.assertIsNone(reg.register_output("s", "j", "t", 200, "f" * 64))
+        self.assertEqual(calls[-1], ("feature7_worker_register_output",
+                                     ["p_bytes", "p_job", "p_sha256", "p_shop", "p_token"]))
 
 
 
