@@ -39,9 +39,30 @@ DIGEST = re.compile(r"sha256:[a-f0-9]{64}")
 require = h.require
 
 
+COMMAND_STEP = re.compile(r"[a-z][a-z-]{0,30}")
+ERROR_CODE = re.compile(r"(?:\(|\"code\"\s*:\s*\")([A-Z][A-Za-z]{2,79})(?:\)|\")")
+
+
+def command_failure_report(args, stderr):
+    """Sanitized failure marker: fixed CLI verbs and provider error codes only.
+
+    Never prints arguments, messages, resource IDs, URLs or credentials.
+    """
+    step = []
+    for item in args[:4] if isinstance(args, (list, tuple)) else ():
+        if not isinstance(item, str) or COMMAND_STEP.fullmatch(item) is None:
+            break
+        step.append(item)
+    codes = sorted(set(ERROR_CODE.findall(stderr if isinstance(stderr, str) else "")))[:6]
+    return ("P0249_CPU_COMMAND_FAILURE=" + json.dumps(
+        {"step": " ".join(step) or "unknown", "codes": codes}, sort_keys=True))
+
+
 def command(args, *, timeout=60, runner=subprocess.run):
     # Do not print subprocess output: Azure responses can contain secrets.
     result = runner(args, capture_output=True, text=True, timeout=timeout, check=False)
+    if result.returncode != 0:
+        print(command_failure_report(args, result.stderr), flush=True)
     require(result.returncode == 0, "CPU_COMMAND_FAILED")
     require(len(result.stdout) <= 2_000_000, "CPU_RESPONSE_TOO_LARGE")
     return result.stdout

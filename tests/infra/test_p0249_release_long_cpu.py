@@ -272,6 +272,24 @@ class CpuReleaseTests(unittest.TestCase):
         self.assertNotIn("synthetic-token",runner.call_args.args[0])
         self.assertEqual(runner.call_args.kwargs["input"],"synthetic-token\n")
 
+    def test_command_failure_marker_is_sanitized(self):
+        err=('ERROR: (AuthorizationFailed) The client \'abc\' with object id \'secret-guid\' '
+             'does not have authorization at /subscriptions/0000/resourceGroups/rg Code: AuthorizationFailed '
+             '{"code": "InvalidTemplateDeployment", "message": "password=hunter2 sig=xyz"}')
+        line=m.command_failure_report(["az","deployment","group","validate","-g","rg-secret",
+                                       "--template-file","/tmp/x.bicep"],err)
+        self.assertEqual(line,'P0249_CPU_COMMAND_FAILURE={"codes": ["AuthorizationFailed", '
+                              '"InvalidTemplateDeployment"], "step": "az deployment group validate"}')
+        for leaked in ("secret-guid","0000","hunter2","xyz","rg-secret","bicep"):
+            self.assertNotIn(leaked,line)
+        self.assertIn('"step": "az rest"',m.command_failure_report(["az","rest","--method","put"],None))
+        self.assertIn('"step": "docker"',m.command_failure_report(["docker","--config","/tmp/a","push"],"x"))
+        runner=Mock(return_value=Mock(returncode=1,stdout="",stderr="(ResourceNotFound) gone"))
+        with patch("builtins.print") as printed:
+            with self.assertRaisesRegex(RuntimeError,"CPU_COMMAND_FAILED"):
+                m.command(["az","group","show"],runner=runner)
+        self.assertIn("ResourceNotFound",printed.call_args.args[0])
+
     def test_ghcr_job_secret_is_not_in_container_env_and_no_acr_identity(self):
         b=body(True)
         cfg=b["properties"]["configuration"]
