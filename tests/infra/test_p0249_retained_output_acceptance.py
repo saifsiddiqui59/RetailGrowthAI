@@ -181,3 +181,37 @@ class OutputAcceptanceTests(unittest.TestCase):
                 m.postgres_readonly(m.PROFILE_SQL,(),uri,runner=runner)
             runner.assert_not_called()
             report.assert_called_once_with("P0249_PRIVATE_DB_FAILURE_CATEGORY=CA_DOWNLOAD_OR_PIN",flush=True)
+
+    def test_management_credential_preferred_without_password_fallback(self):
+        import json
+        from urllib.error import HTTPError
+        env={"RGAI_DEV_READONLY_MANAGEMENT_TOKEN":"synthetic-test-token-only",
+             "RETAIL_SUPABASE_DB_URL":"synthetic-unused-uri"}
+        response=Mock(status=201)
+        response.geturl.return_value=m.MANAGEMENT_URL
+        response.read.return_value=b'[{"job_id":"'+JID.encode()+b'"}]'
+        handle=Mock()
+        handle.__enter__=Mock(return_value=response)
+        handle.__exit__=Mock(return_value=False)
+        with patch.object(m,"postgres_readonly") as pg, \
+             patch.object(m.fixtures.helper.NO_REDIRECT_OPENER,"open",return_value=handle) as op:
+            self.assertEqual(m.private_query(m.OUTBOX_SQL,(JID,),env=env),[{"job_id":JID}])
+            request=op.call_args.args[0]
+            self.assertEqual(request.full_url,m.MANAGEMENT_URL)
+            self.assertEqual(json.loads(request.data),{"query":m.OUTBOX_SQL,"parameters":[JID]})
+            pg.assert_not_called()
+            for status in (401,403,429,500):
+                op.side_effect=HTTPError(m.MANAGEMENT_URL,status,"synthetic-secret",{},None)
+                with patch("builtins.print") as report:
+                    with self.assertRaisesRegex(RuntimeError,"POSTER_PRIVATE_READONLY_UNAVAILABLE"):
+                        m.private_query(m.OUTBOX_SQL,(JID,),env=env)
+                    self.assertNotIn("synthetic-secret",str(report.call_args))
+                pg.assert_not_called()
+            op.reset_mock()
+            with self.assertRaises(RuntimeError):
+                m.private_query("delete from retail_private.poster_outbox",env=env)
+            op.assert_not_called()
+            pg.assert_not_called()
+        with patch.object(m,"postgres_readonly",return_value=[]) as pg:
+            self.assertEqual(m.private_query(m.PROFILE_SQL,env={"RETAIL_SUPABASE_DB_URL":"synthetic-uri"}),[])
+            pg.assert_called_once_with(m.PROFILE_SQL,(),"synthetic-uri")
