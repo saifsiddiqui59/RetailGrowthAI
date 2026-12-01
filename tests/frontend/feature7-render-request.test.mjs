@@ -50,3 +50,29 @@ test('approved review listing is scoped to the user and carries no media',async(
  assert.equal(seen.searchParams.get('select'),'id,campaign_id,decided_at')
  await assert.rejects(()=>listApprovedReviews({shopId:shop,...ctx(async()=>reply([{id:'bad'}]))}),/DENIED/)
 })
+
+test('finished edit link: DB check first, then gateway sign; never user-JWT storage signing',async()=>{
+ const {getFinalOutputLink}=await import('../../frontend/src/features/video/feature7-render-request.mjs')
+ const asset=uid(6),token=uid(7)
+ const row={review_id:review,job_id:job,shop_id:shop,output_asset_id:asset,output_sha256:'a'.repeat(64),output_bytes:2048}
+ const good=DEV+'/storage/v1/object/sign/retailgrowth-media/'+shop+'/renders/'+job+'/'+token+'.mp4?token=x'
+ const make=(r,s)=>{const urls=[];return [urls,async u=>{urls.push(u);return reply(u.includes('/rpc/')?r:s)}]}
+ let [urls,f]=make(row,{url:good,expires_in_seconds:60})
+ const out=await getFinalOutputLink({reviewId:review,...ctx(f)})
+ assert.equal(out.url,good)
+ assert.equal(urls[0],DEV+'/rest/v1/rpc/feature7_my_final_output')
+ assert.equal(new URL(urls[1]).pathname,'/functions/v1/private-media')
+ assert.equal(new URL(urls[1]).searchParams.get('mode'),'sign')
+ ;[urls,f]=make(null,null)
+ assert.equal(await getFinalOutputLink({reviewId:review,...ctx(f)}),null)
+ assert.equal(urls.length,1)
+ const bad=[
+  [{...row,review_id:uid(8)},{url:good,expires_in_seconds:60}],
+  [{...row,output_bytes:'2048'},{url:good,expires_in_seconds:60}],
+  [row,{url:good,expires_in_seconds:3600}],
+  [row,{url:good.replace(job,uid(9)),expires_in_seconds:60}],
+  [row,{url:'https://evil.example/storage/v1/object/sign/retailgrowth-media/'+shop+'/renders/'+job+'/'+token+'.mp4?token=x',expires_in_seconds:60}],
+  [row,{url:good.replace(token+'.mp4',token+'.mp4/../x'),expires_in_seconds:60}],
+ ]
+ for(const [r,s] of bad){[,f]=make(r,s);await assert.rejects(()=>getFinalOutputLink({reviewId:review,...ctx(f)}),/DENIED/)}
+})
