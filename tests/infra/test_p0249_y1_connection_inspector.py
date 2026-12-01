@@ -151,7 +151,7 @@ class ReadonlyY1ConnectionInspection(unittest.TestCase):
                         for n in sorted(tool.ALL_HTTP_FUNCTIONS)]
             return payload
         report = tool.inspect(fake_runner(all_http)[0])
-        self.assertEqual(report["y1_indexed_count"], 39)
+        self.assertEqual(report["y1_indexed_count"], 42)
         self.assertTrue(report["y1_all_original_http_indexed"])
         self.assertTrue(report["y1_exact_http_only_index"])
         self.assertFalse(report["y1_exact_full_short_worker_index"])
@@ -164,7 +164,7 @@ class ReadonlyY1ConnectionInspection(unittest.TestCase):
                         for n in sorted(tool.EXPECTED_FULL_Y1_INDEX)]
             return payload
         report = tool.inspect(fake_runner(full_index)[0])
-        self.assertEqual(report["y1_indexed_count"], 47)
+        self.assertEqual(report["y1_indexed_count"], 50)
         self.assertTrue(report["y1_exact_full_short_worker_index"])
         self.assertTrue(report["y1_any_background_triggers"])
         for only_background in ("feature2_collect_india_trends",

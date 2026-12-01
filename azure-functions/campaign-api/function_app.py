@@ -677,3 +677,80 @@ def create_private_voicestudio_job(req: func.HttpRequest) -> func.HttpResponse:
         json.dumps(result), status_code=code, mimetype="application/json",
         headers=diagnostics.complete(code, result),
     )
+
+
+# Feature 6 social publishing (formerly "Part 2"). Three HTTP routes, each
+# OFF by default: with RETAIL_PART2_SOCIAL_ENABLED unset they return 404
+# before any import, verifier or database call. OAuth and authoring need their
+# own extra switch. No provider call happens from these routes; publishing is
+# a separate worker that is not registered here.
+_SOCIAL_HEADERS = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
+_SOCIAL_NOT_FOUND = '{"error":"NOT_FOUND"}'
+
+
+def _social_enabled(*switches):
+    return all(os.environ.get(name) == "true"
+               for name in ("RETAIL_PART2_SOCIAL_ENABLED",) + switches)
+
+
+def _social_body(req):
+    try:
+        return req.get_json()
+    except ValueError:
+        return None
+
+
+@app.route(route="social/{resource}", methods=["GET"])
+def read_social_workspace(req: func.HttpRequest) -> func.HttpResponse:
+    """Metadata-only RLS reads for the signed-in retailer's own shop."""
+    if not _social_enabled():
+        return func.HttpResponse(_SOCIAL_NOT_FOUND, status_code=404, mimetype="application/json")
+    from social_read_api import SocialReadAPI, SocialReadStore
+    try:
+        origin = os.environ["RETAIL_SUPABASE_URL"]
+        key = os.environ["RETAIL_SUPABASE_PUBLISHABLE_KEY"]
+        api = SocialReadAPI(cached_supabase_verifier(origin), TenantStore(origin, key),
+                            SocialReadStore(origin, key))
+        status, data = api.handle("GET", req.route_params["resource"],
+                                  req.headers.get("Authorization", ""),
+                                  req.params.get("shop_id"))
+    except (KeyError, ValueError):
+        status, data = 503, {"error": "SERVICE_NOT_CONFIGURED"}
+    return func.HttpResponse(json.dumps(data), status_code=status,
+                             mimetype="application/json", headers=_SOCIAL_HEADERS)
+
+
+@app.route(route="social/oauth/{operation}", methods=["POST"])
+def manage_social_oauth(req: func.HttpRequest) -> func.HttpResponse:
+    """Owner-authenticated OAuth start/complete/disconnect.
+
+    No GET callback receives credentials: the SPA strips callback query data
+    and submits a same-session POST. OAuth codes and state are never logged.
+    """
+    if not _social_enabled("RETAIL_PART2_OAUTH_ENABLED"):
+        return func.HttpResponse(_SOCIAL_NOT_FOUND, status_code=404, mimetype="application/json")
+    from social_oauth_http import build_oauth_api
+    try:
+        status, data = build_oauth_api().handle(
+            req.route_params["operation"], req.headers.get("Authorization", ""),
+            _social_body(req))
+    except (KeyError, ValueError, TypeError):
+        status, data = 503, {"error": "SERVICE_NOT_CONFIGURED"}
+    return func.HttpResponse(json.dumps(data), status_code=status, mimetype="application/json",
+                             headers={**_SOCIAL_HEADERS, "Referrer-Policy": "no-referrer"})
+
+
+@app.route(route="social/jobs/{operation}", methods=["POST"])
+def write_social_job(req: func.HttpRequest) -> func.HttpResponse:
+    """POST-only draft/create, revise, reviewed approval or cancel."""
+    if not _social_enabled("RETAIL_PART2_AUTHORING_ENABLED"):
+        return func.HttpResponse(_SOCIAL_NOT_FOUND, status_code=404, mimetype="application/json")
+    from social_jobs_http import build_social_jobs_api
+    try:
+        status, data = build_social_jobs_api().handle(
+            req.route_params["operation"], req.headers.get("Authorization", ""),
+            _social_body(req))
+    except (KeyError, TypeError, ValueError):
+        status, data = 503, {"error": "SERVICE_NOT_CONFIGURED"}
+    return func.HttpResponse(json.dumps(data), status_code=status,
+                             mimetype="application/json", headers=_SOCIAL_HEADERS)

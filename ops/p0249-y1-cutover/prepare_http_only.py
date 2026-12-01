@@ -52,6 +52,8 @@ HTTP = frozenset({
     "review_feature4_creative_plan", "revoke_feature4_creative_plan",
     # Feature2 read-only creative plan (GET, JWT/RLS, flag-gated).
     "read_feature2_creative_plan",
+    # Feature 6 social publishing: three default-OFF routes (404 until enabled).
+    "read_social_workspace", "manage_social_oauth", "write_social_job",
 })
 CORE_HTTP = frozenset({
     "create_campaign", "read_campaign", "save_campaign_day", "create_render",

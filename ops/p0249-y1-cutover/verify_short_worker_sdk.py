@@ -37,7 +37,7 @@ HTTP_NAMES = HTTP | {"p0249_health"}
 
 def validate_metadata(rows):
     expected = HTTP_NAMES | QUEUES.keys() | TIMERS.keys()
-    if not isinstance(rows, list) or len(rows) != 47 or {r["name"] for r in rows} != expected:
+    if not isinstance(rows, list) or len(rows) != len(expected) or {r["name"] for r in rows} != expected:
         raise ValueError("SHORT_WORKER_INDEX_DRIFT")
     for row in rows:
         name, bindings = row["name"], row["bindings"]
