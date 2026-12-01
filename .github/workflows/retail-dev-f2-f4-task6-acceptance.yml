@@ -116,15 +116,26 @@ jobs:
             npm ci --prefix video-engine/hyperframes --no-audit --no-fund
           timeout --signal=TERM --kill-after=10s 180s \
             video-engine/hyperframes/node_modules/.bin/puppeteer browsers install chrome-headless-shell
+                    pinned=mcr.microsoft.com/azure-functions/python@sha256:18950c5360096c1b03337e823988d3707051d735d9337f449aea72451c9cf82e
+          docker pull --platform linux/amd64 "$pinned"
+          deps="$RUNNER_TEMP/f4-oci-python-packages"
+          mkdir -p "$deps"
+          docker run --rm --platform linux/amd64 \
+            --user "$(id -u):$(id -g)" \
+            --entrypoint python3 -e HOME=/tmp \
+            -v "$GITHUB_WORKSPACE/azure-functions/campaign-api/requirements.txt:/tmp/requirements.txt:ro" \
+            -v "$deps:/tmp/packages" \
+            "$pinned" -m pip --isolated install \
+            --ignore-installed --only-binary=:all: \
+            --no-cache-dir --no-compile \
+            --target /tmp/packages \
+            -r /tmp/requirements.txt
           uv python install 3.11
-          uv venv "$RUNNER_TEMP/f4cpu-venv" --python 3.11
-          uv pip install --python "$RUNNER_TEMP/f4cpu-venv/bin/python" \
-            --requirement azure-functions/campaign-api/requirements.txt
-          "$RUNNER_TEMP/f4cpu-venv/bin/python" scripts/deploy/stage_feature4_cpu_container.py \
+          uv run --no-project --python 3.11 python scripts/deploy/stage_feature4_cpu_container.py \
             --destination "$RUNNER_TEMP/f4-oci-context" \
             --node "$(command -v node)" --ffmpeg "$(command -v ffmpeg)" \
             --ffprobe "$(command -v ffprobe)" \
-            --python-packages "$RUNNER_TEMP/f4cpu-venv/lib/python3.11/site-packages" \
+            --python-packages "$deps" \
             --browser-cache "$PUPPETEER_CACHE_DIR"
       - name: Build CPU-only OCI image from exact resolved Functions base
         shell: bash
