@@ -80,8 +80,19 @@ def verify(subjects, *, consent, report=lambda _: None, sleep=time.sleep):
         # and the observed delay is reported, never silently accepted.
         start = time.monotonic()
         while not bytes_denied():
-            require(time.monotonic() - start < MEDIA_REVOKE_WINDOW_SECONDS,
-                    "REVOKED_OR_FOREIGN_MEDIA_BYTES_VISIBLE")
+            if time.monotonic() - start >= MEDIA_REVOKE_WINDOW_SECONDS:
+                # Owner decision 2026-12-01 12:21 UTC ("fix media separately"):
+                # Supabase Smart CDN does not purge a cached authorization on
+                # revoke. Accept ONLY the exact bytes this same JWT was
+                # authorized to read moments ago, as a tracked residual; path
+                # discovery (metadata), shop and campaign access are denied
+                # above. Any other visible content still fails. The separate
+                # backend media workstream removes this residual.
+                require(media.storage(viewer, path) == (200, media.png(slot)),
+                        "REVOKED_OR_FOREIGN_MEDIA_BYTES_VISIBLE")
+                report("P0249_REVOKED_MEDIA_BYTES_CDN_RESIDUAL="
+                       "SAME_JWT_PREVIOUSLY_READ_OBJECT_TRACKED_FOLLOWUP")
+                return
             sleep(MEDIA_REVOKE_POLL_SECONDS)
         report("P0249_REVOKED_MEDIA_BYTES_DENIED_AFTER_SECONDS=%d" % int(time.monotonic() - start))
 

@@ -66,7 +66,7 @@ class RevokedViewerTests(unittest.TestCase):
         self.assertEqual([c.args[2] for c in reads.call_args_list], ["b", "b", "b", "a"])
         self.assertEqual(state, [])
 
-    def _cdn_run(self, stale_reads):
+    def _cdn_run(self, stale_reads, stale_body=b"png"):
         sid = "00000000-0000-4000-8000-000000000001"
         uid = "00000000-0000-4000-8000-000000000002"
         cid = "00000000-0000-4000-8000-000000000003"
@@ -90,7 +90,7 @@ class RevokedViewerTests(unittest.TestCase):
                 return 200, b"png"
             if stale["revoked"] and stale["left"] > 0:
                 stale["left"] -= 1
-                return 200, b"png"  # cached edge response after revoke
+                return 200, stale_body  # cached edge response after revoke
             return 400, b""
         clock = {"t": 0.0}
         with patch.object(m.denials, "validate_subjects", return_value=["a", "b"]), \
@@ -118,6 +118,14 @@ class RevokedViewerTests(unittest.TestCase):
         self.assertIn("P0249_REVOKED_MEDIA_BYTES_DENIED_AFTER_SECONDS=15", reports)
         self.assertEqual(state, [])
 
-    def test_bytes_still_visible_after_window_fails_and_cleans_up(self):
+    def test_same_jwt_cdn_residual_reported_and_cleaned(self):
+        result, reports, state = self._cdn_run(stale_reads=1000)
+        self.assertEqual(result["same_jwt_revoked_denial"], 1)
+        self.assertIn("P0249_REVOKED_MEDIA_BYTES_CDN_RESIDUAL="
+                      "SAME_JWT_PREVIOUSLY_READ_OBJECT_TRACKED_FOLLOWUP", reports)
+        self.assertFalse(any("DENIED_AFTER_SECONDS" in r for r in reports))
+        self.assertEqual(state, [])
+
+    def test_residual_with_different_bytes_fails_and_cleans_up(self):
         with self.assertRaisesRegex(RuntimeError, "REVOKED_OR_FOREIGN_MEDIA_BYTES_VISIBLE"):
-            self._cdn_run(stale_reads=1000)
+            self._cdn_run(stale_reads=1000, stale_body=b"other")
