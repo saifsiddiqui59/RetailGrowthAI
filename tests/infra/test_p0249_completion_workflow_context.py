@@ -181,7 +181,7 @@ class CompletionWorkflowContext(unittest.TestCase):
         config=text.split("  config:\n",1)[1].split("  planner:\n",1)[0]
         self.assertIn("environment: dev",config)
         self.assertIn("packages: write",config)
-        self.assertIn("RGAI_GHCR_PULL_TOKEN: ${{ secrets.RGAI_GHCR_PULL_TOKEN }}",config)
+        self.assertIn("RGAI_GHCR_PULL_TOKEN: ${{ secrets.RGAI_GHCR_TOKEN }}",config)
         self.assertIn("RGAI_GHCR_PUBLISH_TOKEN: ${{ github.token }}",config)
         self.assertNotIn("BASIC-ACR",text)
         template=(ROOT/"infra/azure/p0249-cpu-infrastructure.bicep").read_text()

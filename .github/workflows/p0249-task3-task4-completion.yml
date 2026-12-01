@@ -214,7 +214,7 @@ jobs:
         env:
           RGAI_P0249_CPU_CONFIRM: ${{ inputs.confirm }}
           RGAI_P0249_NEW_INFRA_CONFIRM: ${{ inputs.approve_new_cpu_infra && 'YES-P0249-DEV-CONSUMPTION-CPU-GHCR' || 'NO' }}
-          RGAI_GHCR_PULL_TOKEN: ${{ secrets.RGAI_GHCR_PULL_TOKEN }}
+          RGAI_GHCR_PULL_TOKEN: ${{ secrets.RGAI_GHCR_TOKEN }}
           RGAI_GHCR_PUBLISH_TOKEN: ${{ github.token }}
           RGAI_P0249_CPU_OUTPUT_CONFIRM: YES-P0249-DEV-SUBMIT-LEGACY-OUTPUTS-ONCE
           RGAI_DEV_READONLY_MANAGEMENT_TOKEN: ${{ secrets.RETAIL_SUPABASE_ACCESS_TOKEN }}

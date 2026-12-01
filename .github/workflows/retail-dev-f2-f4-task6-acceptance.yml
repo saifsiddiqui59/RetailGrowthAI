@@ -130,9 +130,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          base=mcr.microsoft.com/azure-functions/python:4-python3.11
-          docker pull --platform linux/amd64 "$base"
-          pinned="$(docker image inspect "$base" --format '{{index .RepoDigests 0}}')"
+          pinned=mcr.microsoft.com/azure-functions/python@sha256:18950c5360096c1b03337e823988d3707051d735d9337f449aea72451c9cf82e
+          docker pull --platform linux/amd64 "$pinned"
+          test "$(docker image inspect "$pinned" --format '{{.Os}}/{{.Architecture}}')" = linux/amd64
           [[ "$pinned" =~ ^mcr\.microsoft\.com/azure-functions/python@sha256:[a-f0-9]{64}$ ]]
           printf '%s\n' "$pinned" > "$RUNNER_TEMP/f4-oci-base.txt"
           docker build --platform linux/amd64 \
