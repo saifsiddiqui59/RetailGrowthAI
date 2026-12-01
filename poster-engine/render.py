@@ -87,12 +87,19 @@ def _asset(manifest, root, asset_id, shop_id, *, allow_test_media=False):
         raise PosterError("Unreadable or unsafe staged image") from exc
 
 
+# Bundled DejaVu Sans (Bitstream Vera license, fonts/LICENSE-DejaVu.txt): the
+# Azure Functions Linux host has no system fonts, so never depend on them.
+FONT_DIR = Path(__file__).resolve().parent / "fonts"
+
+
 def _font(size, bold=False):
     name = "DejaVuSans-Bold.ttf" if bold else "DejaVuSans.ttf"
-    try:
-        return ImageFont.truetype(name, size=size)
-    except OSError as exc:
-        raise PosterError("DejaVu Sans font is required in the render runtime") from exc
+    for candidate in (FONT_DIR / name, name):
+        try:
+            return ImageFont.truetype(str(candidate), size=size)
+        except OSError:
+            continue
+    raise PosterError("DejaVu Sans font is required in the render runtime")
 
 
 def _wrap(draw, text, font, max_width, max_lines=4):
