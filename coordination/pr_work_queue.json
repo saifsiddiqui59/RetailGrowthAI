@@ -13,9 +13,9 @@
     "main_merge": "manual-integration only"
   },
   "summary": {
-    "open_prs": 19,
+    "open_prs": 20,
     "by_feature": {
-      "issue249": 8,
+      "issue249": 9,
       "shared": 2,
       "F5": 1,
       "F7": 1,
@@ -403,6 +403,31 @@
         "head_sha": "ce9cee9448933b7eb5f86035f5f92cdf8d4eb2fa",
         "ci_reported": "Mandatory #46586819973 4/4; HTTP #46586819963 and CPU #46586819840 passed",
         "next_action": "Source review and main CI before protected deployment",
+        "evidence_status": "worker-reported-unverified",
+        "feature_done": false
+      }
+    },
+    {
+      "pr": 1258,
+      "title": "fix(#249): reuse existing DEV database connection normalization",
+      "feature": "issue249",
+      "head_sha": "5fc1367bb8a254ce11b5f00b7c0f0a738a8d37d3",
+      "base_branch": "main",
+      "work_owner": "manual-integration-chat-y1-cpu",
+      "priority": "P0",
+      "phase": "review",
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1258",
+      "claim": {
+        "owner": "manual-integration-chat-y1-cpu",
+        "head_sha": "5fc1367bb8a254ce11b5f00b7c0f0a738a8d37d3",
+        "claimed_at": "2026-12-01T07:20:14.009Z",
+        "expires_at": "2026-12-01T08:50:14.012Z"
+      },
+      "checkpoint": {
+        "owner": "manual-integration-chat-y1-cpu",
+        "head_sha": "5fc1367bb8a254ce11b5f00b7c0f0a738a8d37d3",
+        "ci_reported": "Mandatory #46596477661 4/4",
+        "next_action": "Source-only merge, exact main CI and protected release",
         "evidence_status": "worker-reported-unverified",
         "feature_done": false
       }
