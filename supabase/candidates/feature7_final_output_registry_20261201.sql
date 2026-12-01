@@ -148,6 +148,38 @@ returns boolean language sql security definer set search_path='' as $we$
  select retail_private.feature7_credit_finish_error(p_shop,p_job,p_token,p_outcome,p_evidence)
 $we$;
 
+-- Retailer-side admission: the reviewer of an APPROVED, still-current review
+-- asks for its edit to be rendered. Holds one credit through the existing
+-- coordinator; replay returns the same job. No browser-supplied identity.
+create function public.feature7_request_edit_render(p_review uuid)
+returns jsonb language plpgsql security definer set search_path='' as $req$
+declare uid uuid:=auth.uid(); r public.feature7_private_reviews%rowtype;
+ j retail_private.feature57_jobs%rowtype; job uuid;
+begin
+ if uid is null or p_review is null then return null; end if;
+ select * into r from public.feature7_private_reviews where id=p_review and reviewer_id=uid;
+ if not found then return null; end if;
+ select * into j from retail_private.feature57_jobs where shop_id=r.shop_id
+ and operation='intelligent_edit' and approval_id=r.id;
+ if found then
+  if j.actor_id<>uid then return null; end if;
+  return jsonb_build_object('job_id',j.id,'status',j.status,'review_id',r.id);
+ end if;
+ job:=retail_private.feature7_credit_admit(r.shop_id,r.id,gen_random_uuid());
+ if job is null then return null; end if;
+ return jsonb_build_object('job_id',job,'status','QUEUED','review_id',r.id);
+end $req$;
+
+-- Worker dispatch timer: queued edit jobs to (re)enqueue. Duplicate messages
+-- are harmless because every claim is fenced.
+create function public.feature7_worker_pending(p_limit integer)
+returns jsonb language sql stable security definer set search_path='' as $pend$
+ select coalesce(jsonb_agg(jsonb_build_object('shop_id',q.shop_id,'job_id',q.id) order by q.created_at),'[]'::jsonb)
+ from (select shop_id,id,created_at from retail_private.feature57_jobs
+  where operation='intelligent_edit' and status='QUEUED'
+  order by created_at limit greatest(1,least(coalesce(p_limit,10),50))) q
+$pend$;
+
 revoke all on function retail_private.feature7_final_output_evidence(uuid,uuid,uuid,uuid,uuid,uuid,uuid,uuid,text,text,bigint,text),
  retail_private.feature7_finish_with_output(uuid,uuid,uuid,uuid,bigint,text),
  retail_private.feature7_final_output_internal(uuid,uuid,uuid,uuid,uuid),
@@ -155,11 +187,14 @@ revoke all on function retail_private.feature7_final_output_evidence(uuid,uuid,u
  public.feature7_worker_claim(uuid,uuid),public.feature7_worker_review(uuid,uuid,uuid),
  public.feature7_worker_record_dispatch(uuid,uuid,uuid),
  public.feature7_worker_finish(uuid,uuid,uuid,uuid,bigint,text),
- public.feature7_worker_finish_error(uuid,uuid,uuid,text,text)
+ public.feature7_worker_finish_error(uuid,uuid,uuid,text,text),
+ public.feature7_request_edit_render(uuid),public.feature7_worker_pending(integer)
  from public,anon,authenticated,service_role;
+grant execute on function public.feature7_request_edit_render(uuid) to authenticated;
 grant execute on function public.feature7_final_output(uuid,uuid,uuid,uuid,uuid),
  public.feature7_worker_claim(uuid,uuid),public.feature7_worker_review(uuid,uuid,uuid),
  public.feature7_worker_record_dispatch(uuid,uuid,uuid),
  public.feature7_worker_finish(uuid,uuid,uuid,uuid,bigint,text),
- public.feature7_worker_finish_error(uuid,uuid,uuid,text,text) to service_role;
+ public.feature7_worker_finish_error(uuid,uuid,uuid,text,text),
+ public.feature7_worker_pending(integer) to service_role;
 commit;

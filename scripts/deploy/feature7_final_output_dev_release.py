@@ -34,7 +34,9 @@ READ = "public.feature7_final_output(uuid,uuid,uuid,uuid,uuid)"
 WORKER = ("public.feature7_worker_claim(uuid,uuid)", "public.feature7_worker_review(uuid,uuid,uuid)",
           "public.feature7_worker_record_dispatch(uuid,uuid,uuid)",
           "public.feature7_worker_finish(uuid,uuid,uuid,uuid,bigint,text)",
-          "public.feature7_worker_finish_error(uuid,uuid,uuid,text,text)")
+          "public.feature7_worker_finish_error(uuid,uuid,uuid,text,text)",
+          "public.feature7_worker_pending(integer)")
+REQUEST = "public.feature7_request_edit_render(uuid)"
 CREDIT_FINISH = "retail_private.feature7_credit_finish_private(uuid,uuid,uuid,uuid,bigint,text)"
 
 
@@ -103,6 +105,8 @@ begin
     or not has_function_privilege('service_role','{READ}','EXECUTE')
     or has_function_privilege('anon','{READ}','EXECUTE')
     or has_function_privilege('authenticated','{READ}','EXECUTE')
+    or to_regprocedure('{REQUEST}') is null or not has_function_privilege('authenticated','{REQUEST}','EXECUTE')
+    or has_function_privilege('anon','{REQUEST}','EXECUTE') or has_function_privilege('service_role','{REQUEST}','EXECUTE')
 {worker_acl}
  then raise exception 'F7 final-output ACL mismatch'; end if;
 end $f7o_acl$;
