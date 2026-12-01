@@ -53,7 +53,7 @@ DEV database at baseline: 32 migrations (latest `20261122183402`), 4 users, 4 sh
 
 | Workstream | Code built | Live on DEV | Change since 18:51 | Main gap now |
 |---|---|---|---|---|
-| Y1 / #249 | 86% | 29% (2/7) | **Task 3 + Task 4 completion gate passed for the first time (19:27 IST)**; #1301, #1303 merged; both DEV render jobs succeeded | Tick Tasks 3–4 on #249 with evidence; then Tasks 5–7 |
+| Y1 / #249 | 86% | **71% (5/7, +42)** | **Tasks 3, 4 and 5 done** (run 46661974551, 19:27 IST): auth/media/API acceptance, workers moved, website switched to Y1. #1301, #1303 merged | Task 6 two-shop E2E and Task 7 retire Flex |
 | F1 Dashboard & credits | 100% | 29% | #1302 merged (credit names in limit messages) | Credit tables not on DEV yet |
 | F2 Creative Director | 86% | 43% | — | Real AI activation (#403); no hosted test |
 | F3 Poster Studio | 100% | 29% | #1300 merged; #1304 open (backup upload fix) | F3 acceptance still failing (latest 19:32 IST) |
@@ -63,7 +63,7 @@ DEV database at baseline: 32 migrations (latest `20261122183402`), 4 users, 4 sh
 | F7 Smart editing | 100% | 29% | #1297 merged (render approved edit) | No F7 tables on DEV |
 | Security (cross-feature) | — | — | #1299 still open (on hold) | — |
 | Auto-deploy | 75% | 75% | 2 green runs, 1 failed and 2 cancelled this hour | No real DEV deploy yet; DB still at 32 migrations |
-| **Overall** | **88% (±0)** | **36% (±0)** | 5 PRs merged this hour | |
+| **Overall** | **88% (±0)** | **40% (+4)** | 5 PRs merged this hour | |
 
 DEV database at 19:50 IST: still 32 migrations (latest `20261122183402`), with no credit, F5, F7 or social tables. There are 2 render jobs, both SUCCEEDED.
 
@@ -71,7 +71,7 @@ DEV database at 19:50 IST: still 32 migrations (latest `20261122183402`), with n
 
 | Time (IST) | Code built | Live on DEV | Change in the last hour | By |
 |---|---|---|---|---|
-| 1 Dec 19:50 | 88% | 36% | ±0 on the scale, but Y1 Task 3+4 gate passed for the first time (scored once #249 is ticked). 5 PRs merged. | Claude |
+| 1 Dec 19:50 | 88% | 40% | +0 / +4. Y1 Tasks 3, 4 and 5 done (#249 now 5/7); the DEV website now talks to Y1. 5 PRs merged. | Claude |
 | 1 Dec 18:51 | 88% | 36% | ±0 on the scale. 11 PRs merged; Y1 live package refreshed and first 2 DEV render jobs created; no checkbox ticked yet. | Claude |
 | 1 Dec 17:50 | 88% | 36% | ±0. 7 PRs merged (#1280–#1286). Nothing new live on DEV; the automatic release hasn't reached its release step yet. | Claude |
 | 1 Dec 16:50 | 88% | 36% | +3 / +4. #1277, #1278, #1279 merged; stale drafts #1251 and #1229 closed. Automatic DEV release still failing. | Claude |
