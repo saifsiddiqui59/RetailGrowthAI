@@ -196,6 +196,12 @@ def backup_failure_category(stderr):
     for code in BACKUP_ERROR_CODES:
         if code in text:
             return code
+    for label, needles in (("CLI_ARGUMENTS", ("unrecognized arguments", "usage: az", "the following arguments are required",
+                                             "cannot be used together", "mutually exclusive")),
+                           ("CONDITION_NOT_MET", ("ConditionNotMet", "condition specified using http conditional header")),
+                           ("BLOB_EXISTS", ("already exists",))):
+        if any(n.lower() in text.lower() for n in needles):
+            return label
     return dev_db_connection.failure_category(text)
 
 def run_backup_command(args, env, *, capture=False, timeout=120):
@@ -259,7 +265,7 @@ def create_verified_logical_backup(pg_env, environ):
         blob = "feature3/" + run + "-" + attempt + "-" + digest + ".dump"
         blob_args = ["--container-name",BACKUP_CONTAINER,"--name",blob,*storage]
         run_backup_command(["az","storage","blob","upload",*blob_args,"--file",str(path),
-                            "--overwrite","false","--if-none-match","*","-o","none"],cli_env,timeout=120)
+                            "--overwrite","false","-o","none"],cli_env,timeout=120)
         run_backup_command(["az","storage","blob","download",*blob_args,"--file",str(downloaded),
                             "--overwrite","false","-o","none"],cli_env,timeout=120)
         if downloaded.stat().st_size != size or file_sha256(downloaded) != digest:

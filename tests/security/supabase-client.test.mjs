@@ -318,7 +318,7 @@ test('private registered upload preview fetches binary with caller JWT only and 
     requests.push({url,options})
     if(url.includes('/auth/v1/token')) return json({access_token:'user-access',refresh_token:'user-refresh',expires_in:3600})
     if(url.includes('/rest/v1/media_assets')) return json([row])
-    if(url.includes('/storage/v1/object/authenticated/'))return new Response(bytes,{
+    if(url.includes('/functions/v1/private-media?'))return new Response(bytes,{
       headers:{'Content-Type':'image/png','Content-Length':String(bytes.byteLength)}})
     throw Error('Unexpected '+url)
   })
@@ -327,15 +327,17 @@ test('private registered upload preview fetches binary with caller JWT only and 
   assert.equal(result.blob.type,'image/png')
   assert.equal(result.blob.size,256)
   assert.equal(result.filename,'retailgrowth-image-'+asset.slice(0,8)+'.png')
-  const storageCall=requests.find(x=>x.url.includes('/storage/v1/object/authenticated/'))
+  const storageCall=requests.find(x=>x.url.includes('/functions/v1/private-media?'))
   assert.equal(storageCall.options.headers.Authorization,'Bearer user-access')
-  assert.ok(storageCall.url.endsWith(shop+'/uploads/'+upload+'.png'))
+  // Gateway takes only the registered IDs; the browser never names a Storage path.
+  assert.equal(new URL(storageCall.url).search,'?shop_id='+shop+'&asset_id='+asset)
+  assert.ok(!requests.some(x=>x.url.includes('/storage/v1/object/')))
   assert.equal(storageCall.options.redirect,'error')
   assert.doesNotMatch(storageCall.url,/object\/public|object\/sign/)
   row={...row,shop_id:'dddddddd-dddd-4ddd-8ddd-dddddddddddd'}
-  const before=requests.filter(x=>x.url.includes('/storage/v1/object/authenticated/')).length
+  const before=requests.filter(x=>x.url.includes('/functions/v1/private-media?')).length
   await assert.rejects(()=>api.downloadPrivateImage(shop,asset),/not registered or authorized/)
-  assert.equal(requests.filter(x=>x.url.includes('/storage/v1/object/authenticated/')).length,before)
+  assert.equal(requests.filter(x=>x.url.includes('/functions/v1/private-media?')).length,before)
   row={...row,shop_id:shop}
   bytes=new Uint8Array(256)
   await assert.rejects(()=>api.downloadPrivateImage(shop,asset),/signature is invalid/)

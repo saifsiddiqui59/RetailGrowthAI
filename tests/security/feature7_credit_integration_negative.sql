@@ -125,8 +125,25 @@ begin
  if retail_private.feature7_credit_admit(s,approval,j) is distinct from j
  or retail_private.feature7_credit_admit(s,approval,j) is distinct from j then raise exception 'Admission/replay failed'; end if;
  if (select count(*) from retail_private.credit_reservations where job_id=j and operation='intelligent_edit' and state='RESERVED')<>1 then raise exception 'Credit hold not unique'; end if;
+ if public.feature7_worker_pending(10) <> jsonb_build_array(jsonb_build_object('shop_id',s,'job_id',j))
+ then raise exception 'Queued edit not listed for dispatch: %',public.feature7_worker_pending(10); end if;
+ if has_function_privilege('authenticated','public.feature7_worker_pending(integer)','EXECUTE')
+ or has_function_privilege('anon','public.feature7_request_edit_render(uuid)','EXECUTE')
+ or has_function_privilege('service_role','public.feature7_request_edit_render(uuid)','EXECUTE')
+ or not has_function_privilege('authenticated','public.feature7_request_edit_render(uuid)','EXECUTE')
+ then raise exception 'Edit render request privileges wrong'; end if;
  claim:=retail_private.feature7_credit_claim(s,j); token:=(claim->>'attempt_token')::uuid;
  if token is null or retail_private.feature7_credit_claim(s,j) is not null then raise exception 'Claim not fenced'; end if;
+ if public.feature7_worker_review(s,j,token)->>'review_id' is distinct from approval::text
+ or public.feature7_worker_review(s,j,token)->>'canonical_draft_sha256' is distinct from repeat('c',64)
+ or public.feature7_worker_review(s,j,gen_random_uuid()) is not null
+ or public.feature7_worker_review(gen_random_uuid(),j,token) is not null
+ or public.feature7_worker_claim(s,j) is not null then raise exception 'Worker review/claim not fenced'; end if;
+ if exists(select 1 from unnest(array['public.feature7_worker_claim(uuid,uuid)','public.feature7_worker_review(uuid,uuid,uuid)',
+   'public.feature7_worker_record_dispatch(uuid,uuid,uuid)','public.feature7_worker_finish(uuid,uuid,uuid,uuid,bigint,text)',
+   'public.feature7_worker_finish_error(uuid,uuid,uuid,text,text)']) f
+   where not has_function_privilege('service_role',f,'EXECUTE') or has_function_privilege('authenticated',f,'EXECUTE')
+   or has_function_privilege('anon',f,'EXECUTE')) then raise exception 'Worker entry point privileges wrong'; end if;
  update retail_private.credit_controls set enabled=false where shop_id=s;
  if retail_private.feature7_credit_record_dispatch(s,j,token) then raise exception 'Dispatch during opt-out'; end if;
  update retail_private.credit_controls set enabled=true where shop_id=s;
@@ -158,12 +175,29 @@ begin
  if exists(select 1 from retail_private.feature7_final_outputs) then raise exception 'Denied finish left a registry row'; end if;
  if public.feature7_final_output(s,(select campaign_id from retail_private.feature57_jobs where id=j),a,approval,j) is not null
  then raise exception 'Running job exposed as final output'; end if;
- if not retail_private.feature7_finish_with_output(s,j,token,asset,2048,repeat('a',64)) then raise exception 'F7 private settlement denied'; end if;
+ if not public.feature7_worker_finish(s,j,token,asset,2048,repeat('a',64)) then raise exception 'F7 private settlement denied'; end if;
  if not exists(select 1 from retail_private.credit_reservations where job_id=j and state='CHARGED') then raise exception 'F7 credit not charged'; end if;
  if retail_private.feature7_credit_finish_private(s,j,token,asset,2048,repeat('a',64))
  or retail_private.feature7_finish_with_output(s,j,token,asset,2048,repeat('a',64)) then raise exception 'Stale settlement accepted'; end if;
  perform set_config('f7.job',j::text,true);
 end $credit$;
+set local role authenticated;
+select set_config('request.jwt.claims','{"role":"authenticated","sub":"f7010000-0000-4000-8000-000000000001","is_anonymous":false}',true);
+do $request$ declare receipt jsonb;
+begin
+ receipt:=public.feature7_request_edit_render(current_setting('f7.review')::uuid);
+ if receipt->>'job_id' is distinct from current_setting('f7.job') or receipt->>'status'<>'SUCCEEDED'
+ then raise exception 'Replay did not return the existing job: %',receipt; end if;
+ if public.feature7_request_edit_render(current_setting('f7.second')::uuid) is not null
+ or public.feature7_request_edit_render(gen_random_uuid()) is not null
+ then raise exception 'Unapproved or unknown review admitted'; end if;
+end $request$;
+select set_config('request.jwt.claims','{"role":"authenticated","sub":"f7010000-0000-4000-8000-000000000002","is_anonymous":false}',true);
+do $foreign$ begin
+ if public.feature7_request_edit_render(current_setting('f7.review')::uuid) is not null
+ then raise exception 'Foreign user requested render'; end if;
+end $foreign$;
+reset role;
 do $final$
 declare s constant uuid:='f7000000-0000-4000-8000-000000000001'; a constant uuid:='f7010000-0000-4000-8000-000000000001';
  j uuid:=current_setting('f7.job')::uuid; approval uuid:=current_setting('f7.review')::uuid;

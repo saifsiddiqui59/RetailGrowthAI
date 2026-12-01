@@ -31,6 +31,12 @@ ROW = re.compile(r"[0-9]{14}\|[a-z0-9_]+")
 HISTORY = "select version||'|'||name from supabase_migrations.schema_migrations order by version;"
 FINISH = "retail_private.feature7_finish_with_output(uuid,uuid,uuid,uuid,bigint,text)"
 READ = "public.feature7_final_output(uuid,uuid,uuid,uuid,uuid)"
+WORKER = ("public.feature7_worker_claim(uuid,uuid)", "public.feature7_worker_review(uuid,uuid,uuid)",
+          "public.feature7_worker_record_dispatch(uuid,uuid,uuid)",
+          "public.feature7_worker_finish(uuid,uuid,uuid,uuid,bigint,text)",
+          "public.feature7_worker_finish_error(uuid,uuid,uuid,text,text)",
+          "public.feature7_worker_pending(integer)")
+REQUEST = "public.feature7_request_edit_render(uuid)"
 CREDIT_FINISH = "retail_private.feature7_credit_finish_private(uuid,uuid,uuid,uuid,bigint,text)"
 
 
@@ -84,6 +90,10 @@ begin
  then raise exception 'F7 final-output registry already recorded'; end if;
 end $f7o_history$;
 """
+    worker_acl = "\n".join(
+        f"    or to_regprocedure('{w}') is null or not has_function_privilege('service_role','{w}','EXECUTE')\n"
+        f"    or has_function_privilege('anon','{w}','EXECUTE') or has_function_privilege('authenticated','{w}','EXECUTE')"
+        for w in WORKER)
     post = f"""
 do $f7o_acl$
 begin
@@ -95,6 +105,9 @@ begin
     or not has_function_privilege('service_role','{READ}','EXECUTE')
     or has_function_privilege('anon','{READ}','EXECUTE')
     or has_function_privilege('authenticated','{READ}','EXECUTE')
+    or to_regprocedure('{REQUEST}') is null or not has_function_privilege('authenticated','{REQUEST}','EXECUTE')
+    or has_function_privilege('anon','{REQUEST}','EXECUTE') or has_function_privilege('service_role','{REQUEST}','EXECUTE')
+{worker_acl}
  then raise exception 'F7 final-output ACL mismatch'; end if;
 end $f7o_acl$;
 """

@@ -37,8 +37,9 @@ function service(url) {
   const u=new URL(url)
   if (u.pathname==='/rest/v1/render_jobs') return json(200,[ROW])
   if (u.pathname==='/rest/v1/media_assets') return json(200,[ASSET])
-  if (u.pathname.startsWith('/storage/v1/object/sign/')) {
-    return json(200,{signedURL:'/object/sign/retailgrowth-media/'+PATH+'?token=short-lived'})
+  if (u.pathname==='/functions/v1/private-media') {
+    return json(200,{url:ORIGIN+'/storage/v1/object/sign/retailgrowth-media/'+PATH+'?token=short-lived',
+      expires_in_seconds:60,mime_type:'video/mp4'})
   }
   throw new Error('unexpected mock URL')
 }
@@ -58,7 +59,7 @@ test('Azure twice 503 falls back to RLS GET with same JWT, only for render statu
   assert.ok(seen[2].opts.signal instanceof AbortSignal)
 })
 
-test('503 private download uses RLS job+asset then signs exact tenant object',async()=>{
+test('503 private download uses RLS job+asset then the private-media gateway signs',async()=>{
   const {api,seen}=make(service)
   const response=await api.getDownload(JID)
   assert.equal(response.url,ORIGIN+'/storage/v1/object/sign/retailgrowth-media/'+PATH+'?token=short-lived')
@@ -66,10 +67,13 @@ test('503 private download uses RLS job+asset then signs exact tenant object',as
     '/api/render-jobs/'+JID+'/download',
     '/api/render-jobs/'+JID+'/download',
     '/rest/v1/render_jobs','/rest/v1/media_assets',
-    '/storage/v1/object/sign/retailgrowth-media/'+PATH,
+    '/functions/v1/private-media',
   ])
-  assert.deepEqual(JSON.parse(seen[4].opts.body),{expiresIn:60})
+  // Gateway gets only IDs; it re-checks membership and signs with the server key.
+  assert.equal(new URL(seen[4].url).search,'?shop_id='+SID+'&asset_id='+AID+'&mode=sign')
+  assert.equal(seen[4].opts.method,'GET')
   assert.equal(seen[4].opts.headers.Authorization,'Bearer signed-user-jwt')
+  assert.ok(!seen.some(x=>new URL(x.url).pathname.startsWith('/storage/v1/')))
   assert.equal(seen[4].opts.headers.apikey,KEY)
   assert.equal(seen[4].opts.redirect,'error')
 })
@@ -79,7 +83,7 @@ test('RLS empty list is a private not-found; never sign other tenant output',asy
   const {api}=make((url,opts)=>{
     if (url.startsWith(API)) return json(503,{error:'upstream'})
     if (url.includes('/rest/v1/render_jobs?')) return json(200,[])
-    if (url.includes('/object/sign/')) signer++
+    if (url.includes('/functions/v1/private-media')) signer++
     return json(500,{})
   })
   await assert.rejects(()=>api.getDownload(JID),e=>e.status===404)
@@ -99,7 +103,7 @@ test('foreign asset and wrong bucket cannot be signed',async()=>{
       if (url.startsWith(API)) return json(503,{})
       if (url.includes('/rest/v1/render_jobs?')) return json(200,[ROW])
       if (url.includes('/rest/v1/media_assets?')) return json(200,[modified])
-      if (url.includes('/object/sign/')) signer++
+      if (url.includes('/functions/v1/private-media')) signer++
       return json(500,{})
     })
     await assert.rejects(()=>api.getDownload(JID),e=>e.status===503)
@@ -142,15 +146,18 @@ test('foreign or malformed returned render job cannot be trusted',async()=>{
   await assert.rejects(()=>api.getRenderJob(JID),e=>e.status===503)
 })
 
-test('signer response never accepts modified URL, forged tenant path or no token',async()=>{
-  for (const signedURL of [
-    'https://evil.example.com/storage/v1/object/sign/retailgrowth-media/'+PATH+'?token=spoof',
-    '/object/sign/other-bucket/'+PATH+'?token=spoof',
-    '/object/sign/retailgrowth-media/'+SID+'/renders/'+CID+'/other.mp4?token=spoof',
-    '/object/sign/retailgrowth-media/'+PATH,
+test('signer response never accepts modified URL, forged tenant path, no token or long expiry',async()=>{
+  const good=ORIGIN+'/storage/v1/object/sign/retailgrowth-media/'+PATH+'?token=ok'
+  for (const body of [
+    {url:'https://evil.example.com/storage/v1/object/sign/retailgrowth-media/'+PATH+'?token=spoof',expires_in_seconds:60},
+    {url:ORIGIN+'/storage/v1/object/sign/other-bucket/'+PATH+'?token=spoof',expires_in_seconds:60},
+    {url:ORIGIN+'/storage/v1/object/sign/retailgrowth-media/'+SID+'/renders/'+CID+'/other.mp4?token=spoof',expires_in_seconds:60},
+    {url:ORIGIN+'/storage/v1/object/sign/retailgrowth-media/'+PATH,expires_in_seconds:60},
+    {url:good,expires_in_seconds:3600},
+    {signedURL:'/object/sign/retailgrowth-media/'+PATH+'?token=ok'},
   ]) {
     const {api}=make(url=>{
-      if (url.includes('/storage/v1/object/sign/'))return json(200,{signedURL})
+      if (url.includes('/functions/v1/private-media'))return json(200,body)
       return service(url)
     })
     await assert.rejects(()=>api.getDownload(JID),e=>e.status===503)
