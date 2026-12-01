@@ -7,7 +7,7 @@ can mint a source plan, select arbitrary external media or start GPU/billing.
 """
 import re
 
-from tenant_store import canonical_uuid
+from tenant_store import canonical_uuid, feature4_source_kind
 
 _SHA = re.compile(r"^[0-9a-f]{64}$")
 
@@ -188,9 +188,9 @@ class Feature4CpuRenderAPI:
                     or source.get("storage_bucket") != "retailgrowth-media"
                     or source.get("object_path") != item.get("path")
                     or source.get("mime_type") != item.get("mime")
-                    or source.get("source") != "UPLOAD"
+                    or source.get("source") != item.get("source")
                     or source.get("license_name") != item.get("license")
-                    or str(source.get("license_name") or "").lower() != "owned"):
+                    or feature4_source_kind(source, sid) is None):
                 return 404, {"error": "SOURCE_RIGHTS_REVOKED"}
         asset = self.users.feature4_media(token, sid, row["output_asset_id"])
         if (type(asset) is not dict or asset.get("shop_id") != sid

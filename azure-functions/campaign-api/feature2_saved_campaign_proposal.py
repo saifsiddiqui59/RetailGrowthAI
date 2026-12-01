@@ -12,7 +12,7 @@ import hashlib
 import json
 import re
 
-from tenant_store import canonical_uuid
+from tenant_store import canonical_uuid, feature4_source_kind
 
 
 class CreativeContractError(ValueError):
@@ -67,16 +67,10 @@ def saved_campaign_creative_proposal(campaign, day_id, media):
         if type(row) is not dict or row.get("shop_id") != sid:
             raise CreativeContractError("Mixed-shop media rows")
         aid = uuid(row.get("id"), "private media id")
-        bucket, src, license_name = (row.get("storage_bucket"),
-                                     row.get("source"), row.get("license_name"))
-        path, mime = row.get("object_path"), row.get("mime_type")
-        m = SAFE_SHOP_IMAGE.fullmatch(path or "")
-        if (aid in assets or bucket != "retailgrowth-media" or src != "UPLOAD"
-                or license_name != "owned" or mime not in MIME
-                # Upload registration generates a separate database asset UUID.
-                # Bind the exact RLS-fetched asset row, not its filename UUID.
-                or m is None or m[1] != sid
-                or m[3] != MIME[mime]):
+        # Retailer uploads and Feature 3 CPU poster outputs only. Bind the
+        # exact RLS-fetched asset row, not its filename UUID; SQL review
+        # re-verifies poster provenance against poster_jobs.
+        if aid in assets or feature4_source_kind(row, sid) is None:
             raise CreativeContractError("Source image lacks exact same-shop private owned rights")
         assets[aid] = copy.deepcopy(row)
     start = 0

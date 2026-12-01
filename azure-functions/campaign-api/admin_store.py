@@ -12,7 +12,8 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from uuid import NAMESPACE_URL, uuid5
 
-from tenant_store import StorageUnavailable, SubscriptionDenied, canonical_uuid
+from tenant_store import (FEATURE4_RIGHTS_SOURCE, StorageUnavailable, SubscriptionDenied,
+                          canonical_uuid, feature4_source_kind)
 
 
 DEV_FIXTURE_ORIGIN = "https://jeearzffnjbvghwjjjrf.supabase.co"
@@ -450,7 +451,10 @@ class AdminStore:
             aid = row["id"]
             # UPLOAD/owned is a retailer's current ownership declaration,
             # not proof of external license. Optional attribution/license_url
-            # are not required by the original F2 review contract.
+            # are not required by the original F2 review contract. A F3 CPU
+            # poster output is the shop's own generated still (SQL claim
+            # re-binds it to a SUCCEEDED same-shop poster job).
+            kind = feature4_source_kind(row, sid)
             evidence = (row.get("attribution") or row.get("license_url")
                         or "Retailer-declared ownership of this private upload")
             # Current media rows must match the immutable approval snapshot.
@@ -460,7 +464,7 @@ class AdminStore:
                 "license": row["license_name"]}
                 or row.get("shop_id") != sid
                 or row.get("storage_bucket") != "retailgrowth-media"
-                or row["source"] != "UPLOAD" or row["license_name"] != "owned"
+                or kind is None
                 or not isinstance(evidence, str) or not evidence.strip()):
                 raise StorageUnavailable("original private media rights changed")
             media[aid] = {
@@ -469,7 +473,7 @@ class AdminStore:
                 "storage_bucket": "retailgrowth-media",
                 "object_path": row["object_path"], "mime_type": row["mime_type"],
                 "license_name": "owned", "rights_evidence": evidence[:500],
-                "rights_source": "retailer-owned-upload",
+                "rights_source": FEATURE4_RIGHTS_SOURCE[kind],
             }
         shops = self.request("shops", query={
             "select": "name", "id": "eq." + sid, "limit": "1"})
