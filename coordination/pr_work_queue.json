@@ -342,21 +342,21 @@
       "pr": 1256,
       "title": "feat(F4): migrate CPU worker candidate to OCI/GHCR",
       "feature": "F2-F4",
-      "head_sha": "4b44e55fe72b7952228a76a3b668049fb3c9648c",
+      "head_sha": "a2a1208afdf476df8927f1dfbf34185c6fc2303e",
       "base_branch": "main",
       "work_owner": "manual-f2-f4-task6-20261129",
       "priority": "P0",
       "phase": "test",
       "claim": {
         "owner": "manual-f2-f4-task6-20261129",
-        "head_sha": "4b44e55fe72b7952228a76a3b668049fb3c9648c",
+        "head_sha": "a2a1208afdf476df8927f1dfbf34185c6fc2303e",
         "claimed_at": "2026-12-01T05:39:09.300Z",
         "expires_at": "2026-12-01T07:09:09.300Z"
       },
       "checkpoint": {
         "owner": "manual-f2-f4-task6-20261129",
-        "ci": "Mandatory #46529038985 4/4 PASS; OCI #46529038997 failed apt libasound2t64 no installation candidate, not an application failure.",
-        "next_action": "Repair actual install candidate selection and pin the observed base digest; reconcile main, rerun consolidated CI.",
+        "ci": "Fixed actual OCI apt dependency failure; new exact head CI: 46584582498:queued, 46584582517:in_progress",
+        "next_action": "Check actual image build/index and mandatory tests; protected release and cutover pending.",
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1256"
