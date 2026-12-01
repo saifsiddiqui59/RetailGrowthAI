@@ -69,8 +69,36 @@ def storage(bearer, path, data=None):
     headers = dict(bearer)
     if data is not None:
         headers.update({"Content-Type": "image/png", "x-upsert": "false"})
-    request = Request(fixtures.helper.SUPABASE + prefix + BUCKET + "/" + path,
-                      data=data, headers=headers, method="POST" if data is not None else "GET")
+    url = fixtures.helper.SUPABASE + prefix + BUCKET + "/" + path
+    if data is None:
+        # Registered media is backend-only: browsers can't read it directly
+        # (Smart CDN cached that authorization past a revoke). A row visible
+        # to this JWT under RLS is read through the private-media gateway,
+        # which re-checks the live session and ACTIVE membership every time.
+        # Anything else (unregistered upload, foreign or revoked) stays a
+        # direct read, which Storage RLS must deny or allow on its own.
+        rows = metadata(bearer, {"object_path": path})
+        if rows:
+            require(isinstance(rows[0], dict) and rows[0].get("shop_id") == sid
+                    and rows[0].get("object_path") == path, "MEDIA_ROW_MISMATCH")
+            url = gateway_url(sid, fixtures.canonical(rows[0].get("id")))
+    return _open(Request(url, data=data, headers=headers,
+                         method="POST" if data is not None else "GET"))
+
+
+def gateway_url(shop_id, asset_id):
+    return fixtures.helper.SUPABASE + "/functions/v1/private-media?" + urlencode(
+        {"shop_id": fixtures.canonical(shop_id), "asset_id": fixtures.canonical(asset_id)})
+
+
+def gateway(bearer, shop_id, asset_id):
+    """Exact gateway read with a signed retailer JWT; never a storage path."""
+    require(set(bearer) == {"apikey", "Authorization"} and bearer["apikey"] == fixtures.helper.PUBLIC
+            and bearer["Authorization"].startswith("Bearer "), "SIGNED_RETAILER_REQUIRED")
+    return _open(Request(gateway_url(shop_id, asset_id), headers=dict(bearer), method="GET"))
+
+
+def _open(request):
     try:
         with fixtures.helper.NO_REDIRECT_OPENER.open(request, timeout=25) as response:
             return response.status, response.read(2 * 1024 * 1024)
