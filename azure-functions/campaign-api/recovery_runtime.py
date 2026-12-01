@@ -132,6 +132,26 @@ def reconcile_feature4_cpu(admin, cpu_queue):
     }
 
 
+def feature7_edit_dispatch_enabled(environ):
+    """Always-ready scheduler enqueues approved F7 edit jobs only when ON."""
+    return _strict_flag(environ, "RETAIL_FEATURE7_EDIT_DISPATCH_ENABLED", "false")
+
+
+def feature7_edit_worker_enabled(environ):
+    """The F4 CPU image indexes the F7 edit queue trigger only when ON."""
+    return _strict_flag(environ, "RETAIL_FEATURE7_EDIT_WORKER_ENABLED", "false")
+
+
+def dispatch_feature7_edits(admin, edit_queue, limit=10):
+    """QUEUED F7 edit jobs -> "<shop_id>:<job_id>" messages. Claims are fenced
+    in SQL, so a duplicate message (two recover runs) is harmless."""
+    sent = 0
+    for shop_id, job_id in admin.feature7_pending_edits(limit):
+        edit_queue.enqueue_edit(shop_id, job_id)
+        sent += 1
+    return sent
+
+
 def record_feature4_cpu_poison(admin, raw_body):
     """Persist v2 poison fingerprint before Azure poison queue ACK."""
     if type(raw_body) is not bytes:

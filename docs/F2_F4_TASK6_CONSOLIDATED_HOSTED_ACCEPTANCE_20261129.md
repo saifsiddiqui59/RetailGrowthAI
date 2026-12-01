@@ -66,3 +66,14 @@ Release rule, exactly one dispatcher: set `RETAIL_FEATURE4_CPU_DISPATCH_ENABLED=
 ## 2026-12-01 — Feature 3 posters as Feature 4 reel stills
 
 Security/integration audit finding: F4 accepted only `source='UPLOAD'` stills, so a shop's own Feature 3 posters could never become a reel. Now eligible: `source='GENERATED'`, `image/png`, `license_name='owned'`, path `{shop}/posters/{poster}/{token}.png`, and (in SQL) the exact output of a SUCCEEDED same-shop `poster_jobs` row for that poster. The poster-job binding matters because authenticated users can edit `license_name`, so an unreviewed F3 GPU output relabelled `owned` must not pass. Media inserts and `object_path` changes are already denied to authenticated users. Python pre-checks (`tenant_store.feature4_source_kind`, kept in an existing module because of the 120-member Functions ZIP budget) cover proposal issue, worker bundle load and download recheck. `supabase/candidates/feature4_poster_sources_20261201.sql` adds `retail_private.feature4_source_still_eligible` and replaces only the bodies of `feature4_review_cpu_plan_internal` and `feature4_cpu_authorized`. Signatures, grants and RLS are unchanged, and nothing writes `poster_jobs` (the F1 credit hook depends on its status). `tests/security/feature4_poster_sources_negative.sql` runs in the existing disposable-Postgres F2-F4 workflow. Hosted DEV apply is a separate protected step after merge.
+
+## F7 approved edits on the F4 CPU worker (2026-12-01)
+
+- Queue `retail-feature7-edit-render`, message `"<shop_id>:<job_id>"`. The F4 OCI image indexes `feature7_edit_render_message` only when `RETAIL_FEATURE7_EDIT_WORKER_ENABLED=true` (strict, default off), so the probe still sees exactly two ON queue triggers.
+- Enqueue runs in the always-ready app's `recover_stale_jobs` when `RETAIL_FEATURE7_EDIT_DISPATCH_ENABLED=true` (strict, default off). It runs in its own `finally`, so an F4 reconcile failure cannot block it. There is no container timer, so the image can still scale to zero.
+- `feature7_edit_worker.Feature7EditDeps` wires `process_feature7_edit`:
+  - Claim, review, dispatch, finish and register go over the allowlisted service-role `feature7_worker_*` RPCs, POST only.
+  - `load_approved_edit` combines the SQL-fenced persisted draft and decision with F4's trusted snapshot. The snapshot is the campaign's current APPROVED F4 plan script, shop branding, and SQL-rechecked owned private MP4 uploads.
+  - Staging downloads only the snapshot's object keys.
+  - Output goes to the attempt path with no upsert, followed by an SHA read-back and then `feature7_worker_register_output`.
+- Limits: source videos are capped by `PrivateMedia.MAX_INPUT` (25 MiB each). Activation needs the F7 registry stage on DEV, both flags on, and the queue created on the F4 storage account.

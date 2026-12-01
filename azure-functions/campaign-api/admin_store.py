@@ -6,6 +6,7 @@ Atomic DB claim prevents parallel queue deliveries generating duplicate campaign
 from __future__ import annotations
 
 import json
+import re
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -27,6 +28,19 @@ def retained_fixture_candidate(row):
 
 
 
+
+
+# Service-role-only F7 approved-edit worker RPCs (feature7_final_output
+# registry candidate). Fenced in SQL on job status, attempt token and lease.
+FEATURE7_WORKER_RPCS = frozenset({
+    "feature7_worker_claim", "feature7_worker_review",
+    "feature7_worker_record_dispatch", "feature7_worker_finish",
+    "feature7_worker_finish_error", "feature7_worker_pending",
+    "feature7_worker_approved_edit", "feature7_worker_register_output",
+})
+_F7_UPLOAD_VIDEO = re.compile(
+    r"^([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})"
+    r"/[A-Za-z0-9._/-]{1,900}$")
 
 class _DenyRedirects(HTTPRedirectHandler):
     """A privileged service-role API key must never follow a redirect."""
@@ -84,6 +98,7 @@ class AdminStore:
                         "rpc/feature4_cpu_claim_current", "rpc/feature4_fail_cpu_render",
                         "rpc/feature4_complete_cpu_render",
                         "rpc/feature4_record_cpu_poison",
+                        *("rpc/" + name for name in FEATURE7_WORKER_RPCS),
                         "rpc/feature2_reserve_ai_budget", "rpc/feature2_settle_ai_budget",
                         "rpc/feature3_reserve_gpu_job", "rpc/feature3_claim_gpu_job",
                         "rpc/feature3_finish_gpu_job", "feature3_gpu_jobs",
@@ -105,6 +120,8 @@ class AdminStore:
             raise ValueError("feature4 worker tables are read-only")
         if path.startswith("rpc/feature4_") and method != "POST":
             raise ValueError("feature4 worker mutation requires POST RPC")
+        if path.startswith("rpc/feature7_worker_") and method != "POST":
+            raise ValueError("feature7 worker RPC requires POST")
         # Service-only, source-issued F2 proposals: immutable until a
         # separate JWT owner/editor SQL review or revoke transaction.
         if path == "feature4_creative_plans" and method not in ("GET", "POST"):
@@ -540,3 +557,75 @@ class AdminStore:
                   "p_job_id": canonical_uuid(job_id) if job_id else None})
         if result is not True:
             raise StorageUnavailable("feature4 CPU poison receipt not durable")
+
+    def feature7_worker_rpc(self, name, body):
+        """Only the reviewed F7 worker RPCs, always as service-role POST."""
+        if name not in FEATURE7_WORKER_RPCS or not isinstance(body, dict):
+            raise ValueError("unsupported feature7 worker RPC")
+        return self.request("rpc/" + name, method="POST", data=body)
+
+    def feature7_pending_edits(self, limit=10):
+        rows = self.feature7_worker_rpc("feature7_worker_pending", {"p_limit": limit})
+        if not isinstance(rows, list) or len(rows) > 50:
+            raise StorageUnavailable("unexpected feature7 pending listing")
+        if not all(isinstance(r, dict) for r in rows):
+            raise StorageUnavailable("malformed feature7 pending job")
+        return [(canonical_uuid(r.get("shop_id")), canonical_uuid(r.get("job_id")))
+                for r in rows]
+
+    def feature7_edit_snapshot(self, shop_id, campaign_id, job_id, media_snapshot):
+        """Trusted F4 snapshot for one F7 edit job, from service-role DB reads.
+
+        Script and branding come from the shop's current APPROVED F4 plan for
+        the campaign. Media come only from the SQL-rechecked F7 review snapshot
+        (retailer-owned private MP4 uploads); nothing comes from the queue.
+        """
+        sid, cid, jid = canonical_uuid(shop_id), canonical_uuid(campaign_id), canonical_uuid(job_id)
+        if not isinstance(media_snapshot, list) or not 1 <= len(media_snapshot) <= 12:
+            raise StorageUnavailable("feature7 media snapshot unavailable")
+        plans = self.request("feature4_creative_plans", query={
+            "select": "id,shop_id,campaign_id,state,approved_direction",
+            "shop_id": "eq." + sid, "campaign_id": "eq." + cid,
+            "state": "eq.APPROVED", "revoked_at": "is.null",
+            "order": "reviewed_at.desc", "limit": "1"})
+        if len(plans) != 1:
+            raise StorageUnavailable("approved campaign script unavailable")
+        p = plans[0]
+        direction = p.get("approved_direction")
+        script = direction.get("script") if isinstance(direction, dict) else None
+        if (p.get("shop_id") != sid or p.get("campaign_id") != cid
+                or not isinstance(script, dict) or script.get("approved") is not True
+                or script.get("approval_id") != p.get("id")):
+            raise StorageUnavailable("untrusted campaign script approval")
+        media = {}
+        for row in media_snapshot:
+            if not isinstance(row, dict):
+                raise StorageUnavailable("malformed feature7 media row")
+            aid = canonical_uuid(row.get("asset_id"))
+            path = row.get("object_path")
+            match = _F7_UPLOAD_VIDEO.fullmatch(path) if isinstance(path, str) else None
+            if (aid in media or row.get("shop_id") != sid or match is None
+                    or match.group(1) != sid
+                    or any(seg in ("", ".", "..") for seg in path.split("/"))
+                    or row.get("storage_bucket") != "retailgrowth-media"
+                    or row.get("mime_type") != "video/mp4" or row.get("source") != "UPLOAD"
+                    or str(row.get("license_name", "")).lower() != "owned"):
+                raise StorageUnavailable("feature7 source video rights changed")
+            media[aid] = {
+                "shop_id": sid, "kind": "video", "source_feature": "retailer",
+                "approved": True, "storage_bucket": "retailgrowth-media",
+                "object_path": path, "mime_type": "video/mp4", "license_name": "owned",
+                "rights_evidence": "Retailer-declared ownership of this private upload",
+                "rights_source": FEATURE4_RIGHTS_SOURCE["UPLOAD"],
+            }
+        shops = self.request("shops", query={"select": "name", "id": "eq." + sid, "limit": "1"})
+        if len(shops) != 1 or not isinstance(shops[0].get("name"), str):
+            raise StorageUnavailable("shop branding unavailable")
+        return {
+            "shop_id": sid, "campaign_id": cid, "video_job_id": jid,
+            "approval_id": p["id"], "idempotency_key": "feature7-edit-" + jid,
+            "script": script,
+            "brand": {"shop_name": shops[0]["name"][:85],
+                      "primary_color": "#202020", "logo_asset_id": None},
+            "assets": media,
+        }
