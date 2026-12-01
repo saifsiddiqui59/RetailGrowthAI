@@ -63,7 +63,9 @@ const cfg={supabase_url:'https://jeearzffnjbvghwjjjrf.supabase.co',
   if(opts.headers.apikey!==pub||opts.headers.authorization!=='Bearer '+user||opts.redirect!=='error')
    throw Error('wrong credential');
   if(calls===2){
-   if(!url.endsWith('/retailgrowth-media/'+id+'/uploads/'+id+'.mp4')||opts.method!=='GET')throw Error('wrong path');
+   // Reviewer playback goes through the private-media gateway, never Storage directly.
+   if(url!=='https://jeearzffnjbvghwjjjrf.supabase.co/functions/v1/private-media?shop_id='+id+'&asset_id='+id||
+      opts.method!=='GET')throw Error('wrong path');
    return new Response(mode==='tampered'?Buffer.alloc(128,1):data);
   }
   if(!url.endsWith('/rpc/feature7_review_source'))throw Error('wrong rpc');
