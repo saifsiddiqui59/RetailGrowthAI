@@ -19,6 +19,9 @@ SERVICE = ROOT / "azure-functions" / "campaign-api"
 RENDER = ROOT / "video-engine"
 POSTER = ROOT / "poster-engine"
 RUNTIME_POSTER_MODULES = frozenset({"render"})
+# Fonts render.py loads by path; the Functions Linux host has no system fonts.
+RUNTIME_POSTER_FILES = ("fonts/DejaVuSans.ttf", "fonts/DejaVuSans-Bold.ttf",
+                        "fonts/LICENSE-DejaVu.txt")
 AGENTS = ROOT / "ai-agents" / "src" / "ai_agents"
 # Only modules imported by registered Azure Functions, their safe workers and
 # optional source-controlled Feature2 AI routes belong in the small Functions
@@ -323,6 +326,11 @@ def source_files():
             raise ValueError("Approved Functions poster dependency missing: " + name)
         entries["poster-engine/" + path.name] = path.read_bytes()
     verify_runtime_poster_imports(entries)
+    for rel in RUNTIME_POSTER_FILES:
+        path = POSTER / rel
+        if not path.is_file() or path.is_symlink():
+            raise ValueError("Approved Functions poster asset missing: " + rel)
+        entries["poster-engine/" + rel] = path.read_bytes()
     for module in sorted(RUNTIME_VIDEO_MODULES):
         path = RENDER / (module + ".py")
         if not path.is_file():
@@ -393,6 +401,7 @@ def verify_zip(path: Path):
             "ai_agents/schemas.py", "azure-functions/campaign-api/render_worker.py",
             "video-engine/render.py", "poster-engine/render.py",
             "azure-functions/campaign-api/poster_worker.py",
+            *("poster-engine/" + rel for rel in RUNTIME_POSTER_FILES),
             "bin/ffmpeg", "bin/ffprobe",
             "bin/THIRD_PARTY_NOTICES.txt",
         }
