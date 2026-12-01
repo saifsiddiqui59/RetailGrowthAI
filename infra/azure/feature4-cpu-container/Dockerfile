@@ -24,6 +24,7 @@ ENV AzureWebJobsScriptRoot=/home/site/wwwroot \
     PYTHONPATH=/home/site/wwwroot/.python_packages/lib/site-packages:/home/site/wwwroot \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONNOUSERSITE=1 \
-    RETAIL_FEATURE4_CPU_WORKER_ENABLED=false
+    RETAIL_FEATURE4_CPU_WORKER_ENABLED=false \
+    RETAIL_FEATURE4_CPU_WORKER_DISPATCH_TIMER=false
 WORKDIR /home/site/wwwroot
 # Inherit the supported Functions host entrypoint. No public routes in this image.

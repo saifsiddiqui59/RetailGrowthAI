@@ -8,8 +8,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-EXPECTED = ("feature4_cpu_dispatch_timer", "feature4_cpu_poison_message",
-            "feature4_cpu_render_message")
+# Queue triggers only: KEDA wakes the container from the queue, and the
+# always-ready app's recover_stale_jobs owns F4 outbox dispatch.
+EXPECTED = ("feature4_cpu_poison_message", "feature4_cpu_render_message")
 ROOT = Path("/home/site/wwwroot")
 
 
@@ -38,6 +39,8 @@ def verify_tree(root):
 
 
 def verify_runtime(root, enabled):
+    if os.environ.get("RETAIL_FEATURE4_CPU_WORKER_DISPATCH_TIMER") != "false":
+        raise ValueError("F4_OCI_TIMER_NOT_DELEGATED")
     if sys.version_info[:2] != (3, 11):
         raise ValueError("F4_OCI_PYTHON")
     for name in ("RETAIL_SUPABASE_SERVICE_ROLE_KEY", "RETAIL_STORAGE", "AzureWebJobsStorage"):
@@ -76,4 +79,4 @@ if __name__ == "__main__":
     if flag not in ("true", "false"):
         raise ValueError("F4_OCI_FLAG")
     verify_runtime(ROOT, flag == "true")
-    print("F4_OCI_OFFLINE_INDEX=" + ("THREE" if flag == "true" else "ZERO"))
+    print("F4_OCI_OFFLINE_INDEX=" + ("TWO" if flag == "true" else "ZERO"))

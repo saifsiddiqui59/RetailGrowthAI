@@ -149,7 +149,7 @@ jobs:
           docker build --platform linux/amd64 \
             --build-arg FUNCTIONS_BASE="$pinned" --build-arg SOURCE_SHA="$GITHUB_SHA" \
             --tag rgai-f4cpu-candidate:local "$RUNNER_TEMP/f4-oci-context"
-      - name: Prove actual image imports zero OFF and exactly three ON triggers
+      - name: Prove actual image imports zero OFF and exactly two ON queue triggers
         shell: bash
         run: |
           set -euo pipefail
@@ -164,7 +164,7 @@ jobs:
           [[ "$id" =~ ^sha256:[a-f0-9]{64}$ ]]
           jq -n --arg source "$GITHUB_SHA" --arg id "$id" \
             --arg base "$(cat "$RUNNER_TEMP/f4-oci-base.txt")" \
-            '{kind:"F4_CPU_OCI_SOURCE_CANDIDATE_NOT_RELEASE",source_sha:$source,local_image_id:$id,base_image:$base,cpu_only:true,index_off:0,index_on:3,deployed:false,active_image_verified:false}' \
+            '{kind:"F4_CPU_OCI_SOURCE_CANDIDATE_NOT_RELEASE",source_sha:$source,local_image_id:$id,base_image:$base,cpu_only:true,index_off:0,index_on:2,dispatch_timer:false,deployed:false,active_image_verified:false}' \
             > "$RUNNER_TEMP/f4-oci-candidate.json"
           echo 'PASS: F4 CPU OCI candidate verified locally; not published or deployed' >> "$GITHUB_STEP_SUMMARY"
       - name: Retain small source-only container candidate evidence

@@ -48,3 +48,77 @@ class F4ContainerCandidate(unittest.TestCase):
         self.assertIn("FROM ${FUNCTIONS_BASE}", docker)
         self.assertIn("RETAIL_FEATURE4_CPU_WORKER_ENABLED=false", docker)
         self.assertNotIn("COPY . ", docker)
+
+
+class F4ScaleToZeroDispatch(unittest.TestCase):
+    """The OCI worker has no timer; the always-ready app owns F4 dispatch."""
+
+    def setUp(self):
+        sys.path.insert(0, str(ROOT / "azure-functions/campaign-api"))
+        import recovery_runtime
+        self.rt = recovery_runtime
+
+    def test_flags_are_strict_and_default_to_native_behaviour(self):
+        self.assertFalse(self.rt.feature4_cpu_dispatch_enabled({}))
+        self.assertTrue(self.rt.feature4_cpu_dispatch_enabled(
+            {"RETAIL_FEATURE4_CPU_DISPATCH_ENABLED": "true"}))
+        self.assertTrue(self.rt.feature4_worker_dispatch_timer_enabled({}))
+        self.assertFalse(self.rt.feature4_worker_dispatch_timer_enabled(
+            {"RETAIL_FEATURE4_CPU_WORKER_DISPATCH_TIMER": "false"}))
+        for bad in ("1", "TRUE", "", "yes"):
+            with self.assertRaises(ValueError):
+                self.rt.feature4_cpu_dispatch_enabled(
+                    {"RETAIL_FEATURE4_CPU_DISPATCH_ENABLED": bad})
+            with self.assertRaises(ValueError):
+                self.rt.feature4_worker_dispatch_timer_enabled(
+                    {"RETAIL_FEATURE4_CPU_WORKER_DISPATCH_TIMER": bad})
+
+    def test_container_image_delegates_dispatch_and_probe_expects_queue_only(self):
+        docker = (ROOT / "infra/azure/feature4-cpu-container/Dockerfile").read_text()
+        self.assertIn("RETAIL_FEATURE4_CPU_WORKER_DISPATCH_TIMER=false", docker)
+        sys.path.insert(0, str(ROOT / "scripts/deploy"))
+        import probe_feature4_cpu_container as probe
+        self.assertEqual(probe.EXPECTED, (
+            "feature4_cpu_poison_message", "feature4_cpu_render_message"))
+        workflow = (ROOT / ".github/workflows/retail-dev-f2-f4-task6-acceptance.yml").read_text()
+        self.assertIn("index_on:2,dispatch_timer:false", workflow)
+
+    def test_always_ready_recovery_runs_f4_even_if_legacy_reconcile_fails(self):
+        source = (ROOT / "azure-functions/campaign-api/function_app.py").read_text()
+        body = source.split("def recover_stale_jobs(", 1)[1].split("\n@app.", 1)[0]
+        self.assertIn("finally:", body)
+        self.assertLess(body.index("reconcile_and_dispatch("), body.index("finally:"))
+        self.assertIn("feature4_cpu_dispatch_enabled(os.environ)", body)
+        self.assertIn("reconcile_feature4_cpu(", body)
+        self.assertIn("AzureFeature4CpuQueue(", body)
+
+    def test_reconcile_feature4_cpu_dispatches_claimed_outbox(self):
+        import uuid
+
+        class Admin:
+            def __init__(self):
+                self.confirmed = []
+                self.event = {"id": str(uuid.uuid4()), "job_id": str(uuid.uuid4()),
+                              "lease_token": str(uuid.uuid4())}
+
+            def feature4_reconcile(self):
+                return 1
+
+            def feature4_outbox_claim(self, limit):
+                return [self.event]
+
+            def feature4_outbox_confirm(self, event, sent):
+                self.confirmed.append(sent)
+
+        class Queue:
+            def __init__(self):
+                self.sent = []
+
+            def enqueue(self, job_id):
+                self.sent.append(job_id)
+
+        admin, queue = Admin(), Queue()
+        self.assertEqual(self.rt.reconcile_feature4_cpu(admin, queue),
+                         {"recovered": 1, "dispatched": 1})
+        self.assertEqual(queue.sent, [admin.event["job_id"]])
+        self.assertEqual(admin.confirmed, [True])

@@ -71,9 +71,13 @@ if os.environ.get("RETAIL_FEATURE4_CPU_WORKER_ENABLED") == "true":
         # No job status or credit mutation from a possibly malformed payload.
         record_feature4_cpu_poison(admin, message.get_body())
 
-    @app.timer_trigger(
-        schedule="0 */2 * * * *", arg_name="timer", run_on_startup=False)
-    def feature4_cpu_dispatch_timer(timer: func.TimerRequest):
-        from recovery_runtime import reconcile_feature4_cpu
-        admin, _, queue = _feature4_cpu_dependencies()
-        reconcile_feature4_cpu(admin, queue)
+    from recovery_runtime import feature4_worker_dispatch_timer_enabled
+    if feature4_worker_dispatch_timer_enabled(os.environ):
+        # Native ZIP only. The OCI image sets this OFF so it can scale to zero;
+        # the always-ready app's recover_stale_jobs then owns dispatch.
+        @app.timer_trigger(
+            schedule="0 */2 * * * *", arg_name="timer", run_on_startup=False)
+        def feature4_cpu_dispatch_timer(timer: func.TimerRequest):
+            from recovery_runtime import reconcile_feature4_cpu
+            admin, _, queue = _feature4_cpu_dependencies()
+            reconcile_feature4_cpu(admin, queue)
