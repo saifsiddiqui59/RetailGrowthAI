@@ -294,3 +294,29 @@ class ReconcileTests(unittest.TestCase):
         one=[m.permit_path(sid,s) for s in m.STAGES]
         retry=[m.permit_path(sid,s) for s in m.RETRY_STAGES]
         self.assertFalse(set(one)&set(retry))
+
+
+class FailedPosterResetTests(unittest.TestCase):
+    PID="00000000-0000-4000-8000-0000000000a1"
+
+    def test_reset_unpacks_real_request_shape_and_verifies_absence(self):
+        # helper.request returns (status, body, headers, elapsed); run
+        # 46653629563 failed after the DELETE because only two were unpacked.
+        req=Mock(return_value=(200,[{"id":self.PID}],{},0.1))
+        with patch.object(m.fixtures.helper,"request",req), \
+             patch.object(m.fixtures.helper,"admin_headers",return_value={}), \
+             patch.object(m,"admin_rows",return_value=[]) as rows:
+            m.admin_delete_failed_poster("key",SID,self.PID)
+        url=req.call_args.args[0]
+        self.assertEqual(req.call_args.kwargs["method"],"DELETE")
+        for part in ("status=eq.FAILED","output_asset_id=is.null","id=eq."+self.PID,"shop_id=eq."+SID):
+            self.assertIn(part,url)
+        self.assertEqual([c.args[1] for c in rows.call_args_list],["poster_drafts","poster_jobs"])
+
+    def test_reset_blocks_when_delete_did_not_return_exact_row(self):
+        req=Mock(return_value=(200,[],{},0.1))
+        with patch.object(m.fixtures.helper,"request",req), \
+             patch.object(m.fixtures.helper,"admin_headers",return_value={}), \
+             patch.object(m,"admin_rows",return_value=[]):
+            with self.assertRaisesRegex(RuntimeError,"FAILED_POSTER_RESET_UNVERIFIED"):
+                m.admin_delete_failed_poster("key",SID,self.PID)
