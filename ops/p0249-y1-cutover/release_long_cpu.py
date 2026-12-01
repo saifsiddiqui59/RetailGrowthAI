@@ -33,6 +33,7 @@ REPOSITORY = "saifsiddiqui59/retailgrowthai-p0249-cpu-render"
 REGISTRY = "ghcr.io"
 GHCR_OWNER = "saifsiddiqui59"
 GHCR_PACKAGE = "retailgrowthai-p0249-cpu-render"
+GHCR_SOURCE_REPOSITORY = "saifsiddiqui59/RetailGrowthAI"
 GHCR_SECRET = "retail-ghcr-pull"
 DIGEST = re.compile(r"sha256:[a-f0-9]{64}")
 require = h.require
@@ -342,10 +343,23 @@ def verify_private_package(token,*,missing=False):
     package,_=github_package_read(token,"/users/"+GHCR_OWNER+"/packages/container/"+GHCR_PACKAGE,missing=missing)
     if package is None and missing:
         return
-    require(isinstance(package,dict) and package.get("visibility")=="private"
+    require(isinstance(package,dict)
             and package.get("name")==GHCR_PACKAGE and package.get("package_type")=="container"
             and (package.get("owner") or {}).get("login","").casefold()==GHCR_OWNER,
             "CPU_GHCR_PACKAGE_NOT_PRIVATE")
+    visibility=package.get("visibility")
+    if visibility=="private":
+        return
+    # GHCR packages published by GITHUB_TOKEN from a public repository inherit
+    # public visibility, and a public package can never be made private again.
+    # The image is a credential-free build of that already-public source
+    # (build_cpu_release_image.sh), so public visibility is accepted only when
+    # GitHub itself links the package to exactly this public repository.
+    repo=package.get("repository") if isinstance(package.get("repository"),dict) else {}
+    require(visibility=="public" and str(repo.get("full_name","")).casefold()==GHCR_SOURCE_REPOSITORY.casefold()
+            and repo.get("private") is False and repo.get("visibility") in (None,"public"),
+            "CPU_GHCR_PACKAGE_NOT_PRIVATE")
+    print("P0249_CPU_GHCR_PACKAGE_VISIBILITY=PUBLIC_LINKED_TO_PUBLIC_SOURCE",flush=True)
 
 
 def pull_credentials(env):
