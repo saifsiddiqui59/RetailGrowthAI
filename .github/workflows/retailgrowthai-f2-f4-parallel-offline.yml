@@ -8,6 +8,10 @@ on:
       - .github/workflows/retailgrowthai-f2-f4-parallel-offline.yml
       - frontend/e2e/feature4-review.f4-check.mjs
       - frontend/e2e/feature4-offline.playwright.config.mjs
+      - frontend/e2e/feature4-flow.f4-check.mjs
+      - frontend/e2e/feature4-flow-offline.playwright.config.mjs
+      - frontend/e2e/fixtures/feature4-flow-harness.jsx
+      - frontend/src/features/video/CreativePlanReview.jsx
       - frontend/e2e/fixtures/feature4-review-harness.jsx
       - tests/security/feature4*negative.sql
       - supabase/candidates/feature4*.sql
@@ -243,6 +247,7 @@ jobs:
           psql -X -v ON_ERROR_STOP=1 -c 'select current_database();'
           psql -X -v ON_ERROR_STOP=1 -f tests/security/feature4_reviewed_direction_negative.sql
           psql -X -v ON_ERROR_STOP=1 -f tests/security/feature4_cpu_render_jobs_negative.sql
+          psql -X -v ON_ERROR_STOP=1 -f tests/security/feature4_poster_sources_negative.sql
           echo 'F4_DISPOSABLE_SQL_REVIEW_AND_RENDER=PASS'
       - name: Stop disposable local database
         if: always()
@@ -284,3 +289,6 @@ jobs:
       - name: Run isolated F4 review browser cases
         working-directory: frontend/e2e
         run: ./node_modules/.bin/playwright test --config feature4-offline.playwright.config.mjs
+      - name: Run offline two-shop F4 critical flow (plan, render, preview, edit, download)
+        working-directory: frontend/e2e
+        run: ./node_modules/.bin/playwright test --config feature4-flow-offline.playwright.config.mjs

@@ -17,7 +17,7 @@ class F5StatusReleaseTests(unittest.TestCase):
     def test_plan_is_exact_read_only_candidate_digest(self):
         sql, plan = f5s.build_bundle()
         self.assertEqual(plan["bundle_sha256"], f5s.digest(sql))
-        self.assertEqual(plan["migration_version"], "20261201150000")
+        self.assertEqual(plan["migration_version"], "20261201160000")
         self.assertIn("public.feature5_motion_jobs", sql)
         self.assertNotIn("grant execute on function retail_private", sql.lower())
         self.assertNotIn("to anon", sql.lower())

@@ -14,7 +14,9 @@ from worker_span_store import configured_worker_span_sink
 from planning_worker import process_campaign
 from render_api import RenderAPI
 from poster_draft_api import PosterDraftAPI
-from recovery_runtime import dispatch_outbox, record_poison, reconcile_and_dispatch
+from recovery_runtime import (dispatch_outbox, feature4_cpu_dispatch_enabled,
+                              feature7_edit_dispatch_enabled,
+                              record_poison, reconcile_and_dispatch)
 from notification_store import NotificationStore
 from notification_worker import dispatch_notifications, SmtpSender
 from poster_render_api import PosterRenderAPI
@@ -35,8 +37,9 @@ def build_api():
     # Queue is only usable if an existing Azure Storage Queue has been configured.
     connection = os.environ.get("RETAIL_STORAGE")
     queue = AzurePlanningQueue(connection) if connection else None
-    store = TenantStore(url, key)
     admin_key = os.environ.get("RETAIL_SUPABASE_SERVICE_ROLE_KEY")
+    # Server-key signing after a fresh JWT/RLS row check (see TenantStore).
+    store = TenantStore(url, key, signing_key=admin_key or None)
     admin = AdminStore(url, admin_key) if admin_key else None
     render_api = (
         RenderAPI(store, admin, AzureRenderQueue(connection), durable_outbox=True)
@@ -51,6 +54,12 @@ def build_api():
                         model_review_enabled=(
                             os.environ.get("RETAIL_FEATURE3_MODEL_REVIEW_ENABLED") == "true"))
                     if os.environ.get("RETAIL_FEATURE3_V2_ENABLED") == "true" else None)
+    feature2_plan_api = None
+    if os.environ.get("RETAIL_FEATURE2_CREATIVE_PLAN_ENABLED") == "true":
+        # Read-only, deterministic and zero-cost; OFF by default.
+        from feature2_adapter import Feature2CreativePlanAPI
+        from feature2_store import authorized_profile_reader
+        feature2_plan_api = Feature2CreativePlanAPI(store, authorized_profile_reader(store))
     return HTTPAPI(cached_supabase_verifier(url), store, queue, render_api,
                    failure_store=admin, durable_outbox=bool(connection and admin),
                    poster_api=poster_api, poster_render_api=poster_render_api,
@@ -71,7 +80,8 @@ def build_api():
                    feature4_issue_api=(Feature4PlanIssueAPI(store,admin)
                      if admin is not None and
                      os.environ.get("RETAIL_FEATURE4_PLAN_ISSUE_ENABLED") == "true"
-                     else None))
+                     else None),
+                   feature2_plan_api=feature2_plan_api)
 
 
 def dispatch(request, path):
@@ -311,6 +321,14 @@ def issue_feature4_creative_plan(req: func.HttpRequest) -> func.HttpResponse:
                     + "/feature4-plans")
 
 
+# Feature2 structured creative plan for one saved day: read-only, JWT/RLS,
+# OFF unless RETAIL_FEATURE2_CREATIVE_PLAN_ENABLED=true.
+@app.route(route="campaigns/{campaign_id}/days/{day_id}/creative-plan", methods=["GET"])
+def read_feature2_creative_plan(req: func.HttpRequest) -> func.HttpResponse:
+    return dispatch(req, "/campaigns/" + req.route_params["campaign_id"] + "/days/"
+                    + req.route_params["day_id"] + "/creative-plan")
+
+
 @app.route(route="feature4-creative-plans/{plan_id}", methods=["GET"])
 def read_feature4_creative_plan(req: func.HttpRequest) -> func.HttpResponse:
     return dispatch(req, "/feature4-creative-plans/" + req.route_params["plan_id"])
@@ -367,7 +385,27 @@ def _recovery_dependencies():
 def recover_stale_jobs(timer: func.TimerRequest):
     # Never silently swallow a database failure; retry on the next scheduled tick.
     admin, planning, rendering = _recovery_dependencies()
-    reconcile_and_dispatch(admin, planning, rendering)
+    try:
+        reconcile_and_dispatch(admin, planning, rendering)
+    finally:
+        # F4 CPU outbox/lease recovery runs here, on the always-ready app, so
+        # the scale-to-zero F4 container needs no timer of its own. OFF by
+        # default; exactly one owner: enable only when the F4 worker image
+        # runs with RETAIL_FEATURE4_CPU_WORKER_DISPATCH_TIMER=false.
+        try:
+            if feature4_cpu_dispatch_enabled(os.environ):
+                from queue_adapter import AzureFeature4CpuQueue
+                from recovery_runtime import reconcile_feature4_cpu
+                reconcile_feature4_cpu(
+                    admin, AzureFeature4CpuQueue(os.environ["RETAIL_STORAGE"]))
+        finally:
+            # Approved F7 edits run on the same F4 CPU image; enqueue here for
+            # the same scale-to-zero reason. OFF by default.
+            if feature7_edit_dispatch_enabled(os.environ):
+                from queue_adapter import AzureFeature7EditQueue
+                from recovery_runtime import dispatch_feature7_edits
+                dispatch_feature7_edits(
+                    admin, AzureFeature7EditQueue(os.environ["RETAIL_STORAGE"]))
 
 
 @app.queue_trigger(arg_name="message", queue_name="retail-campaign-planning-poison",
@@ -639,3 +677,80 @@ def create_private_voicestudio_job(req: func.HttpRequest) -> func.HttpResponse:
         json.dumps(result), status_code=code, mimetype="application/json",
         headers=diagnostics.complete(code, result),
     )
+
+
+# Feature 6 social publishing (formerly "Part 2"). Three HTTP routes, each
+# OFF by default: with RETAIL_PART2_SOCIAL_ENABLED unset they return 404
+# before any import, verifier or database call. OAuth and authoring need their
+# own extra switch. No provider call happens from these routes; publishing is
+# a separate worker that is not registered here.
+_SOCIAL_HEADERS = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
+_SOCIAL_NOT_FOUND = '{"error":"NOT_FOUND"}'
+
+
+def _social_enabled(*switches):
+    return all(os.environ.get(name) == "true"
+               for name in ("RETAIL_PART2_SOCIAL_ENABLED",) + switches)
+
+
+def _social_body(req):
+    try:
+        return req.get_json()
+    except ValueError:
+        return None
+
+
+@app.route(route="social/{resource}", methods=["GET"])
+def read_social_workspace(req: func.HttpRequest) -> func.HttpResponse:
+    """Metadata-only RLS reads for the signed-in retailer's own shop."""
+    if not _social_enabled():
+        return func.HttpResponse(_SOCIAL_NOT_FOUND, status_code=404, mimetype="application/json")
+    from social_read_api import SocialReadAPI, SocialReadStore
+    try:
+        origin = os.environ["RETAIL_SUPABASE_URL"]
+        key = os.environ["RETAIL_SUPABASE_PUBLISHABLE_KEY"]
+        api = SocialReadAPI(cached_supabase_verifier(origin), TenantStore(origin, key),
+                            SocialReadStore(origin, key))
+        status, data = api.handle("GET", req.route_params["resource"],
+                                  req.headers.get("Authorization", ""),
+                                  req.params.get("shop_id"))
+    except (KeyError, ValueError):
+        status, data = 503, {"error": "SERVICE_NOT_CONFIGURED"}
+    return func.HttpResponse(json.dumps(data), status_code=status,
+                             mimetype="application/json", headers=_SOCIAL_HEADERS)
+
+
+@app.route(route="social/oauth/{operation}", methods=["POST"])
+def manage_social_oauth(req: func.HttpRequest) -> func.HttpResponse:
+    """Owner-authenticated OAuth start/complete/disconnect.
+
+    No GET callback receives credentials: the SPA strips callback query data
+    and submits a same-session POST. OAuth codes and state are never logged.
+    """
+    if not _social_enabled("RETAIL_PART2_OAUTH_ENABLED"):
+        return func.HttpResponse(_SOCIAL_NOT_FOUND, status_code=404, mimetype="application/json")
+    from social_oauth_http import build_oauth_api
+    try:
+        status, data = build_oauth_api().handle(
+            req.route_params["operation"], req.headers.get("Authorization", ""),
+            _social_body(req))
+    except (KeyError, ValueError, TypeError):
+        status, data = 503, {"error": "SERVICE_NOT_CONFIGURED"}
+    return func.HttpResponse(json.dumps(data), status_code=status, mimetype="application/json",
+                             headers={**_SOCIAL_HEADERS, "Referrer-Policy": "no-referrer"})
+
+
+@app.route(route="social/jobs/{operation}", methods=["POST"])
+def write_social_job(req: func.HttpRequest) -> func.HttpResponse:
+    """POST-only draft/create, revise, reviewed approval or cancel."""
+    if not _social_enabled("RETAIL_PART2_AUTHORING_ENABLED"):
+        return func.HttpResponse(_SOCIAL_NOT_FOUND, status_code=404, mimetype="application/json")
+    from social_jobs_http import build_social_jobs_api
+    try:
+        status, data = build_social_jobs_api().handle(
+            req.route_params["operation"], req.headers.get("Authorization", ""),
+            _social_body(req))
+    except (KeyError, TypeError, ValueError):
+        status, data = 503, {"error": "SERVICE_NOT_CONFIGURED"}
+    return func.HttpResponse(json.dumps(data), status_code=status,
+                             mimetype="application/json", headers=_SOCIAL_HEADERS)

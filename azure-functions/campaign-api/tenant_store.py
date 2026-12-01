@@ -46,7 +46,8 @@ _NO_REDIRECT_OPENER = build_opener(_RejectRedirects())
 
 
 class TenantStore:
-    def __init__(self, origin: str, publishable_key: str, transport=None):
+    def __init__(self, origin: str, publishable_key: str, transport=None,
+                 signing_key=None):
         if (not isinstance(origin, str) or not isinstance(publishable_key, str)
                 or not publishable_key
                 or any(ord(ch) <= 32 or ord(ch) == 127 for ch in origin)
@@ -67,6 +68,19 @@ class TenantStore:
         self.origin = origin.rstrip("/")
         self.key = publishable_key
         self.transport = transport if transport is not None else _NO_REDIRECT_OPENER.open
+        # Server key used ONLY to sign a 60 s link after a fresh JWT/RLS check.
+        # Supabase Smart CDN caches per-JWT Storage authorization, so a link
+        # signed with the user's own JWT can outlive a membership revocation.
+        self.signing_headers = None
+        if signing_key is not None:
+            if isinstance(signing_key, str) and signing_key.startswith("sb_secret_"):
+                self.signing_headers = {"apikey": signing_key}
+            elif (isinstance(signing_key, str) and signing_key.startswith("eyJ")
+                    and signing_key.count(".") == 2):
+                self.signing_headers = {"apikey": signing_key,
+                                        "Authorization": "Bearer " + signing_key}
+            else:
+                raise ValueError("unsupported Supabase signing key format")
 
     def _request(self, table, token, *, query=None, method="GET", data=None):
         if table not in {"shop_memberships", "media_assets", "campaigns", "campaign_days", "render_jobs", "poster_drafts", "poster_jobs", "business_profiles", "shop_content_drafts", "feature3_gpu_jobs", "feature4_creative_plans",
@@ -315,18 +329,35 @@ class TenantStore:
         return {"object_path":key,"mime_type":"image/png"}
 
     def sign_download(self, token, shop_id, object_path):
-        """Request a short-lived link with the real user's RLS-scoped JWT."""
+        """Short-lived link for a registered private object.
+
+        With a server signing key: re-read the media_assets row with the
+        caller's JWT (RLS requires an ACTIVE same-shop membership) immediately
+        before signing, then sign with the server key. Without one (legacy):
+        sign with the user's RLS-scoped JWT.
+        """
         from urllib.parse import quote
         sid = canonical_uuid(shop_id)
         if (not isinstance(object_path, str) or not object_path.startswith(sid + "/")
                 or ".." in object_path.split("/") or "\\" in object_path):
             raise ValueError("invalid private object path")
+        if self.signing_headers is not None:
+            rows = self._request("media_assets", token, query={
+                "select": "id,shop_id,storage_bucket,object_path",
+                "shop_id": "eq." + sid, "object_path": "eq." + object_path,
+                "storage_bucket": "eq.retailgrowth-media", "limit": "2"})
+            if (not isinstance(rows, list) or len(rows) != 1 or not isinstance(rows[0], dict)
+                    or rows[0].get("shop_id") != sid
+                    or rows[0].get("object_path") != object_path):
+                raise StorageUnavailable("private media not visible to this member")
+            auth = self.signing_headers
+        else:
+            auth = {"apikey": self.key, "Authorization": "Bearer " + token}
         prefix = "/object/sign/retailgrowth-media/" + quote(object_path, safe="/")
         req = Request(
             self.origin + "/storage/v1" + prefix, method="POST",
             data=b'{"expiresIn":60}',
-            headers={"apikey": self.key, "Authorization": "Bearer " + token,
-                     "Content-Type": "application/json"},
+            headers={**auth, "Content-Type": "application/json"},
         )
         try:
             with self.transport(req, timeout=8) as response:
@@ -625,3 +656,54 @@ class TenantStore:
                 or not item["object_path"].startswith(sid + "/")):
             return None
         return item
+
+
+# Feature 4 reel still eligibility (kept here: the Functions ZIP has a fixed
+# member budget, so no new module).
+# Which private still images may feed a Feature 4 CPU reel.
+#
+# Two sources only, both same-shop, private bucket and ``license_name='owned'``:
+#
+# * ``UPLOAD``: a retailer upload registered at ``{shop}/uploads/{uuid}.{ext}``.
+# * ``POSTER``: a Feature 3 CPU poster output, ``source='GENERATED'``, PNG at
+#   ``{shop}/posters/{poster}/{token}.png``. Authenticated users cannot insert
+#   media rows or change ``object_path``, so only ``complete_poster_job`` can
+#   create that path. The SQL review/claim gates additionally bind the asset to
+#   a SUCCEEDED same-shop ``poster_jobs`` output, because ``license_name`` is
+#   user-editable. Unreviewed F3 GPU outputs (``/feature3/gpu/``, null
+#   license) and STOCK media stay ineligible.
+#
+# This is a fast pre-check; the SQL gates remain authoritative.
+
+
+_F4_BUCKET = "retailgrowth-media"
+_F4_EXTENSIONS = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}
+_F4_UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"
+_F4_UPLOAD = re.compile(r"^(" + _F4_UUID + r")/uploads/" + _F4_UUID + r"\.(png|jpg|webp)$")
+_F4_POSTER = re.compile(r"^(" + _F4_UUID + r")/posters/" + _F4_UUID + "/" + _F4_UUID + r"\.png$")
+
+FEATURE4_RIGHTS_SOURCE = {
+    "UPLOAD": "retailer-owned-upload",
+    "POSTER": "retailer-owned-feature3-poster",
+}
+
+
+def feature4_source_kind(row, shop_id):
+    """Return ``"UPLOAD"``, ``"POSTER"`` or None. Never raises on bad input."""
+    if (type(row) is not dict or type(shop_id) is not str
+            or row.get("shop_id") != shop_id
+            or row.get("storage_bucket") != _F4_BUCKET
+            or row.get("license_name") != "owned"):
+        return None
+    path, mime, source = row.get("object_path"), row.get("mime_type"), row.get("source")
+    if type(path) is not str or mime not in _F4_EXTENSIONS:
+        return None
+    if source == "UPLOAD":
+        match = _F4_UPLOAD.fullmatch(path)
+        if match and match[1] == shop_id and match[2] == _F4_EXTENSIONS[mime]:
+            return "UPLOAD"
+    elif source == "GENERATED" and mime == "image/png":
+        match = _F4_POSTER.fullmatch(path)
+        if match and match[1] == shop_id:
+            return "POSTER"
+    return None

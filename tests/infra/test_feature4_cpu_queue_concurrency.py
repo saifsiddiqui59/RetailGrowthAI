@@ -30,7 +30,7 @@ class Feature4CpuSingleRenderHostTests(unittest.TestCase):
     def test_package_rejects_multiple_render_queue_messages(self):
         with tempfile.TemporaryDirectory() as directory:
             staging = Path(directory)
-            for name in ("host.json", "function_app.py", "cpu_backend.py"):
+            for name in ("host.json", "function_app.py", "cpu_backend.py", "feature7_edit_worker.py"):
                 shutil.copy2(pack.ISOLATED / name, staging / name)
             edited = json.loads((staging / "host.json").read_text())
             edited["extensions"]["queues"]["batchSize"] = 16
@@ -42,7 +42,7 @@ class Feature4CpuSingleRenderHostTests(unittest.TestCase):
     def test_package_rejects_dynamic_concurrency_override(self):
         with tempfile.TemporaryDirectory() as directory:
             staging = Path(directory)
-            for name in ("host.json", "function_app.py", "cpu_backend.py"):
+            for name in ("host.json", "function_app.py", "cpu_backend.py", "feature7_edit_worker.py"):
                 shutil.copy2(pack.ISOLATED / name, staging / name)
             edited = json.loads((staging / "host.json").read_text())
             edited["concurrency"]["dynamicConcurrencyEnabled"] = True

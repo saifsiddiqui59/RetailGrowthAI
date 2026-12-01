@@ -9,7 +9,7 @@ import pytest
 root=Path(__file__).resolve().parents[2]/"azure-functions/campaign-api"
 sys.path.insert(0,str(root))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "azure-functions/campaign-api/social_publishing"))
-spec=importlib.util.spec_from_file_location("social_read_api",root/"social_publishing/social_read_api.py")
+spec=importlib.util.spec_from_file_location("social_read_api",root/"social_read_api.py")
 api=importlib.util.module_from_spec(spec)
 sys.modules[spec.name]=api
 spec.loader.exec_module(api)

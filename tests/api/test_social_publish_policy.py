@@ -5,7 +5,7 @@ import sys
 from datetime import datetime, timedelta, timezone
 import pytest
 
-path=Path(__file__).resolve().parents[2]/"azure-functions/campaign-api/social_publishing/social_publish_policy.py"
+path=Path(__file__).resolve().parents[2]/"azure-functions/campaign-api/social_publish_policy.py"
 spec=importlib.util.spec_from_file_location("social_publish_policy",path)
 p=importlib.util.module_from_spec(spec)
 sys.modules[spec.name]=p

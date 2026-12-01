@@ -8,7 +8,7 @@ import pytest
 ROOT=Path(__file__).resolve().parents[2]/"azure-functions/campaign-api"
 sys.path.insert(0,str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "azure-functions/campaign-api/social_publishing"))
-spec=importlib.util.spec_from_file_location("social_oauth_repository",ROOT/"social_publishing/social_oauth_repository.py")
+spec=importlib.util.spec_from_file_location("social_oauth_repository",ROOT/"social_oauth_repository.py")
 m=importlib.util.module_from_spec(spec);sys.modules[spec.name]=m;spec.loader.exec_module(m)
 SHOP="10000000-0000-4000-8000-000000000001"
 USER="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"

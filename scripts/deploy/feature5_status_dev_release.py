@@ -23,7 +23,7 @@ if str(ROOT / "scripts/ops") not in sys.path:
     sys.path.insert(0, str(ROOT / "scripts/ops"))
 
 CANDIDATE = "supabase/candidates/feature5_motion_status_20261201.sql"
-VERSION = "20261201150000"
+VERSION = "20261201160000"
 NAME = "feature5_motion_status_release_bundle"
 CONFIRM = "YES-F5-STATUS-DEV-APPLY"
 CREDIT_ROW = "20261130160000|credit_pilot_feature57_release_bundle"

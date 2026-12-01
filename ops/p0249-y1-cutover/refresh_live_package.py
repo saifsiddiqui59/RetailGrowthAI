@@ -19,10 +19,9 @@ import time
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import p0249_y1_canary_guard as guard
 from five_to_38_release import _pinned_package
-from inspect_azure_connections_readonly import read_azure, safe_setting_map, function_names, inspect
-from inspect_worker_ownership import WORKERS, inventory
+from inspect_azure_connections_readonly import read_azure, safe_setting_map, function_names
+from inspect_worker_ownership import WORKERS
 from retirement_gate import EXPECTED_FULL_Y1_INDEX, Y1, RG
-from verify_task4_runtime_config import validate_ownership
 
 CONFIRM = "YES-P0249-DEV-Y1-LIVE-REFRESH-46"
 OWNER = "RGAI_P0249_Y1_LIVE_REFRESH_RUN_ID"
@@ -30,6 +29,33 @@ BACKUP = "RGAI_P0249_Y1_LIVE_REFRESH_BASELINE"
 MARKERS = (OWNER, BACKUP)
 POINTER = "WEBSITE_RUN_FROM_PACKAGE"
 FLAGS = tuple("AzureWebJobs." + w + ".Disabled" for w in sorted(WORKERS))
+LONG = "render_campaign_reel"
+
+
+def added_functions(env=os.environ):
+    """Functions this release adds: on main's expected index, not yet live."""
+    raw = env.get("RGAI_P0249_ADDED_FUNCTIONS", "") or ""
+    names = {x.strip() for x in raw.split(",") if x.strip()}
+    require(names <= EXPECTED_FULL_Y1_INDEX - {"p0249_health"} and LONG not in names,
+            "ADDED_FUNCTIONS_NOT_ON_MAIN")
+    return frozenset(names)
+
+
+def before_index():
+    return EXPECTED_FULL_Y1_INDEX - added_functions()
+
+
+def scoped():
+    """Exact DEV subscription and Y1 identity. Flex was retired on
+    2026-12-01 (run 46724881457), so guard.verify(), which pins Flex, no
+    longer applies."""
+    expected = os.environ.get("RGAI_DEV_EXPECTED_SUBSCRIPTION", "")
+    require(expected and guard.command("account", "show").get("id") == expected,
+            "DEV_SUBSCRIPTION_UNVERIFIED")
+    site = guard.resource(guard.SITE, "Microsoft.Web/sites")
+    plan = guard.resource(guard.PLAN, "Microsoft.Web/serverfarms")
+    require(site.get("name") == guard.SITE and plan.get("name") == guard.PLAN
+            and (plan.get("sku") or {}).get("name") == "Y1", "Y1_IDENTITY_UNVERIFIED")
 
 
 def require(ok, reason):
@@ -72,12 +98,14 @@ def flags(s):
     return {k: s.get(k) for k in FLAGS}
 
 
-def live_owner_state():
-    observed = inventory()
-    validate_ownership(observed)
-    require(observed.get("y1_exact_short_worker_index") is True, "LIVE_SHORT_INDEX_UNVERIFIED")
-    return {k: observed.get(k) for k in ("flex_worker_flags", "y1_worker_flags",
-                                         "duplicate_potential_consumers")}
+def live_owner_state(names, s):
+    """Y1 is the only worker host: every indexed short worker enabled, the
+    780 s renderer never indexed (it runs as the CPU job)."""
+    require(LONG not in names, "LEGACY_LONG_RENDER_NOT_DISABLED")
+    short = (WORKERS - {LONG}) & names
+    require(short >= (WORKERS - {LONG}) - added_functions(), "WORKER_INVENTORY_INCOMPLETE")
+    require(all(str(s.get("AzureWebJobs." + w + ".Disabled", "false")).lower() in ("false", "0")
+                for w in short), "EIGHT_SHORT_WORKERS_NOT_EXCLUSIVE")
 
 
 def mutate(args, runner=subprocess.run):
@@ -105,19 +133,19 @@ def owned(s, run):
 
 
 def prepare(run):
-    guard.verify()
+    scoped()
     before = settings()
     # A prior successful refresh leaves its markers; a failed one restores
     # and removes them. Anything else is ambiguous and blocks.
     prior = before.get(OWNER)
     require(prior is None or (prior.isdecimal() and _pinned_package(before.get(BACKUP))),
             "PRIOR_REFRESH_STATE_UNVERIFIED")
-    require(index() == EXPECTED_FULL_Y1_INDEX, "LIVE_46_INDEX_REQUIRED")
+    live = index()
+    require(live == before_index(), "LIVE_46_INDEX_REQUIRED")
     require(_pinned_package(before.get(POINTER)), "LIVE_PACKAGE_POINTER_UNPINNED")
     require(before.get("SCM_DO_BUILD_DURING_DEPLOYMENT") == "true"
             and before.get("ENABLE_ORYX_BUILD") == "true", "REMOTE_BUILD_SETTINGS_REQUIRED")
-    live_owner_state()
-    require(inspect().get("y1_exact_full_short_worker_index") is True, "LIVE_46_INDEX_REQUIRED")
+    live_owner_state(live, before)
     guard.probe()
     require(settings() == before, "BASELINE_ADVANCED")
     write({OWNER: run, BACKUP: before[POINTER]})
@@ -136,15 +164,13 @@ def prepare(run):
 
 
 def verify(run, expected_flags):
-    guard.verify()
+    scoped()
     s = settings()
     owned(s, run)
     require(index() == EXPECTED_FULL_Y1_INDEX and _pinned_package(s.get(POINTER))
             and s[POINTER] != s[BACKUP] and flags(s) == expected_flags,
             "LIVE_46_INDEX_PACKAGE_OR_FLAGS_NOT_VERIFIED")
-    live_owner_state()
-    require(inspect().get("y1_exact_full_short_worker_index") is True,
-            "LIVE_46_INDEX_PACKAGE_OR_FLAGS_NOT_VERIFIED")
+    live_owner_state(index(), s)
     guard.probe()
     final = settings()
     require(index() == EXPECTED_FULL_Y1_INDEX and final.get(POINTER) == s[POINTER]
@@ -153,11 +179,11 @@ def verify(run, expected_flags):
 
 
 def rollback(run, sleep=time.sleep):
-    guard.verify()
+    scoped()
     s = settings()
     if s.get(OWNER) != run:
         # Prepare failed before claiming: nothing of ours to restore.
-        require(index() == EXPECTED_FULL_Y1_INDEX and _pinned_package(s.get(POINTER)),
+        require(index() == before_index() and _pinned_package(s.get(POINTER)),
                 "ROLLBACK_UNOWNED_STATE_UNVERIFIED")
         print("P0249_LIVE_REFRESH_ROLLBACK=UNCHANGED_NO_WRITE", flush=True)
         return
@@ -171,7 +197,7 @@ def rollback(run, sleep=time.sleep):
                         "-o", "none", "--only-show-errors"], capture_output=True, timeout=120)
     require(p.returncode == 0, "ROLLBACK_RESYNC_FAILED")
     for _ in range(15):
-        if index() == EXPECTED_FULL_Y1_INDEX:
+        if index() == before_index():
             break
         sleep(12)
     else:
@@ -192,6 +218,7 @@ REASONS = {
     "LIVE_REFRESH_OWNER_UNVERIFIED", "LIVE_REFRESH_WRITE_FAILED", "ROLLBACK_POINTER_NOT_RESTORED",
     "ROLLBACK_RESYNC_FAILED", "ROLLBACK_46_INDEX_UNVERIFIED", "ROLLBACK_BASELINE_DRIFT",
     "ROLLBACK_UNOWNED_STATE_UNVERIFIED", "LIVE_SHORT_INDEX_UNVERIFIED",
+    "ADDED_FUNCTIONS_NOT_ON_MAIN", "DEV_SUBSCRIPTION_UNVERIFIED", "Y1_IDENTITY_UNVERIFIED",
     "Y1_INDEX_OR_QUEUE_OWNERSHIP_INCOMPLETE", "EIGHT_SHORT_WORKERS_NOT_EXCLUSIVE",
     "LEGACY_LONG_RENDER_NOT_DISABLED", "WORKER_INVENTORY_INCOMPLETE",
 }

@@ -8,45 +8,26 @@ last commit `205054c9`, 2026-10-26), which was never merged to `main`.
 The owner confirmed this scope on 2026-12-01 and will connect the social
 accounts themselves as the final step.
 
-## Current state (this PR)
+## Current state
 
 | Area | State |
 |---|---|
-| Backend source (`azure-functions/campaign-api/social_publishing/`) | Ported, 39 modules, **source-only** |
-| Staged SQL (`supabase/part2/pending/`, 20 files) | Ported, **not applied** to any hosted database |
-| Frontend (`frontend/src/features/social/`) | Ported, mounted at `/social` only when `VITE_PART2_SOCIAL_ENABLED=true` |
-| Offline tests | 450 Python, 3 Node unit files, 4 Playwright browser tests |
-| Disposable-Postgres SQL security test | `tests/security/part2_social_negative.sql`, CI only |
-| Live posting / OAuth / provider calls | **OFF**. No accounts connected, no provider traffic |
+| Social tables (20 files in `supabase/part2/pending/`) | Released to DEV by the automatic DEV release as one atomic bundle, `20261201150000 feature6_social_publishing_release_bundle` (`scripts/deploy/feature6_social_dev_release.py`, `retail-dev-f6-social-release.yml`). Tables are created empty. |
+| HTTP routes in `function_app.py` | `read_social_workspace` (GET `social/{resource}`), `manage_social_oauth` (POST `social/oauth/{operation}`), `write_social_job` (POST `social/jobs/{operation}`). **404 until switched on.** Included in the Y1 HTTP baseline (38 → 41). |
+| Route code in the Functions ZIP | The 13-module import closure of the three routes ships flat in `campaign-api/`. |
+| Publishing worker (`campaign-api/social_publishing/`) | **Source-only**: not registered and not in the ZIP. It can't publish anything until accounts are connected, so it ships together with that step. |
+| Frontend | `/social` is mounted only when the build sets `VITE_PART2_SOCIAL_ENABLED=true`. |
+| Live posting / OAuth / provider calls | **OFF**. No accounts are connected. |
 
-## What "off" means, concretely
+## Turning it on
 
-- `function_app.py` is unchanged. No social route, timer or queue trigger is
-  registered, so the deployed route set and the Y1 route count are unchanged.
-- The social modules live in a sub-folder that the Functions ZIP packager
-  (`scripts/deploy/package.py`) does not include. `tests/api/test_social_feature6_off_by_default.py`
-  checks this, plus 404 responses when switches are off.
-- The DEV frontend bundle does not set `VITE_PART2_SOCIAL_ENABLED`, so `/social`
-  is not routed and no nav entry is shown. The existing `/connections` and
-  `/publishing` read-only pages are unchanged.
-- Every backend path re-checks its own `RETAIL_PART2_*` switch and fails closed.
+Everything below waits for the owner to connect the social accounts.
 
-## Activation checklist (owner-approved release, later)
-
-1. Owner creates the LinkedIn / Meta / Google OAuth apps and stores their
-   secrets in the protected `dev` GitHub environment (never in source).
-2. Review and apply the 20 staged SQL files to DEV Supabase as versioned
-   migrations, in filename order.
-3. Register `social_http_blueprint` (and, for the worker, `social_worker_blueprint`)
-   in `function_app.py`, and add `social_publishing/` to the Functions package.
-   This must update the reviewed baselines in
-   `scripts/deploy/feature4_original_source_contract.py` and the Y1 route
-   verifiers, so do it after Y1 (Issue #249) is closed.
-4. Create the social queues, then set the `RETAIL_PART2_*` switches one stage
-   at a time: read-only → OAuth → authoring → worker → outbound publish → video.
-5. Build the frontend with `VITE_PART2_SOCIAL_ENABLED=true` (plus the OAuth
-   and authoring flags), and add `/social` to the SWA route verifier.
-6. Two-shop hosted acceptance: connect, draft, approve, publish, cross-tenant denial.
+1. Owner creates the LinkedIn / Meta / Google OAuth apps and stores their secrets in the protected `dev` environment (never in source).
+2. Set `RETAIL_PART2_SOCIAL_ENABLED=true` (read-only routes), then `RETAIL_PART2_OAUTH_ENABLED` plus the provider switches, then `RETAIL_PART2_AUTHORING_ENABLED`.
+3. Register the publishing worker (timer + queue triggers in `function_app.py`), add its modules to the package, create its queue in the existing DEV storage account, and update the Y1 worker baselines (`WORKERS` in `prepare_http_only.py`, `QUEUE_FUNCTIONS` / `TIMER_FUNCTIONS` in `retirement_gate.py`, `feature4_original_source_contract.py`). Then set the worker and outbound-publish switches.
+4. Build the frontend with `VITE_PART2_SOCIAL_ENABLED=true` and its OAuth/authoring flags.
+5. Run hosted acceptance with two shops: connect, draft, approve, publish, and check that each shop is denied access to the other's data.
 
 ## Switches
 

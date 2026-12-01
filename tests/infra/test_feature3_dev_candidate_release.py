@@ -107,5 +107,27 @@ class LogicalBackupGate(unittest.TestCase):
         self.assertIn("--fail-on-exist",create[0])
         self.assertEqual(calls[-1][:4],["az","storage","container","show"])
 
+    def test_upload_without_blob_data_role_uses_account_key_kept_off_argv(self):
+        import subprocess as _sp
+        denied = _sp.CompletedProcess([], 1, b"", b"ERROR: You do not have the required permissions needed")
+        with patch.object(release.subprocess, "run", return_value=denied):
+            self.assertTrue(release.blob_write_denied(["az","storage","blob","upload"], {}))
+        ok = _sp.CompletedProcess([], 0, b"", b"")
+        with patch.object(release.subprocess, "run", return_value=ok):
+            self.assertFalse(release.blob_write_denied(["az","storage","blob","upload"], {}))
+        other = _sp.CompletedProcess([], 1, b"", b"ERROR: ConditionNotMet")
+        with patch.object(release.subprocess, "run", return_value=other), self.assertRaises(RuntimeError):
+            release.blob_write_denied(["az","storage","blob","upload"], {})
+        key = "A" * 86 + "=="
+        seen = []
+        def fake(args, env, *, capture=False, timeout=120):
+            seen.append(args)
+            return (key + "\n").encode()
+        with patch.object(release, "run_backup_command", side_effect=fake):
+            self.assertEqual(release.storage_account_key({}, self.subscription), key)
+        self.assertNotIn(key, " ".join(seen[0]))
+        with patch.object(release, "run_backup_command", return_value=b"not-a-key"), self.assertRaises(ValueError):
+            release.storage_account_key({}, self.subscription)
+
 if __name__ == "__main__":
     unittest.main()

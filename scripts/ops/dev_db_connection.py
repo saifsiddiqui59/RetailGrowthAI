@@ -134,6 +134,13 @@ def token_environment(token, opener=None):
     return dict(env)
 
 
+def reset_login():
+    """Forget cached temporary logins. Each new login-role request (for example by a
+    dispatched stage workflow) replaces the previous password, so long-running
+    callers must log in again before each database step."""
+    _TOKEN_ENV.clear()
+
+
 def pg_environment(uri):
     token = os.environ.get("RETAIL_SUPABASE_ACCESS_TOKEN", "")
     if token:

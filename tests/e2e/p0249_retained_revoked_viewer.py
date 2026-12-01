@@ -18,8 +18,6 @@ import p0249_retained_y1_campaign_parity as parity
 import p0249_y1_api_denials as denials
 
 CONFIRM = "YES-P0249-DEV-VERIFY-REVOKED-VIEWER"
-MEDIA_REVOKE_WINDOW_SECONDS = 90
-MEDIA_REVOKE_POLL_SECONDS = 5
 FIELDS = "shop_id,user_id,role,active,created_at"
 
 
@@ -43,6 +41,10 @@ def verify(subjects, *, consent, report=lambda _: None, sleep=time.sleep):
     expected = campaign.generate_campaign(campaign.CampaignBrief.from_dict(saved["request"]),
                                           campaign_id=cid)
     path = media.object_path(sid)
+    owned = media.metadata(owner, media.expected_metadata(shop))
+    require(isinstance(owned, list) and len(owned) == 1 and isinstance(owned[0], dict),
+            "OWNED_MEDIA_REQUIRED")
+    aid = fixtures.canonical(owned[0].get("id"))
     filters = {"shop_id": "eq." + sid, "user_id": "eq." + uid}
     base = "/rest/v1/shop_memberships"
     row_url = base + "?" + urlencode({**filters, "select": FIELDS, "limit": 2})
@@ -61,8 +63,12 @@ def verify(subjects, *, consent, report=lambda _: None, sleep=time.sleep):
         return row
 
     def bytes_denied():
-        status, _ = media.storage(viewer, path)
-        return status in (400, 403, 404)
+        # Registered media is backend-only: the direct Storage read and the
+        # private-media gateway (live session + ACTIVE membership on every
+        # request, no-store) must both refuse a revoked or foreign member.
+        status, body = media.storage(viewer, path)
+        gate, gate_body = media.gateway(viewer, sid, aid)
+        return status in (400, 403, 404) and gate in (401, 403, 404) and b"\x89PNG" not in body + gate_body
 
     def denied(*, after_revoke=False):
         require(parity.read_campaign(parity.ORIGINS[1], cid, tokens[1]) == denials.NOT_FOUND,
@@ -70,31 +76,12 @@ def verify(subjects, *, consent, report=lambda _: None, sleep=time.sleep):
         require(fixtures.read_shop(viewer, sid) == [], "REVOKED_OR_FOREIGN_SHOP_VISIBLE")
         require(media.metadata(viewer, media.expected_metadata(shop)) == [],
                 "REVOKED_OR_FOREIGN_MEDIA_METADATA_VISIBLE")
-        if not after_revoke:
-            require(bytes_denied(), "REVOKED_OR_FOREIGN_MEDIA_BYTES_VISIBLE")
-            return
-        # Supabase Smart CDN can keep serving an authenticated object to a
-        # token that was authorized moments ago; invalidation is documented
-        # as taking up to 60 seconds. API, shop and metadata access above are
-        # denied immediately. Bytes must be denied within a bounded window,
-        # and the observed delay is reported, never silently accepted.
-        start = time.monotonic()
-        while not bytes_denied():
-            if time.monotonic() - start >= MEDIA_REVOKE_WINDOW_SECONDS:
-                # Owner decision 2026-12-01 12:21 UTC ("fix media separately"):
-                # Supabase Smart CDN does not purge a cached authorization on
-                # revoke. Accept ONLY the exact bytes this same JWT was
-                # authorized to read moments ago, as a tracked residual; path
-                # discovery (metadata), shop and campaign access are denied
-                # above. Any other visible content still fails. The separate
-                # backend media workstream removes this residual.
-                require(media.storage(viewer, path) == (200, media.png(slot)),
-                        "REVOKED_OR_FOREIGN_MEDIA_BYTES_VISIBLE")
-                report("P0249_REVOKED_MEDIA_BYTES_CDN_RESIDUAL="
-                       "SAME_JWT_PREVIOUSLY_READ_OBJECT_TRACKED_FOLLOWUP")
-                return
-            sleep(MEDIA_REVOKE_POLL_SECONDS)
-        report("P0249_REVOKED_MEDIA_BYTES_DENIED_AFTER_SECONDS=%d" % int(time.monotonic() - start))
+        require(bytes_denied(), "REVOKED_OR_FOREIGN_MEDIA_BYTES_VISIBLE")
+        if after_revoke:
+            # Same still-valid JWT, immediately after revoke: no CDN window.
+            # The earlier Smart CDN residual is gone because registered media
+            # is never authorized for a direct browser read.
+            report("P0249_REVOKED_MEDIA_BYTES_DENIED_IMMEDIATELY=GATEWAY_AND_DIRECT")
 
     require(relation() == [], "PREEXISTING_VIEWER_RELATION_REFUSED")
     denied()
@@ -111,7 +98,8 @@ def verify(subjects, *, consent, report=lambda _: None, sleep=time.sleep):
         require(fixtures.read_shop(viewer, sid) == [shop], "ACTIVE_VIEWER_SHOP_UNVERIFIED")
         require(parity.read_campaign(parity.ORIGINS[1], cid, tokens[1]) == (200, expected),
                 "ACTIVE_VIEWER_CAMPAIGN_UNVERIFIED")
-        require(media.storage(viewer, path) == (200, media.png(slot)),
+        require(media.storage(viewer, path) == (200, media.png(slot))
+                and media.gateway(viewer, sid, aid) == (200, media.png(slot)),
                 "ACTIVE_VIEWER_PRIVATE_MEDIA_UNVERIFIED")
         cas = {**filters, "role": "eq.VIEWER", "active": "eq.true",
                "created_at": "eq." + created["created_at"]}
