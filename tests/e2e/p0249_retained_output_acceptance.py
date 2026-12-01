@@ -192,11 +192,27 @@ def exact_private_sql(sql,params):
 
 
 def pg_read_env(uri):
-    from urllib.parse import urlsplit,unquote
+    from urllib.parse import urlsplit,unquote,quote
     project="jeearzffnjbvghwjjjrf"
     direct="db."+project+".supabase.co"
     try:
-        u=urlsplit(uri)
+        raw=uri.strip()
+        # Reuse the exact-endpoint normalization from
+        # dev-supabase-db-connect-dryrun-once.yml. The old protected secret
+        # may contain an unescaped reserved character in its password.
+        # Only this fixed project, user and provider endpoint is normalized.
+        for scheme in ("postgresql","postgres"):
+            prefix=scheme+"://postgres."+project+":"
+            if not raw.startswith(prefix):
+                continue
+            for port_number in (5432,6543):
+                suffix="@aws-0-ap-northeast-1.pooler.supabase.com:"+str(port_number)+"/postgres"
+                if raw.endswith(suffix):
+                    pw=raw[len(prefix):-len(suffix)]
+                    raw=prefix+quote(unquote(pw),safe="")+suffix
+                    break
+            break
+        u=urlsplit(raw)
         require(u.scheme in ("postgresql","postgres") and u.hostname is not None,
                 "POSTER_PRIVATE_DB_SCOPE_INVALID")
         # Shared Supavisor hosts have a provider-assigned numeric index.
@@ -212,7 +228,7 @@ def pg_read_env(uri):
                 and not u.fragment,"POSTER_PRIVATE_DB_URI_OPTIONS_INVALID")
         password=unquote(u.password or "")
         require(bool(password) and password not in ("password","changeme","YOUR-PASSWORD")
-                and "\\x00" not in password,"POSTER_PRIVATE_DB_PASSWORD_FORMAT_INVALID")
+                and chr(0) not in password,"POSTER_PRIVATE_DB_PASSWORD_FORMAT_INVALID")
         clean={k:v for k,v in os.environ.items() if k in ("PATH","HOME","LANG","LC_ALL")}
         clean.update(PGHOST=u.hostname,PGPORT=str(port),PGDATABASE="postgres",PGUSER=user,
                      PGPASSWORD=password,PGSSLMODE="verify-full",
