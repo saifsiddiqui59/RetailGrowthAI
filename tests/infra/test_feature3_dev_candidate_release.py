@@ -76,7 +76,10 @@ class LogicalBackupGate(unittest.TestCase):
         self.assertEqual(release.backup_failure_category(b"ErrorCode:ContainerNotFound secret"), "ContainerNotFound")
         self.assertEqual(release.backup_failure_category("This request is not authorized. AuthorizationPermissionMismatch"),
                          "AuthorizationPermissionMismatch")
-        self.assertEqual(release.backup_failure_category(b"something else"), "OTHER")
+        self.assertEqual(release.backup_failure_category(b"something else"), "OTHER(something else)")
+        self.assertEqual(release.backup_failure_category(b""), "OTHER(empty)")
+        self.assertEqual(release.backup_failure_category(
+            b"ERROR: Upload of blob failed at https://a.blob/x?sig=ab12 token eyJhbGci0x"), "OTHER(ERROR Upload of blob failed at token)")
         self.assertEqual(release.backup_failure_category(
             b"ERROR: The request failed. ErrorCode:InvalidHeaderValue https://x?sig=secret"), "OTHER[InvalidHeaderValue]")
         self.assertEqual(release.backup_failure_category(
