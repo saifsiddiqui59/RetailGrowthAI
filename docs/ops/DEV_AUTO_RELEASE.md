@@ -35,3 +35,11 @@ Settings → Environments → `dev`: untick **Required reviewers**. Keep
 ## Not automated yet
 Feature 4 Task 6 hosted acceptance needs a deployed F4 CPU worker release receipt
 (PR #1256 and the shared CPU environment). Add it as a stage once that exists.
+
+## Database login
+The release connects with the existing dev secret `RETAIL_SUPABASE_ACCESS_TOKEN`
+(the same passwordless route the earlier Supabase CLI migrations used): it asks the
+Supabase Management API for a short-lived login role, connects through the
+ap-northeast-1 session pooler with `verify-full` TLS against the pinned Supabase root
+CA, and switches the session to `postgres`. `RETAIL_SUPABASE_DB_URL` is only used if
+no access token is configured.
