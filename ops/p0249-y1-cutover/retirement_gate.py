@@ -71,6 +71,7 @@ OTHER_HTTP_FUNCTIONS = frozenset({
     "get_retailer_trends", "create_retailer_trend_draft",
     "improve_retailer_prompt", "improve_retailer_prompt_with_ai",
     "create_retailer_trend_draft_with_ai", "create_private_voicestudio_job",
+    "read_feature2_creative_plan",
 })
 ALL_HTTP_FUNCTIONS = CORE_FUNCTIONS | OTHER_HTTP_FUNCTIONS
 EXPECTED_FULL_Y1_INDEX = ALL_HTTP_FUNCTIONS | QUEUE_FUNCTIONS | TIMER_FUNCTIONS
