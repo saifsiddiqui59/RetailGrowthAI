@@ -109,3 +109,25 @@ class OutputAcceptanceTests(unittest.TestCase):
         ):
             with self.assertRaisesRegex(RuntimeError,reason):
                 m.pg_read_env(bad)
+
+    def test_historical_exact_dev_pooler_secret_normalization(self):
+        from urllib.parse import quote
+        prefix="postgresql://postgres.jeearzffnjbvghwjjjrf:"
+        password="synthetic#/?@! space"
+        for port in (5432,6543):
+            suffix="@aws-0-ap-northeast-1.pooler.supabase.com:"+str(port)+"/postgres"
+            for pw in (password,quote(password,safe="")):
+                pg=m.pg_read_env("  "+prefix+pw+suffix+"\n")
+                self.assertEqual(pg["PGPASSWORD"],password)
+                self.assertEqual(pg["PGHOST"],"aws-0-ap-northeast-1.pooler.supabase.com")
+                self.assertEqual(pg["PGPORT"],str(port))
+                self.assertEqual(pg["PGSSLMODE"],"verify-full")
+                self.assertIn("default_transaction_read_only=on",pg["PGOPTIONS"])
+            for invalid in (prefix+"synthetic"+suffix.replace("ap-northeast-1","us-east-1"),
+                            prefix.replace("jeearzffnjbvghwjjjrf","foreign")+"synthetic"+suffix,
+                            prefix+"synthetic"+suffix+"?sslmode=disable",
+                            prefix+"synthetic%00"+suffix):
+                run=Mock()
+                with self.assertRaises(RuntimeError):
+                    m.postgres_readonly(m.PROFILE_SQL,(),invalid,runner=run)
+                run.assert_not_called()
