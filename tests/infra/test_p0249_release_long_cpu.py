@@ -226,6 +226,19 @@ class CpuReleaseTests(unittest.TestCase):
                 m.pull_credentials({})
             request.assert_not_called()
 
+    def test_pull_credential_failure_codes_distinguish_owner_and_scopes(self):
+        env={"RGAI_GHCR_PULL_TOKEN":"ghp_"+"a"*36}
+        for login,scopes,reason in (
+            ("other","read:packages","CPU_GHCR_PULL_TOKEN_OWNER_INVALID"),
+            (m.GHCR_OWNER,"","CPU_GHCR_READ_PACKAGES_SCOPE_MISSING"),
+            (m.GHCR_OWNER,"read:packages, repo","CPU_GHCR_PULL_TOKEN_EXTRA_SCOPES"),
+        ):
+            with patch.object(m,"github_package_read",return_value=({"login":login},scopes)), \
+                 patch.object(m,"verify_private_package") as verify:
+                with self.assertRaisesRegex(RuntimeError,reason):
+                    m.pull_credentials(env)
+                verify.assert_not_called()
+
     def test_public_package_denied_and_password_not_in_argv(self):
         row={"name":m.GHCR_PACKAGE,"package_type":"container","owner":{"login":m.GHCR_OWNER},"visibility":"public"}
         with patch.object(m,"github_package_read",return_value=(row,"")):
