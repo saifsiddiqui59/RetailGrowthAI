@@ -32,8 +32,8 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           pin() { test "$(git rev-parse "HEAD:$1")" = "$2"; }
           pin .github/workflows/p0249-y1-worker-ownership-readonly.yml 3b117a2649e04d201c8b85c0db7ba1407bb4bb5d
-          pin ops/p0249-y1-cutover/release_long_cpu.py fd8a2c2d7ef71a930b4faed8bf42ddcf57929907
-          pin tests/infra/test_p0249_release_long_cpu.py 56a2cb06f107f2366c9dad14f2f8a349a99c3f27
+          pin ops/p0249-y1-cutover/release_long_cpu.py 4c99f822798e3faca02984e2c7555e64c6e98d5b
+          pin tests/infra/test_p0249_release_long_cpu.py 434d86fad3297ac848c3f89e614e480af5391c29
           pin ops/p0249-y1-cutover/inspect_worker_ownership.py ef8a9795b1ac8c7c11342fe1fd6860325e5956b8
           pin ops/p0249-y1-cutover/inspect_azure_connections_readonly.py 73a6a51f429f37a92c3ef01d81de0bd22393bfe2
           pin ops/p0249-y1-cutover/retirement_gate.py 14506fd139a61b4850a32839615fd74b0f889c30

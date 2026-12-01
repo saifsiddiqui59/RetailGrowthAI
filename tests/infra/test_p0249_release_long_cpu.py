@@ -276,10 +276,17 @@ class CpuReleaseTests(unittest.TestCase):
         err=('ERROR: (AuthorizationFailed) The client \'abc\' with object id \'secret-guid\' '
              'does not have authorization at /subscriptions/0000/resourceGroups/rg Code: AuthorizationFailed '
              '{"code": "InvalidTemplateDeployment", "message": "password=hunter2 sig=xyz"}')
-        line=m.command_failure_report(["az","deployment","group","validate","-g","rg-secret",
+        line=m.command_failure_report(["az","deployment","group","create","-g","rg-secret",
                                        "--template-file","/tmp/x.bicep"],err)
         self.assertEqual(line,'P0249_CPU_COMMAND_FAILURE={"codes": ["AuthorizationFailed", '
-                              '"InvalidTemplateDeployment"], "step": "az deployment group validate"}')
+                              '"InvalidTemplateDeployment"], "step": "az deployment group create"}')
+        detail=m.command_failure_report(["az","deployment","group","validate","-g","rg-secret"],
+            '{"code": "InvalidRequestParameterWithDetails", "message": "AppLogsConfiguration.Destination '
+            'is invalid for /subscriptions/0000/resourceGroups/rg id 12345678-1234-1234-1234-123456789abc '
+            'key QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo= https://example.test/x"}')
+        self.assertIn('"detail": "AppLogsConfiguration.Destination is invalid for <redacted>',detail)
+        for leaked in ("0000","12345678-1234","QUJDREVG","example.test"):
+            self.assertNotIn(leaked,detail)
         for leaked in ("secret-guid","0000","hunter2","xyz","rg-secret","bicep"):
             self.assertNotIn(leaked,line)
         self.assertIn('"step": "az rest"',m.command_failure_report(["az","rest","--method","put"],None))
