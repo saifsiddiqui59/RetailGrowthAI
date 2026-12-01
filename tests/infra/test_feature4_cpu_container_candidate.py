@@ -49,6 +49,16 @@ class F4ContainerCandidate(unittest.TestCase):
         self.assertIn("RETAIL_FEATURE4_CPU_WORKER_ENABLED=false", docker)
         self.assertNotIn("COPY . ", docker)
 
+    def test_apt_uses_real_candidate_and_exact_base_digest(self):
+        docker = (ROOT / "infra/azure/feature4-cpu-container/Dockerfile").read_text()
+        workflow = (ROOT / ".github/workflows/retail-dev-f2-f4-task6-acceptance.yml").read_text()
+        self.assertIn('apt-cache policy "$pkg"', docker)
+        self.assertIn('"$candidate" != "(none)"', docker)
+        self.assertIn('test -n "$audio"', docker)
+        self.assertNotIn("apt-cache show libasound2t64", docker)
+        self.assertIn("mcr.microsoft.com/azure-functions/python@sha256:18950c5360096c1b03337e823988d3707051d735d9337f449aea72451c9cf82e", docker)
+        self.assertIn("mcr.microsoft.com/azure-functions/python@sha256:18950c5360096c1b03337e823988d3707051d735d9337f449aea72451c9cf82e", workflow)
+
 
 class F4ScaleToZeroDispatch(unittest.TestCase):
     """The OCI worker has no timer; the always-ready app owns F4 dispatch."""
