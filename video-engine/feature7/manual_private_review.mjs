@@ -60,7 +60,7 @@ export function prepareAuthoritativeManualReview({shop_id,campaign_id,draft,root
      captions_advisory:[],broll_advisory:[],owned_cutaways_advisory:[],silence_advisory:[],
      silence_jump_cut_advisory:[],retakes_advisory:[],audio_policy:'PRESERVE_SOURCE',
      network_calls:0,model_calls:0,warnings:['Manual trim only. No speech transcription, automatic captions or speech-based cut recommendations.']}
- })
+ }})
  for(const item of prepared)need(JSON.stringify(checkCurrent(item))===JSON.stringify(item.grant))
  return {...result,media_rights_evidence_verified:true,rights_rechecked_against_authoritative_registry:true,
    frozen_media_snapshot_verified:true}
