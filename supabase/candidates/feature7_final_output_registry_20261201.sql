@@ -110,10 +110,56 @@ returns jsonb language sql security definer set search_path='' as $wrap$
  select retail_private.feature7_final_output_internal(p_shop,p_campaign,p_actor,p_review,p_job)
 $wrap$;
 
+-- Service-role worker entry points for the F4 CPU worker (video-engine/feature7/
+-- edit_execution.py). Thin wrappers over the fenced internal routines; the
+-- browser roles can call none of them.
+create function public.feature7_worker_claim(p_shop uuid,p_job uuid)
+returns jsonb language sql security definer set search_path='' as $wc$
+ select retail_private.feature7_credit_claim(p_shop,p_job)
+$wc$;
+create function public.feature7_worker_review(p_shop uuid,p_job uuid,p_token uuid)
+returns jsonb language plpgsql security definer set search_path='' as $wr$
+declare j retail_private.feature57_jobs%rowtype; r public.feature7_private_reviews%rowtype;
+begin
+ select * into j from retail_private.feature57_jobs where shop_id=p_shop and id=p_job
+ and operation='intelligent_edit' and status='RUNNING' and attempt_token=p_token
+ and lease_until>clock_timestamp();
+ if not found then return null; end if;
+ r:=retail_private.feature7_credit_review(p_shop,j.approval_id);
+ if r.id is null or retail_private.feature7_credit_binding(p_job,r) is distinct from j.binding_sha256
+ then return null; end if;
+ return jsonb_build_object('review_id',r.id,'shop_id',r.shop_id,'campaign_id',r.campaign_id,
+  'actor_id',r.reviewer_id,'revision',r.revision,'canonical_draft_sha256',r.canonical_draft_sha256,
+  'candidate_sha256',r.candidate_sha256,'proposal_sha256',r.proposal_sha256,'proposal',r.proposal,
+  'source_ids',to_jsonb(r.source_ids),'binding_sha256',j.binding_sha256);
+end $wr$;
+create function public.feature7_worker_record_dispatch(p_shop uuid,p_job uuid,p_token uuid)
+returns boolean language sql security definer set search_path='' as $wd$
+ select retail_private.feature7_credit_record_dispatch(p_shop,p_job,p_token)
+$wd$;
+create function public.feature7_worker_finish(
+ p_shop uuid,p_job uuid,p_token uuid,p_asset uuid,p_bytes bigint,p_sha256 text)
+returns boolean language sql security definer set search_path='' as $wf$
+ select retail_private.feature7_finish_with_output(p_shop,p_job,p_token,p_asset,p_bytes,p_sha256)
+$wf$;
+create function public.feature7_worker_finish_error(
+ p_shop uuid,p_job uuid,p_token uuid,p_outcome text,p_evidence text)
+returns boolean language sql security definer set search_path='' as $we$
+ select retail_private.feature7_credit_finish_error(p_shop,p_job,p_token,p_outcome,p_evidence)
+$we$;
+
 revoke all on function retail_private.feature7_final_output_evidence(uuid,uuid,uuid,uuid,uuid,uuid,uuid,uuid,text,text,bigint,text),
  retail_private.feature7_finish_with_output(uuid,uuid,uuid,uuid,bigint,text),
  retail_private.feature7_final_output_internal(uuid,uuid,uuid,uuid,uuid),
- public.feature7_final_output(uuid,uuid,uuid,uuid,uuid)
+ public.feature7_final_output(uuid,uuid,uuid,uuid,uuid),
+ public.feature7_worker_claim(uuid,uuid),public.feature7_worker_review(uuid,uuid,uuid),
+ public.feature7_worker_record_dispatch(uuid,uuid,uuid),
+ public.feature7_worker_finish(uuid,uuid,uuid,uuid,bigint,text),
+ public.feature7_worker_finish_error(uuid,uuid,uuid,text,text)
  from public,anon,authenticated,service_role;
-grant execute on function public.feature7_final_output(uuid,uuid,uuid,uuid,uuid) to service_role;
+grant execute on function public.feature7_final_output(uuid,uuid,uuid,uuid,uuid),
+ public.feature7_worker_claim(uuid,uuid),public.feature7_worker_review(uuid,uuid,uuid),
+ public.feature7_worker_record_dispatch(uuid,uuid,uuid),
+ public.feature7_worker_finish(uuid,uuid,uuid,uuid,bigint,text),
+ public.feature7_worker_finish_error(uuid,uuid,uuid,text,text) to service_role;
 commit;
