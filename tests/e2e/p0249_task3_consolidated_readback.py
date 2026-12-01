@@ -36,9 +36,14 @@ def verify_checks(subjects, report, key=None, allow_patch=False, allow_revoke=Fa
     def record(label, check, expected):
         try:
             fixtures.require(check() == expected, "INCOMPLETE_PROOF")
-        except Exception:
+        except Exception as exc:
             failed.append(label)
             report("P0249_TASK3_" + label + "=FAILED_OR_BLOCKED")
+            # Fixed internal guard codes only (for example
+            # ACTIVE_VIEWER_CAMPAIGN_UNVERIFIED); never messages or data.
+            reason = str(exc)
+            if re.fullmatch(r"[A-Z][A-Z0-9_]{2,80}", reason):
+                report("P0249_TASK3_" + label + "_REASON=" + reason)
         else:
             report("P0249_TASK3_" + label + "=PASS")
 

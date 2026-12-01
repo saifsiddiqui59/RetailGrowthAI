@@ -29,6 +29,10 @@ MAX_CAP_USD = Decimal("2.5")
 TERMINAL = {"succeeded", "failed", "stopped", "cancelled", "canceled", "completed"}
 _SHA_IMAGE = re.compile(r"^[^@\s]+@sha256:[0-9a-f]{64}$")
 _NAME = re.compile(r"^[a-z][a-z0-9-]{1,30}[a-z0-9]$")
+# Free private GHCR package published by the protected Feature3 image stage.
+GHCR_SERVER = "ghcr.io"
+GHCR_REPOSITORY = "ghcr.io/saifsiddiqui59/retailgrowthai-feature3-comfyui"
+_SECRET_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,251}[a-z0-9]$")
 
 
 class GPUControlDenied(ValueError):
@@ -96,6 +100,38 @@ def _job(job, sub, runner):
     return data
 
 
+def _registry_pull(data, image):
+    """GHCR images need exactly one secret-referenced ghcr.io pull credential.
+
+    GHCR does not accept Azure managed identity, so the job must reference a
+    stored read-only package token by secret name. Only names are inspected:
+    Azure never returns secret values here and none are requested. Any other
+    ghcr.io repository is refused so a job cannot pull an unreviewed package.
+    """
+    repo = image.split("@", 1)[0]
+    if not repo.startswith(GHCR_SERVER + "/"):
+        return {"registry": "existing", "registry_pull_credential_checked": False}
+    if repo != GHCR_REPOSITORY:
+        raise GPUControlDenied("Only the reviewed Feature3 GHCR package may be pulled")
+    config = data["properties"]["configuration"]
+    registries = config.get("registries")
+    if not isinstance(registries, list):
+        raise GPUControlDenied("Private GHCR pull credential missing on job")
+    ghcr = [r for r in registries if isinstance(r, dict)
+            and str(r.get("server", "")).lower() == GHCR_SERVER]
+    if len(ghcr) != 1:
+        raise GPUControlDenied("Exactly one GHCR pull credential required")
+    reg = ghcr[0]
+    ref = reg.get("passwordSecretRef")
+    if (not isinstance(reg.get("username"), str) or not reg["username"].strip()
+            or reg.get("identity") or not isinstance(ref, str) or not _SECRET_NAME.fullmatch(ref)):
+        raise GPUControlDenied("GHCR pull must use a username and stored secret reference")
+    names = [x.get("name") for x in (config.get("secrets") or []) if isinstance(x, dict)]
+    if names.count(ref) != 1:
+        raise GPUControlDenied("Referenced GHCR pull secret absent on job")
+    return {"registry": GHCR_SERVER, "registry_pull_credential_checked": True}
+
+
 def _start_readiness(data, sub, runner, reviewed_image, runtime):
     """Read-only Azure configuration check, NOT proof of staged model bytes."""
     template = data["properties"]["template"]
@@ -105,6 +141,7 @@ def _start_readiness(data, sub, runner, reviewed_image, runtime):
         raise GPUControlDenied("Exact independently reviewed FLUX image digest required")
     if container.get("command") or container.get("args") or template.get("initContainers"):
         raise GPUControlDenied("Reviewed image entrypoint must not be overridden")
+    registry = _registry_pull(data, reviewed_image)
     mounts, volumes = container.get("volumeMounts"), template.get("volumes")
     if not isinstance(mounts, list) or not isinstance(volumes, list):
         raise GPUControlDenied("Private read-only model mount missing")
@@ -135,7 +172,7 @@ def _start_readiness(data, sub, runner, reviewed_image, runtime):
             (file.get("accountName"),file.get("shareName"),file.get("accessMode")) !=
             (MODEL_ACCOUNT,MODEL_SHARE,"ReadOnly")):
         raise GPUControlDenied("Model share is not the verified DEV read-only binding")
-    return {"runtime":runtime,"reviewed_image_matches":True,"model_binding_readonly":True,
+    return {"runtime":runtime,"reviewed_image_matches":True,**registry,"model_binding_readonly":True,
             "model_mount_matches":True,"model_snapshot_bytes_verified":False,
             "gpu_started":False,"provider_call_permitted":False}
 

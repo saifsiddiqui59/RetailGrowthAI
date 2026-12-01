@@ -52,7 +52,7 @@ def pg_environment(uri):
     return dev_db_connection.pg_environment(uri)
 def psql(env, sql):
     proc = subprocess.run(["psql","-X","-qAt","-w","-v","ON_ERROR_STOP=1","-f","-"],
-        input=sql, text=True, env=env, capture_output=True, timeout=180)
+        input=dev_db_connection.session_sql(env) + sql, text=True, env=env, capture_output=True, timeout=180)
     if proc.returncode:
         print("DEV_DB_FAILURE_CATEGORY=" + dev_db_connection.failure_category(proc.stderr), flush=True)
         raise RuntimeError("Protected DEV SQL denied or uncertain; inspect audit before any retry")
