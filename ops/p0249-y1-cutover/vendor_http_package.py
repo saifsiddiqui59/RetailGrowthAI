@@ -117,7 +117,7 @@ import function_app
 import azure.functions, azure.storage.queue, jwt, PIL
 functions = function_app.app.get_functions()
 names = {f.get_function_name() for f in functions}
-assert len(functions) == 38 and names == expected
+assert len(functions) == len(expected) and names == expected
 for f in functions:
     bindings = json.loads(f.get_function_json())["bindings"]
     assert sum(b["type"] == "httpTrigger" for b in bindings) == 1

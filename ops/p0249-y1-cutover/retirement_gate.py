@@ -71,6 +71,8 @@ OTHER_HTTP_FUNCTIONS = frozenset({
     "get_retailer_trends", "create_retailer_trend_draft",
     "improve_retailer_prompt", "improve_retailer_prompt_with_ai",
     "create_retailer_trend_draft_with_ai", "create_private_voicestudio_job",
+    # Feature 6 social publishing: three default-OFF routes (404 until enabled).
+    "read_social_workspace", "manage_social_oauth", "write_social_job",
 })
 ALL_HTTP_FUNCTIONS = CORE_FUNCTIONS | OTHER_HTTP_FUNCTIONS
 EXPECTED_FULL_Y1_INDEX = ALL_HTTP_FUNCTIONS | QUEUE_FUNCTIONS | TIMER_FUNCTIONS
