@@ -91,6 +91,12 @@ jobs:
           run_id="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/frontend-bootstrap.yml/runs?branch=main&event=push&head_sha=$GITHUB_SHA" --jq '.workflow_runs | sort_by(.id) | last | select(.status=="completed" and .conclusion=="success") | .id')"
           [[ "$run_id" =~ ^[0-9]+$ ]]
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/jobs" | jq -e '.jobs | length == 4 and all(.[]; .status=="completed" and .conclusion=="success") and ([.[].name]|sort) == (["Frontend build + contract tests","FFmpeg codecs + renderer tests","Python / uv + campaign contract tests","Supabase isolation + authentication client tests"]|sort)'
+      - name: Accept a fresh private backup made by the automatic DEV release
+        if: inputs.release_mode == 'YES-CREDIT-DEV-SCHEMA'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BACKUP_REF: ${{ inputs.verified_backup_reference }}
+        run: python3 scripts/deploy/dev_auto_release.py verify-backup-ref
       - name: Exact protected DEV database operation
         env:
           RELEASE_MODE: ${{ inputs.release_mode }}
@@ -99,7 +105,7 @@ jobs:
           CREDIT_BUNDLE_SHA: ${{ inputs.reviewed_bundle_sha256 }}
           CREDIT_HISTORY_SHA: ${{ inputs.reviewed_history_sha256 }}
           CREDIT_BACKUP_REF: ${{ inputs.verified_backup_reference }}
-          CREDIT_VERIFIED_BACKUP_REF: ${{ vars.RETAIL_CREDIT_VERIFIED_BACKUP_REF }}
+          CREDIT_VERIFIED_BACKUP_REF: ${{ env.AUTO_VERIFIED_BACKUP_REF || vars.RETAIL_CREDIT_VERIFIED_BACKUP_REF }}
           RETAIL_SUPABASE_DB_URL: ${{ secrets.RETAIL_SUPABASE_DB_URL }}
         shell: bash
         run: |

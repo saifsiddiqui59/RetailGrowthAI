@@ -1,0 +1,87 @@
+name: RetailGrowthAI automatic DEV release (F3, F7, credit)
+# Runs by itself after "RetailGrowthAI Part 1 CI" passes on a push to main.
+# No typed SHA, confirmation phrase or hash: the exact commit and identities are
+# derived here and passed to each stage's existing protected workflow, which
+# keeps all of its own checks. Stages already recorded in the DEV migration
+# ledger are skipped, so ordinary merges finish in about a minute and do nothing.
+# GPU stays OFF; no Y1/#249, image publish, feature activation or paid provider.
+on:
+  workflow_run:
+    workflows: ["RetailGrowthAI Part 1 CI"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch: {}
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/retail-dev-auto-release.yml'
+      - 'scripts/deploy/dev_auto_release.py'
+      - 'tests/infra/test_dev_auto_release.py'
+permissions:
+  contents: read
+concurrency:
+  group: rgai-dev-auto-release
+  cancel-in-progress: false
+jobs:
+  offline-plan:
+    name: Offline stage plan and orchestrator tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Exact bundle identities (no hosted connection)
+        run: |
+          set -euo pipefail
+          python3 scripts/deploy/dev_auto_release.py plan | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 -m unittest discover -s tests/infra -p test_dev_auto_release.py
+  release:
+    name: Release pending DEV database bundles
+    needs: offline-plan
+    if: >-
+      github.repository == 'saifsiddiqui59/RetailGrowthAI' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'workflow_run' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.head_repository.full_name == github.repository))
+    environment: dev
+    runs-on: ubuntu-24.04
+    # Waits for at most one stage run per pending bundle (F3 source checks are the longest).
+    timeout-minutes: 180
+    permissions:
+      contents: read
+      actions: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - name: Install PostgreSQL 17 client for read-only history and private backup
+        run: |
+          set -euo pipefail
+          if [ ! -x /usr/lib/postgresql/17/bin/pg_dump ]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y postgresql-client-17
+          fi
+          test -x /usr/lib/postgresql/17/bin/pg_dump
+          test -x /usr/lib/postgresql/17/bin/pg_restore
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Back up, dispatch and verify each pending stage in version order
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+          RETAIL_SUPABASE_DB_URL: ${{ secrets.RETAIL_SUPABASE_DB_URL }}
+          AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+        run: python3 scripts/deploy/dev_auto_release.py run --sha "$RELEASE_SHA"
+      - name: End Azure session
+        if: always()
+        run: az logout || true
