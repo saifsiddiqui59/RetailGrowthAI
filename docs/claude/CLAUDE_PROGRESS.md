@@ -4,7 +4,7 @@
 > Before that, work was done by ChatGPT agents. ChatGPT development is paused unless the owner says otherwise.
 > AI agents: read this file first for current status. Then read `AGENTS.md` and the newest entries at the bottom of `docs/PROJECT_STATE.md`.
 
-Last updated: 2026-12-01 17:50 IST · main `6b1fab6`
+Last updated: 2026-12-01 18:51 IST · main `7bef897`
 
 ## Who did what
 
@@ -49,29 +49,29 @@ The "Code built" view is Claude's estimate from repo contents, checked at a high
 
 DEV database at baseline: 32 migrations (latest `20261122183402`), 4 users, 4 shops, 2 campaigns, 0 render jobs. It has no credit, F5, F7 or social tables.
 
-## Current — 1 Dec 2026, 17:50 IST
+## Current — 1 Dec 2026, 18:51 IST
 
-| Workstream | Code built | Live on DEV | Change since 16:50 | Main gap now |
+| Workstream | Code built | Live on DEV | Change since 17:50 | Main gap now |
 |---|---|---|---|---|
-| Y1 / #249 | 86% | 29% (2/7) | #1281, #1282 merged; acceptance runs under merge holds | Tasks 3–7 |
-| F1 Dashboard & credits | 100% | 29% | #1285 merged: signed two-shop credit acceptance (read-only) | Credit tables not on DEV yet |
-| F2 Creative Director | 86% | 43% | #1287 opened: plan panel in the campaign editor (flag off) | Real AI activation (#403); no hosted test |
-| F3 Poster Studio | 100% | 29% | #1283 and #1284 merged (backup container, GHCR pull check) | DEV DB release |
+| Y1 / #249 | 86% | 29% (2/7) | #1289, #1298 merged; Y1 live 46-function package refreshed (18:31 IST); first 2 render jobs on DEV; Task 3/4 run in progress | Tasks 3–7 not yet ticked |
+| F1 Dashboard & credits | 100% | 29% | — | Credit tables not on DEV yet |
+| F2 Creative Director | 86% | 43% | — | Real AI activation (#403); no hosted test |
+| F3 Poster Studio | 100% | 29% | #1291, #1293, #1295, #1296 merged | F3 acceptance run failed 3 times this hour; DEV DB release |
 | F4 CPU Video Studio | 86% | 29% | — | #1256 and #1266 open; Task 6 |
 | F5 Motion (GPU off) | 86% | 29% | — | No DEV tables |
 | F6 Social publishing | 71% | 29% | — | DB, backend, page not live; hosted tests |
-| F7 Smart editing | 100% | 29% | #1286 merged (final-output registry); #1288 opened (CI green) | No F7 tables on DEV |
-| Auto-deploy | 75% | 75% | #1280 merged; 3 runs green since 17:43 IST, but they skipped the release step | No real DEV deploy yet; DB still at 32 migrations |
-| **Overall** | **88% (±0)** | **36% (±0)** | 7 PRs merged this hour | |
+| F7 Smart editing | 100% | 29% | #1288, #1290, #1294 merged (approved-edit rendering); #1297 opened | No F7 tables on DEV |
+| Security (cross-feature) | — | — | #1292 merged: private media now goes through a per-request membership check; #1299 open | — |
+| Auto-deploy | 75% | 75% | 1 green run, 2 failed and 1 cancelled this hour | No real DEV deploy yet; DB still at 32 migrations |
+| **Overall** | **88% (±0)** | **36% (±0)** | 11 PRs merged this hour | |
 
-Rule B refined at 17:50 IST: an open PR with green CI that is actively worked on no longer counts against a feature. Only failing, stale (untouched 2+ days) or superseded-but-open PRs do. This stops scores dipping every time new work goes into review.
-
-DEV database at 17:50 IST: still 32 migrations (latest `20261122183402`), with no credit, F5, F7 or social tables, and 0 render jobs.
+DEV database at 18:51 IST: still 32 migrations (latest `20261122183402`), with no credit, F5, F7 or social tables. Render jobs went from 0 to 2, the first real renders since the baseline, from Y1 acceptance.
 
 ## Hourly log (newest first)
 
 | Time (IST) | Code built | Live on DEV | Change in the last hour | By |
 |---|---|---|---|---|
+| 1 Dec 18:51 | 88% | 36% | ±0 on the scale. 11 PRs merged; Y1 live package refreshed and first 2 DEV render jobs created; no checkbox ticked yet. | Claude |
 | 1 Dec 17:50 | 88% | 36% | ±0. 7 PRs merged (#1280–#1286). Nothing new live on DEV; the automatic release hasn't reached its release step yet. | Claude |
 | 1 Dec 16:50 | 88% | 36% | +3 / +4. #1277, #1278, #1279 merged; stale drafts #1251 and #1229 closed. Automatic DEV release still failing. | Claude |
 | 1 Dec 15:51 | 85% | 32% | +12 / +8. 14 PRs merged (F1, F2, F3, F5, F6, F7, security, auto-deploy, Y1 fixes). Nothing new live on DEV yet. | Claude |
