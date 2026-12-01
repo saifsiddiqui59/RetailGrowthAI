@@ -241,7 +241,30 @@ class CpuReleaseTests(unittest.TestCase):
 
     def test_public_package_denied_and_password_not_in_argv(self):
         row={"name":m.GHCR_PACKAGE,"package_type":"container","owner":{"login":m.GHCR_OWNER},"visibility":"public"}
-        with patch.object(m,"github_package_read",return_value=(row,"")):
+        bad_links=(None,{"full_name":"someone/else","private":False},
+                   {"full_name":m.GHCR_SOURCE_REPOSITORY,"private":True},
+                   {"full_name":m.GHCR_SOURCE_REPOSITORY},
+                   {"full_name":m.GHCR_SOURCE_REPOSITORY,"private":False,"visibility":"internal"})
+        for link in bad_links:
+            item=dict(row) if link is None else {**row,"repository":link}
+            with patch.object(m,"github_package_read",return_value=(item,"")):
+                with self.assertRaisesRegex(RuntimeError,"CPU_GHCR_PACKAGE_NOT_PRIVATE"):
+                    m.verify_private_package("test")
+        for vis in ("internal",None):
+            item={**row,"visibility":vis,"repository":{"full_name":m.GHCR_SOURCE_REPOSITORY,"private":False}}
+            with patch.object(m,"github_package_read",return_value=(item,"")):
+                with self.assertRaisesRegex(RuntimeError,"CPU_GHCR_PACKAGE_NOT_PRIVATE"):
+                    m.verify_private_package("test")
+
+    def test_private_or_public_source_linked_package_accepted(self):
+        base={"name":m.GHCR_PACKAGE,"package_type":"container","owner":{"login":m.GHCR_OWNER}}
+        for item in ({**base,"visibility":"private"},
+                     {**base,"visibility":"public","repository":{"full_name":m.GHCR_SOURCE_REPOSITORY,
+                      "private":False,"visibility":"public"}}):
+            with patch.object(m,"github_package_read",return_value=(item,"")):
+                self.assertIsNone(m.verify_private_package("test"))
+        wrong={**base,"name":"other","visibility":"private"}
+        with patch.object(m,"github_package_read",return_value=(wrong,"")):
             with self.assertRaisesRegex(RuntimeError,"CPU_GHCR_PACKAGE_NOT_PRIVATE"):
                 m.verify_private_package("test")
         runner=Mock(return_value=Mock(returncode=0))
