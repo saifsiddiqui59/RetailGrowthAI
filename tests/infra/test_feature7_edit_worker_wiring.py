@@ -164,9 +164,14 @@ class DispatchTests(unittest.TestCase):
         self.assertEqual(recovery_runtime.dispatch_feature7_edits(Admin(), queue), 1)
         self.assertEqual(queue.sent, [shop + ":" + job])
 
-    @unittest.skipUnless(__import__("importlib").util.find_spec("azure"), "pinned Azure SDK")
     def test_queue_adapter_rejects_noncanonical_identity(self):
-        from queue_adapter import AzureFeature7EditQueue
+        import types
+        stub = types.ModuleType("azure.storage.queue")
+        stub.QueueClient = object
+        with patch.dict(sys.modules, {"azure.storage.queue": stub}):
+            sys.modules.pop("queue_adapter", None)
+            from queue_adapter import AzureFeature7EditQueue
+        sys.modules.pop("queue_adapter", None)
         queue = AzureFeature7EditQueue.__new__(AzureFeature7EditQueue)
         sent = []
         queue.client = type("C", (), {"send_message": lambda _self, m: sent.append(m)})()
