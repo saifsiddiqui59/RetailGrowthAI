@@ -150,5 +150,13 @@ class AccessTokenRoute(unittest.TestCase):
             c.token_environment("short")
 
 
+
+class ResetLoginTests(unittest.TestCase):
+    def test_reset_forgets_cached_temporary_login(self):
+        c._TOKEN_ENV["t" * 30] = {"PGPASSWORD": "old"}
+        c.reset_login()
+        self.assertEqual(c._TOKEN_ENV, {})
+
+
 if __name__ == "__main__":
     unittest.main()
