@@ -205,7 +205,9 @@ def read_history():
     import feature3_dev_candidate_release as f3
     env = f3.pg_environment(os.environ.get("RETAIL_SUPABASE_DB_URL", ""))
     env["PGOPTIONS"] = (env.get("PGOPTIONS", "") + " " + READ_ONLY).strip()
-    proc = subprocess.run(["psql", "-X", "-qAt", "-w", "-v", "ON_ERROR_STOP=1", "-c", HISTORY_SQL],
+    import dev_db_connection
+    proc = subprocess.run(["psql", "-X", "-qAt", "-w", "-v", "ON_ERROR_STOP=1", "-f", "-"],
+                          input=dev_db_connection.session_sql(env) + HISTORY_SQL,
                           text=True, env=env, capture_output=True, timeout=60)
     if proc.returncode:
         import dev_db_connection

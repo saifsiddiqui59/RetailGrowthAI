@@ -104,7 +104,7 @@ end $verify$;
 def psql(env,sql,*,transaction=False):
     args=["psql","-X","-qAt","-w","-v","ON_ERROR_STOP=1"]
     if transaction:args.append("--single-transaction")
-    p=subprocess.run(args+["-f","-"],input=sql,text=True,env=env,capture_output=True,timeout=180)
+    p=subprocess.run(args+["-f","-"],input=dev_db_connection.session_sql(env)+sql,text=True,env=env,capture_output=True,timeout=180)
     if p.returncode:
         print("DEV_DB_FAILURE_CATEGORY="+dev_db_connection.failure_category(p.stderr),flush=True)
         raise RuntimeError("DEV SQL command failed; inspect protected DB audit before any retry")
@@ -224,7 +224,7 @@ def create_verified_logical_backup(pg_env, environ):
         path = Path(tmp) / "dev.dump"
         downloaded = Path(tmp) / "readback.dump"
         tools = Path("/usr/lib/postgresql/17/bin")
-        run_backup_command([str(tools/"pg_dump"),"--format=custom","--no-password","--file",str(path)],
+        run_backup_command([str(tools/"pg_dump"),"--format=custom","--no-password",*dev_db_connection.dump_role_args(pg_env),"--file",str(path)],
                            pg_env,timeout=240)
         size = path.stat().st_size
         if not 0 < size <= BACKUP_LIMIT:
