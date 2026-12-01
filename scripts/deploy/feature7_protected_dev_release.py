@@ -10,7 +10,11 @@ import os
 import re
 import subprocess
 from urllib.parse import urlsplit, unquote
+import sys
 from feature7_private_release_bundle import ROOT, DEV_PROJECT, build_bundle
+if str(ROOT / "scripts/ops") not in sys.path:
+    sys.path.insert(0, str(ROOT / "scripts/ops"))
+import dev_db_connection
 
 VERSION = "20261130150000"
 NAME = "feature7_private_video_review_release_bundle"
@@ -45,15 +49,11 @@ def parse_history(raw):
     return rows
 def pg_environment(uri):
     # Shared strict parser: direct host or ap-northeast-1 session pooler, pinned Supabase CA.
-    import sys
-    sys.path.insert(0, str(ROOT / "scripts/ops"))
-    import dev_db_connection
     return dev_db_connection.pg_environment(uri)
 def psql(env, sql):
     proc = subprocess.run(["psql","-X","-qAt","-w","-v","ON_ERROR_STOP=1","-f","-"],
         input=sql, text=True, env=env, capture_output=True, timeout=180)
     if proc.returncode:
-        import dev_db_connection
         print("DEV_DB_FAILURE_CATEGORY=" + dev_db_connection.failure_category(proc.stderr), flush=True)
         raise RuntimeError("Protected DEV SQL denied or uncertain; inspect audit before any retry")
     return proc.stdout
