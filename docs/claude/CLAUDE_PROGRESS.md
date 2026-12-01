@@ -4,7 +4,7 @@
 > Before that, work was done by ChatGPT agents. ChatGPT development is paused unless the owner says otherwise.
 > AI agents: read this file first for current status. Then read `AGENTS.md` and the newest entries at the bottom of `docs/PROJECT_STATE.md`.
 
-Last updated: 2026-12-01 16:50 IST · main `a42254f`
+Last updated: 2026-12-01 17:50 IST · main `6b1fab6`
 
 ## Who did what
 
@@ -49,27 +49,30 @@ The "Code built" view is Claude's estimate from repo contents, checked at a high
 
 DEV database at baseline: 32 migrations (latest `20261122183402`), 4 users, 4 shops, 2 campaigns, 0 render jobs. It has no credit, F5, F7 or social tables.
 
-## Current — 1 Dec 2026, 16:50 IST
+## Current — 1 Dec 2026, 17:50 IST
 
-| Workstream | Code built | Live on DEV | Change since 15:51 | Main gap now |
+| Workstream | Code built | Live on DEV | Change since 16:50 | Main gap now |
 |---|---|---|---|---|
-| Y1 / #249 | 86% | 29% (2/7) | #1277, #1279 merged; Task 3/4 run started 16:46 IST | Tasks 3–7 |
-| F1 Dashboard & credits | 100% (+14) | 29% (+15) | Superseded draft #1251 closed | Credit tables not on DEV yet |
-| F2 Creative Director | 86% | 43% | — | Real AI activation (#403); no hosted test |
-| F3 Poster Studio | 100% | 29% | — | DEV DB release |
+| Y1 / #249 | 86% | 29% (2/7) | #1281, #1282 merged; acceptance runs under merge holds | Tasks 3–7 |
+| F1 Dashboard & credits | 100% | 29% | #1285 merged: signed two-shop credit acceptance (read-only) | Credit tables not on DEV yet |
+| F2 Creative Director | 86% | 43% | #1287 opened: plan panel in the campaign editor (flag off) | Real AI activation (#403); no hosted test |
+| F3 Poster Studio | 100% | 29% | #1283 and #1284 merged (backup container, GHCR pull check) | DEV DB release |
 | F4 CPU Video Studio | 86% | 29% | — | #1256 and #1266 open; Task 6 |
 | F5 Motion (GPU off) | 86% | 29% | — | No DEV tables |
 | F6 Social publishing | 71% | 29% | — | DB, backend, page not live; hosted tests |
-| F7 Smart editing | 100% (+14) | 29% (+15) | Superseded draft #1229 closed | No F7 tables on DEV |
-| Auto-deploy | 75% | 75% | #1278 merged; fix #1280 open | Automatic DEV release failed 3 more times (15:58, 16:37, 16:50 IST); DB still at 32 migrations |
-| **Overall** | **88% (+3)** | **36% (+4)** | 3 PRs merged this hour, all titled [Claude] | |
+| F7 Smart editing | 86% (−14) | 14% (−15) | #1286 merged (final-output registry); #1288 opened | The dip is only because a new F7 PR is open, per rule B. No F7 tables on DEV |
+| Auto-deploy | 75% | 75% | #1280 merged; 3 runs green since 17:43 IST, but they skipped the release step | No real DEV deploy yet; DB still at 32 migrations |
+| **Overall** | **86% (−2)** | **34% (−2)** | 7 PRs merged this hour | |
 
-DEV database at 16:50 IST: still 32 migrations (latest `20261122183402`), with no credit, F5, F7 or social tables, and 0 render jobs. A merge hold is in place during the Y1 acceptance run.
+Rule B ("no open or failing PR") means a score can dip while new work is in review. It recovers when that PR merges.
+
+DEV database at 17:50 IST: still 32 migrations (latest `20261122183402`), with no credit, F5, F7 or social tables, and 0 render jobs.
 
 ## Hourly log (newest first)
 
 | Time (IST) | Code built | Live on DEV | Change in the last hour | By |
 |---|---|---|---|---|
+| 1 Dec 17:50 | 86% | 34% | −2 / −2 only because new F2/F7 PRs are open (rule B). 7 PRs merged (#1280–#1286). Nothing new live on DEV; release step still not reached. | Claude |
 | 1 Dec 16:50 | 88% | 36% | +3 / +4. #1277, #1278, #1279 merged; stale drafts #1251 and #1229 closed. Automatic DEV release still failing. | Claude |
 | 1 Dec 15:51 | 85% | 32% | +12 / +8. 14 PRs merged (F1, F2, F3, F5, F6, F7, security, auto-deploy, Y1 fixes). Nothing new live on DEV yet. | Claude |
 | 1 Dec 15:00 | 73% | 24% | Baseline recorded | Claude |
