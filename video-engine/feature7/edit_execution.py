@@ -22,7 +22,7 @@ import tempfile
 from pathlib import Path
 
 from creative_contract import CreativeContractError
-from feature4_edit_execution import execute_approved_edit
+from feature4_edit_execution import draft_fingerprint, edit_decision_fingerprint, execute_approved_edit
 from render_adapter import run_compiled_reel, verify_mp4
 
 QUEUE_NAME = "retail-feature7-edit-render"
@@ -146,6 +146,15 @@ class Feature7WorkerRpc:
     def review(self, shop_id, job_id, token):
         return self._rpc("feature7_worker_review", {"p_shop": shop_id, "p_job": job_id, "p_token": token})
 
+    def approved_edit(self, shop_id, job_id, token):
+        return self._rpc("feature7_worker_approved_edit", {"p_shop": shop_id, "p_job": job_id, "p_token": token})
+
+    def register_output(self, shop_id, job_id, token, size, sha):
+        asset = self._rpc("feature7_worker_register_output", {"p_shop": shop_id, "p_job": job_id,
+                                                              "p_token": token, "p_bytes": size,
+                                                              "p_sha256": sha})
+        return asset if _uuid(asset) else None
+
     def record_dispatch(self, shop_id, job_id, token):
         return self._rpc("feature7_worker_record_dispatch",
                          {"p_shop": shop_id, "p_job": job_id, "p_token": token}) is True
@@ -159,6 +168,27 @@ class Feature7WorkerRpc:
         return self._rpc("feature7_worker_finish_error", {"p_shop": shop_id, "p_job": job_id,
                                                           "p_token": token, "p_outcome": outcome,
                                                           "p_evidence": evidence}) is True
+
+
+def approved_edit_from_worker_row(row, f4_snapshot, *, shop_id):
+    """Map ``feature7_worker_approved_edit`` plus the F4 worker's own trusted
+    snapshot (branding, script, the retailer video assets) into the
+    ``load_approved_edit`` result. Both hashes are re-checked here and again
+    by ``execute_approved_edit``; nothing comes from the browser.
+    """
+    if not isinstance(row, dict) or not isinstance(f4_snapshot, dict):
+        raise CreativeContractError("Server-held approved edit required")
+    text, edits, plan = row.get("draft_canonical"), row.get("approved_edits"), row.get("edit_plan")
+    if not (isinstance(text, str) and isinstance(edits, dict) and isinstance(plan, dict)):
+        raise CreativeContractError("Server-held approved edit required")
+    draft = json.loads(text)
+    if (row.get("shop_id") != shop_id or f4_snapshot.get("shop_id") != shop_id
+            or edits.get("shop_id") != shop_id or draft_fingerprint(draft) != edits.get("draft_sha256")
+            or {k: edits.get(k) for k in plan} != plan):
+        raise CreativeContractError("Approved edit does not match its persisted review")
+    snapshot = {**f4_snapshot, "edit_plan": dict(plan),
+                "edit_decision_sha256": edit_decision_fingerprint(edits)}
+    return {"draft": draft, "snapshot": snapshot, "approved_edits": edits}
 
 
 def enqueue_pending_feature7_edits(rpc, send, *, limit=10):

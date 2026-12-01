@@ -35,7 +35,10 @@ WORKER = ("public.feature7_worker_claim(uuid,uuid)", "public.feature7_worker_rev
           "public.feature7_worker_record_dispatch(uuid,uuid,uuid)",
           "public.feature7_worker_finish(uuid,uuid,uuid,uuid,bigint,text)",
           "public.feature7_worker_finish_error(uuid,uuid,uuid,text,text)",
-          "public.feature7_worker_pending(integer)")
+          "public.feature7_worker_pending(integer)",
+          "public.feature7_attach_review_draft(uuid,uuid,text)",
+          "public.feature7_worker_approved_edit(uuid,uuid,uuid)",
+          "public.feature7_worker_register_output(uuid,uuid,uuid,bigint,text)")
 REQUEST = "public.feature7_request_edit_render(uuid)"
 CREDIT_FINISH = "retail_private.feature7_credit_finish_private(uuid,uuid,uuid,uuid,bigint,text)"
 
