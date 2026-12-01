@@ -72,11 +72,10 @@ jobs:
             sleep "$((attempt * 12))"
           done
           exit 1
-      - name: Negative test (rolled back), then the exact guarded release SQL, then a replay that must fail
+      - name: Exact guarded release, replay refused, rollback rehearsed, then the negative test
         run: |
           set -euo pipefail
           test "$PGHOST" = 127.0.0.1 && test "$PGPORT" = 54322
-          psql -X -v ON_ERROR_STOP=1 -f tests/security/private_media_backend_only_negative.sql | grep -q 'PRIVATE_MEDIA_BACKEND_ONLY_NEGATIVE=PASS'
           psql -X -qAt -v ON_ERROR_STOP=1 -c "create schema if not exists supabase_migrations; create table if not exists supabase_migrations.schema_migrations(version text primary key, statements text[], name text); insert into supabase_migrations.schema_migrations(version,name) values ('20200101000000','rehearsal_base') on conflict do nothing;"
           psql -X -qAt -v ON_ERROR_STOP=1 -c "select version||'|'||name from supabase_migrations.schema_migrations order by version" > "$RUNNER_TEMP/rows.txt"
           PYTHONPATH=scripts/deploy python3 -c 'import sys, private_media_backend_only_dev_release as m; s,p=m.build_bundle(); rows=m.parse_history(open(sys.argv[1]).read()); print(m.release_sql(s,rows,p["bundle_sha256"]))' "$RUNNER_TEMP/rows.txt" > "$RUNNER_TEMP/release.sql"
@@ -85,7 +84,11 @@ jobs:
           psql -X -qAt -v ON_ERROR_STOP=1 -f "$RUNNER_TEMP/state.sql" | jq -e '.old_read == false and .new_read == true and .select_policies == 1 and .kept == 5'
           psql -X -qAt -c "select 1 from supabase_migrations.schema_migrations where version='20261201150000' and name='private_media_backend_only_release_bundle'" | grep -qx 1
           if psql -X -qAt -v ON_ERROR_STOP=1 -f "$RUNNER_TEMP/release.sql" >/dev/null 2>&1; then echo "replay must fail"; exit 1; fi
-          echo "Guarded release applied once on disposable Postgres; replay refused." >> "$GITHUB_STEP_SUMMARY"
+          PYTHONPATH=scripts/deploy python3 -c 'import private_media_backend_only_dev_release as m; print(m.ROLLBACK)' > "$RUNNER_TEMP/rollback.sql"
+          psql -X -qAt -v ON_ERROR_STOP=1 -f "$RUNNER_TEMP/rollback.sql"
+          psql -X -qAt -v ON_ERROR_STOP=1 -f "$RUNNER_TEMP/state.sql" | jq -e '.old_read == true and .old_read_qual_ok == true and .new_read == false and .select_policies == 1 and .kept == 5'
+          psql -X -v ON_ERROR_STOP=1 -f tests/security/private_media_backend_only_negative.sql | grep -q 'PRIVATE_MEDIA_BACKEND_ONLY_NEGATIVE=PASS'
+          echo "Guarded release applied once on disposable Postgres; replay refused; rollback restores the old policy; negative test passes." >> "$GITHUB_STEP_SUMMARY"
       - if: always()
         run: supabase stop --no-backup || true
   protected-db-release:
