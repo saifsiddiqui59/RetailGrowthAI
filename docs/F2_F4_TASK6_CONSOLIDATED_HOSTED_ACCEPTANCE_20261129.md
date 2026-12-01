@@ -45,3 +45,7 @@ The same release PR updates historical stage regression checks to the actual man
 ## 2026-12-01 — CI repair and current main reconciliation
 
 Native candidate #46494899702 passed; mandatory #46494899703 passed three jobs; Python reported 3290 passing tests and one obsolete inline-guard assertion after the earlier syntax fix. Updated the regression to check the delegated guard, protected workflow ordering, closed ingress, exact credential parity and queue/job isolation. Reconciled 11 intervening main commits with no overlapping changed paths. Fresh mandatory and native candidate CI required. No protected deployment or hosted Task6 performed.
+
+## 2026-12-01 — Native refresh failure diagnosis
+
+Protected runs #46515935482 and #46521116995 passed SHA, sealed build and Azure OIDC then failed idle-release prepare with exit 3; publish and rollback skipped. #46519643319 failed stale SHA validation before cloud login. Current main at diagnosis 7059827355eef5b9950d6e4ea02062e771c98a3d. The generic preflight error concealed the failing check. This source follow-up preserves every release fence and emits only allowlisted constant reason codes from internal checks, with fixed classifications at external read boundaries. No raw exceptions, credential values, queue contents, customer data or settings logged. No deployment or active receipt claimed; use actual protected fresh run reason for targeted repair, not repeated blind reruns. No Y1/GPU changes.

@@ -3,6 +3,7 @@
 # Build context must be the RetailGrowthAI repository root.
 ARG PYTHON_BASE_IMAGE
 FROM ${PYTHON_BASE_IMAGE}
+LABEL org.opencontainers.image.source="https://github.com/saifsiddiqui59/RetailGrowthAI"
 ARG DEBIAN_SNAPSHOT
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \

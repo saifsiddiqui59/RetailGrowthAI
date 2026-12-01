@@ -13,10 +13,10 @@ import release_long_cpu as m
 SUB = "00000000-0000-4000-8000-000000000001"
 ENV = m.resource_id(SUB, "Microsoft.App/managedEnvironments", "rgai-dev-cpu")
 IDENTITY = m.resource_id(SUB, "Microsoft.ManagedIdentity/userAssignedIdentities", "rgai-dev-cpu")
-IMAGE = "registry.azurecr.io/retailgrowthai/p0249-cpu-render@sha256:" + "a"*64
+IMAGE = "ghcr.io/saifsiddiqui59/retailgrowthai-p0249-cpu-render@sha256:" + "a"*64
 
 def body(active=False):
-    return m.job_body(ENV,"registry.azurecr.io",IDENTITY,IMAGE,"storage-secret",
+    return m.job_body(ENV,"synthetic-pull-token",IMAGE,"storage-secret",
                       "service-secret","b"*40,"123",active=active)
 
 def observed(expected):
@@ -160,30 +160,103 @@ class CpuReleaseTests(unittest.TestCase):
                 m.inspect_cpu_infra({**env,"GITHUB_EVENT_NAME":"push"})
 
 
-    def test_provisioning_preview_requires_exact_three_resources_and_two_registry_roles(self):
-        registry, expected=m.creation_names(SUB)
-        scope=m.resource_id(SUB,"Microsoft.ContainerRegistry/registries",registry)
-        rows=[{"resourceId":r,"changeType":"Create"} for r in expected]
-        for i,role in enumerate((m.PULL_ROLE,m.PUSH_ROLE)):
-            rows.append({"resourceId":scope+"/providers/Microsoft.Authorization/roleAssignments/00000000-0000-4000-8000-00000000000"+str(i+2),
-                         "changeType":"Create","after":{"properties":{"roleDefinitionId":"/subscriptions/"+SUB+"/providers/Microsoft.Authorization/roleDefinitions/"+role}}})
-        m.verify_preview({"changes":rows},expected,scope,SUB)
-        for invalid in (rows[:-1], rows+[{"resourceId":ENV,"changeType":"Delete"}],
-                        [{**rows[0],"changeType":"Modify"},*rows[1:]]):
+    def test_provisioning_preview_allows_only_one_consumption_environment(self):
+        expected=m.resource_id(SUB,"Microsoft.App/managedEnvironments",m.ENV_NAME)
+        row={"resourceId":expected,"changeType":"Create"}
+        m.verify_preview({"changes":[row]},expected)
+        acr={"resourceId":m.resource_id(SUB,"Microsoft.ContainerRegistry/registries","forbiddenacr"),"changeType":"Create"}
+        for bad in ([],[row,row],[row,acr],[{**row,"changeType":"Modify"}],[row,{"resourceId":ENV,"changeType":"Delete"}]):
             with self.assertRaises(RuntimeError):
-                m.verify_preview({"changes":invalid},expected,scope,SUB)
+                m.verify_preview({"changes":bad},expected)
 
-    def test_missing_infrastructure_requires_explicit_cost_approval_and_no_partial_replay(self):
+    def test_missing_environment_requires_consent_and_never_creates_acr(self):
         env={"AZURE_SUBSCRIPTION_ID":SUB}
         rows={kind:[] for kind,_ in m.INFRA_TYPES}
         with patch.object(m,"command") as command,patch.object(m,"verify_inventory_receipt") as receipt:
-            with self.assertRaisesRegex(RuntimeError,"CPU_NEW_BASIC_ACR_COST_APPROVAL_REQUIRED"):
+            with self.assertRaisesRegex(RuntimeError,"CPU_NEW_CONSUMPTION_ENVIRONMENT_APPROVAL_REQUIRED"):
                 m.provision_if_missing(env,rows)
             command.assert_not_called()
             receipt.assert_not_called()
-        kind=m.INFRA_TYPES[1][0]
-        rows[kind]=[{"id":m.resource_id(SUB,kind,"otherregistry"),"name":"otherregistry","type":kind,"location":"centralindia","tags":{}}]
+        kind=m.INFRA_TYPES[0][0]
+        rows[kind]=[{"id":m.resource_id(SUB,kind,"foreign-env"),"name":"foreign-env","type":kind,"location":"centralindia","tags":{}}]
         with patch.object(m,"command") as command:
             with self.assertRaisesRegex(RuntimeError,"CPU_INFRA_PARTIAL_OR_FOREIGN_RECONCILE_ONLY"):
                 m.provision_if_missing({**env,"RGAI_P0249_NEW_INFRA_CONFIRM":m.INFRA_CONFIRM},rows)
             command.assert_not_called()
+
+    def test_preflight_reports_both_missing_token_and_db_failure_without_mutation(self):
+        env={"RGAI_P0249_CPU_OUTPUT_CONFIRM":"YES-P0249-DEV-SUBMIT-LEGACY-OUTPUTS-ONCE",
+             "RETAIL_SUPABASE_DB_URL":"synthetic"}
+        output=Mock()
+        output.billing_profile.side_effect=RuntimeError("POSTER_PRIVATE_DB_SCOPE_INVALID")
+        report=Mock()
+        with patch.object(m,"github_package_read") as network, patch.object(m,"publish") as publish, patch.object(m,"arm") as arm:
+            with self.assertRaisesRegex(RuntimeError,"CPU_RELEASE_PREREQUISITES_BLOCKED"):
+                m.release_prerequisites(env,output_module=output,report=report)
+            network.assert_not_called()
+            publish.assert_not_called()
+            arm.assert_not_called()
+        report.assert_any_call("P0249_CPU_GHCR_PREFLIGHT=CPU_GHCR_READ_PACKAGES_SECRET_REQUIRED",flush=True)
+        report.assert_any_call("P0249_CPU_PRIVATE_BILLING_PREFLIGHT=POSTER_PRIVATE_DB_SCOPE_INVALID",flush=True)
+        self.assertEqual(m.safe_reason(RuntimeError("raw-secret-synthetic")), "FAILED_OR_BLOCKED")
+
+    def test_combined_preflight_requires_private_receipt_and_preserves_false_credit_profile(self):
+        env={"RGAI_P0249_CPU_OUTPUT_CONFIRM":"YES-P0249-DEV-SUBMIT-LEGACY-OUTPUTS-ONCE"}
+        output=Mock()
+        output.billing_profile.return_value=False
+        with patch.object(m,"pull_credentials",return_value="synthetic-token"):
+            with self.assertRaisesRegex(RuntimeError,"CPU_RELEASE_PREREQUISITES_BLOCKED"):
+                m.release_prerequisites(env,output_module=output,report=Mock())
+            output.billing_profile.assert_not_called()
+            self.assertEqual(m.release_prerequisites({**env,"RETAIL_SUPABASE_DB_URL":"synthetic"},
+                             output_module=output,report=Mock()),("synthetic-token",False))
+
+    def test_pull_token_must_be_classic_owner_read_packages_only(self):
+        token="ghp_"+"a"*36
+        with patch.object(m,"github_package_read",return_value=({"login":m.GHCR_OWNER},"read:packages")), \
+             patch.object(m,"verify_private_package") as private:
+            self.assertEqual(m.pull_credentials({"RGAI_GHCR_PULL_TOKEN":token}),token)
+            private.assert_called_once_with(token,missing=True)
+        for scope in ("repo, read:packages","write:packages",""):
+            with patch.object(m,"github_package_read",return_value=({"login":m.GHCR_OWNER},scope)):
+                with self.assertRaises(RuntimeError):
+                    m.pull_credentials({"RGAI_GHCR_PULL_TOKEN":token})
+        with patch.object(m,"github_package_read") as request:
+            with self.assertRaisesRegex(RuntimeError,"CPU_GHCR_READ_PACKAGES_SECRET_REQUIRED"):
+                m.pull_credentials({})
+            request.assert_not_called()
+
+    def test_pull_credential_failure_codes_distinguish_owner_and_scopes(self):
+        env={"RGAI_GHCR_PULL_TOKEN":"ghp_"+"a"*36}
+        for login,scopes,reason in (
+            ("other","read:packages","CPU_GHCR_PULL_TOKEN_OWNER_INVALID"),
+            (m.GHCR_OWNER,"","CPU_GHCR_READ_PACKAGES_SCOPE_MISSING"),
+            (m.GHCR_OWNER,"read:packages, repo","CPU_GHCR_PULL_TOKEN_EXTRA_SCOPES"),
+        ):
+            with patch.object(m,"github_package_read",return_value=({"login":login},scopes)), \
+                 patch.object(m,"verify_private_package") as verify:
+                with self.assertRaisesRegex(RuntimeError,reason):
+                    m.pull_credentials(env)
+                verify.assert_not_called()
+
+    def test_public_package_denied_and_password_not_in_argv(self):
+        row={"name":m.GHCR_PACKAGE,"package_type":"container","owner":{"login":m.GHCR_OWNER},"visibility":"public"}
+        with patch.object(m,"github_package_read",return_value=(row,"")):
+            with self.assertRaisesRegex(RuntimeError,"CPU_GHCR_PACKAGE_NOT_PRIVATE"):
+                m.verify_private_package("test")
+        runner=Mock(return_value=Mock(returncode=0))
+        m.docker_login("/tmp/synthetic",m.GHCR_OWNER,"synthetic-token",runner=runner)
+        self.assertNotIn("synthetic-token",runner.call_args.args[0])
+        self.assertEqual(runner.call_args.kwargs["input"],"synthetic-token\n")
+
+    def test_ghcr_job_secret_is_not_in_container_env_and_no_acr_identity(self):
+        b=body(True)
+        cfg=b["properties"]["configuration"]
+        self.assertEqual(cfg["registries"],[{"server":"ghcr.io","username":m.GHCR_OWNER,"passwordSecretRef":m.GHCR_SECRET}])
+        self.assertNotIn("identity",b)
+        self.assertNotIn("synthetic-pull-token",str(b["properties"]["template"]))
+        self.assertEqual({x["name"] for x in cfg["secrets"]},{"retail-storage","retail-supabase-service",m.GHCR_SECRET})
+        bad=observed(b)
+        bad["properties"]["configuration"]["registries"]=[{"server":"other.example","identity":"system"}]
+        with self.assertRaises(RuntimeError):
+            m.verify_job(bad,b,SUB)

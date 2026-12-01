@@ -19,12 +19,32 @@ class CompletionWorkflowContext(unittest.TestCase):
         self.assertIn('          RGAI_P0249_STAGE_ARTIFACT_DIR: ${{ runner.temp }}/stage-proof', text)
         self.assertIn('          path: ${{ runner.temp }}/stage-proof', text)
 
-    def test_manual_and_protected_only(self):
+    def test_manual_protected_jobs_and_pull_request_offline_only(self):
         text = WORKFLOW.read_text()
         self.assertIn("on:\n  workflow_dispatch:", text)
-        self.assertNotRegex(text, r"(?m)^  (?:push|pull_request|schedule|workflow_run):")
+        self.assertIn("  pull_request:\n    branches: [main]", text)
+        self.assertNotRegex(text, r"(?m)^  (?:push|pull_request_target|schedule|workflow_run):")
         self.assertEqual(text.count("    environment: dev"), 4)
-        self.assertIn("group: rgai-p0249-y1-five-get-release", text)
+        self.assertIn("rgai-p0249-y1-five-get-release", text)
+        jobs = dict((name, body) for name, body in re.findall(r"(?ms)^  (\w+):\n(.*?)(?=^  \w+:\n|\Z)", text.split("jobs:\n", 1)[1]))
+        for name in ("preflight", "cpu_build", "config", "planner", "task3", "task4", "completion"):
+            self.assertIn("github.event_name == 'workflow_dispatch'", jobs[name])
+        build = jobs["frontend_build"]
+        self.assertIn("github.event_name == 'pull_request' && needs.preflight.result == 'skipped'", build)
+        self.assertNotIn("environment: dev", build)
+        self.assertNotIn("secrets.", build)
+        self.assertNotIn("id-token: write", build)
+        self.assertNotIn("packages: write", build)
+
+    def test_both_builds_use_one_resolved_lock_and_ci(self):
+        build = WORKFLOW.read_text().split("  frontend_build:\n",1)[1].split("  config:\n",1)[0]
+        self.assertIn("if [ ! -f package-lock.json ]; then", build)
+        self.assertIn("npm install --package-lock-only --ignore-scripts --no-audit --no-fund", build)
+        self.assertEqual(build.count("npm ci --no-audit --no-fund"), 1)
+        self.assertEqual(build.count("npm run build -- --outDir"), 2)
+        self.assertIn("cmp package-lock.json", build)
+        self.assertIn("dependencies.lock.json", build)
+        self.assertIn("git diff --exit-code -- .env.production package.json", build)
 
     def test_planner_lane_does_not_wait_for_its_own_downstream_campaign(self):
         text = WORKFLOW.read_text()
@@ -122,7 +142,7 @@ class CompletionWorkflowContext(unittest.TestCase):
         text=WORKFLOW.read_text()
         self.assertIn("approve_new_cpu_infra:",text)
         self.assertRegex(text,r"(?s)approve_new_cpu_infra:.*?type: boolean\n        default: false")
-        self.assertIn("inputs.approve_new_cpu_infra && 'YES-P0249-DEV-BASIC-ACR-AND-CONSUMPTION-CPU' || 'NO'",text)
+        self.assertIn("inputs.approve_new_cpu_infra && 'YES-P0249-DEV-CONSUMPTION-CPU-GHCR' || 'NO'",text)
 
     def test_frontend_build_is_parallel_unprivileged_and_precedes_protected_handoff(self):
         text=WORKFLOW.read_text()
@@ -135,7 +155,10 @@ class CompletionWorkflowContext(unittest.TestCase):
 
     def test_swa_mutation_depends_on_same_run_private_acceptance(self):
         text=WORKFLOW.read_text()
-        self.assertIn("inputs.switch_frontend_after_acceptance && steps.long_cpu.outputs.full_acceptance == 'true'",text)
+        self.assertEqual(text.count("inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU' && steps.long_cpu.outputs.full_acceptance == 'true'"), 2)
+        self.assertNotIn("switch_frontend_after_acceptance", text)
+        self.assertNotIn("SWITCH_FRONTEND", text)
+        self.assertIn("inputs:\n      reviewed_main_sha:", text)
         self.assertIn('P0249_SWA_UPLOAD_UNCERTAIN=READONLY_RECONCILE_NO_REPLAY',text)
         self.assertIn('skip_app_build: true',text)
         self.assertIn('test "$FULL_ACCEPTANCE" = true',text)
@@ -151,3 +174,18 @@ class CompletionWorkflowContext(unittest.TestCase):
                 value = match.group(1)
                 if ": " in value:
                     self.assertTrue(value.startswith(("'", '"')) and value.endswith(value[0]), line)
+
+    def test_ghcr_only_protected_publish_and_no_acr(self):
+        text=WORKFLOW.read_text()
+        self.assertEqual(text.count("packages: write"),1)
+        config=text.split("  config:\n",1)[1].split("  planner:\n",1)[0]
+        self.assertIn("environment: dev",config)
+        self.assertIn("packages: write",config)
+        self.assertIn("RGAI_GHCR_PULL_TOKEN: ${{ secrets.RGAI_GHCR_TOKEN }}",config)
+        self.assertIn("RGAI_GHCR_PUBLISH_TOKEN: ${{ github.token }}",config)
+        self.assertNotIn("BASIC-ACR",text)
+        template=(ROOT/"infra/azure/p0249-cpu-infrastructure.bicep").read_text()
+        self.assertEqual(template.count("\nresource "),1)
+        self.assertIn("Microsoft.App/managedEnvironments@",template)
+        self.assertNotIn("Microsoft.ContainerRegistry/",template)
+        self.assertNotIn("Microsoft.Authorization/roleAssignments@",template)

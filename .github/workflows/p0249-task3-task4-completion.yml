@@ -2,35 +2,38 @@ name: "RetailGrowthAI #249 DEV Task 3 + Task 4 completion gate"
 on:
   workflow_dispatch:
     inputs:
-      confirm:
-        description: "Default: consolidated CPU handoff and signed acceptance; no planner replay"
-        required: true
-        type: choice
-        default: YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU
-        options: [NO, YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU, YES-P0249-DEV-TASK3-TASK4-HANDOFF-REMAINING-SHORT, YES-P0249-DEV-TASK3-TASK4-CONSOLIDATED-READBACK, YES-P0249-DEV-TASK3-TASK4, YES-P0249-DEV-TASK3-TASK4-STAGE-PARITY, YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER, YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE, YES-P0249-DEV-TASK3-TASK4-STAGE-PROVIDER, YES-P0249-DEV-TASK3-TASK4-VERIFY-SAVED-WRITES, YES-P0249-DEV-TASK3-TASK4-VERIFY-REVOKED-VIEWER]
-      approve_new_cpu_infra:
-        description: "Approve new Basic ACR (recurring charge), Consumption-only CPU env, pull identity and two registry-scoped roles"
-        required: true
-        type: boolean
-        default: false
-      switch_frontend_after_acceptance:
-        description: "Task 5: switch existing Free DEV SWA only after complete same-run private acceptance; rollback on verified upload failure"
-        required: true
-        type: boolean
-        default: true
-      stage_run_id:
-        description: Successful inert-46 staging run (default is current verified DEV stage)
-        required: false
-        type: string
-        default: '46275139568'
       reviewed_main_sha:
         description: Exact reviewed current main SHA
         required: true
         type: string
+      approve_new_cpu_infra:
+        description: 'Approve DEV CPU usage charges (no ACR)'
+        required: true
+        type: boolean
+        default: false
+      confirm:
+        description: 'Mode (default: Tasks 3/4/5)'
+        required: true
+        type: choice
+        default: YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU
+        options: [NO, YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU, YES-P0249-DEV-TASK3-TASK4-HANDOFF-REMAINING-SHORT, YES-P0249-DEV-TASK3-TASK4-CONSOLIDATED-READBACK, YES-P0249-DEV-TASK3-TASK4, YES-P0249-DEV-TASK3-TASK4-STAGE-PARITY, YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER, YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE, YES-P0249-DEV-TASK3-TASK4-STAGE-PROVIDER, YES-P0249-DEV-TASK3-TASK4-VERIFY-SAVED-WRITES, YES-P0249-DEV-TASK3-TASK4-VERIFY-REVOKED-VIEWER]
+      stage_run_id:
+        description: Verified stage run ID
+        required: false
+        type: string
+        default: '46275139568'
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/p0249-task3-task4-completion.yml'
+      - 'tests/infra/test_p0249_completion_workflow_context.py'
+      - 'scripts/deploy/verify_p0249_local_swa_build.py'
+      - 'scripts/deploy/verify_p0249_swa_origin.py'
+      - 'frontend/**'
 permissions:
   contents: read
 concurrency:
-  group: rgai-p0249-y1-five-get-release
+  group: ${{ github.event_name == 'pull_request' && format('rgai-p0249-offline-{0}', github.event.pull_request.number) || 'rgai-p0249-y1-five-get-release' }}
   cancel-in-progress: false
 jobs:
   preflight:
@@ -70,7 +73,7 @@ jobs:
           python3 -m unittest discover -s tests/infra -p 'test_p0249_swa_release_gate.py' -v
   cpu_build:
     needs: preflight
-    if: inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU'
+    if: github.event_name == 'workflow_dispatch' && inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU'
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     permissions:
@@ -90,7 +93,7 @@ jobs:
           compression-level: 0
   frontend_build:
     needs: preflight
-    if: inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU'
+    if: ${{ !cancelled() && ((github.event_name == 'pull_request' && needs.preflight.result == 'skipped') || (github.event_name == 'workflow_dispatch' && needs.preflight.result == 'success' && inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -109,10 +112,20 @@ jobs:
         working-directory: frontend
         run: |
           set -euo pipefail
+          # The main frontend currently has no committed lockfile. Resolve once in
+          # this credential-free job, then install from that lock for BOTH builds.
+          if [ ! -f package-lock.json ]; then
+            npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          fi
+          test -s package-lock.json
           npm ci --no-audit --no-fund
+          mkdir -p "$RUNNER_TEMP/p0249-swa"
+          cp package-lock.json "$RUNNER_TEMP/p0249-swa/dependencies.lock.json"
+          sha256sum "$RUNNER_TEMP/p0249-swa/dependencies.lock.json"
           VITE_CAMPAIGN_API_BASE_URL=https://rgai-dev-y1-p0249-d4e5ddbd.azurewebsites.net npm run build -- --outDir "$RUNNER_TEMP/p0249-swa/y1" --emptyOutDir
           VITE_CAMPAIGN_API_BASE_URL=https://rgai-dev-functions-d4e5ddbd.azurewebsites.net npm run build -- --outDir "$RUNNER_TEMP/p0249-swa/flex" --emptyOutDir
-          git diff --exit-code -- .env.production
+          cmp package-lock.json "$RUNNER_TEMP/p0249-swa/dependencies.lock.json"
+          git diff --exit-code -- .env.production package.json
       - name: Verify both artifact graphs and retain source SHA
         run: |
           set -euo pipefail
@@ -133,7 +146,7 @@ jobs:
           retention-days: 1
   config:
     needs: [preflight, cpu_build, frontend_build]
-    if: ${{ !cancelled() && needs.preflight.result == 'success' && ((inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU' && needs.cpu_build.result == 'success' && needs.frontend_build.result == 'success') || (inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU' && needs.cpu_build.result == 'skipped' && needs.frontend_build.result == 'skipped')) && (inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-STAGE-PROVIDER') }}
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && needs.preflight.result == 'success' && ((inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU' && needs.cpu_build.result == 'success' && needs.frontend_build.result == 'success') || (inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU' && needs.cpu_build.result == 'skipped' && needs.frontend_build.result == 'skipped')) && (inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-STAGE-PROVIDER') }}
     environment: dev
     outputs:
       full_acceptance: ${{ steps.long_cpu.outputs.full_acceptance }}
@@ -146,6 +159,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      packages: write
       id-token: write
     env:
       GITHUB_ENVIRONMENT: dev
@@ -199,9 +213,9 @@ jobs:
         if: inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU'
         env:
           RGAI_P0249_CPU_CONFIRM: ${{ inputs.confirm }}
-          RGAI_P0249_NEW_INFRA_CONFIRM: ${{ inputs.approve_new_cpu_infra && 'YES-P0249-DEV-BASIC-ACR-AND-CONSUMPTION-CPU' || 'NO' }}
-          RGAI_CPU_AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
-          RGAI_CPU_AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          RGAI_P0249_NEW_INFRA_CONFIRM: ${{ inputs.approve_new_cpu_infra && 'YES-P0249-DEV-CONSUMPTION-CPU-GHCR' || 'NO' }}
+          RGAI_GHCR_PULL_TOKEN: ${{ secrets.RGAI_GHCR_TOKEN }}
+          RGAI_GHCR_PUBLISH_TOKEN: ${{ github.token }}
           RGAI_P0249_CPU_OUTPUT_CONFIRM: YES-P0249-DEV-SUBMIT-LEGACY-OUTPUTS-ONCE
           RGAI_DEV_READONLY_MANAGEMENT_TOKEN: ${{ secrets.RETAIL_SUPABASE_ACCESS_TOKEN }}
           RETAIL_SUPABASE_DB_URL: ${{ secrets.RETAIL_SUPABASE_DB_URL }}
@@ -213,13 +227,13 @@ jobs:
           RGAI_DEV_PUBLISHABLE_KEY: sb_publishable_tEqNinZfiLzrAyF4E1pAeQ_vZRvJYjq
         run: python3 -u ops/p0249-y1-cutover/release_long_cpu.py
       - uses: actions/download-artifact@v4
-        if: inputs.switch_frontend_after_acceptance && steps.long_cpu.outputs.full_acceptance == 'true'
+        if: inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU' && steps.long_cpu.outputs.full_acceptance == 'true'
         with:
           name: p0249-swa-dual-${{ github.run_id }}
           path: .p0249-swa-release
       - name: "Task 5 gate: recheck same-run complete acceptance, original Free SWA and rollback candidate"
         id: swa_gate
-        if: inputs.switch_frontend_after_acceptance && steps.long_cpu.outputs.full_acceptance == 'true'
+        if: inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU' && steps.long_cpu.outputs.full_acceptance == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           RGAI_P0249_SWA_ACCEPTANCE: ${{ steps.long_cpu.outputs.full_acceptance }}
@@ -284,8 +298,8 @@ jobs:
             echo 'P0249_SWA_UPLOAD_UNCERTAIN=READONLY_RECONCILE_NO_REPLAY'
           fi
           exit 1
-      - name: Require Task 5 served proof when requested; never replay CPU handoff on failure
-        if: inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU' && inputs.switch_frontend_after_acceptance
+      - name: Require Task 5 served proof; never replay CPU handoff on failure
+        if: inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU'
         env:
           FULL: ${{ steps.long_cpu.outputs.full_acceptance }}
           SWA: ${{ steps.swa_verify.outputs.passed }}
@@ -301,7 +315,7 @@ jobs:
         run: az logout
   planner:
     needs: preflight
-    if: ${{ !cancelled() && needs.preflight.result == 'success' && (inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER' || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE' || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-STAGE-PROVIDER') }}
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && needs.preflight.result == 'success' && (inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER' || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE' || inputs.confirm == 'YES-P0249-DEV-TASK3-TASK4-STAGE-PROVIDER') }}
     environment: dev
     concurrency:
       group: rgai-dev-live-canary
@@ -359,7 +373,7 @@ jobs:
         run: az logout
   task3:
     needs: [preflight, config, planner]
-    if: ${{ !cancelled() && needs.preflight.result == 'success' && (inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-REMAINING-SHORT' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-STAGE-PROVIDER') }}
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && needs.preflight.result == 'success' && (inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-REMAINING-SHORT' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-STAGE-PROVIDER') }}
     environment: dev
     concurrency:
       group: rgai-dev-live-canary
@@ -395,7 +409,7 @@ jobs:
           exit 1
   task4:
     needs: [preflight, config, planner]
-    if: ${{ !cancelled() && needs.preflight.result == 'success' && (inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-REMAINING-SHORT' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-STAGE-PROVIDER') }}
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && needs.preflight.result == 'success' && (inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-LONG-CPU' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-REMAINING-SHORT' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-HANDOFF-PLANNER' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-READ-PLANNER-PROFILE' && inputs.confirm != 'YES-P0249-DEV-TASK3-TASK4-STAGE-PROVIDER') }}
     environment: dev
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -428,7 +442,7 @@ jobs:
         if: always()
         run: az logout
   completion:
-    if: always()
+    if: ${{ always() && github.event_name == 'workflow_dispatch' }}
     needs: [preflight, cpu_build, frontend_build, config, planner, task3, task4]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
@@ -439,7 +453,6 @@ jobs:
       FRONTEND_BUILD: ${{ needs.frontend_build.result }}
       FULL_ACCEPTANCE: ${{ needs.config.outputs.full_acceptance }}
       SWA_CUTOVER: ${{ needs.config.outputs.swa_cutover }}
-      SWITCH_FRONTEND: ${{ inputs.switch_frontend_after_acceptance }}
       PLANNER: ${{ needs.planner.result }}
       CONFIRM: ${{ inputs.confirm }}
       TASK3: ${{ needs.task3.result }}
@@ -472,11 +485,9 @@ jobs:
             test "$TASK3" = skipped
             test "$TASK4" = skipped
             echo "Exclusive long CPU handoff and same-run hosted signed POST/PATCH, revoke, private outputs, legacy render ledger and execution readbacks passed. Review hosted evidence before marking Tasks 3/4 closed." >> "$GITHUB_STEP_SUMMARY"
-            if [ "$SWITCH_FRONTEND" = true ]; then
-              test "$FULL_ACCEPTANCE" = true
-              test "$SWA_CUTOVER" = true
-              echo "Task 5 actual served Y1 artifact verified. Task 6 browser/latency and Task 7 Flex retirement remain separate gates." >> "$GITHUB_STEP_SUMMARY"
-            fi
+            test "$FULL_ACCEPTANCE" = true
+            test "$SWA_CUTOVER" = true
+            echo "Task 5 actual served Y1 artifact verified. Task 6 browser/latency and Task 7 Flex retirement remain separate gates." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           test "$CPU_BUILD" = skipped

@@ -37,7 +37,24 @@ class Y1DisabledCpuInfraContract(unittest.TestCase):
                          "containerAppsEnvironmentId",
                          "immutableCpuImage", "image: immutableCpuImage"):
             self.assertIn(expected, source)
-        self.assertEqual(source.count("@secure()"), 2)
+        # GHCR adds one registry-only credential; require the exact secure set.
+        secure_parameters = re.findall(
+            r"(?m)^@secure\(\)\n(?:@description\([^\n]*\)\n)?param (\w+) string\b",
+            source,
+        )
+        self.assertCountEqual(
+            secure_parameters,
+            ["retailStorageConnection", "retailSupabaseServiceKey", "ghcrPullToken"],
+        )
+        self.assertEqual(source.count("@secure()"), len(secure_parameters))
+        self.assertIn("server: 'ghcr.io'", source)
+        self.assertIn("passwordSecretRef: 'retail-ghcr-pull'", source)
+        self.assertIn("{ name: 'retail-ghcr-pull', value: ghcrPullToken }", source)
+        self.assertEqual(source.count("ghcrPullToken"), 2)
+        self.assertEqual(source.count("'retail-ghcr-pull'"), 2)
+        runtime_template = source.split("template: {", 1)[1]
+        self.assertNotIn("ghcrPullToken", runtime_template)
+        self.assertNotIn("retail-ghcr-pull", runtime_template)
         self.assertNotIn("WineShopPOS", source)
         self.assertNotIn("AzureWebJobsStorage", source)
         self.assertNotIn("az functionapp stop", source)
