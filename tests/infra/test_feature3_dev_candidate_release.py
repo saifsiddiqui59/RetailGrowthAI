@@ -77,6 +77,11 @@ class LogicalBackupGate(unittest.TestCase):
         self.assertEqual(release.backup_failure_category("This request is not authorized. AuthorizationPermissionMismatch"),
                          "AuthorizationPermissionMismatch")
         self.assertEqual(release.backup_failure_category(b"something else"), "OTHER")
+        self.assertEqual(release.backup_failure_category(
+            b"ERROR: The request failed. ErrorCode:InvalidHeaderValue https://x?sig=secret"), "OTHER[InvalidHeaderValue]")
+        self.assertEqual(release.backup_failure_category(
+            "Traceback\nazure.core.exceptions.ServiceRequestError: <urllib3 secret-host>"), "OTHER[ServiceRequestError]")
+        self.assertNotIn("secret", release.backup_failure_category(b"code: 'Bad secret value'"))
     def test_missing_container_is_created_private_then_rechecked(self):
         sub=self.subscription
         import json as _json
