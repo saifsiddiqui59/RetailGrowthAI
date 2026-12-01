@@ -1,0 +1,86 @@
+name: RetailGrowthAI private-media gateway (DEV Edge Function)
+# Deploys supabase/functions/private-media to the DEV Supabase project after a
+# push to main that changes it. The gateway re-checks the live session and the
+# ACTIVE shop membership on every request and returns no-store responses, so a
+# revoked member can't keep reading CDN-cached private media.
+# No Azure, no Y1 package, no GPU, no database change.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'supabase/functions/private-media/**'
+      - '.github/workflows/supabase-private-media-dev.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'supabase/functions/private-media/**'
+      - 'tests/security/private-media-edge.test.mjs'
+      - '.github/workflows/supabase-private-media-dev.yml'
+  workflow_dispatch: {}
+permissions:
+  contents: read
+concurrency:
+  group: rgai-dev-private-media
+  cancel-in-progress: false
+jobs:
+  offline:
+    name: Offline gateway contract tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - run: node --test tests/security/private-media-edge.test.mjs
+  deploy:
+    name: Deploy private-media to DEV and smoke-test denials
+    needs: offline
+    if: >-
+      github.repository == 'saifsiddiqui59/RetailGrowthAI' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    environment: dev
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      PROJECT_REF: jeearzffnjbvghwjjjrf
+      FN_URL: https://jeearzffnjbvghwjjjrf.supabase.co/functions/v1/private-media
+      APP_ORIGIN: https://purple-dune-06b5da200.2.azurestaticapps.net
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: supabase/setup-cli@v3
+        with:
+          version: '2.84.2'
+      - name: Deploy (the function verifies JWTs itself on every request)
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.RETAIL_SUPABASE_ACCESS_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$SUPABASE_ACCESS_TOKEN"
+          supabase secrets set --project-ref "$PROJECT_REF" "RGAI_ALLOWED_ORIGINS=$APP_ORIGIN" >/dev/null
+          supabase functions deploy private-media --project-ref "$PROJECT_REF" --no-verify-jwt --use-api
+      - name: Smoke-test fail-closed responses (no credentials sent)
+        env:
+          PUBLISHABLE: ${{ secrets.RETAIL_SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          set -euo pipefail
+          shop=11111111-1111-4111-8111-111111111111
+          asset=22222222-2222-4222-8222-222222222222
+          for i in 1 2 3 4 5 6; do
+            code=$(curl -sS -o /dev/null -w '%{http_code}' "$FN_URL?shop_id=$shop&asset_id=$asset" || true)
+            [ "$code" = 401 ] && break
+            sleep 10
+          done
+          test "$code" = 401
+          headers=$(curl -sS -D - -o /dev/null "$FN_URL?shop_id=$shop&asset_id=$asset" \
+            -H "Authorization: Bearer x.y.z" -H "Origin: $APP_ORIGIN" ${PUBLISHABLE:+-H "apikey: $PUBLISHABLE"})
+          grep -qi '^cache-control: no-store' <<< "$headers"
+          grep -qi "^access-control-allow-origin: $APP_ORIGIN" <<< "$headers"
+          code=$(curl -sS -o /dev/null -w '%{http_code}' "$FN_URL?shop_id=x&asset_id=$asset" -H "Authorization: Bearer x.y.z")
+          test "$code" = 400
+          echo "private-media deployed; unauthenticated, forged and malformed requests are denied." >> "$GITHUB_STEP_SUMMARY"

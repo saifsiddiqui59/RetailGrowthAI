@@ -44,3 +44,23 @@ Verified locally: `npm ci`, `npm test` (442 pass), `npm run build`.
 | 5 | `hono` / `@hono/node-server` (moderate) are transitive under `@hyperframes/producer` 0.8.185 in the F4 renderer. Local render only, so low exposure. | Low | Feature 4 thread, at the next producer bump (lock is hash-pinned). |
 | 6 | `authenticated` may INSERT `campaigns.status` and `planning_*` columns directly. With credits on, the credit hook rejects non-`PLANNING` inserts; without credits a retailer can create an empty `READY` campaign (still charged a quota unit). | Low | Next schema release: drop those columns from the INSERT grant. |
 | 7 | Supabase Auth leaked-password protection is off. | Low | Repository owner (dashboard toggle). |
+
+## Follow-up: revoked member could keep reading cached private media (1 Dec, 11:45 UTC)
+
+Y1 run 46637771988 showed a revoked VIEWER's same JWT still got a private PNG
+(200, `cf_cache_status=HIT`, no Storage-origin authorization call) about 4 s after the
+revoke, while RLS on `media_assets` already denied it. Supabase Smart CDN caches the
+per-JWT Storage authorization decision for up to about 60 s.
+
+Fix, step 1 (this change): `supabase/functions/private-media`, an Edge Function that
+on every request checks the live session (`/auth/v1/user`) and the ACTIVE membership
+(RLS read of `media_assets`), then streams bytes or issues a 60 s link with the server
+key, always `Cache-Control: no-store`. The browser no longer reads or signs Storage
+objects with the user JWT (`lib/supabase.js`, F7 review transport, render fallback).
+Feature 3 GPU outputs stay on their own current-rights route.
+
+Remaining steps (after the Y1 freeze lifts): move `tenant_store.sign_download` and
+`feature3_private_png_reader._read` to the server key after their existing RLS reads,
+update `video-engine/feature7/dev_private_transport.mjs`, then drop the
+`retailgrowth_media_read` Storage SELECT policy (keeping orphan-upload delete working)
+and make the Y1 revoked-viewer test strict again.
