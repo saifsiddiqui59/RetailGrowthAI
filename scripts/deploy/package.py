@@ -33,7 +33,7 @@ RUNTIME_AGENT_MODULES = frozenset({
     "observability", "content_intelligence", "trend_intelligence",
     "trend_runtime", "marketing_guidance", "seasonal_calendar",
     "subscriptions", "feature2_ai_writer", "feature2_llm",
-    "prompt_improver",
+    "prompt_improver", "feature2_creative_plan",
 })
 
 # The current hosted v1 renderer only uses render -> probe/asset_preflight.

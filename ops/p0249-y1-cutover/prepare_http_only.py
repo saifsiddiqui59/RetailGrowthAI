@@ -50,6 +50,8 @@ HTTP = frozenset({
     "create_feature4_render", "get_feature4_render", "download_feature4_render",
     "issue_feature4_creative_plan", "read_feature4_creative_plan",
     "review_feature4_creative_plan", "revoke_feature4_creative_plan",
+    # Feature2 read-only creative plan (GET, JWT/RLS, flag-gated).
+    "read_feature2_creative_plan",
 })
 CORE_HTTP = frozenset({
     "create_campaign", "read_campaign", "save_campaign_day", "create_render",

@@ -57,8 +57,8 @@ class Y1NoPrematureFlexStop(unittest.TestCase):
 
     def test_missing_optional_http_or_unknown_function_blocks_retirement(self):
         state = observation()
-        self.assertEqual(len(m.ALL_HTTP_FUNCTIONS), 38)
-        self.assertEqual(len(m.EXPECTED_FULL_Y1_INDEX), 46)
+        self.assertEqual(len(m.ALL_HTTP_FUNCTIONS), 39)
+        self.assertEqual(len(m.EXPECTED_FULL_Y1_INDEX), 47)
         self.assertEqual(m.evaluate(state), ())
         state["y1"]["indexed_functions"].remove("feature3_designs")
         self.assertIn("all_original_http_routes", m.evaluate(state))
@@ -135,8 +135,8 @@ class Y1NoPrematureFlexStop(unittest.TestCase):
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         self.assertEqual(m.ALL_HTTP_FUNCTIONS, module.HTTP | {"p0249_health"})
-        self.assertEqual(len(m.ALL_HTTP_FUNCTIONS), 38)
-        self.assertEqual(len(m.EXPECTED_FULL_Y1_INDEX), 46)
+        self.assertEqual(len(m.ALL_HTTP_FUNCTIONS), 39)
+        self.assertEqual(len(m.EXPECTED_FULL_Y1_INDEX), 47)
         state = observation()
         state["y1"]["indexed_functions"].remove("create_private_voicestudio_job")
         self.assertIn("all_original_http_routes", m.evaluate(state))
