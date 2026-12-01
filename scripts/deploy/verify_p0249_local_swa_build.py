@@ -58,6 +58,20 @@ def inspect(root, expected):
     return {"reachable_js": count, "files": len(manifest), "manifest_sha256": digest}
 
 
+# Emit only fixed verifier codes, never arbitrary exception strings or bundle data.
+SAFE_REASONS = frozenset(["INVALID_LOCAL_BUILD","UNSAFE_LOCAL_ASSET","LOCAL_ASSET_TOO_LARGE","SPA_FALLBACK_MISSING","INVALID_LOCAL_GRAPH_PATH","LOCAL_INVENTORY_LIMIT","LOCAL_BUILD_SIZE_LIMIT","PRIVILEGED_FRONTEND_SETTING","LOCAL_MIXED_OR_FOREIGN_ORIGIN","UNAPPROVED_EXPECTED_API_ORIGIN","SWA_INVALID_HTML","SWA_ASSET_GRAPH_SIZE_LIMIT","SWA_ENTRY_INVALID","SWA_INCONSISTENT_ROUTE_BUILD","SWA_ASSET_GRAPH_LIMIT","SWA_INVALID_JAVASCRIPT","SWA_API_ORIGIN_ABSENT_MIXED_OR_FOREIGN"])
+
+
+def safe_reason(exc):
+    if isinstance(exc, (RuntimeError, ValueError)) and str(exc) in SAFE_REASONS:
+        return str(exc)
+    if isinstance(exc, UnicodeError):
+        return "LOCAL_ASSET_ENCODING_INVALID"
+    if isinstance(exc, OSError):
+        return "LOCAL_ASSET_IO_FAILED"
+    return "UNCLASSIFIED_VERIFIER_FAILURE"
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--dist", required=True, type=Path)
@@ -67,6 +81,7 @@ if __name__ == "__main__":
         result = inspect(args.dist, Y1 if args.expected == "y1" else FLEX)
         print("P0249_LOCAL_SWA_" + args.expected.upper() + "=" + json.dumps(result, sort_keys=True))
         print("P0249_SWA_HOSTED_CUTOVER=false")
-    except Exception:
+    except Exception as exc:
         print("P0249_LOCAL_SWA_BUILD=BLOCKED")
+        print("P0249_LOCAL_SWA_REASON=" + safe_reason(exc))
         raise SystemExit(2) from None

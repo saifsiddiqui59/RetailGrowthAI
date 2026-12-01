@@ -60,7 +60,7 @@ export function createFeature3ModelWorkflowApi({baseUrl,tokenProvider,fetchImpl 
     const token = await tokenProvider()
     if (typeof token !== 'string' || token.length < 1 || token.length > 8192 ||
         /[^\x21-\x7e]/.test(token) ||
-        token.startsWith('sb_secret_') || token.startsWith('sb_publishable_'))
+        /^sb_(?:secret|publishable)_/.test(token))
       throw Error('Please sign in again')
     // POST once, never retry after ambiguous 409, timeout or 503.
     const endpoint = url.origin + '/api/shops/' + id(shopId) + path

@@ -184,6 +184,33 @@ class CpuReleaseTests(unittest.TestCase):
                 m.provision_if_missing({**env,"RGAI_P0249_NEW_INFRA_CONFIRM":m.INFRA_CONFIRM},rows)
             command.assert_not_called()
 
+    def test_preflight_reports_both_missing_token_and_db_failure_without_mutation(self):
+        env={"RGAI_P0249_CPU_OUTPUT_CONFIRM":"YES-P0249-DEV-SUBMIT-LEGACY-OUTPUTS-ONCE",
+             "RETAIL_SUPABASE_DB_URL":"synthetic"}
+        output=Mock()
+        output.billing_profile.side_effect=RuntimeError("POSTER_PRIVATE_DB_SCOPE_INVALID")
+        report=Mock()
+        with patch.object(m,"github_package_read") as network, patch.object(m,"publish") as publish, patch.object(m,"arm") as arm:
+            with self.assertRaisesRegex(RuntimeError,"CPU_RELEASE_PREREQUISITES_BLOCKED"):
+                m.release_prerequisites(env,output_module=output,report=report)
+            network.assert_not_called()
+            publish.assert_not_called()
+            arm.assert_not_called()
+        report.assert_any_call("P0249_CPU_GHCR_PREFLIGHT=CPU_GHCR_READ_PACKAGES_SECRET_REQUIRED",flush=True)
+        report.assert_any_call("P0249_CPU_PRIVATE_BILLING_PREFLIGHT=POSTER_PRIVATE_DB_SCOPE_INVALID",flush=True)
+        self.assertEqual(m.safe_reason(RuntimeError("raw-secret-synthetic")), "FAILED_OR_BLOCKED")
+
+    def test_combined_preflight_requires_private_receipt_and_preserves_false_credit_profile(self):
+        env={"RGAI_P0249_CPU_OUTPUT_CONFIRM":"YES-P0249-DEV-SUBMIT-LEGACY-OUTPUTS-ONCE"}
+        output=Mock()
+        output.billing_profile.return_value=False
+        with patch.object(m,"pull_credentials",return_value="synthetic-token"):
+            with self.assertRaisesRegex(RuntimeError,"CPU_RELEASE_PREREQUISITES_BLOCKED"):
+                m.release_prerequisites(env,output_module=output,report=Mock())
+            output.billing_profile.assert_not_called()
+            self.assertEqual(m.release_prerequisites({**env,"RETAIL_SUPABASE_DB_URL":"synthetic"},
+                             output_module=output,report=Mock()),("synthetic-token",False))
+
     def test_pull_token_must_be_classic_owner_read_packages_only(self):
         token="ghp_"+"a"*36
         with patch.object(m,"github_package_read",return_value=({"login":m.GHCR_OWNER},"read:packages")), \
@@ -198,6 +225,19 @@ class CpuReleaseTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError,"CPU_GHCR_READ_PACKAGES_SECRET_REQUIRED"):
                 m.pull_credentials({})
             request.assert_not_called()
+
+    def test_pull_credential_failure_codes_distinguish_owner_and_scopes(self):
+        env={"RGAI_GHCR_PULL_TOKEN":"ghp_"+"a"*36}
+        for login,scopes,reason in (
+            ("other","read:packages","CPU_GHCR_PULL_TOKEN_OWNER_INVALID"),
+            (m.GHCR_OWNER,"","CPU_GHCR_READ_PACKAGES_SCOPE_MISSING"),
+            (m.GHCR_OWNER,"read:packages, repo","CPU_GHCR_PULL_TOKEN_EXTRA_SCOPES"),
+        ):
+            with patch.object(m,"github_package_read",return_value=({"login":login},scopes)), \
+                 patch.object(m,"verify_private_package") as verify:
+                with self.assertRaisesRegex(RuntimeError,reason):
+                    m.pull_credentials(env)
+                verify.assert_not_called()
 
     def test_public_package_denied_and_password_not_in_argv(self):
         row={"name":m.GHCR_PACKAGE,"package_type":"container","owner":{"login":m.GHCR_OWNER},"visibility":"public"}

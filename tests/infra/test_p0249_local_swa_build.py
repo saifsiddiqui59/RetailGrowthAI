@@ -16,6 +16,12 @@ class LocalBuildTests(unittest.TestCase):
         (root / "staticwebapp.config.json").write_text(json.dumps({"navigationFallback": {"rewrite": "/index.html"}}))
         (root / "assets/index-abcd.js").write_text('const api="' + origin + '";')
 
+    def test_failure_diagnostics_only_emit_allowlisted_codes(self):
+        self.assertEqual(m.safe_reason(RuntimeError("SWA_ENTRY_INVALID")), "SWA_ENTRY_INVALID")
+        self.assertEqual(m.safe_reason(ValueError("LOCAL_MIXED_OR_FOREIGN_ORIGIN")), "LOCAL_MIXED_OR_FOREIGN_ORIGIN")
+        self.assertEqual(m.safe_reason(RuntimeError("synthetic-secret")), "UNCLASSIFIED_VERIFIER_FAILURE")
+        self.assertEqual(m.safe_reason(OSError("synthetic-private-path")), "LOCAL_ASSET_IO_FAILED")
+
     def test_both_origins_and_stable_manifest(self):
         for origin in (m.Y1, m.FLEX):
             with tempfile.TemporaryDirectory() as tmp:

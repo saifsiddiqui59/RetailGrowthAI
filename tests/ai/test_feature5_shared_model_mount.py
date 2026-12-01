@@ -305,6 +305,60 @@ class SharedModelMountTests(unittest.TestCase):
                     m.main(args)
                 self.assertEqual(caught.exception.code, 2)
 
+    def test_full_scan_rejects_same_bytes_path_swap_while_hashing_later_file(self):
+        first="feature5/vae/first.safetensors"
+        second="feature5/vae/second.safetensors"
+        payload=b"fixture only"
+        expected={name:(len(payload),sha256(payload).hexdigest(),"fixture") for name in (first,second)}
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp)
+            for name in expected:
+                p=root/name
+                p.parent.mkdir(parents=True,exist_ok=True)
+                p.write_bytes(payload)
+            second_inode=(root/second).stat().st_ino
+            real_read=os.read
+            changed=[]
+            def swap(fd,count):
+                block=real_read(fd,count)
+                if block and os.fstat(fd).st_ino==second_inode and not changed:
+                    replacement=root/"replacement"
+                    replacement.write_bytes(payload)
+                    replacement.replace(root/first)
+                    changed.append(True)
+                return block
+            with patch.dict(m.EXPECTED,expected,clear=True),patch.object(m.os,"read",side_effect=swap):
+                with self.assertRaisesRegex(m.PreflightError,"changed"):
+                    m.verify_mounted_sha256(root)
+            self.assertTrue(changed)
+
+    def test_full_scan_rejects_previous_checkpoint_rewrite(self):
+        first="feature5/vae/first.safetensors"
+        second="feature5/vae/second.safetensors"
+        payload=b"fixture only"
+        expected={name:(len(payload),sha256(payload).hexdigest(),"fixture") for name in (first,second)}
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp)
+            for name in expected:
+                p=root/name
+                p.parent.mkdir(parents=True,exist_ok=True)
+                p.write_bytes(payload)
+            second_inode=(root/second).stat().st_ino
+            original=(root/first).stat()
+            real_read=os.read
+            changed=[]
+            def rewrite(fd,count):
+                block=real_read(fd,count)
+                if block and os.fstat(fd).st_ino==second_inode and not changed:
+                    (root/first).write_bytes(b"x"*len(payload))
+                    os.utime(root/first,ns=(original.st_atime_ns,original.st_mtime_ns))
+                    changed.append(True)
+                return block
+            with patch.dict(m.EXPECTED,expected,clear=True),patch.object(m.os,"read",side_effect=rewrite):
+                with self.assertRaisesRegex(m.PreflightError,"changed"):
+                    m.verify_mounted_sha256(root)
+            self.assertTrue(changed)
+
 
 if __name__ == "__main__":
     unittest.main()

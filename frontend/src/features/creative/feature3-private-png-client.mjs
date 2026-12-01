@@ -26,7 +26,7 @@ export function createFeature3PrivatePNGClient({baseUrl,tokenProvider,fetchImpl=
       const token = await tokenProvider()
       if (typeof token !== 'string' || token.length < 12 || token.length > 8192 ||
           /[\s\x00-\x1f\x7f]/.test(token) ||
-          token.startsWith('sb_secret_') || token.startsWith('sb_publishable_')) {
+          /^sb_(?:secret|publishable)_/.test(token)) {
         throw Error('Please sign in again')
       }
       const url = origin.origin+'/api/shops/'+shopId+
