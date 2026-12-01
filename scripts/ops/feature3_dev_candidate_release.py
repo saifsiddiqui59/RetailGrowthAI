@@ -186,10 +186,24 @@ def private_backup_target(account, container, subscription):
             or container["properties"]["publicAccess"] not in (None, "None")):
         raise ValueError("Existing nonpublic dedicated DEV backup container required")
 
+BACKUP_ERROR_CODES = ("ContainerNotFound", "ResourceNotFound", "AuthorizationPermissionMismatch",
+                      "AuthorizationFailure", "AuthenticationFailed", "InsufficientAccountPermissions",
+                      "SubscriptionNotFound", "AuthorizationFailed", "BlobAlreadyExists", "KeyBasedAuthenticationNotPermitted")
+
+def backup_failure_category(stderr):
+    """Fixed label only; Azure CLI/pg stderr is never printed."""
+    text = stderr.decode("utf-8", "replace") if isinstance(stderr, bytes) else (stderr or "")
+    for code in BACKUP_ERROR_CODES:
+        if code in text:
+            return code
+    return dev_db_connection.failure_category(text)
+
 def run_backup_command(args, env, *, capture=False, timeout=120):
     result = subprocess.run(args, env=env, stdout=subprocess.PIPE if capture else subprocess.DEVNULL,
-                            stderr=subprocess.DEVNULL, timeout=timeout)
+                            stderr=subprocess.PIPE, timeout=timeout)
     if result.returncode:
+        step = " ".join(a for a in args[:4] if not a.startswith("-") and "/" not in a)
+        print("FEATURE3_BACKUP_FAILURE=" + step + ":" + backup_failure_category(result.stderr), flush=True)
         raise RuntimeError("Private backup command failed; no SQL release attempted")
     if capture and len(result.stdout) > 1024 * 1024:
         raise ValueError("Unexpected private backup command output")
@@ -217,6 +231,16 @@ def create_verified_logical_backup(pg_env, environ):
     account = json.loads(run_backup_command(["az","storage","account","show","--name",BACKUP_ACCOUNT,
         "--resource-group",BACKUP_GROUP,"--subscription",sub,"-o","json","--only-show-errors"],cli_env,capture=True))
     storage = ["--account-name",BACKUP_ACCOUNT,"--auth-mode","login","--only-show-errors"]
+    exists = json.loads(run_backup_command(["az","storage","container","exists","--name",BACKUP_CONTAINER,
+        *storage,"-o","json"],cli_env,capture=True))
+    if not isinstance(exists, dict) or not isinstance(exists.get("exists"), bool):
+        raise ValueError("Unexpected backup container inventory")
+    if not exists["exists"]:
+        # Dedicated private DEV backup container in the existing hardened account (checked above).
+        private_backup_target(account,{"name":BACKUP_CONTAINER,"properties":{"publicAccess":None}},sub)
+        run_backup_command(["az","storage","container","create","--name",BACKUP_CONTAINER,
+            "--public-access","off","--fail-on-exist",*storage,"-o","none"],cli_env)
+        print("FEATURE3_PRIVATE_BACKUP_CONTAINER_CREATED=" + BACKUP_CONTAINER, flush=True)
     container = json.loads(run_backup_command(["az","storage","container","show","--name",BACKUP_CONTAINER,
         *storage,"-o","json"],cli_env,capture=True))
     private_backup_target(account,container,sub)
