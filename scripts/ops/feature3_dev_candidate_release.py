@@ -202,7 +202,17 @@ def backup_failure_category(stderr):
                            ("BLOB_EXISTS", ("already exists",))):
         if any(n.lower() in text.lower() for n in needles):
             return label
-    return dev_db_connection.failure_category(text)
+    category = dev_db_connection.failure_category(text)
+    if category != "OTHER":
+        return category
+    # Identifier-shaped tokens only (Azure error codes, exception class names); never free text.
+    found = re.findall(r"(?:ErrorCode|\bcode)[\"']?\s*[:=]\s*[\"']?([A-Za-z][A-Za-z0-9]{2,63})\b", text)
+    found += re.findall(r"\b([A-Z][A-Za-z0-9]{2,60}(?:Error|Exception))\b", text)
+    safe = []
+    for token in found:
+        if token not in safe:
+            safe.append(token)
+    return "OTHER" + ("[" + ",".join(safe[:4]) + "]" if safe else "")
 
 def run_backup_command(args, env, *, capture=False, timeout=120):
     result = subprocess.run(args, env=env, stdout=subprocess.PIPE if capture else subprocess.DEVNULL,
