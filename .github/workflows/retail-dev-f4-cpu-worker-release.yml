@@ -274,6 +274,29 @@ jobs:
             sleep 15
           done
           python3 scripts/deploy/feature4_cpu_worker_app.py verify --app-json "$RUNNER_TEMP/live.json" --image "$IMAGE" --min 0
+      - name: Stop the legacy native F4 Function App from taking render jobs
+        # rgai-dev-f4cpu-d4e5ddbd (native ZIP worker, superseded by this
+        # container) still listened on retail-feature4-cpu-render with an older
+        # package, took DEV reel jobs and failed them as INVALID_RENDER_INPUT
+        # with no telemetry. Switch its worker flag off (the trigger is then not
+        # indexed). Reversible app setting; the app itself is left in place.
+        run: |
+          set -euo pipefail
+          legacy=rgai-dev-f4cpu-d4e5ddbd
+          if ! az functionapp show -g "$RG" -n "$legacy" --query name -o tsv >/dev/null 2>&1; then
+            echo "F4_LEGACY_NATIVE_WORKER=ABSENT"; exit 0
+          fi
+          az functionapp config appsettings set -g "$RG" -n "$legacy" -o none \
+            --settings RETAIL_FEATURE4_CPU_WORKER_ENABLED=false
+          for i in $(seq 1 20); do
+            n="$(az functionapp function list -g "$RG" -n "$legacy" --query "[].name" -o tsv 2>/dev/null | grep -c feature4_cpu_render || true)"
+            [ "$n" = 0 ] && break
+            sleep 15
+          done
+          if [ "$n" != 0 ]; then
+            echo "::error::legacy native F4 app still indexes the render trigger"; exit 1
+          fi
+          echo "F4_LEGACY_NATIVE_WORKER=RENDER_TRIGGER_OFF" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Prove the worker's host logs reach rgai-dev-law (read only)
         continue-on-error: true
         run: |

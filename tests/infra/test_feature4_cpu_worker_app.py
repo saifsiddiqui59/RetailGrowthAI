@@ -91,5 +91,13 @@ class WorkflowTests(unittest.TestCase):
             self.assertIn(q, WORKFLOW)
 
 
+    def test_legacy_native_worker_stops_taking_render_jobs_before_switches(self):
+        # A second consumer of the render queue (old native ZIP app) failed
+        # DEV reels as INVALID_RENDER_INPUT; only this container may render.
+        self.assertIn("RETAIL_FEATURE4_CPU_WORKER_ENABLED=false", WORKFLOW)
+        self.assertIn("rgai-dev-f4cpu-d4e5ddbd", WORKFLOW)
+        self.assertLess(WORKFLOW.index("F4_LEGACY_NATIVE_WORKER=RENDER_TRIGGER_OFF"),
+                        WORKFLOW.index("m.Y1_ON.items()"))
+
 if __name__ == "__main__":
     unittest.main()
