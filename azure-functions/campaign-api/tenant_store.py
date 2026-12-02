@@ -563,7 +563,7 @@ class TenantStore:
         pid = canonical_uuid(plan_id)
         rows = self._request("feature4_creative_plans", token, query={
             "select": "id,shop_id,campaign_id,proposal,proposal_sha256,"
-                      "media_asset_ids,state,approved_direction,review_sha256,"
+                      "media_asset_ids,media_snapshot,state,approved_direction,review_sha256,"
                       "reviewed_by,reviewed_at,revoked_at",
             "id": "eq." + pid, "limit": "1",
         })
