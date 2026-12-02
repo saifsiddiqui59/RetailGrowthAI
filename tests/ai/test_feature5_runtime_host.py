@@ -160,3 +160,14 @@ class DuplicateJsonTests(TestCase):
         with patch.object(admission,"admit") as admit:
             self.assertEqual(host.handle(method="POST",headers=HEADERS,shop_id=SHOP,query={},body=body)[0],400)
             admit.assert_not_called()
+
+
+class StatusReceiptVersionTests(TestCase):
+    def test_catalog_status_receipt_matches_release_script(self):
+        import importlib.util, pathlib
+        root=pathlib.Path(__file__).resolve().parents[2]
+        spec=importlib.util.spec_from_file_location("f5s",root/"scripts/deploy/feature5_status_dev_release.py")
+        f5s=importlib.util.module_from_spec(spec); spec.loader.exec_module(f5s)
+        from feature5_motion import release_readiness as rr
+        self.assertIn((f5s.VERSION,f5s.NAME),rr.RECEIPTS)
+        self.assertIn("version='"+f5s.VERSION+"' and name='"+f5s.NAME+"'",rr.CATALOG_SQL)

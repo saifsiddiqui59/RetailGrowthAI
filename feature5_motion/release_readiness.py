@@ -9,7 +9,7 @@ from __future__ import annotations
 RECEIPTS = (
     ("20261130150000", "feature7_private_video_review_release_bundle"),
     ("20261130160000", "credit_pilot_feature57_release_bundle"),
-    ("20261201150000", "feature5_motion_status_release_bundle"),
+    ("20261201160000", "feature5_motion_status_release_bundle"),
 )
 # Fixed SQL; oid lookups safely return NULL for absent objects. No user input.
 CATALOG_SQL = """
@@ -26,7 +26,7 @@ with objects as (
   select
     exists(select 1 from supabase_migrations.schema_migrations where version='20261130150000' and name='feature7_private_video_review_release_bundle') as f7,
     exists(select 1 from supabase_migrations.schema_migrations where version='20261130160000' and name='credit_pilot_feature57_release_bundle') as credit,
-    exists(select 1 from supabase_migrations.schema_migrations where version='20261201150000' and name='feature5_motion_status_release_bundle') as status
+    exists(select 1 from supabase_migrations.schema_migrations where version='20261201160000' and name='feature5_motion_status_release_bundle') as status
 )
 select jsonb_build_object(
  'f7_receipt',r.f7, 'credit_receipt',r.credit, 'status_receipt',r.status,
