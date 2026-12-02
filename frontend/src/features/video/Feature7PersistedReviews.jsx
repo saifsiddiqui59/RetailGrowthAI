@@ -4,7 +4,7 @@ import { useRetailAuth } from '../../auth/AuthProvider.jsx'
 import { discoverPersistedReviews } from './feature7-persisted-review-discovery.mjs'
 import { createFeature7ReviewAdapter } from './feature7-review-transport.mjs'
 import Feature7ReviewerMount from './Feature7ReviewerMount.jsx'
-import { listApprovedReviews, requestEditRender } from './feature7-render-request.mjs'
+import { listApprovedReviews, requestEditRender, getFinalOutputLink } from './feature7-render-request.mjs'
 
 const ENABLED=import.meta.env?.VITE_FEATURE7_PRIVATE_REVIEW_ENABLED==='true'
 export default function Feature7PersistedReviews({shopId,role}){
@@ -18,12 +18,19 @@ export default function Feature7PersistedReviews({shopId,role}){
   queryFn:({signal})=>discoverPersistedReviews({shopId,actorId:user.id,role,
    supabaseUrl:import.meta.env?.VITE_SUPABASE_URL,publishableKey:import.meta.env?.VITE_SUPABASE_PUBLISHABLE_KEY,
    tokenProvider:()=>client.getAccessToken(),signal})})
- if(!ready)return null
+ // Hooks run on every render (before any early return).
  const ctx={supabaseUrl:import.meta.env?.VITE_SUPABASE_URL,publishableKey:import.meta.env?.VITE_SUPABASE_PUBLISHABLE_KEY,
   tokenProvider:()=>client.getAccessToken(),actorId:user?.id}
  const approved=useQuery({queryKey:['feature7-approved-reviews',user?.id,shopId,role],
   enabled:ready,retry:false,staleTime:0,gcTime:0,
   queryFn:({signal})=>listApprovedReviews({shopId,signal,...ctx})})
+ if(!ready)return null
+ const download=async id=>{
+  setRenders(r=>({...r,[id]:{...r[id],link:'busy'}}))
+  try{const out=await getFinalOutputLink({reviewId:id,...ctx})
+   if(out)window.location.assign(out.url)
+   setRenders(r=>({...r,[id]:{...r[id],link:out?'':'pending'}}))}
+  catch{setRenders(r=>({...r,[id]:{...r[id],link:'error'}}))}}
  const items=query.isSuccess?query.data:[]
  const item=items.find(x=>x.id===selected)
  let adapter=null
@@ -58,6 +65,9 @@ export default function Feature7PersistedReviews({shopId,role}){
         setConfirming('')}}>Confirm: render and use 1 credit</button>
        <button type="button" onClick={()=>setConfirming('')}>Cancel</button></>
      :<button type="button" onClick={()=>setConfirming(x.id)}>Render approved edit {i+1}</button>}
+     {' '}<button type="button" disabled={state?.link==='busy'} onClick={()=>download(x.id)}>Download finished video {i+1}</button>
+     {state?.link==='pending'&&<p role="status">The finished video is not ready yet.</p>}
+     {state?.link==='error'&&<p role="alert">The finished video could not be opened. Try again.</p>}
      {state?.error&&<p role="alert">The render could not be requested. Check your credits and try again.</p>}
     </div>})}
   </div>}

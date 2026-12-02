@@ -11,3 +11,15 @@ This closes the source side of "authoritative terminal worker output registry an
 Tests: `tests/security/feature7_credit_integration_negative.sql` (disposable Supabase, jobs `private-edit-credit` and credit P0) and `tests/frontend/feature7-private-final-delivery-runtime.test.mjs` (fake HTTP server, job A).
 
 Not done here: the worker calling `feature7_finish_with_output` (F4 CPU worker, owned by the F4 thread), the DEV apply of this candidate (it needs adding to the DEV release bundle after the F7 and credit stages), and a hosted signed download.
+
+## Retailer download (2026-12-01)
+
+Retailers download a finished edit without any Azure Functions route, so the Y1 package is not affected.
+
+1. The browser calls `public.feature7_my_final_output(p_review)`. Only authenticated users can call it, and it takes no identity from the browser.
+   - It returns the job, asset, digest and size, and nothing else.
+   - It returns them only while `feature7_final_output_internal` still holds for `auth.uid()`. That check covers the job and attempt, the current review and source rights, OWNER/EDITOR membership, and the private object.
+2. The browser then asks the `private-media` gateway (#1292) for a 60 s link (`mode=sign`). The gateway rechecks the live session and the ACTIVE membership, and it signs with the server key.
+3. The link must point at `retailgrowth-media/{shop}/renders/{job}/{token}.mp4`.
+
+Storage is never signed with the user JWT.

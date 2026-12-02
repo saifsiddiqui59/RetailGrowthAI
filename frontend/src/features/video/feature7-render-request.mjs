@@ -50,3 +50,27 @@ export async function requestEditRender({reviewId,confirmed,fetchImpl=fetch,...c
   need(out&&id(out.job_id)&&out.review_id===reviewId&&STATUS.has(out.status))
   return {jobId:out.job_id,status:out.status}
 }
+
+const SHA=/^[a-f0-9]{64}$/
+/** Finished edit for the signed-in reviewer: the database confirms job, review,
+ * source rights and membership (feature7_my_final_output), then the
+ * private-media gateway rechecks the live session and signs for 60 s with the
+ * server key. Never signs Storage with the user JWT. Null when not ready. */
+export async function getFinalOutputLink({reviewId,fetchImpl=fetch,...ctx}={}){
+  need(id(reviewId))
+  const out=await call({...ctx,fetchImpl},'/rest/v1/rpc/feature7_my_final_output',
+    {method:'POST',body:JSON.stringify({p_review:reviewId})})
+  if(out===null)return null
+  need(out&&out.review_id===reviewId&&id(out.job_id)&&id(out.shop_id)&&id(out.output_asset_id)&&
+    SHA.test(out.output_sha256??'')&&Number.isSafeInteger(out.output_bytes)&&
+    out.output_bytes>=100&&out.output_bytes<=52428800)
+  const signed=await call({...ctx,fetchImpl},'/functions/v1/private-media?'+new URLSearchParams({
+    shop_id:out.shop_id,asset_id:out.output_asset_id,mode:'sign'}),{method:'GET'})
+  const prefix=DEV+'/storage/v1/object/sign/retailgrowth-media/'+out.shop_id+'/renders/'+out.job_id+'/'
+  need(signed&&typeof signed.url==='string'&&signed.url.startsWith(prefix)&&
+    signed.expires_in_seconds===60)
+  const url=new URL(signed.url)
+  need(url.origin===DEV&&/^[a-f0-9-]{36}\.mp4$/.test(url.pathname.slice(prefix.length-DEV.length))&&
+    url.searchParams.has('token'))
+  return {url:url.toString(),jobId:out.job_id,sha256:out.output_sha256,bytes:out.output_bytes}
+}

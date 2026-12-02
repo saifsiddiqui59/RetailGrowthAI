@@ -140,6 +140,9 @@ begin
  then raise exception 'Queued edit not listed for dispatch: %',public.feature7_worker_pending(10); end if;
  if has_function_privilege('authenticated','public.feature7_worker_pending(integer)','EXECUTE')
  or has_function_privilege('anon','public.feature7_request_edit_render(uuid)','EXECUTE')
+ or has_function_privilege('anon','public.feature7_my_final_output(uuid)','EXECUTE')
+ or has_function_privilege('service_role','public.feature7_my_final_output(uuid)','EXECUTE')
+ or not has_function_privilege('authenticated','public.feature7_my_final_output(uuid)','EXECUTE')
  or has_function_privilege('service_role','public.feature7_request_edit_render(uuid)','EXECUTE')
  or not has_function_privilege('authenticated','public.feature7_request_edit_render(uuid)','EXECUTE')
  then raise exception 'Edit render request privileges wrong'; end if;
@@ -215,7 +218,7 @@ begin
 end $credit$;
 set local role authenticated;
 select set_config('request.jwt.claims','{"role":"authenticated","sub":"f7010000-0000-4000-8000-000000000001","is_anonymous":false}',true);
-do $request$ declare receipt jsonb;
+do $request$ declare receipt jsonb; mine jsonb;
 begin
  receipt:=public.feature7_request_edit_render(current_setting('f7.review')::uuid);
  if receipt->>'job_id' is distinct from current_setting('f7.job') or receipt->>'status'<>'SUCCEEDED'
@@ -223,11 +226,20 @@ begin
  if public.feature7_request_edit_render(current_setting('f7.second')::uuid) is not null
  or public.feature7_request_edit_render(gen_random_uuid()) is not null
  then raise exception 'Unapproved or unknown review admitted'; end if;
+ mine:=public.feature7_my_final_output(current_setting('f7.review')::uuid);
+ if mine->>'job_id' is distinct from current_setting('f7.job') or mine->>'output_bytes'<>'2048'
+ or mine->>'output_sha256'<>repeat('a',64) or mine->'output_asset_id' is null
+ or mine ? 'object_path' or mine ? 'url'
+ or public.feature7_my_final_output(current_setting('f7.second')::uuid) is not null
+ or public.feature7_my_final_output(gen_random_uuid()) is not null
+ then raise exception 'Own final output read wrong: %',mine; end if;
 end $request$;
 select set_config('request.jwt.claims','{"role":"authenticated","sub":"f7010000-0000-4000-8000-000000000002","is_anonymous":false}',true);
 do $foreign$ begin
  if public.feature7_request_edit_render(current_setting('f7.review')::uuid) is not null
  then raise exception 'Foreign user requested render'; end if;
+ if public.feature7_my_final_output(current_setting('f7.review')::uuid) is not null
+ then raise exception 'Foreign user read final output'; end if;
 end $foreign$;
 reset role;
 do $final$
@@ -264,6 +276,7 @@ select set_config('request.jwt.claims','{"role":"authenticated","sub":"f7010000-
 do $$ declare receipt jsonb;
 begin
   if public.feature7_decide_private_review(current_setting('f7.second')::uuid,0,repeat('e',64),current_setting('f7.digest'),'APPROVE',true) is not null then raise exception 'FAIL: revoked source approved'; end if;
+  if public.feature7_my_final_output(current_setting('f7.review')::uuid) is not null then raise exception 'FAIL: revoked rights still readable by owner'; end if;
   receipt:=public.feature7_decide_private_review(current_setting('f7.review')::uuid,1,repeat('d',64),current_setting('f7.digest'),'REVOKE',true);
   if receipt is null or receipt->>'state'<>'REVOKED' then raise exception 'FAIL: owner revoke'; end if;
 end $$;
