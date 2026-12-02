@@ -3,6 +3,7 @@ import os
 import re
 import sys
 import unittest
+import unittest.mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path[:0] = [os.path.join(ROOT, "tests", "e2e"), os.path.join(ROOT, "ai-agents", "src")]
@@ -92,3 +93,16 @@ class WalkthroughRpcSignatures(unittest.TestCase):
         for arg in ("p_id", "p_asset", "p_revision", "p_draft", "p_candidate"):
             self.assertIn('"%s"' % arg, call)
         self.assertIn('rpc("feature7_request_owned_auto_edit"', src)
+
+
+class WalkthroughResult(unittest.TestCase):
+    def test_deliberate_skips_pass_and_any_fail_fails(self):
+        import pilot_dev_walkthrough_once as walk
+        with unittest.mock.patch.dict(os.environ, {"RUNNER_TEMP": "/tmp", "GITHUB_OUTPUT": "", "GITHUB_STEP_SUMMARY": ""}):
+            walk.STEPS[:] = [{"step": "1-4", "result": "SKIP", "detail": "reuse"},
+                             {"step": "5", "result": "PASS", "detail": ""}]
+            self.assertEqual(walk.write_report(), 0)
+            walk.STEPS.append({"step": "6", "result": "FAIL", "detail": "x"})
+            self.assertEqual(walk.write_report(), 1)
+            walk.STEPS[:] = []
+            self.assertEqual(walk.write_report(), 1)

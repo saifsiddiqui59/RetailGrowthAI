@@ -181,7 +181,9 @@ def write_report():
             fh.write("## DEV pilot walk-through\n\nsession `%s` thread `%s`\n\n| step | result | detail |\n|---|---|---|\n" % (SESSION, THREAD))
             for s in STEPS:
                 fh.write("| %s | %s | %s |\n" % (s["step"], s["result"], s["detail"].replace("|", "/")))
-    return 0 if all(s["result"] == "PASS" for s in STEPS) else 1
+    # Deliberate SKIPs (reuse/rerender modes) are not failures; a SKIP after
+    # an earlier failure always comes with that FAIL.
+    return 0 if STEPS and not any(s["result"] == "FAIL" for s in STEPS) else 1
 
 
 def main():
