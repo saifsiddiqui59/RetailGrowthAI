@@ -26,7 +26,8 @@ if str(ROOT / "scripts/ops") not in sys.path:
 
 SOURCE_DIR = "supabase/part2/pending"
 SOURCE_COUNT = 20
-VERSION = "20261201150000"
+# 20261201150000 is taken by the private-media backend-only release (#1299).
+VERSION = "20261201170000"
 NAME = "feature6_social_publishing_release_bundle"
 CONFIRM = "YES-F6-SOCIAL-DEV-APPLY"
 HEX = re.compile(r"[a-f0-9]{64}")

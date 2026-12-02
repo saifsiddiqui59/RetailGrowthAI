@@ -22,11 +22,22 @@ BASE = ["20261122183402|existing_base"]
 class StageOrderTests(unittest.TestCase):
     def test_stages_run_in_migration_version_order_with_real_names(self):
         stages = auto.stages()
-        self.assertEqual([s.key for s in stages], ["feature3", "feature7", "credit", "feature4", "feature7_final_output", "feature6_social", "feature5_status"])
+        self.assertEqual([s.key for s in stages], ["feature3", "feature7", "credit", "feature4", "feature7_final_output", "feature5_status", "feature6_social"])
         self.assertEqual([s.version for s in stages], sorted(s.version for s in stages))
         for stage in stages:
             self.assertTrue((ROOT / ".github/workflows" / stage.workflow).is_file())
             self.assertIn(stage.confirm, (ROOT / ".github/workflows" / stage.workflow).read_text())
+
+    def test_versions_never_reuse_another_protected_release_row(self):
+        # 20261201150000 belongs to the private-media backend-only release; a stage
+        # reusing it is treated as a conflicting ledger row and blocks every release.
+        import private_media_backend_only_dev_release as media
+        versions = [s.version for s in auto.stages()]
+        self.assertEqual(len(versions), len(set(versions)))
+        self.assertNotIn(media.VERSION, versions)
+        rows = sorted(BASE + [media.VERSION + "|" + media.NAME])
+        self.assertEqual([s.key for s in auto.pending(rows, auto.stages())],
+                         [s.key for s in auto.stages()])
 
     def test_bundle_identities_are_offline_and_exact(self):
         for stage in auto.stages():
@@ -45,15 +56,15 @@ class PendingTests(unittest.TestCase):
 
     def test_everything_pending_on_current_dev(self):
         self.assertEqual([s.key for s in auto.pending(self.rows(), auto.stages())],
-                         ["feature3", "feature7", "credit", "feature4", "feature7_final_output", "feature6_social", "feature5_status"])
+                         ["feature3", "feature7", "credit", "feature4", "feature7_final_output", "feature5_status", "feature6_social"])
 
     def test_recorded_stages_are_skipped_so_later_merges_do_nothing(self):
         self.assertEqual([s.key for s in auto.pending(self.rows("feature3"), auto.stages())],
-                         ["feature7", "credit", "feature4", "feature7_final_output", "feature6_social", "feature5_status"])
-        self.assertEqual(auto.pending(self.rows("feature3", "feature7", "credit", "feature4", "feature7_final_output", "feature6_social"), auto.stages()),
+                         ["feature7", "credit", "feature4", "feature7_final_output", "feature5_status", "feature6_social"])
+        self.assertEqual(auto.pending(self.rows("feature3", "feature7", "credit", "feature4", "feature7_final_output", "feature5_status"), auto.stages()),
                          [auto.stages()[-1]])
         self.assertEqual(auto.pending(self.rows("feature3", "feature7", "credit", "feature4", "feature7_final_output",
-                                                "feature6_social", "feature5_status"), auto.stages()), [])
+                                                "feature5_status", "feature6_social"), auto.stages()), [])
 
     def test_conflicting_ledger_rows_stop(self):
         f7 = auto.stages()[1]
