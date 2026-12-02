@@ -8,6 +8,7 @@ import {
 } from './campaign-model.mjs'
 import PosterStudio from '../creative/PosterStudio.jsx'
 import ActionCreditEstimate from '../subscription/ActionCreditEstimate.jsx'
+import { renderFailureMessage, shareText } from '../guided/guided-flow-model.mjs'
 import Feature3PosterHost from '../creative/Feature3PosterHost.jsx'
 import CreativePlanPanel from './CreativePlanPanel.jsx'
 import { creativePlanEnabled } from './creative-plan-model.mjs'
@@ -393,6 +394,23 @@ function LiveImageUploader({ client, shopId, onUploaded }) {
   )
 }
 
+// Social accounts are not connected during the pilot: copy the caption and
+// post it yourself alongside the downloaded poster and Reel.
+function CopyCaptionButton({ day }) {
+  const [state, setState] = useState('')
+  async function copy() {
+    const text = shareText(day, 'instagram')
+    if (!text) { setState('empty'); return }
+    try { await navigator.clipboard.writeText(text); setState('copied') } catch { setState('failed') }
+  }
+  return <div className="rg-copy-caption">
+    <button type="button" className="rg-button rg-quiet" onClick={copy}>Copy caption</button>
+    {state === 'copied' && <span role="status"> Caption copied. Paste it when you post.</span>}
+    {state === 'empty' && <span role="status"> Write a caption first.</span>}
+    {state === 'failed' && <span role="alert"> Copy was blocked by the browser. Select the caption text and copy it yourself.</span>}
+  </div>
+}
+
 export default function CampaignDashboard() {
   const { user, client } = useRetailAuth()
   const api = useMemo(() => createCampaignApi({
@@ -631,7 +649,8 @@ export default function CampaignDashboard() {
       {live && campaignStatus === 'PLANNING' && <p role="status">Campaign planning in progress. No new draft is available yet.</p>}
       {live && campaignStatus === 'FAILED' && <p className="rg-validation" role="alert">Campaign planning failed. Check the worker and model configuration; no draft was saved.</p>}
       {api && !user && client.configured && <p className="rg-validation" role="status">Sign in on Account to load your businesses and begin real campaign creation. The sample below is demo only.</p>}
-      {renderJob?.status === 'FAILED' && <p className="rg-validation" role="alert">Render failed ({renderJob.error_code || 'unknown reason'}). Retry only after checking media rights and the saved storyboard.</p>}
+      {renderJob?.status === 'FAILED' && (() => { const failure = renderFailureMessage(renderJob.error_code, 'reel')
+        return <div className="rg-validation" role="alert"><strong>{failure.title}.</strong> {failure.detail} <span>{failure.retry}</span></div> })()}
       <Calendar days={campaign.days} live={loaded} selectedId={day.id} onSelect={(id) => { setSelectedId(id); setRenderJob(null); setNotice('') }} />
       <section className="rg-editor rg-panel" aria-labelledby="rg-editor-title">
         <div className="rg-inline-title rg-editor-heading">
@@ -674,6 +693,7 @@ export default function CampaignDashboard() {
                     onChange={event => editDay(current => ({
                       ...current, instagram: { ...current.instagram, caption: event.target.value },
                     }))} /></label>
+                <CopyCaptionButton day={day} />
                 <label className="rg-field" htmlFor="rg-cta"><span>Reel call-to-action</span>
                   <input id="rg-cta" value={day.instagram.reel.cta} onChange={event => editDay(current => ({
                     ...current, instagram: { ...current.instagram, reel: { ...current.instagram.reel, cta: event.target.value } },

@@ -29,12 +29,14 @@ const MediaLibrary = lazy(() => import('./features/dashboard/MediaLibrary.jsx'))
 const RetailerInbox = lazy(() => import('./features/dashboard/RetailerInbox.jsx'))
 const RecentCampaignCalendar = lazy(() => import('./features/dashboard/RecentCampaignCalendar.jsx'))
 const BusinessSettings = lazy(() => import('./features/dashboard/BusinessSettings.jsx'))
+const GuidedCampaignFlow = lazy(() => import('./features/guided/GuidedCampaignFlow.jsx'))
 // Feature 6 social publishing. Build-time OFF unless VITE_PART2_SOCIAL_ENABLED
 // is 'true'; until then /social is not routed and no social page is loaded.
 const socialPublishingEnabled = import.meta.env?.VITE_PART2_SOCIAL_ENABLED === 'true'
 
 const links = [
   { to: '/', label: 'Overview', icon: '▦', end: true, group: 'WORKSPACE' },
+  { to: '/guided', label: 'Guided campaign', icon: '➜' },
   { to: '/campaigns', label: 'Campaigns', icon: '▤' },
   { to: '/trends', label: 'Trend Intelligence', icon: '◉', group: 'CREATE & MANAGE' },
   { to: '/testing-chat', label: 'Testing Chat', icon: '⌘', group: 'QUALITY LAB' },
@@ -204,6 +206,7 @@ function AppShell() {
           <Routes>
             <Route path="/" element={platformAdmin ? <Navigate to="/platform-admin" replace /> : <DashboardOverview />} />
             <Route path="/business" element={<DashboardOverview />} />
+            <Route path="/guided" element={<GuidedCampaignFlow />} />
             <Route path="/campaigns" element={<CampaignDashboard />} />
             <Route path="/trends" element={<TrendWorkspace />} />
             <Route path="/testing-chat" element={<TestingConsole />} />
