@@ -91,3 +91,37 @@ test('actual login route uses terminal styling without signing in or contacting 
     expect(dimensions.scroll).toBeLessThanOrEqual(dimensions.width + 1)
   }
 })
+
+/* Exercise geometry of the new structural layout, not just accent tokens.
+   Representative markup only; the application E2E suite remains separate. */
+const layoutMarkup = `<div class="retail-shell"><main class="content" style="width:100%;max-width:none;box-sizing:border-box;padding:12px">
+  <div class="overview"><div class="rg-analytics-workbench"><div class="rg-chart-panel">Chart</div><div class="rg-overview-actions">Actions</div></div></div>
+  <section class="feature2-trends" aria-label="Trend intelligence workspace"><div class="rg-director-workbench"><div class="rg-director-composer">Writing desk</div><aside class="rg-director-evidence">Evidence</aside></div></section>
+  <section class="rg-creative"><div class="rg-creative-grid"><div class="rg-creative-controls">Properties</div><div class="rg-creative-preview"><div class="rg-poster-stage-title">Canvas</div><div class="rg-poster-stage-surface"><canvas class="rg-creative-canvas" width="120" height="120"></canvas></div></div></div></section>
+  <section class="f4-studio"><div class="f4-layout"><form class="f4-controls">Inspector</form><aside class="f4-view">Monitor</aside></div><div class="rg-video-timeline-dock"><div class="f4-ts-editor">Timeline</div></div></section>
+  <section class="f5-premium-motion"><div class="rg-motion-workbench"><div class="rg-motion-stage">Workspace</div><div class="rg-motion-jobs">History</div></div></section>
+  <section data-rg-workspace="publishing" class="rg-campaign-calendar-page"><div class="rg-publishing-calendar-agenda"><div class="rg-calendar-month">Calendar</div><div class="rg-publishing-agenda">Agenda</div></div></section>
+  <section class="rg-editing-library"><div class="rg-editing-library-grid"><div class="rg-editing-prepare">Prepare</div><div class="rg-editing-queue">Review</div></div></section>
+</main></div>`
+for (const mode of ['light', 'dark']) {
+  for (const width of [1440, 390]) {
+    test(`distinct workspace geometry: ${mode} at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({width,height:900})
+      await page.emulateMedia({reducedMotion:'reduce'})
+      await page.setContent(`<!doctype html><html data-rg-theme="${mode}"><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>${sheet}</style></head><body>${layoutMarkup}</body></html>`)
+      const layouts = ['.rg-analytics-workbench','.rg-director-workbench','.rg-creative-grid','.f4-layout','.rg-motion-workbench','.rg-publishing-calendar-agenda','.rg-editing-library-grid']
+      for (const selector of layouts) {
+        const geometry = await page.locator(selector).evaluate(el => {
+          const [a,b] = Array.from(el.children).map(child=>child.getBoundingClientRect())
+          return {sideBySide:Math.abs(a.top-b.top)<2 && Math.abs(a.left-b.left)>10, stacked:Math.abs(a.left-b.left)<3 && Math.abs(a.top-b.top)>2}
+        })
+        expect(width > 1000 ? geometry.sideBySide : geometry.stacked, selector).toBe(true)
+      }
+      const timeline = await page.locator('.rg-video-timeline-dock').boundingBox()
+      const editor = await page.locator('.f4-layout').boundingBox()
+      expect(timeline.y).toBeGreaterThanOrEqual(editor.y + editor.height - 1)
+      const dimensions = await page.evaluate(()=>({width:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth}))
+      expect(dimensions.scroll).toBeLessThanOrEqual(dimensions.width+1)
+    })
+  }
+}
