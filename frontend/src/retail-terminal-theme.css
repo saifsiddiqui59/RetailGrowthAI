@@ -384,3 +384,124 @@
 .rg-guide-f1 {background:#2563eb}.rg-guide-f2 {background:#8b5cf6}.rg-guide-f3 {background:#ec4899}
 .rg-guide-f4 {background:#0891b2}.rg-guide-f5 {background:#7c3aed}.rg-guide-f6 {background:#059669}.rg-guide-f7 {background:#ea580c}
 @media(max-width:480px){.rg-terminal-feature-guide ul{grid-template-columns:repeat(2,minmax(0,1fr))}.rg-terminal-guide-heading{display:block}.rg-terminal-guide-heading p{margin-top:6px}}
+
+/* Workspace architecture pass. Actual existing controls, not mock destinations.
+   Use container widths because the studios can be embedded in Campaign Studio. */
+.retail-shell .content :is(.overview,.rg-director-workbench,.rg-creative,.f4-studio,.f5-premium-motion,.rg-campaign-calendar-page,.rg-editing-workbench) {container-type:inline-size;min-width:0}
+.retail-shell .rg-studio-section-title {font-size:12px;text-transform:uppercase;letter-spacing:.1em;font-weight:750;margin:0 0 12px;color:inherit}
+.retail-shell .rg-analytics-workbench {display:grid;gap:16px;min-width:0}
+.retail-shell .overview .rg-overview-actions {display:grid;gap:12px;min-width:0;margin:0}
+.retail-shell .overview .rg-chart-panel {margin:0;min-width:0}
+.retail-shell .overview .rg-overview-action-card {margin:0}
+:root .retail-shell .overview .metrics {gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr))}
+:root .retail-shell .overview .rg-overview-metric {padding:20px 16px;min-width:0}
+:root .retail-shell .overview .rg-overview-metric strong {font-size:clamp(26px,3vw,40px);letter-spacing:-.05em}
+.retail-shell .overview .rg-terminal-feature-guide {padding:12px 16px}
+.retail-shell .overview .rg-terminal-feature-guide li {padding:6px 8px}
+@container (min-width:760px) {
+  .retail-shell .overview .rg-analytics-workbench:has(.rg-chart-panel) {grid-template-columns:minmax(0,2.15fr) minmax(0,1fr);align-items:start}
+  .retail-shell .overview .rg-analytics-workbench:has(.rg-chart-panel) .rg-overview-actions {grid-template-columns:minmax(0,1fr)}
+  .retail-shell .overview .rg-chart-panel .rg-chart-canvas {height:300px}
+}
+/* F2 — editorial writing desk with a companion evidence/draft library. */
+.retail-shell .rg-director-header {padding:24px 24px 20px;border-bottom:1px solid var(--rg-terminal-line);margin-bottom:20px}
+.retail-shell .rg-director-header h1 {font-size:clamp(26px,4vw,40px);letter-spacing:-.04em}
+.retail-shell .rg-director-header .feature2-eyebrow {color:var(--rg-feature-accent);opacity:1}
+.retail-shell .rg-director-workbench {display:grid;gap:18px;align-items:start}
+.retail-shell :is(.rg-director-composer,.rg-director-evidence) {padding:clamp(12px,2vw,24px);background:var(--rg-terminal-panel);border:1px solid var(--rg-terminal-line);border-radius:14px;min-width:0}
+.retail-shell .rg-director-composer .feature2-brief textarea {min-height:136px;font-size:16px;line-height:1.6;padding:16px;border-radius:14px}
+.retail-shell .rg-director-composer .feature2-filters {grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr))}
+.retail-shell .rg-director-composer .feature2-prompt-workspace {margin:16px 0 0;box-shadow:none;padding:16px}
+.retail-shell .rg-director-composer .feature2-prompt-actions {padding:12px 0;border-top:1px solid var(--rg-terminal-line)}
+.retail-shell .rg-director-composer .feature2-prompt-actions button:not(:disabled) {background:var(--rg-feature-button);color:white;border-color:transparent}
+:root[data-rg-theme="dark"] .retail-shell .rg-director-composer .feature2-prompt-actions button:not(:disabled) {color:#171717}
+.retail-shell .rg-director-evidence .feature2-grid {grid-template-columns:minmax(0,1fr)}
+.retail-shell .rg-director-evidence .feature2-trends {padding:0;margin:16px 0}
+.retail-shell .rg-director-evidence .feature2-saved-drafts {padding:14px 0 0;border:0;border-top:1px solid var(--rg-terminal-line);border-radius:0}
+.retail-shell .rg-director-evidence details {border-bottom:1px solid var(--rg-terminal-line);padding:12px 0;overflow-wrap:anywhere}
+@container (min-width:850px) {
+  .retail-shell .rg-director-composer {grid-column:1}
+  .retail-shell .rg-director-evidence {grid-column:2;grid-row:1}
+}
+.retail-shell .rg-director-workbench {grid-template-columns:minmax(0,1fr)}
+/* Grid tracks respond to the real content width, not the physical display. */
+@media(min-width:1150px){.retail-shell .rg-director-workbench {grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}}
+@media(max-width:1149px){.retail-shell .rg-director-composer,.retail-shell .rg-director-evidence {grid-column:auto;grid-row:auto}}
+/* F3 — properties rail and neutral, large artboard surface. */
+:root .retail-shell .rg-creative .rg-creative-grid {display:grid;gap:12px;align-items:start;grid-template-columns:minmax(0,1fr)}
+:root .retail-shell .rg-creative .rg-creative-controls {padding:18px;background:var(--rg-terminal-panel);border:1px solid var(--rg-terminal-line);border-radius:8px;gap:12px;min-width:0}
+:root .retail-shell .rg-creative .rg-creative-preview {padding:0;gap:0;overflow:hidden;background:#242129;min-width:0;order:0}
+.retail-shell .rg-poster-stage-title,.retail-shell .rg-video-stage-title {width:100%;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid #4a424e;font-size:12px;color:#f0edf2;box-sizing:border-box}
+.retail-shell .rg-poster-stage-title span,.retail-shell .rg-video-stage-title span {font-variant-numeric:tabular-nums;color:#c8c4cb}
+.retail-shell .rg-poster-stage-surface {width:100%;display:grid;place-items:center;padding:clamp(16px,4vw,40px);min-height:300px;box-sizing:border-box;background-color:#353039;background-image:linear-gradient(45deg,#3d3740 25%,transparent 25%),linear-gradient(-45deg,#3d3740 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#3d3740 75%),linear-gradient(-45deg,transparent 75%,#3d3740 75%);background-size:20px 20px;background-position:0 0,0 10px,10px -10px,-10px 0}
+.retail-shell .rg-poster-stage-surface .rg-creative-canvas {width:min(100%,470px);height:auto}
+.retail-shell .rg-creative-preview > .rg-subtle {padding:10px 12px;margin:0;width:100%}
+@container (min-width:720px){:root .retail-shell .rg-creative .rg-creative-grid {grid-template-columns:minmax(240px,.82fr) minmax(0,1.55fr)}}
+@container (max-width:719px){:root .retail-shell .rg-creative .rg-creative-preview {order:-1}}
+/* F4 — professional monitor, inspector and persistent full-width timeline dock.
+   No playback, drag, seek or clip geometry transition. */
+:root .retail-shell .f4-studio .f4-layout {grid-template-columns:minmax(0,1fr);gap:12px}
+:root .retail-shell .f4-studio .f4-controls {background:#202327;padding:16px;border:1px solid #43484d;border-radius:6px}
+:root .retail-shell .f4-studio .f4-view {padding:0 0 16px;border:1px solid #43484d;border-radius:6px;background:#101214;overflow:hidden;gap:12px;min-width:0}
+:root .retail-shell .f4-studio .f4-view .f4-timeline {width:calc(100% - 24px);max-width:560px}
+:root .retail-shell .f4-studio .f4-view .f4-phone {width:min(82%,280px);border-radius:12px;border-width:5px}
+:root .retail-shell .f4-studio .f4-view > video {width:min(82%,280px);border-radius:4px}
+.retail-shell .f4-studio .rg-video-timeline-dock {background:#0e1115;border:1px solid #43484d;border-radius:6px;margin-top:12px;padding:12px;min-width:0}
+.retail-shell .rg-video-timeline-dock .f4-ts-editor {margin:0;min-width:0}
+.retail-shell .f4-studio .f4-controls .rg-studio-section-title,.retail-shell .rg-video-timeline-dock .rg-studio-section-title {color:#67e8f9}
+:root .retail-shell .f4-studio .f4-controls :is(input:not([type=checkbox]),select) {background:#14191e;color:#f2f5f7;border-color:#505961}
+@container (min-width:760px) {
+  :root .retail-shell .f4-studio .f4-layout {grid-template-columns:minmax(280px,.94fr) minmax(0,1.45fr);align-items:stretch}
+  :root .retail-shell .f4-studio .f4-view {grid-row:auto}
+  :root .retail-shell .f4-studio .f4-controls {max-height:650px;overflow:auto;scrollbar-gutter:stable}
+}
+@container (max-width:759px) {:root .retail-shell .f4-studio .f4-view {grid-row:1}}
+/* F5 — cinematic status workspace, only actual job rows; no new job creation. */
+:root .retail-shell .f5-premium-motion {background:#16131e;color:#f4efff;border:1px solid #655578;border-radius:12px;padding:18px;--rg-feature-focus:#c4b5fd;--rg-feature-accent:#c4b5fd;--rg-terminal-ink:#f4efff;--rg-terminal-raised:#292234;--rg-terminal-line:#655578}
+.retail-shell .rg-motion-header {display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.retail-shell .rg-motion-header h3 {font-size:clamp(20px,3vw,29px);margin:4px 0}
+.retail-shell .rg-motion-kicker {font-size:10px;letter-spacing:.14em;color:#c4b5fd}
+.retail-shell .rg-motion-workbench {display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.retail-shell .rg-motion-stage {min-height:240px;padding:22px;display:grid;place-content:center;justify-items:center;text-align:center;border-radius:8px;border:1px solid #5c4a75;background:radial-gradient(ellipse at 50% 10%,#40305e,#16131e 72%)}
+.retail-shell .rg-motion-stage p {max-width:44ch;color:#d5cde3;font-size:13px;line-height:1.6}
+.retail-shell .rg-motion-aperture {width:66px;height:106px;display:grid;place-items:center;border:1px dashed #c4b5fd;border-radius:7px;font-size:11px;color:#ddd6fe}
+.retail-shell .rg-motion-stage h4,.retail-shell .rg-motion-jobs h4 {font-size:15px;margin:12px 0 0}
+.retail-shell .rg-motion-jobs {min-width:0;background:#221c2e;padding:16px;border-radius:8px;border:1px solid #5c4a75}
+.retail-shell .rg-motion-jobs ul {list-style:none;padding:0;margin:10px 0}
+.retail-shell .rg-motion-jobs li {padding:12px 0;border-bottom:1px solid #5c4a75;display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;font-size:13px}
+.retail-shell .rg-motion-jobs time {color:#d5cde3;font-size:12px}
+@container (min-width:650px){.retail-shell .rg-motion-workbench {grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}}
+/* F6 — real planning calendar with separated recent and all-business agenda. */
+.retail-shell .rg-campaign-calendar-page {display:grid;gap:14px}
+:root .retail-shell .rg-campaign-calendar-page .rg-publishing-recent {margin:0;padding:20px;min-width:0}
+.retail-shell .rg-publishing-all {min-width:0}
+:root .retail-shell .rg-publishing-all .rg-shop-month {margin:0}
+.retail-shell .rg-publishing-recent .rg-library-tools,.retail-shell .rg-publishing-all .rg-shop-month-controls {padding:14px;border:1px solid var(--rg-terminal-line);border-radius:8px;background:var(--rg-terminal-raised)}
+:root .retail-shell .rg-campaign-calendar-page .rg-calendar-month-table {table-layout:fixed;border-collapse:collapse;width:100%}
+:root .retail-shell .rg-campaign-calendar-page .rg-calendar-month-table td {height:clamp(50px,7vw,105px);vertical-align:top;border:1px solid var(--rg-terminal-line);background:var(--rg-terminal-panel);padding:6px;overflow-wrap:anywhere}
+:root .retail-shell .rg-campaign-calendar-page .rg-calendar-month-table td.is-outside {background:var(--rg-terminal-raised);color:var(--rg-terminal-muted)}
+.retail-shell .rg-campaign-calendar-page .rg-month-date {text-align:left;font-size:13px}
+.retail-shell .rg-campaign-calendar-page .rg-shop-month-list {padding:0;list-style:none}
+.retail-shell .rg-campaign-calendar-page .rg-shop-month-list li {border:1px solid var(--rg-terminal-line);border-inline-start:3px solid var(--rg-feature-accent);padding:10px;margin-block:6px;border-radius:5px}
+@media(max-width:480px){:root .retail-shell .rg-campaign-calendar-page .rg-calendar-month-table td {padding:2px;height:52px}.retail-shell .rg-campaign-calendar-page .rg-month-date{font-size:11px}}
+/* F7 — review desk: footage and captions/quality controls as separate panes.
+   Preserve the mounting host, all private authorization and real text fields. */
+.retail-shell .rg-editing-workbench {padding:14px;border:1px solid var(--rg-terminal-line);border-radius:10px;margin-block:14px}
+.retail-shell .rg-editing-header {margin-bottom:12px}
+.retail-shell .rg-editing-header p {font-size:10px;letter-spacing:.14em;font-weight:750;color:#9a3412;margin:0}
+:root[data-rg-theme="dark"] .retail-shell .rg-editing-header p {color:#fdba74}
+.retail-shell .rg-editing-header h2 {font-size:clamp(20px,3vw,29px);margin:6px 0}
+:root .retail-shell .rg-editing-workbench .rgai-f7-review {max-width:none;width:100%;box-sizing:border-box;padding:16px;gap:12px}
+:root .retail-shell .rgai-f7-review :is(.rgai-f7-caption-review,.rgai-f7-caption-correction,.rgai-f7-quality-review) {padding:16px;border-radius:8px}
+.retail-shell .rgai-f7-caption-review p {font-size:16px;line-height:1.75}
+.retail-shell .rgai-f7-caption-correction textarea {min-height:120px;font-size:15px;line-height:1.65}
+@container (min-width:800px) {
+  :root .retail-shell .rg-editing-workbench .rgai-f7-review {grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}
+  :root .retail-shell .rg-editing-workbench .rgai-f7-review > * {grid-column:1/-1;min-width:0}
+  :root .retail-shell .rg-editing-workbench .rgai-f7-review > :is(.rgai-f7-caption-review,.rgai-f7-quality-review) {grid-column:auto}
+}
+@media(prefers-reduced-motion:no-preference){
+  .retail-shell :is(.rg-director-composer,.rg-poster-stage-title,.rg-video-stage-title,.rg-motion-jobs,.rg-publishing-recent,.rg-editing-workbench) {transition:border-color var(--rg-terminal-motion),background-color var(--rg-terminal-motion)}
+  .retail-shell :is(.rg-director-composer,.rg-motion-jobs,.rg-editing-workbench):focus-within {border-color:var(--rg-feature-focus,var(--rg-terminal-focus))}
+}
+@media(prefers-reduced-motion:reduce){.retail-shell :is(.rg-director-composer,.rg-poster-stage-title,.rg-video-stage-title,.rg-motion-jobs,.rg-publishing-recent,.rg-editing-workbench){transition:none!important;animation:none!important}}
