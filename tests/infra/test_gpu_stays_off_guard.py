@@ -6,7 +6,6 @@ scripts/ops/feature3_flux_gpu.py with all gates. This test fails CI if a
 workflow, template or default flag would start or allocate a GPU by itself.
 Offline file reads only: no Azure, GitHub or provider calls.
 """
-from dataclasses import fields
 from pathlib import Path
 import re
 import sys
@@ -70,13 +69,20 @@ class GpuStaysOff(unittest.TestCase):
             self.assertIn(needle, src)
 
     def test_f5_motion_runtime_defaults_off(self):
-        sys.path.insert(0, str(ROOT))
-        from feature5_motion.runtime_host import RuntimeFlags
-        flags = RuntimeFlags()
-        self.assertTrue(all(getattr(flags, f.name) is False for f in fields(flags)))
-        import inspect
-        from feature5_motion.native_worker_invocation import NativeWorkerInvocation
-        self.assertIs(inspect.signature(NativeWorkerInvocation.__init__).parameters["enabled"].default, False)
+        # Parse source instead of importing: the F5 package needs Pillow,
+        # which not every CI job installs.
+        import ast
+        tree = ast.parse((ROOT / "feature5_motion/runtime_host.py").read_text(encoding="utf-8"))
+        flags = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "RuntimeFlags")
+        defaults = [n.value for n in flags.body if isinstance(n, ast.AnnAssign)]
+        self.assertEqual(len(defaults), 5)
+        self.assertTrue(all(isinstance(d, ast.Constant) and d.value is False for d in defaults))
+        tree = ast.parse((ROOT / "feature5_motion/native_worker_invocation.py").read_text(encoding="utf-8"))
+        init = next(f for c in tree.body if isinstance(c, ast.ClassDef) and c.name == "NativeWorkerInvocation"
+                    for f in c.body if isinstance(f, ast.FunctionDef) and f.name == "__init__")
+        kw = dict(zip([a.arg for a in init.args.kwonlyargs], init.args.kw_defaults))
+        self.assertIsInstance(kw["enabled"], ast.Constant)
+        self.assertIs(kw["enabled"].value, False)
         # The F5 job route is not registered on the live function app.
         app = (ROOT / "azure-functions/campaign-api/function_app.py").read_text(encoding="utf-8")
         self.assertNotIn("register_motion_route", app)
