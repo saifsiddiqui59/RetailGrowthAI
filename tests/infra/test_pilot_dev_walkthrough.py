@@ -47,3 +47,26 @@ class WalkthroughGuards(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WorkflowShell(unittest.TestCase):
+    def test_every_run_step_is_valid_bash(self):
+        import subprocess
+        lines = open(WORKFLOW).read().splitlines()
+        blocks, i = [], 0
+        while i < len(lines):
+            line = lines[i]
+            if line.strip() in ("run: |", "run: |-"):
+                indent = len(line) - len(line.lstrip())
+                body, i = [], i + 1
+                while i < len(lines) and (not lines[i].strip() or
+                                          len(lines[i]) - len(lines[i].lstrip()) > indent):
+                    body.append(lines[i][indent + 2:])
+                    i += 1
+                blocks.append("\n".join(body))
+                continue
+            i += 1
+        self.assertGreaterEqual(len(blocks), 3)
+        for block in blocks:
+            out = subprocess.run(["bash", "-n"], input=block, text=True, capture_output=True)
+            self.assertEqual(out.returncode, 0, out.stderr)
