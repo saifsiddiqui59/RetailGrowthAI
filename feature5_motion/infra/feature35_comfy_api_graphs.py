@@ -129,6 +129,38 @@ def wan22_ti2v_5b(*, prompt, seed, approved_input_file=None, width=1280, height=
     return {"prompt":n}
 
 
+# Owner-approved DEV T4 preview (2026-12-02): the native 1280x704x121 profile
+# does not fit a 16 GB T4 within the 900 s job timeout. Same weights and nodes,
+# smaller vertical reel size, 49 frames (~2 s at 24 fps). Frames are saved as
+# PNGs and encoded to MP4 outside the GPU job, so no video codec runs here.
+T4_PREVIEW = {"width": 480, "height": 832, "frames": 49, "fps": 24, "steps": 20}
+
+
+def wan22_ti2v_5b_t4_preview(*, prompt, seed, approved_input_file, output_prefix="rgai-f5-frame"):
+    """Wan2.2 5B image-to-video at the fixed T4 preview profile."""
+    prompt = _text(prompt)
+    seed = _seed(seed)
+    prefix = _prefix(output_prefix)
+    input_name = _filename(approved_input_file)
+    p = T4_PREVIEW
+    model, clip, vae = CHECKPOINTS["wan"]
+    n = {}
+    _node(n, 1, "UNETLoader", unet_name=model, weight_dtype="default")
+    _node(n, 2, "CLIPLoader", clip_name=clip, type="wan", device="default")
+    _node(n, 3, "VAELoader", vae_name=vae)
+    _node(n, 4, "CLIPTextEncode", clip=["2",0], text=prompt)
+    _node(n, 5, "CLIPTextEncode", clip=["2",0], text="low quality, deformed anatomy, extra fingers, flicker, unreadable embedded text")
+    _node(n, 6, "LoadImage", image=input_name)
+    _node(n, 7, "Wan22ImageToVideoLatent", vae=["3",0], width=p["width"], height=p["height"],
+          length=p["frames"], batch_size=1, start_image=["6",0])
+    _node(n, 8, "ModelSamplingSD3", model=["1",0], shift=8)
+    _node(n, 9, "KSampler", model=["8",0], positive=["4",0], negative=["5",0],
+          latent_image=["7",0], seed=seed, steps=p["steps"], cfg=5, sampler_name="uni_pc", scheduler="simple", denoise=1)
+    _node(n, 10, "VAEDecode", samples=["9",0], vae=["3",0])
+    _node(n, 11, "SaveImage", images=["10",0], filename_prefix=prefix)
+    return {"prompt": n}
+
+
 def offline_graph_validate(payload):
     """CPU-only checks, not proof that ComfyUI runtime accepts/executed nodes."""
     if not isinstance(payload,dict) or not isinstance(payload.get("prompt"),dict):

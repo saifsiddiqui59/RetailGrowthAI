@@ -1,0 +1,259 @@
+#!/usr/bin/env python3
+"""One owner-approved DEV GPU session: F3 posters, then F5 motion, on one T4.
+
+Owner approval: "Go for gpu" (2026-12-02 21:02 UTC), within the DEV budget
+(rgai-dev-monthly-usd10). Must run as the command of
+``gpu_run_guard.py run -- ...`` so teardown always follows (the guard sets
+RETAIL_GPU_RUN_GUARD_ACTIVE=1; this script refuses without it).
+
+What it does, in order (stops at the first failure):
+
+1. Refuses unless the DEV monthly cost budget with an alert exists (same
+   check as the F3 launcher) and the all-in per-second rate times the 900 s
+   job timeout stays under the per-execution cap ($2.50 max).
+2. Adds the serverless ``Consumption-GPU-NC8as-T4`` workload profile to the
+   existing GPU environment if missing. Serverless GPU bills only while a
+   replica runs; the profile itself has no idle cost or minimum nodes.
+3. Writes two manual jobs (F3 and F5, each its own job): manual trigger,
+   one replica, zero retries, replicaTimeout 900 s, digest-pinned private
+   GHCR image, shared read-only model mount.
+4. Starts F3, waits for it to end, then starts F5 (never both at once).
+5. Downloads outputs from the private blob container to --out.
+
+Secrets (GHCR pull token, output SAS) go into job secrets only and are
+never printed. The SAS expires after two hours.
+"""
+from __future__ import annotations
+
+import argparse
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import time
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+GROUP = "rg-retailgrowth-dev"
+ENVIRONMENT = "rgai-f5-gpu-canary-eastus"
+PROFILE_NAME = "gpu-t4"
+PROFILE_TYPE = "Consumption-GPU-NC8as-T4"
+MODEL_BINDING = "rgai-models-readonly"
+OUT_ACCOUNT = "rgaimodelseastus26"
+OUT_CONTAINER = "gpu-session-outputs"
+IMAGE = re.compile(r"^ghcr\.io/saifsiddiqui59/retailgrowthai-feature3-comfyui@sha256:[0-9a-f]{64}$")
+GHCR_USER = "saifsiddiqui59"
+TIMEOUT_S = 900
+MAX_CAP_USD = Decimal("2.50")
+JOBS = {"f3": ("rgai-dev-f3-flux-t4", "feature3"), "f5": ("rgai-dev-f5-wan-t4", "feature5")}
+TERMINAL = {"succeeded", "failed", "stopped", "cancelled", "canceled", "degraded"}
+API = "2025-01-01"
+
+
+class SessionDenied(RuntimeError):
+    pass
+
+
+def az(args, *, parse=True, quiet_error=True):
+    proc = subprocess.run(["az", *args, "--only-show-errors", "-o", "json"],
+                          capture_output=True, text=True, timeout=300, check=False)
+    if proc.returncode != 0:
+        detail = "" if quiet_error else proc.stderr[-600:]
+        raise SessionDenied("Azure call failed: az " + " ".join(args[:4]) + (" " + detail if detail else ""))
+    return json.loads(proc.stdout or "null") if parse else None
+
+
+def log(msg, **kw):
+    print(json.dumps({"t": datetime.now(timezone.utc).strftime("%H:%M:%S"), "msg": msg, **kw}), flush=True)
+
+
+def job_body(*, sub, mode, image, session, shop, location, env_id):
+    name, feature = JOBS[mode]
+    return {
+        "location": location,
+        "tags": {"project": "retailgrowthai", "environment": "dev", "feature": feature,
+                 "gpu": "t4-serverless", "owner-approved": "2026-12-02"},
+        "properties": {
+            "environmentId": env_id,
+            "workloadProfileName": PROFILE_NAME,
+            "configuration": {
+                "triggerType": "Manual",
+                "replicaTimeout": TIMEOUT_S,
+                "replicaRetryLimit": 0,
+                "manualTriggerConfig": {"parallelism": 1, "replicaCompletionCount": 1},
+                "secrets": [{"name": "ghcr-pull", "value": os.environ["RGAI_GHCR_TOKEN"]},
+                            {"name": "out-sas", "value": os.environ["RGAI_OUT_SAS"]}],
+                "registries": [{"server": "ghcr.io", "username": GHCR_USER,
+                                "passwordSecretRef": "ghcr-pull"}],
+            },
+            "template": {
+                "containers": [{
+                    "name": name,
+                    "image": image,
+                    "command": ["/usr/bin/timeout", "--signal=TERM", "--kill-after=15s", "870s",
+                                "python", "/opt/retailgrowthai/poster-engine/gpu_dev_session.py"],
+                    "env": [{"name": "RGAI_SESSION_MODE", "value": mode},
+                            {"name": "RGAI_SESSION_ID", "value": session},
+                            {"name": "RGAI_SHOP_ID", "value": shop},
+                            {"name": "RGAI_OUT_SAS", "secretRef": "out-sas"}],
+                    "resources": {"cpu": 8.0, "memory": "56Gi"},
+                    "volumeMounts": [{"volumeName": "models", "mountPath": "/mnt/retailgrowth-models"}],
+                }],
+                "volumes": [{"name": "models", "storageType": "AzureFile",
+                             "storageName": MODEL_BINDING}],
+            },
+        },
+    }
+
+
+def check_cost(rate, cap):
+    rate, cap = Decimal(rate), Decimal(cap)
+    if not (rate > 0 and 0 < cap <= MAX_CAP_USD and rate * TIMEOUT_S <= cap):
+        raise SessionDenied(f"Worst case {rate * TIMEOUT_S} USD per execution exceeds cap {cap}")
+    return rate * TIMEOUT_S
+
+
+def ensure_profile(sub):
+    env = az(["containerapp", "env", "show", "-g", GROUP, "-n", ENVIRONMENT, "--subscription", sub])
+    profiles = env["properties"].get("workloadProfiles") or []
+    if not any(p.get("workloadProfileType") == PROFILE_TYPE for p in profiles):
+        log("adding serverless T4 workload profile (no idle cost)")
+        az(["containerapp", "env", "workload-profile", "add", "-g", GROUP, "-n", ENVIRONMENT,
+            "--workload-profile-name", PROFILE_NAME, "--workload-profile-type", PROFILE_TYPE,
+            "--subscription", sub], parse=False, quiet_error=False)
+        env = az(["containerapp", "env", "show", "-g", GROUP, "-n", ENVIRONMENT, "--subscription", sub])
+    names = [p.get("name") for p in env["properties"]["workloadProfiles"]
+             if p.get("workloadProfileType") == PROFILE_TYPE]
+    if names != [PROFILE_NAME]:
+        raise SessionDenied("Unexpected T4 profile layout: " + json.dumps(names))
+    return env
+
+
+def make_sas(sub):
+    key = az(["storage", "account", "keys", "list", "-g", GROUP, "-n", OUT_ACCOUNT,
+              "--subscription", sub])[0]["value"]
+    os.environ["AZURE_STORAGE_KEY"] = key
+    az(["storage", "container", "create", "--account-name", OUT_ACCOUNT, "--name", OUT_CONTAINER,
+        "--public-access", "off", "--auth-mode", "key"])
+    expiry = (datetime.now(timezone.utc) + timedelta(hours=2)).strftime("%Y-%m-%dT%H:%MZ")
+    token = subprocess.run(
+        ["az", "storage", "container", "generate-sas", "--account-name", OUT_ACCOUNT,
+         "--name", OUT_CONTAINER, "--permissions", "rcw", "--expiry", expiry, "--https-only",
+         "--auth-mode", "key", "-o", "tsv", "--only-show-errors"],
+        capture_output=True, text=True, timeout=60, check=True).stdout.strip()
+    print("::add-mask::" + token, flush=True)
+    os.environ["RGAI_OUT_SAS"] = f"https://{OUT_ACCOUNT}.blob.core.windows.net/{OUT_CONTAINER}?{token}"
+
+
+def put_job(sub, body, name):
+    url = (f"https://management.azure.com/subscriptions/{sub}/resourceGroups/{GROUP}"
+           f"/providers/Microsoft.App/jobs/{name}?api-version={API}")
+    path = Path(os.environ.get("RUNNER_TEMP", "/tmp")) / f"{name}.json"
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        json.dump(body, f)
+    try:
+        az(["rest", "--method", "put", "--url", url, "--body", "@" + str(path)], parse=False)
+    finally:
+        path.unlink(missing_ok=True)
+    for _ in range(40):
+        live = az(["rest", "--method", "get", "--url", url])
+        state = live["properties"].get("provisioningState")
+        if state == "Succeeded":
+            return live
+        if state == "Failed":
+            raise SessionDenied("Job provisioning failed: " + name)
+        time.sleep(10)
+    raise SessionDenied("Job provisioning timed out: " + name)
+
+
+def run_execution(sub, name):
+    started = az(["containerapp", "job", "start", "-g", GROUP, "-n", name, "--subscription", sub])
+    execution = started.get("name") or started.get("id", "").rsplit("/", 1)[-1]
+    log("execution started", job=name, execution=execution)
+    t0 = time.monotonic()
+    status = "unknown"
+    while time.monotonic() - t0 < TIMEOUT_S + 240:
+        time.sleep(20)
+        row = az(["containerapp", "job", "execution", "show", "-g", GROUP, "-n", name,
+                  "--job-execution-name", execution, "--subscription", sub])
+        props = row.get("properties") or row
+        status = str(props.get("status", "")).lower()
+        if status in TERMINAL:
+            break
+    else:
+        log("execution did not end in time; stopping it", job=name)
+        az(["containerapp", "job", "stop", "-g", GROUP, "-n", name,
+            "--job-execution-name", execution, "--subscription", sub], parse=False)
+    props = row.get("properties") or row
+    return {"job": name, "execution": execution, "status": status,
+            "start": props.get("startTime"), "end": props.get("endTime"),
+            "observed_seconds": round(time.monotonic() - t0, 1)}
+
+
+def billed_seconds(ex):
+    try:
+        a = datetime.fromisoformat(ex["start"].replace("Z", "+00:00"))
+        b = datetime.fromisoformat(ex["end"].replace("Z", "+00:00"))
+        return max(0.0, (b - a).total_seconds())
+    except (TypeError, ValueError, AttributeError, KeyError):
+        return float(ex.get("observed_seconds") or TIMEOUT_S)
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser()
+    p.add_argument("--subscription", required=True)
+    p.add_argument("--image", required=True)
+    p.add_argument("--session", required=True)
+    p.add_argument("--shop", required=True)
+    p.add_argument("--rate-usd-per-second", required=True)
+    p.add_argument("--max-usd-per-execution", default="2.50")
+    p.add_argument("--out", required=True, type=Path)
+    a = p.parse_args(argv)
+    if os.environ.get("RETAIL_GPU_RUN_GUARD_ACTIVE") != "1":
+        raise SystemExit("Refused: run only inside gpu_run_guard.py run (teardown guaranteed)")
+    if not IMAGE.fullmatch(a.image):
+        raise SystemExit("Refused: only the digest-pinned private ComfyUI GHCR image")
+    if not os.environ.get("RGAI_GHCR_TOKEN"):
+        raise SystemExit("Refused: GHCR pull token absent")
+    worst = check_cost(a.rate_usd_per_second, a.max_usd_per_execution)
+    import feature3_flux_gpu as f3
+    f3._require_cost_budget(a.subscription, subprocess.run)
+    log("budget and per-execution cap verified", worst_case_usd_per_execution=str(worst))
+    env = ensure_profile(a.subscription)
+    make_sas(a.subscription)
+    summary = {"schema": "retailgrowth.dev.gpu-session.v1", "session_id": a.session,
+               "shop_id": a.shop, "image": a.image, "rate_usd_per_second": a.rate_usd_per_second,
+               "worst_case_usd_per_execution": str(worst), "executions": []}
+    a.out.mkdir(parents=True, exist_ok=True)
+    code = 0
+    try:
+        for mode in ("f3", "f5"):
+            name = JOBS[mode][0]
+            put_job(a.subscription, job_body(sub=a.subscription, mode=mode, image=a.image,
+                                             session=a.session, shop=a.shop,
+                                             location=env["location"], env_id=env["id"]), name)
+            ex = run_execution(a.subscription, name)
+            ex["estimated_usd"] = str(round(Decimal(a.rate_usd_per_second) * Decimal(billed_seconds(ex)), 4))
+            summary["executions"].append({"mode": mode, **ex})
+            log("execution ended", **ex)
+            if ex["status"] != "succeeded":
+                code = 1
+                break
+    finally:
+        subprocess.run(["az", "storage", "blob", "download-batch", "--account-name", OUT_ACCOUNT,
+                        "--source", OUT_CONTAINER, "--pattern", a.session + "/*",
+                        "--destination", str(a.out), "--auth-mode", "key", "--only-show-errors",
+                        "-o", "none"], timeout=600, check=False)
+        summary["estimated_total_usd"] = str(sum(Decimal(e["estimated_usd"]) for e in summary["executions"]))
+        (a.out / "session.json").write_text(json.dumps(summary, indent=2))
+        os.environ.pop("AZURE_STORAGE_KEY", None)
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())
