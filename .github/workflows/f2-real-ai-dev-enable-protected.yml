@@ -157,6 +157,7 @@ jobs:
             RETAIL_FEATURE2_MAX_CALL_USD=0.05 \
             "RGAI_F2_REAL_AI_ENABLE_RUN_ID=$GITHUB_RUN_ID" \
             RETAIL_ENABLE_METERED_CAMPAIGN_PLANNER=true \
+            RETAIL_CREDIT_LEDGER_ENABLED=true \
             RETAIL_FEATURE2_REAL_AI_ENABLED=true
       - name: Read back the approved real AI profile (values never printed)
         if: inputs.mode == 'enable'
@@ -168,6 +169,9 @@ jobs:
           from f2_real_ai_profile import approved_real_ai_profile
           s = {r["name"]: r.get("value") for r in json.load(open(sys.argv[1]))}
           assert approved_real_ai_profile(s), "APPROVED_REAL_AI_PROFILE_MISMATCH"
+          # Credit pilot shops reject campaign copy reserved outside the typed
+          # credit planner RPC ("Typed planner credit admission required").
+          assert s.get("RETAIL_CREDIT_LEDGER_ENABLED") == "true", "CREDIT_PLANNER_FLAG_OFF"
           print("F2_REAL_AI_Y1_PROFILE=APPROVED")
           PY
           rm -f "$RUNNER_TEMP/s.json"
