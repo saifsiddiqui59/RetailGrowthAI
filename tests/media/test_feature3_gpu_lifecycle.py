@@ -148,6 +148,21 @@ class GPUControls(unittest.TestCase):
         self.lease.assert_not_called()
         self.assertFalse(any(x[1:4] == ["containerapp","job","start"] for x in self.calls))
 
+    def test_owner_role_alert_counts_as_budget_contact(self):
+        budget = self.budgets["value"][0]["properties"]["notifications"]["actual80"]
+        budget["contactEmails"] = []
+        budget["contactRoles"] = ["Owner"]
+        self.invoke(execute=True)
+        self.assertTrue(any(x[1:4] == ["containerapp", "job", "start"] for x in self.calls))
+
+    def test_reader_role_alone_is_not_a_budget_contact(self):
+        budget = self.budgets["value"][0]["properties"]["notifications"]["actual80"]
+        budget["contactEmails"] = []
+        budget["contactRoles"] = ["Reader"]
+        with self.assertRaises(GPUControlDenied):
+            self.invoke(execute=True)
+        self.assertFalse(any(x[1:4] == ["containerapp", "job", "start"] for x in self.calls))
+
     def test_stop_never_depends_on_cost_budget(self):
         self.budgets = {"value": []}
         self.executions = [{"name": "running-1", "status": "Running"}]

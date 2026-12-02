@@ -180,6 +180,18 @@ def _start_readiness(data, sub, runner, reviewed_image, runtime):
 BUDGET_API = "2023-05-01"
 
 
+def _has_contact(note):
+    """An alert reaches a person: an explicit e-mail or the scope's Owner role.
+
+    The DEV budget mails the subscription Owner (the project owner) by role so
+    no personal address is committed to this public repository.
+    """
+    emails = note.get("contactEmails")
+    roles = note.get("contactRoles")
+    return bool((isinstance(emails, list) and any(isinstance(e, str) and "@" in e for e in emails))
+                or (isinstance(roles, list) and "Owner" in roles))
+
+
 def _require_cost_budget(sub, runner):
     """Refuse a paid start unless the DEV resource group has a cost alarm.
 
@@ -207,7 +219,7 @@ def _require_cost_budget(sub, runner):
             continue
         notes = props.get("notifications")
         if isinstance(notes, dict) and any(
-                isinstance(n, dict) and n.get("enabled") is True and n.get("contactEmails")
+                isinstance(n, dict) and n.get("enabled") is True and _has_contact(n)
                 and type(n.get("threshold")) in (int, float) and 0 < n["threshold"] <= 100
                 for n in notes.values()):
             return True
