@@ -88,6 +88,25 @@ if os.environ.get("RETAIL_FEATURE4_CPU_WORKER_ENABLED") == "true":
             process_feature7_edit(shop_id, job_id,
                                   deps=Feature7EditDeps(store, media))
 
+    from recovery_runtime import feature7_review_producer_enabled
+    if feature7_review_producer_enabled(os.environ):
+        # "Auto-edit this video": real CPU faster-whisper transcript -> PENDING
+        # F7 review. Messages carry only "<shop_id>:<request_id>"; every step is
+        # fenced by service-role SQL. OFF by default; recover_stale_jobs enqueues.
+        @app.queue_trigger(
+            arg_name="message", queue_name="retail-feature7-review-produce",
+            connection="RETAIL_STORAGE")
+        def feature7_review_produce_message(message: func.QueueMessage):
+            from review_producer_job import (asr_runtime_from_env, parse_queue_message,
+                                             process_feature7_auto_edit)
+            from feature7_review_worker import Feature7ReviewDeps
+            store, media, _ = _feature4_cpu_dependencies()
+            shop_id, request_id = parse_queue_message(
+                message.get_body().decode("ascii", "strict"))
+            process_feature7_auto_edit(shop_id, request_id,
+                                       deps=Feature7ReviewDeps(store, media),
+                                       asr=asr_runtime_from_env())
+
     from recovery_runtime import feature4_worker_dispatch_timer_enabled
     if feature4_worker_dispatch_timer_enabled(os.environ):
         # Native ZIP only. The OCI image sets this OFF so it can scale to zero;

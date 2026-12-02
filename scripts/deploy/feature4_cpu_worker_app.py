@@ -43,6 +43,7 @@ CPU, MEMORY = 2.0, "4Gi"
 WORKER_FLAGS = {
     "RETAIL_FEATURE4_CPU_WORKER_ENABLED": "true",
     "RETAIL_FEATURE7_EDIT_WORKER_ENABLED": "true",
+    "RETAIL_FEATURE7_REVIEW_PRODUCER_ENABLED": "true",
     # Scale to zero: the Y1 recover_stale_jobs timer owns dispatch.
     "RETAIL_FEATURE4_CPU_WORKER_DISPATCH_TIMER": "false",
 }
@@ -56,6 +57,7 @@ Y1_ON = {
     "RETAIL_FEATURE4_CPU_RENDER_ENABLED": "true",
     "RETAIL_FEATURE4_CPU_DISPATCH_ENABLED": "true",
     "RETAIL_FEATURE7_EDIT_DISPATCH_ENABLED": "true",
+    "RETAIL_FEATURE7_REVIEW_DISPATCH_ENABLED": "true",
 }
 # Disable switches off what queues work for the worker; F3 v2 has no worker.
 Y1_OFF = {k: "false" for k in Y1_ON if k != "RETAIL_FEATURE3_V2_ENABLED"}

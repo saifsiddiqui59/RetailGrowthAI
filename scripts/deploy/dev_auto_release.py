@@ -78,6 +78,7 @@ def stages():
     import feature6_social_dev_release as f6
     import feature5_status_dev_release as f5s
     import feature2_ai_cap_dev_release as f2cap
+    import feature7_auto_edit_dev_release as f7auto
     return (
         Stage("feature3", f3.VERSION, f3.NAME, "retailgrowthai-feature3-workstreams.yml", "YES-F3-DEV-APPLY", True),
         Stage("feature7", f7.VERSION, f7.NAME, "retail-dev-f7-private-release.yml", "YES-F7-DEV-APPLY", False),
@@ -87,6 +88,7 @@ def stages():
         Stage("feature5_status", f5s.VERSION, f5s.NAME, "retail-dev-f5-status-release.yml", f5s.CONFIRM, False),
         Stage("feature6_social", f6.VERSION, f6.NAME, "retail-dev-f6-social-release.yml", f6.CONFIRM, False),
         Stage("feature2_ai_cap", f2cap.VERSION, f2cap.NAME, "retail-dev-f2-ai-cap-release.yml", f2cap.CONFIRM, False),
+        Stage("feature7_auto_edit", f7auto.VERSION, f7auto.NAME, "retail-dev-f7-auto-edit-release.yml", f7auto.CONFIRM, False),
     )
 
 
@@ -116,6 +118,9 @@ def bundle_identity(key):
     if key == "feature2_ai_cap":
         import feature2_ai_cap_dev_release as f2cap
         return f2cap.build_bundle()[1]["bundle_sha256"]
+    if key == "feature7_auto_edit":
+        import feature7_auto_edit_dev_release as f7auto
+        return f7auto.build_bundle()[1]["bundle_sha256"]
     raise ValueError("Unknown stage")
 
 

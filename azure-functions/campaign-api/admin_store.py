@@ -38,6 +38,14 @@ FEATURE7_WORKER_RPCS = frozenset({
     "feature7_worker_finish_error", "feature7_worker_pending",
     "feature7_worker_approved_edit", "feature7_worker_register_output",
 })
+# "Auto-edit this video" producer (F4 CPU worker): request claim/settle plus the
+# existing service-only F7 registration and staging RPCs. All POST, all fenced.
+FEATURE7_AUTO_EDIT_RPCS = frozenset({
+    "feature7_auto_edit_pending", "feature7_auto_edit_claim",
+    "feature7_auto_edit_finish", "feature7_auto_edit_fail",
+    "feature7_read_upload_generation", "feature7_register_verified_video",
+    "feature7_stage_verified_review", "feature7_attach_review_draft",
+})
 _F7_UPLOAD_VIDEO = re.compile(
     r"^([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})"
     r"/[A-Za-z0-9._/-]{1,900}$")
@@ -99,6 +107,7 @@ class AdminStore:
                         "rpc/feature4_complete_cpu_render",
                         "rpc/feature4_record_cpu_poison",
                         *("rpc/" + name for name in FEATURE7_WORKER_RPCS),
+                        *("rpc/" + name for name in FEATURE7_AUTO_EDIT_RPCS),
                         "rpc/feature2_reserve_ai_budget", "rpc/feature2_settle_ai_budget",
                         "rpc/retail_credit_planner_reserve_ai_budget",
                         "rpc/retail_credit_feature2_settle", "shop_ai_budget_controls",
@@ -126,6 +135,8 @@ class AdminStore:
             raise ValueError("feature4 worker mutation requires POST RPC")
         if path.startswith("rpc/feature7_worker_") and method != "POST":
             raise ValueError("feature7 worker RPC requires POST")
+        if path[4:] in FEATURE7_AUTO_EDIT_RPCS and method != "POST":
+            raise ValueError("feature7 auto-edit RPC requires POST")
         # Service-only, source-issued F2 proposals: immutable until a
         # separate JWT owner/editor SQL review or revoke transaction.
         if path == "feature4_creative_plans" and method not in ("GET", "POST"):
@@ -597,6 +608,29 @@ class AdminStore:
             raise StorageUnavailable("malformed feature7 pending job")
         return [(canonical_uuid(r.get("shop_id")), canonical_uuid(r.get("job_id")))
                 for r in rows]
+
+    def feature7_auto_edit_rpc(self, name, body):
+        """Only the reviewed F7 auto-edit producer RPCs, as service-role POST."""
+        if name not in FEATURE7_AUTO_EDIT_RPCS or not isinstance(body, dict):
+            raise ValueError("unsupported feature7 auto-edit RPC")
+        return self.request("rpc/" + name, method="POST", data=body)
+
+    def feature7_pending_auto_edits(self, limit=10):
+        rows = self.feature7_auto_edit_rpc("feature7_auto_edit_pending", {"p_limit": limit})
+        if not isinstance(rows, list) or len(rows) > 50 or not all(isinstance(r, dict) for r in rows):
+            raise StorageUnavailable("unexpected feature7 auto-edit listing")
+        return [(canonical_uuid(r.get("shop_id")), canonical_uuid(r.get("request_id"))) for r in rows]
+
+    def feature7_auto_edit_snapshot(self, shop_id, campaign_id, request_id, asset_id, object_path):
+        """Trusted F4 snapshot for one auto-edit: the approved plan script, shop
+        branding and the single just-registered retailer upload (same checks
+        as an approved F7 edit render)."""
+        snap = self.feature7_edit_snapshot(shop_id, campaign_id, request_id, [{
+            "asset_id": asset_id, "object_path": object_path, "shop_id": canonical_uuid(shop_id),
+            "storage_bucket": "retailgrowth-media", "mime_type": "video/mp4",
+            "source": "UPLOAD", "license_name": "owned"}])
+        snap["idempotency_key"] = "feature7-auto-" + canonical_uuid(request_id)
+        return snap
 
     def feature7_edit_snapshot(self, shop_id, campaign_id, job_id, media_snapshot):
         """Trusted F4 snapshot for one F7 edit job, from service-role DB reads.

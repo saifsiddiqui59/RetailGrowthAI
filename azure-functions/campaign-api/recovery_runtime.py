@@ -152,6 +152,26 @@ def dispatch_feature7_edits(admin, edit_queue, limit=10):
     return sent
 
 
+def feature7_auto_edit_dispatch_enabled(environ):
+    """Always-ready scheduler enqueues F7 auto-edit requests only when ON."""
+    return _strict_flag(environ, "RETAIL_FEATURE7_REVIEW_DISPATCH_ENABLED", "false")
+
+
+def feature7_review_producer_enabled(environ):
+    """The F4 CPU image indexes the F7 auto-edit queue trigger only when ON."""
+    return _strict_flag(environ, "RETAIL_FEATURE7_REVIEW_PRODUCER_ENABLED", "false")
+
+
+def dispatch_feature7_auto_edits(admin, review_queue, limit=10):
+    """QUEUED (or stale) auto-edit requests -> "<shop_id>:<request_id>"
+    messages. Claims are fenced in SQL, so duplicates are harmless."""
+    sent = 0
+    for shop_id, request_id in admin.feature7_pending_auto_edits(limit):
+        review_queue.enqueue_request(shop_id, request_id)
+        sent += 1
+    return sent
+
+
 def record_feature4_cpu_poison(admin, raw_body):
     """Persist v2 poison fingerprint before Azure poison queue ACK."""
     if type(raw_body) is not bytes:

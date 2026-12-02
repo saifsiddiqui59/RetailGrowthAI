@@ -37,11 +37,26 @@ SERVICE_MODULES = (
     "admin_store.py", "tenant_store.py", "queue_adapter.py",
     "private_media.py", "recovery_runtime.py", "security.py",
 )
-ISOLATED_MODULES = ("function_app.py", "cpu_backend.py", "feature7_edit_worker.py")
+ISOLATED_MODULES = ("function_app.py", "cpu_backend.py", "feature7_edit_worker.py",
+                    "feature7_review_worker.py")
 # F7 approved-edit orchestration runs inside this worker (default OFF).
-FEATURE7_MODULES = ("edit_execution.py", "faster_whisper_cpu.py")
+FEATURE7_MODULES = ("edit_execution.py", "faster_whisper_cpu.py", "review_producer_job.py",
+                    "feature4_review_bridge.py")
 # F7 CPU speech-to-text runtime pins. The image build installs the hash-locked
 # wheels into a separate venv and fetches the SHA-verified model from these.
+# Backend-only Node review engine for "Auto-edit this video" (import closure of
+# review_producer.mjs) plus the ASR driver it spawns, kept together under
+# feature7/ so relative imports and the sibling faster_whisper_cpu.py resolve.
+FEATURE7_REVIEW_ENGINE = (
+    "review_producer.mjs", "audio_activity.mjs", "authoritative_private_review.mjs",
+    "autobroll_semantics.mjs", "cpu_readiness.mjs", "evidence_bound_review.mjs",
+    "faster_whisper_cpu.mjs", "faster_whisper_cpu.py", "gap_cut_advisory.mjs",
+    "local_mp4_guard.mjs", "manual_private_review.mjs", "media_preflight.mjs",
+    "media_rights_evidence.mjs", "persisted_review_producer.mjs",
+    "private_media_snapshot.mjs", "private_review_pipeline.mjs", "review_actions.mjs",
+    "semantic_suggestions.mjs", "sha256_sync.mjs", "transcript_adapter.mjs",
+    "transcript_evidence.mjs", "visual_activity.mjs",
+)
 FEATURE7_ASR_RUNTIME = ("requirements.txt", "model_manifest.json", "fetch_model.py")
 STATIC_FILES = ("render.mjs", "package.json", "package-lock.json")
 
@@ -67,6 +82,8 @@ def sources():
         if name in mapping:
             raise ValueError("Duplicate Python module name in separate F4 worker: " + name)
         mapping[name] = VIDEO / "feature7" / name
+    for name in FEATURE7_REVIEW_ENGINE:
+        mapping["feature7/" + name] = VIDEO / "feature7" / name
     for name in FEATURE7_ASR_RUNTIME:
         mapping["asr_runtime/" + name] = VIDEO / "feature7" / "asr_runtime" / name
     for name in STATIC_FILES:

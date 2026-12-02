@@ -232,7 +232,8 @@ jobs:
               2> /dev/null > "$RUNNER_TEMP/log.txt" || true
             if grep -q feature4_cpu_render_message "$RUNNER_TEMP/log.txt" \
                && grep -q feature4_cpu_poison_message "$RUNNER_TEMP/log.txt" \
-               && grep -q feature7_edit_render_message "$RUNNER_TEMP/log.txt"; then
+               && grep -q feature7_edit_render_message "$RUNNER_TEMP/log.txt" \
+               && grep -q feature7_review_produce_message "$RUNNER_TEMP/log.txt"; then
               found=yes; break
             fi
             sleep 15

@@ -62,3 +62,22 @@ class AzureFeature7EditQueue(AzurePlanningQueue):
                     or str(UUID(value)) != value):
                 raise ValueError("invalid Feature7 edit identity")
         self.client.send_message(shop_id + ":" + job_id)
+
+
+class AzureFeature7ReviewQueue(AzurePlanningQueue):
+    """F7 "Auto-edit this video" requests, consumed only by the F4 CPU worker."""
+    NAME = "retail-feature7-review-produce"
+
+    def __init__(self, connection_string: str):
+        if not connection_string:
+            raise ValueError("Feature7 review queue connection required")
+        self.client = QueueClient.from_connection_string(
+            connection_string, queue_name=self.NAME
+        )  # no create_queue, no paid worker provisioning
+
+    def enqueue_request(self, shop_id: str, request_id: str):
+        for value in (shop_id, request_id):
+            if (not isinstance(value, str) or not UUID_RE.fullmatch(value)
+                    or str(UUID(value)) != value):
+                raise ValueError("invalid Feature7 auto-edit identity")
+        self.client.send_message(shop_id + ":" + request_id)
