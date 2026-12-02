@@ -233,8 +233,9 @@ export default function TrendWorkspace() {
   if (!user) return <p>Sign in to view authorized business trends.</p>
   return (
     <section className="feature2-trends" aria-label="Trend intelligence workspace">
-      <h1>Trend Intelligence</h1>
-      <p>Daily, source-linked India insights for your own business. Drafts require retailer review; publishing is never automatic.</p>
+      <header className="rg-director-header"><p className="feature2-eyebrow">CREATIVE DIRECTOR / RESEARCH &amp; WRITING</p><h1>Trend Intelligence</h1>
+      <p>Daily, source-linked India insights for your own business. Drafts require retailer review; publishing is never automatic.</p></header>
+      <div className="rg-director-workbench"><div className="rg-director-composer"><h2 className="rg-studio-section-title">Content brief</h2>
       <div className="feature2-filters">
         <label>Business
           <select value={shopId} onChange={event => { latestShopRef.current = event.target.value; setShopId(event.target.value) }}>
@@ -365,6 +366,7 @@ export default function TrendWorkspace() {
         {!chosenTrendId && <p>Generating a trend-backed draft requires a verified matching trend.
           For an ordinary, nontrend campaign use <Link to="/campaigns">Campaign Studio</Link>.</p>}
       </section>
+      </div><aside className="rg-director-evidence" aria-label="Evidence and saved content"><h2 className="rg-studio-section-title">Sources &amp; drafts</h2>
       {!assets.length && <p><Link to="/campaigns">Upload a licensed image in Campaigns</Link> before creating a draft.</p>}
       {!canWrite && shops.length > 0 && <p>Viewer access: you can read trends but cannot create drafts.</p>}
       {loading && <p role="status">Loading authorized recommendations…</p>}
@@ -403,6 +405,7 @@ export default function TrendWorkspace() {
             </li>)}</ol>
         </details>)}
       </section>
+      </aside></div>
     </section>
   )
 }

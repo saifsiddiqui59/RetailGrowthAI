@@ -65,7 +65,7 @@ export default function ShopMonthCalendar({client,user,configured,shopId}) {
       {rows.length} verified planned day{rows.length===1?'':'s'} in {month}. No delivery confirmation.
     </div>}
     {!visible && <p role="status">Choose a month and select Load business month. Nothing is fetched automatically.</p>}
-    {visible && !visible.loading && !visible.error && rows.length>0 && <>
+    {visible && !visible.loading && !visible.error && rows.length>0 && <div className="rg-publishing-calendar-agenda">
       <table className="rg-calendar-month-table" aria-label="All campaigns month grid">
         <thead><tr>{['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(day=><th scope="col" key={day}>{day}</th>)}</tr></thead>
         <tbody>{Array.from({length:grid.length/7},(_,week)=><tr key={week}>
@@ -76,13 +76,13 @@ export default function ShopMonthCalendar({client,user,configured,shopId}) {
           </td>)}
         </tr>)}</tbody>
       </table>
-      <ol className="rg-shop-month-list" aria-label="Authorized campaign draft days">
+      <div className="rg-publishing-agenda"><h3>Planned content</h3><ol className="rg-shop-month-list" aria-label="Authorized campaign draft days">
         {rows.map(day=><li key={day.id}>
           <div><strong>{day.scheduled_date}</strong><span>{day.topic}</span></div>
           <Badge>{day.review_status} · not published</Badge>
         </li>)}
-      </ol>
-    </>}
+      </ol></div>
+    </div>}
     <p className="rg-library-safety">Reads only this shop's existing RLS-protected campaign-days table on demand (up to 200 rows for one month). A larger month fails closed. Publishing history belongs to Part 2.</p>
   </Card>
 }

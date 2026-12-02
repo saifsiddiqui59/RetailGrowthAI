@@ -91,6 +91,7 @@ export default function DashboardOverview() {
           <small>{item.hint}</small>
         </Card>)}
       </section>
+      <div className="rg-analytics-workbench">
       {live && !error && !pending && <Card className="panel rg-chart-panel" aria-label="Verified business analytics">
         <div className="eyebrow">VERIFIED ACTIVITY</div><h2>Campaign and render records</h2>
         <VerifiedMetricsChart title="Your business records" labels={['Campaigns', 'Drafts', 'Completed Reels', 'Processing']}
@@ -109,6 +110,7 @@ export default function DashboardOverview() {
           <Link className="text-link" to="/subscription">View plan &amp; usage →</Link>
           <p><Link className="text-link" to="/calendar">Campaign calendar →</Link></p>
         </Card>
+      </div>
       </div>
       <Card className="panel dashboard-analytics-note">
         <div className="eyebrow">ANALYTICS SCOPE</div><h2>What the metrics show</h2>
