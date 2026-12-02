@@ -266,6 +266,7 @@ export default function PosterStudio({ day, businessName = 'Your business', api 
       </div>
       <div className="rg-creative-grid">
         <div className="rg-creative-controls">
+          <h3 className="rg-studio-section-title">Design properties</h3>
           <label className="rg-field">
             <span>Business name</span>
             <input aria-label="Poster business name" value={brand}
@@ -370,8 +371,9 @@ export default function PosterStudio({ day, businessName = 'Your business', api 
           <p className="rg-subtle">The local PNG download remains on this device. Cloud designs are saved only after explicit consent; publishing is a separate process.</p>
         </div>
         <div className="rg-creative-preview">
-          <canvas ref={canvas} className="rg-creative-canvas" role="img"
-            aria-label={'Live ' + template + ' poster preview for campaign day ' + day.day_index} />
+          <div className="rg-poster-stage-title"><strong>Canvas</strong><span>{POSTER_SIZES[size].join(" × ")} px</span></div>
+          <div className="rg-poster-stage-surface"><canvas ref={canvas} className="rg-creative-canvas" role="img"
+            aria-label={'Live ' + template + ' poster preview for campaign day ' + day.day_index} /></div>
           <p className="rg-subtle">{POSTER_SIZES[size].join(' × ')} pixels · Day {day.day_index} · {photo ? 'Your photo' : 'Add your photo for export'}</p>
         </div>
       </div>
