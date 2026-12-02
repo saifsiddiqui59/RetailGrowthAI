@@ -487,22 +487,15 @@
       "base_branch": "main",
       "work_owner": "manual-integration",
       "priority": "P2",
-      "phase": "in-progress",
-      "claim": {
-        "owner": "manual-integration-chat-theme1331",
-        "head_sha": "7bc1dfc1188257202c0b6350c6c54150fae8825a",
-        "claimed_at": "2026-12-02T11:03:08.319Z",
-        "expires_at": "2026-12-02T12:33:08.319Z"
-      },
+      "phase": "needs-triage",
+      "claim": null,
       "checkpoint": {
-        "recorded_at": "2026-12-02T11:03:08.319Z",
         "owner": "manual-integration-chat-theme1331",
         "head_sha": "7bc1dfc1188257202c0b6350c6c54150fae8825a",
-        "commits_reported": 2,
-        "tests_reported": "Original 155/158 browser tests; 3 calendar regressions corrected in CSS, no test modifications.",
-        "ci_reported": "fresh mandatory CI pending",
-        "next_action": "Verify exact-head 4/4 and review before main merge.",
-        "evidence_status": "worker-reported-unverified"
+        "merge_sha": "34c559d6b0afabccc1ed444d521c151fabe27817",
+        "ci": "Mandatory candidate CI 46867322496 passed 4/4",
+        "next_action": "Verify postmerge main CI and normal DEV release; hosted visual review pending",
+        "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1331"
     }
