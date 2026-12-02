@@ -28,6 +28,12 @@ const CPU_ROUTES = Object.freeze({
 })
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
 
+// The signed link is cross-origin, so the download attribute alone is ignored.
+// Supabase Storage's download parameter makes it save as a file instead.
+function downloadHref(url) {
+  try { const u = new URL(url); u.searchParams.set('download', 'reel.mp4'); return u.toString() } catch { return url }
+}
+
 function storage() { try { return globalThis.sessionStorage } catch { return null } }
 
 // One Reel without the 7-day campaign flow. Behind the scenes it makes a
@@ -277,7 +283,7 @@ export default function QuickReel() {
       {videoUrl && <div className="rg-quick-reel-result">
         <video src={videoUrl} controls playsInline preload="metadata" />
         <div className="rg-guided-actions">
-          <Button asChild><a href={videoUrl} download="reel.mp4">Download MP4</a></Button>
+          <Button asChild><a href={downloadHref(videoUrl)} download="reel.mp4">Download MP4</a></Button>
           <Button asChild variant="outline"><Link to="/creative-studio">Auto-edit or review in Creative Studio</Link></Button>
         </div>
       </div>}

@@ -65,3 +65,9 @@ test('page reuses the existing F4 CPU path and never starts a GPU job', () => {
   const app = readFileSync(new URL('../../frontend/src/App.jsx', import.meta.url), 'utf8')
   assert.match(app, /path="\/reel" element=\{<QuickReel \/>\}/)
 })
+
+test('Download MP4 forces a file save on the signed Storage link', () => {
+  const page = readFileSync(new URL('../../frontend/src/features/reel/QuickReel.jsx', import.meta.url), 'utf8')
+  assert.match(page, /searchParams\.set\('download', 'reel\.mp4'\)/)
+  assert.match(page, /href=\{downloadHref\(videoUrl\)\}/)
+})
