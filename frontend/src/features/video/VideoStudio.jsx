@@ -137,6 +137,7 @@ export default function VideoStudio({
       </header>
       <div className="f4-layout">
         <form className="f4-controls" onSubmit={submit} aria-label="Approved render options">
+          <h3 className="rg-studio-section-title">Scene inspector</h3>
           {creativeDirection && <p className="f4-guidance" role="status">Feature #2 approved copy, scenes and camera direction are locked. Editing needs renewed creative approval.</p>}
           <div className="f4-two">
             <label>Video type
@@ -267,6 +268,7 @@ export default function VideoStudio({
           <p className="f4-fine">Visual preview is a storyboard mock, not a rendered MP4. Nothing here bypasses backend shop access, media rights, usage limits or human approval.</p>
         </form>
         <aside className="f4-view" aria-label="Video storyboard preview">
+          <div className="rg-video-stage-title"><strong>Preview monitor</strong><span>9:16 · {draft.duration_seconds}s</span></div>
           <nav className="f4-timeline" aria-label="Choose a storyboard scene to preview">
             {draft.scenes.map((scene, index) => (
               <button key={index} type="button" className={index === selectedSceneIndex ? 'f4-selected' : ''}
@@ -330,12 +332,12 @@ export default function VideoStudio({
             'Storyboard planning only—not footage of a real model. Saved jobs and private downloads require coordinator-enabled backend v2.'}</p>
         </aside>
       </div>
-      <TimelineStudioSurface draft={draft} mediaAssets={mediaAssets} musicAssets={musicAssets}
+      <div className="rg-video-timeline-dock"><h3 className="rg-studio-section-title">Timeline</h3><TimelineStudioSurface draft={draft} mediaAssets={mediaAssets} musicAssets={musicAssets}
         selectedSceneIndex={selectedSceneIndex} onSelectScene={setSelectedSceneIndex}
         approvedDirection={Boolean(creativeDirection)}
         spokenCaptions={approvedRead?.captionCues || []}
         onSeek={setTimelinePlayhead}
-        onChange={next => { setDraft(next); setSubmitted(false) }} />
+        onChange={next => { setDraft(next); setSubmitted(false) }} /></div>
     </section>
   )
 }
