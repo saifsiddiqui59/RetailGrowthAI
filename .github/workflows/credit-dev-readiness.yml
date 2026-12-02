@@ -30,6 +30,10 @@ on:
         description: 'Exact protected allowlisted test owner'
         type: string
         required: false
+      runtime_run_id:
+        description: 'Pilot enable only: the latest successful DEV backend (Y1) deployment run on main'
+        type: string
+        required: false
 permissions:
   contents: read
   actions: read
@@ -108,6 +112,31 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BACKUP_REF: ${{ inputs.verified_backup_reference }}
         run: python3 scripts/deploy/dev_auto_release.py verify-backup-ref
+      - name: Verify the deployed DEV backend run for pilot enable
+        if: inputs.release_mode == 'YES-CREDIT-DEV-PILOT'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.runtime_run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Only these protected workflows deploy the DEV Y1 backend package.
+          allowed='[".github/workflows/p0249-y1-live-refresh-protected.yml",".github/workflows/f2-creative-plan-dev-enable-protected.yml"]'
+          [[ "$RUN_ID" =~ ^[0-9]{1,15}$ ]]
+          run="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID")"
+          jq -e --argjson allowed "$allowed" '.repository.full_name==env.GITHUB_REPOSITORY and .head_branch=="main" and .status=="completed" and .conclusion=="success" and (.path as $p | $allowed | index($p) != null)' <<<"$run" >/dev/null
+          deployed_sha="$(jq -r .head_sha <<<"$run")"; finished="$(jq -r .updated_at <<<"$run")"
+          # The deployed commit must be part of the main being released (identical or behind).
+          status="$(gh api "repos/$GITHUB_REPOSITORY/compare/$deployed_sha...$GITHUB_SHA" --jq .status)"
+          [[ "$status" == identical || "$status" == ahead ]]
+          # No newer successful backend deployment may exist: the receipt must be current.
+          for wf in p0249-y1-live-refresh-protected.yml f2-creative-plan-dev-enable-protected.yml; do
+            newer="$(FINISHED="$finished" gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$wf/runs?branch=main&status=success&per_page=20" \
+              --jq '[.workflow_runs[] | select((.id|tostring)!=env.RUN_ID and .updated_at>env.FINISHED)] | length')"
+            [[ "$newer" == 0 ]]
+          done
+          { echo "CREDIT_VERIFIED_RUNTIME_SHA=$GITHUB_SHA"; echo "CREDIT_RUNTIME_RECEIPT=github-run:$RUN_ID"; } >> "$GITHUB_ENV"
+          echo "Verified DEV backend run $RUN_ID at $deployed_sha is current and contained in $GITHUB_SHA"
       - name: Exact protected DEV database operation
         env:
           RELEASE_MODE: ${{ inputs.release_mode }}
@@ -125,8 +154,6 @@ jobs:
           CREDIT_APPROVED_OWNER: ${{ vars.RETAIL_CREDIT_PILOT_OWNER_ID }}
           CREDIT_PILOT_CONFIRM: ${{ inputs.release_mode }}
           CREDIT_REVIEWED_SHA: ${{ inputs.reviewed_main_sha }}
-          CREDIT_VERIFIED_RUNTIME_SHA: ${{ vars.RETAIL_CREDIT_PILOT_RUNTIME_SHA }}
-          CREDIT_RUNTIME_RECEIPT: ${{ vars.RETAIL_CREDIT_PILOT_RUNTIME_RECEIPT }}
         shell: bash
         run: |
           set -euo pipefail

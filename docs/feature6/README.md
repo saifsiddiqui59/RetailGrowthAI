@@ -12,7 +12,7 @@ accounts themselves as the final step.
 
 | Area | State |
 |---|---|
-| Social tables (20 files in `supabase/part2/pending/`) | Released to DEV by the automatic DEV release as one atomic bundle, `20261201150000 feature6_social_publishing_release_bundle` (`scripts/deploy/feature6_social_dev_release.py`, `retail-dev-f6-social-release.yml`). Tables are created empty. |
+| Social tables (20 files in `supabase/part2/pending/`) | Released to DEV by the automatic DEV release as one atomic bundle, `20261201170000 feature6_social_publishing_release_bundle` (`scripts/deploy/feature6_social_dev_release.py`, `retail-dev-f6-social-release.yml`). Tables are created empty. |
 | HTTP routes in `function_app.py` | `read_social_workspace` (GET `social/{resource}`), `manage_social_oauth` (POST `social/oauth/{operation}`), `write_social_job` (POST `social/jobs/{operation}`). **404 until switched on.** Included in the Y1 HTTP baseline (38 → 41). |
 | Route code in the Functions ZIP | The 13-module import closure of the three routes ships flat in `campaign-api/`. |
 | Publishing worker (`campaign-api/social_publishing/`) | **Source-only**: not registered and not in the ZIP. It can't publish anything until accounts are connected, so it ships together with that step. |

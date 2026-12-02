@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRetailAuth } from '../../auth/AuthProvider.jsx'
 import VideoStudio from './VideoStudio.jsx'
 import Feature7ReviewerMount from './Feature7ReviewerMount.jsx'
+import PremiumMotionPanel from '../motion/PremiumMotionPanel.jsx'
 import { createFeature7ReviewAdapter } from './feature7-review-transport.mjs'
 import { canonicalVideoId, createVideoTransport, privateMediaPreviewUrl } from './video-transport.mjs'
 
@@ -194,6 +195,9 @@ export default function VideoStudioConnected({
         <Feature7ReviewerMount key={shopKey} shopId={shopId} campaignId={campaignId}
           userId={user.id} role={feature7ReviewerRole} review={feature7Review}
           adapter={reviewAdapter} enabled={true} />}
+      {/* Feature 5: renders nothing unless VITE_FEATURE5_PREMIUM_MOTION_ENABLED=true. */}
+      {configured && user && !recoveryMode &&
+        <PremiumMotionPanel key={'f5:' + shopKey} client={client} shopId={shopId} />}
     </div>
   )
 }

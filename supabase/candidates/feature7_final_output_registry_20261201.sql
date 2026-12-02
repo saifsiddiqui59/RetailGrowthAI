@@ -259,6 +259,25 @@ begin
  return jsonb_build_object('job_id',job,'status','QUEUED','review_id',r.id);
 end $req$;
 
+-- Retailer read of their own finished edit: only ids and digests, and only
+-- when feature7_final_output_internal (job, attempt, review, rights, OWNER/
+-- EDITOR membership, private object) still holds. Bytes are then fetched
+-- through the private-media gateway, which rechecks the live session.
+create function public.feature7_my_final_output(p_review uuid)
+returns jsonb language plpgsql security definer set search_path='' as $mine$
+declare uid uuid:=auth.uid(); j retail_private.feature57_jobs%rowtype; o jsonb;
+begin
+ if uid is null or p_review is null or (select auth.jwt())->>'role' is distinct from 'authenticated'
+ or coalesce((select auth.jwt())->>'is_anonymous','false')='true' then return null; end if;
+ select * into j from retail_private.feature57_jobs where operation='intelligent_edit'
+ and approval_id=p_review and actor_id=uid and status='SUCCEEDED';
+ if not found then return null; end if;
+ o:=retail_private.feature7_final_output_internal(j.shop_id,j.campaign_id,uid,p_review,j.id);
+ if o is null then return null; end if;
+ return jsonb_build_object('review_id',p_review,'job_id',j.id,'shop_id',j.shop_id,
+  'output_asset_id',o->'output_asset_id','output_sha256',o->'output_sha256','output_bytes',o->'output_bytes');
+end $mine$;
+
 -- Worker dispatch timer: queued edit jobs to (re)enqueue. Duplicate messages
 -- are harmless because every claim is fenced.
 create function public.feature7_worker_pending(p_limit integer)
@@ -279,9 +298,9 @@ revoke all on function retail_private.feature7_final_output_evidence(uuid,uuid,u
  public.feature7_worker_finish_error(uuid,uuid,uuid,text,text),
  public.feature7_request_edit_render(uuid),public.feature7_worker_pending(integer),
  public.feature7_attach_review_draft(uuid,uuid,text),public.feature7_worker_approved_edit(uuid,uuid,uuid),
- public.feature7_worker_register_output(uuid,uuid,uuid,bigint,text)
+ public.feature7_worker_register_output(uuid,uuid,uuid,bigint,text),public.feature7_my_final_output(uuid)
  from public,anon,authenticated,service_role;
-grant execute on function public.feature7_request_edit_render(uuid) to authenticated;
+grant execute on function public.feature7_request_edit_render(uuid),public.feature7_my_final_output(uuid) to authenticated;
 grant execute on function public.feature7_final_output(uuid,uuid,uuid,uuid,uuid),
  public.feature7_worker_claim(uuid,uuid),public.feature7_worker_review(uuid,uuid,uuid),
  public.feature7_worker_record_dispatch(uuid,uuid,uuid),

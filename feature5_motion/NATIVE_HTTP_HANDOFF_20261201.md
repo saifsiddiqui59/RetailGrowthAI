@@ -20,3 +20,9 @@ GPU OFF. Nothing here is registered, deployed or visible to pilot users.
 2. Y1 owner registers the two routes in `function_app.py` with real `NativeJobAdmission` readers (locked package, signed approval, rights, USD budget) and `enabled=True` only for DEV.
 3. Mount `PremiumMotionPanel` in the video studio with `client`/`shopId`, set the Vite flag in DEV only.
 4. GPU activation and genuine Wan2.2 output remain the owner's final step.
+
+## Update — DEV wiring (2026-12-01, evening)
+- Status is read **browser → Supabase RPC** with the user's JWT (same pattern as Feature 7), so no Functions/Y1 route or ZIP change is needed. `NativeMotionHttp.status` stays as a server option.
+- DB: `scripts/deploy/feature5_status_dev_release.py` + `.github/workflows/retail-dev-f5-status-release.yml`, added as stage `feature5_status` (version 20261201160000) to the automatic DEV release after the credit and F7 final-output stages. Requires the credit bundle (feature57_jobs, feature5_native_intents) on DEV.
+- UI: `PremiumMotionPanel` is mounted in `VideoStudioConnected` for signed-in users and renders nothing unless `VITE_FEATURE5_PREMIUM_MOTION_ENABLED=true`. The flag is flipped in `frontend/.env.production` only after the DEV RPC is verified.
+- Submit (queue a clip) stays unregistered while the GPU is off; it needs the authoritative approval/rights/budget readers that come with GPU activation.
