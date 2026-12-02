@@ -237,9 +237,18 @@ jobs:
             fi
             sleep 15
           done
-          grep -Eo 'Host started|Job host started|Found the following functions|Functions\.[A-Za-z0-9_]+' "$RUNNER_TEMP/log.txt" | sort | uniq -c || true
+          if [ "$found" != yes ]; then
+            # Diagnostics: replica state plus the host's own log lines. Lines
+            # that could carry a connection string or key are dropped.
+            az containerapp replica list -g "$RG" -n "$WORKER_APP" \
+              --query "[].{name:name,state:properties.runningState,containers:properties.containers[].{ready:ready,restarts:restartCount,state:runningState}}" -o json || true
+            az containerapp logs show -g "$RG" -n "$WORKER_APP" --type system --tail 40 --format text 2>&1 \
+              | grep -viE 'accountkey|sb_secret|password|token|sig=' | cut -c1-400 || true
+            grep -viE 'accountkey|sb_secret|password|token|sig=' "$RUNNER_TEMP/log.txt" | tail -n 150 | cut -c1-400 || true
+            rm -f "$RUNNER_TEMP/log.txt"
+            echo "::error::Functions host did not index the worker triggers"; exit 1
+          fi
           rm -f "$RUNNER_TEMP/log.txt"
-          test "$found" = yes || { echo "::error::Functions host did not index the worker triggers"; exit 1; }
           echo "F4_CPU_WORKER_HOST=THREE_TRIGGERS_INDEXED"
       - name: Scale the worker to zero at rest (max one replica)
         env:
@@ -279,6 +288,11 @@ jobs:
           print("F4_CPU_WORKER_Y1_SWITCHES=ON " + ",".join(sorted(m.Y1_ON)))
           PY
           rm -f "$RUNNER_TEMP/s.json"
+      - name: Scale the worker back to zero if the release failed (cost)
+        if: failure()
+        run: |
+          az containerapp update -g "$RG" -n "$WORKER_APP" --min-replicas 0 --max-replicas 1 -o none 2>/dev/null \
+            && echo "F4_CPU_WORKER_ROLLBACK=MIN_ZERO" || echo "F4_CPU_WORKER_ROLLBACK=APP_ABSENT"
       - name: Turn the Y1 worker switches back off if the switch step failed
         if: failure() && steps.switch.outcome == 'failure'
         run: |
