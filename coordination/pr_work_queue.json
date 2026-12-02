@@ -13,13 +13,13 @@
     "main_merge": "manual-integration only"
   },
   "summary": {
-    "open_prs": 22,
+    "open_prs": 23,
     "by_feature": {
       "F2-F4": 3,
       "F3": 1,
       "F7": 2,
       "issue249": 12,
-      "shared": 4
+      "shared": 5
     }
   },
   "entries": [
@@ -478,6 +478,27 @@
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1328"
+    },
+    {
+      "pr": 1331,
+      "title": "Redesign all seven actual workspace layouts beyond theme palettes",
+      "feature": "shared",
+      "head_sha": "f6fcae5c19da1cee6d94aa1c5f2c3da85f2d7aa9",
+      "base_branch": "main",
+      "work_owner": "manual-integration",
+      "priority": "P2",
+      "phase": "in-progress",
+      "claim": {
+        "owner": "manual-integration-chat-theme1331",
+        "head_sha": "f6fcae5c19da1cee6d94aa1c5f2c3da85f2d7aa9",
+        "claimed_at": "2026-12-02T11:02:40.740Z",
+        "expires_at": "2026-12-02T12:32:40.740Z"
+      },
+      "checkpoint": {
+        "head_sha": "f6fcae5c19da1cee6d94aa1c5f2c3da85f2d7aa9",
+        "next_action": "Fix three calendar browser failures; exact-head four-job CI and owner-authorized main merge."
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1331"
     }
   ],
   "last_inventory_checked_at": "2026-11-30T19:56:21Z"
