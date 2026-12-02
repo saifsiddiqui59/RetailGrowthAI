@@ -466,7 +466,9 @@
 .retail-shell .rg-motion-jobs time {color:#d5cde3;font-size:12px}
 @container (min-width:650px){.retail-shell .rg-motion-workbench {grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}}
 /* F6 — real planning calendar with separated recent and all-business agenda. */
-.retail-shell .rg-campaign-calendar-page {display:grid;gap:14px}
+.retail-shell .rg-campaign-calendar-page {display:block;width:100%;min-width:0}
+.retail-shell .rg-campaign-calendar-page > .rg-publishing-all {margin-top:14px;width:100%}
+.retail-shell .rg-publishing-calendar-agenda > .rg-calendar-month {margin:0;min-width:0;max-width:100%}
 :root .retail-shell .rg-campaign-calendar-page .rg-publishing-recent {margin:0;padding:20px;min-width:0}
 .retail-shell .rg-publishing-all {min-width:0}
 :root .retail-shell .rg-publishing-all .rg-shop-month {margin:0}
