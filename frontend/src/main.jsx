@@ -11,6 +11,8 @@ const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false,
 import './shadcn.css'
 import './styles.css'
 import './retail-terminal-theme.css'
+// Loaded last: the 2026 design system (tokens, buttons, motion, mobile).
+import './rg-design-system.css'
 
 createRoot(document.getElementById('root')).render(
   <React.StrictMode>

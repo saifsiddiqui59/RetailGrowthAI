@@ -35,21 +35,30 @@ const GuidedCampaignFlow = lazy(() => import('./features/guided/GuidedCampaignFl
 const socialPublishingEnabled = import.meta.env?.VITE_PART2_SOCIAL_ENABLED === 'true'
 
 const links = [
-  { to: '/', label: 'Overview', icon: '▦', end: true, group: 'WORKSPACE' },
+  { to: '/', label: 'Overview', icon: '▦', end: true, group: 'WORKSPACE', feature: 'f1' },
   { to: '/guided', label: 'Guided campaign', icon: '➜' },
-  { to: '/campaigns', label: 'Campaigns', icon: '▤' },
-  { to: '/trends', label: 'Trend Intelligence', icon: '◉', group: 'CREATE & MANAGE' },
-  { to: '/testing-chat', label: 'Testing Chat', icon: '⌘', group: 'QUALITY LAB' },
-  { to: '/calendar', label: 'Campaign calendar', icon: '▦' },
-  { to: '/creative-studio', label: 'Creative Studio', icon: '✧', group: 'CREATE & MANAGE' },
+  { to: '/campaigns', label: 'Campaigns', icon: '▤', feature: 'f3' },
+  { to: '/trends', label: 'Trend Intelligence', icon: '◉', group: 'CREATE', feature: 'f2' },
+  { to: '/creative-studio', label: 'Creative Studio', icon: '✧', feature: 'f4' },
   { to: '/media-library', label: 'Media library', icon: '▧' },
-  { to: '/connections', label: 'Social accounts', icon: '◎', group: 'PUBLISH' },
+  { to: '/calendar', label: 'Campaign calendar', icon: '▦', group: 'PUBLISH', feature: 'f6' },
+  { to: '/connections', label: 'Social accounts', icon: '◎' },
   { to: '/publishing', label: 'Publishing history', icon: '◷' },
   ...(socialPublishingEnabled ? [{ to: '/social', label: 'Social publishing', icon: '◴' }] : []),
-  { to: '/subscription', label: 'Subscription', icon: '◈', group: 'ACCOUNT' },
+  { to: '/testing-chat', label: 'Testing Chat', icon: '⌘', group: 'QUALITY LAB' },
+  { to: '/subscription', label: 'Subscription', icon: '◈', group: 'ACCOUNT', feature: 'f1' },
   { to: '/notifications', label: 'My inbox', icon: '◇' },
   { to: '/settings', label: 'Settings', icon: '⚙' },
 ]
+
+// Route -> feature workspace scope used only for visual accents (no behaviour).
+const FEATURE_BY_ROUTE = [
+  [/^\/(?:business)?$/, 'f1'], [/^\/subscription/, 'f1'], [/^\/(?:trends|guided)/, 'f2'],
+  [/^\/campaigns/, 'f3'], [/^\/creative-studio/, 'f4'], [/^\/(?:calendar|connections|publishing|social)/, 'f6'],
+]
+function featureFor(pathname) {
+  return FEATURE_BY_ROUTE.find(([pattern]) => pattern.test(pathname))?.[1] || 'shell'
+}
 
 function PlatformBoundary({ children }) {
   const { user, loading, platformLoading, platformAdmin } = useRetailAuth()
@@ -155,7 +164,7 @@ function AppShell() {
   const title = availableLinks.find((item) => item.to === location.pathname)?.label ||
     (location.pathname === '/account' ? 'Account' : 'Workspace')
   return (
-    <div className={'shell retail-shell' + (collapsed ? ' sidebar-collapsed' : '') + (mobileOpen ? ' mobile-open' : '')}>
+    <div className={'shell retail-shell rg-ds' + (collapsed ? ' sidebar-collapsed' : '') + (mobileOpen ? ' mobile-open' : '')}>
       <aside className="sidebar" aria-label="Workspace sidebar">
         <Link to="/" className="brand brand-link">
           <span className="brand-mark" aria-hidden="true">R</span>
@@ -169,7 +178,7 @@ function AppShell() {
                 aria-label={link.label}
                 title={collapsed ? link.label : undefined}
                 className={({ isActive }) => isActive ? 'nav-link active' : 'nav-link'}>
-                <span className="nav-glyph" aria-hidden="true">{link.icon}</span><span className="nav-text">{link.label}</span>
+                <span className="nav-glyph" aria-hidden="true">{link.icon}</span><span className="nav-text">{link.label}</span>{link.feature && <span className={'rg-nav-dot rg-dot-' + link.feature} aria-hidden="true" />}
               </NavLink>
             </div>
           ))}
@@ -201,8 +210,9 @@ function AppShell() {
             <AccountMenu />
           </div>
         </header>
-        <main className="content" data-rg-workspace={/^\/(?:calendar|connections|publishing|social)(?:\/|$)/i.test(location.pathname) ? "publishing" : undefined}>
-          <Suspense fallback={<div className="rg-route-loading" role="status">Loading workspace…</div>}>
+        <main className="content" data-rg-feature={featureFor(location.pathname)} data-rg-workspace={/^\/(?:calendar|connections|publishing|social)(?:\/|$)/i.test(location.pathname) ? "publishing" : undefined}>
+          <Suspense fallback={<div className="rg-route-loading" role="status"><span className="rg-spinner" aria-hidden="true" />Loading workspace…</div>}>
+          <div className="rg-route-view" key={location.pathname}>
           <Routes>
             <Route path="/" element={platformAdmin ? <Navigate to="/platform-admin" replace /> : <DashboardOverview />} />
             <Route path="/business" element={<DashboardOverview />} />
@@ -224,6 +234,7 @@ function AppShell() {
             <Route path="/account" element={<AccountWorkspace />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
+          </div>
           </Suspense>
         </main>
       </div>

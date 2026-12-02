@@ -1,7 +1,7 @@
 import { cn } from '../../lib/utils.mjs'
 
 export function Card({ className, ...props }) {
-  return <section data-slot="card" className={cn('rounded-xl border border-slate-200 bg-white shadow-sm', className)} {...props} />
+  return <section data-slot="card" className={cn('rg-card', className)} {...props} />
 }
 export function CardHeader({ className, ...props }) {
   return <div data-slot="card-header" className={cn('flex flex-col gap-1 p-6', className)} {...props} />
