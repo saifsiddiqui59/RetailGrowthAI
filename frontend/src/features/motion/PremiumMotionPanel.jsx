@@ -41,9 +41,9 @@ export default function PremiumMotionPanel({ client, shopId, env = import.meta.e
 
   return (
     <section className="f5-premium-motion" aria-labelledby="f5-premium-motion-title">
-      <h3 id="f5-premium-motion-title">Premium AI motion</h3>
-      <p>Premium AI motion is coming soon. Short AI motion clips made from your approved shots will appear here once it is switched on for your shop.</p>
-      <button type="button" disabled={state.busy} onClick={refresh}>Refresh status</button>
+      <header className="rg-motion-header"><div><span className="rg-motion-kicker">MOTION STUDIO / PRIVATE JOBS</span><h3 id="f5-premium-motion-title">Premium AI motion</h3></div><button type="button" disabled={state.busy} onClick={refresh}>Refresh status</button></header>
+      <div className="rg-motion-workbench"><div className="rg-motion-stage"><div className="rg-motion-aperture" aria-hidden="true"><span>9:16</span></div><h4>Motion clip workspace</h4><p>Premium AI motion is coming soon. Short AI motion clips made from your approved shots will appear here once it is switched on for your shop.</p></div>
+      <div className="rg-motion-jobs"><h4>Private job history</h4>
       {state.message && <p role="alert">{state.message}</p>}
       <ul aria-live="polite">
         {jobs.map(job => (
@@ -53,7 +53,7 @@ export default function PremiumMotionPanel({ client, shopId, env = import.meta.e
           </li>
         ))}
         {!jobs.length && !state.busy && !state.message && <li>No motion clips yet.</li>}
-      </ul>
+      </ul></div></div>
     </section>
   )
 }
