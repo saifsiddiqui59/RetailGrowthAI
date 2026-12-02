@@ -10,6 +10,7 @@ installOtelPropagation(import.meta.env?.VITE_CAMPAIGN_API_BASE_URL)
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false, gcTime: 0 } } })
 import './shadcn.css'
 import './styles.css'
+import './retail-terminal-theme.css'
 
 createRoot(document.getElementById('root')).render(
   <React.StrictMode>
