@@ -83,8 +83,8 @@ def stages():
         Stage("credit", credit.VERSION, credit.NAME, "credit-dev-readiness.yml", "YES-CREDIT-DEV-SCHEMA", False),
         Stage("feature4", f4.VERSION, f4.NAME, "retail-dev-f4-poster-sources-release.yml", f4.CONFIRM, False),
         Stage("feature7_final_output", f7o.VERSION, f7o.NAME, "retail-dev-f7-final-output-release.yml", f7o.CONFIRM, False),
-        Stage("feature6_social", f6.VERSION, f6.NAME, "retail-dev-f6-social-release.yml", f6.CONFIRM, False),
         Stage("feature5_status", f5s.VERSION, f5s.NAME, "retail-dev-f5-status-release.yml", f5s.CONFIRM, False),
+        Stage("feature6_social", f6.VERSION, f6.NAME, "retail-dev-f6-social-release.yml", f6.CONFIRM, False),
     )
 
 
