@@ -5,6 +5,7 @@ manifest, lose a tenant fence, double-claim/bill or expose unapproved output.
 """
 import copy
 import hashlib
+import json
 import os
 import sys
 import tempfile
@@ -578,6 +579,45 @@ class WorkerHandoffTests(unittest.TestCase):
         self.assertEqual(self.media.downloads, [])
         self.assertEqual(self.media.uploads, [])
         self.assertEqual(self.admin.failures, [])
+
+    def test_renderer_crash_is_retryable_runtime_failure_with_logged_reason(self):
+        from render_adapter import CreativeRenderError
+
+        def crashing(*args):
+            raise CreativeRenderError(
+                "HyperFrames failed (exit 2): FEATURE4 RENDER FAILED: Failed to launch "
+                "the browser process https://x.example/a?sig=abc token=eyJhbGciOiJIUzI1NiJ9.e30.zz")
+        with self.assertLogs("rgai.feature4.worker", "ERROR") as logs:
+            with self.assertRaises(CreativeRenderError):
+                process_feature4_render(JOB, self.admin, self.media, render_fn=crashing)
+        self.assertEqual(self.admin.failures, [("RENDER_RUNTIME_FAILED", False)])
+        self.assertEqual(self.media.uploads, [])
+        event = json.loads(logs.records[0].getMessage())
+        self.assertEqual(event["event"], "rgai.f4.render.failed")
+        self.assertEqual(event["error_code"], "RENDER_RUNTIME_FAILED")
+        self.assertEqual(event["job"], JOB[:8])
+        self.assertIn("Failed to launch the browser process", event["detail"])
+        for leaked in ("https://", "sig=abc", "eyJhbGci", SHOP):
+            self.assertNotIn(leaked, logs.records[0].getMessage())
+
+    def test_invalid_input_logs_reason_and_stays_permanent(self):
+        self.admin.bundle["request"]["script"]["approved"] = False
+        with self.assertLogs("rgai.feature4.worker", "ERROR") as logs:
+            with self.assertRaises(Exception):
+                self.run_worker()
+        event = json.loads(logs.records[0].getMessage())
+        self.assertEqual((event["error_code"], event["permanent"]), ("INVALID_RENDER_INPUT", True))
+        self.assertTrue(event["detail"])
+        self.assertLessEqual(len(event["detail"]), feature4_worker_handoff.FAILURE_DETAIL_CHARS)
+
+
+    def test_renderer_stderr_reason_skips_progress_noise(self):
+        from render_adapter import _stderr_reason
+        noisy = "\n".join(["render progress %d%%" % i for i in range(500)] +
+                          ["[INFO] [Render:trace] {}", "FEATURE4 RENDER FAILED: boom"])
+        self.assertEqual(_stderr_reason(noisy), "FEATURE4 RENDER FAILED: boom")
+        self.assertEqual(_stderr_reason(""), "(no stderr)")
+
 
 if __name__ == "__main__":
     unittest.main()
