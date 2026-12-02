@@ -12,6 +12,20 @@ from admin_store import AdminStore, _DenyRedirects
 
 app = func.FunctionApp()
 
+
+def log_feature7_auto_edit_failure(request_id, exc):
+    """One structured, redacted event per uncertain auto-edit failure."""
+    try:
+        import json
+        import logging
+        from feature4_worker_handoff import failure_detail
+        logging.getLogger("rgai.feature7.worker").error(json.dumps({
+            "event": "rgai.f7.autoedit.failed", "schema_version": 1,
+            "request": str(request_id)[:8], "error_type": type(exc).__name__,
+            "detail": failure_detail(exc)}, sort_keys=True))
+    except Exception:  # never let logging mask the original failure
+        pass
+
 # F2→F4 CPU queue/timer are NOT indexed at all until a reviewed worker
 # deployment explicitly enables the worker. The default existing DEV package
 # does not require the new queue, migration or CPU cost.
@@ -103,9 +117,14 @@ if os.environ.get("RETAIL_FEATURE4_CPU_WORKER_ENABLED") == "true":
             store, media, _ = _feature4_cpu_dependencies()
             shop_id, request_id = parse_queue_message(
                 message.get_body().decode("ascii", "strict"))
-            process_feature7_auto_edit(shop_id, request_id,
-                                       deps=Feature7ReviewDeps(store, media),
-                                       asr=asr_runtime_from_env())
+            try:
+                process_feature7_auto_edit(shop_id, request_id,
+                                           deps=Feature7ReviewDeps(store, media),
+                                           asr=asr_runtime_from_env())
+            except Exception as exc:
+                # The request stays RUNNING (reclaimable); log the real reason once.
+                log_feature7_auto_edit_failure(request_id, exc)
+                raise
 
     from recovery_runtime import feature4_worker_dispatch_timer_enabled
     if feature4_worker_dispatch_timer_enabled(os.environ):
