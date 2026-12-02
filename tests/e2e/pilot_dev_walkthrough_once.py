@@ -208,6 +208,22 @@ def main():
     if env.get("RGAI_CLEAR_ORPHAN_POISON") == "true":
         step("0 clear 3 orphan failed-job rows", clear_orphan_poison)
 
+    def refund_failed_campaign():
+        # Owner-approved refund of one Trial campaign slot consumed by a
+        # campaign that FAILED in planning (never produced a plan or text).
+        cid = fixtures.canonical(env.get("RGAI_REFUND_CAMPAIGN_ID", ""))
+        st, rows = call(SB + "/rest/v1/campaigns?" + urlencode(
+            {"id": "eq." + cid, "select": "id,shop_id,status"}), headers=admin_h)
+        need(st == 200 and rows == [{"id": cid, "shop_id": sid, "status": "FAILED"}],
+             "REFUND_TARGET_NOT_A_FAILED_PILOT_CAMPAIGN")
+        q = urlencode({"shop_id": "eq." + sid, "operation": "eq.campaign", "job_id": "eq." + cid})
+        st, gone = call(SB + "/rest/v1/shop_usage_reservations?" + q, "DELETE",
+                        headers={**admin_h, "Prefer": "return=representation"})
+        need(st == 200 and isinstance(gone, list) and len(gone) <= 1, "REFUND_DELETE_HTTP_%s" % st)
+        return {"note": "refunded %d campaign slot" % len(gone)}
+    if env.get("RGAI_REFUND_CAMPAIGN_ID"):
+        step("0 refund failed campaign quota slot", refund_failed_campaign)
+
     # 1. Brief -> campaign text
     def brief():
         payload = campaign.prepare(bearer, shop, slot, today)

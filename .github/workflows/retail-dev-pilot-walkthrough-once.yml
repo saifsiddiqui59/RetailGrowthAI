@@ -19,6 +19,11 @@ on:
         required: false
         type: boolean
         default: true
+      refund_campaign_id:
+        description: Owner-approved only. FAILED pilot-shop campaign whose Trial quota slot is refunded first
+        required: false
+        type: string
+        default: ""
 permissions:
   contents: read
 concurrency:
@@ -62,6 +67,7 @@ jobs:
           RGAI_DEV_PUBLISHABLE_KEY: sb_publishable_tEqNinZfiLzrAyF4E1pAeQ_vZRvJYjq
           RGAI_REUSABLE_FIXTURES_CONFIRM: OWNER-AUTHORIZED-REUSABLE-DEV-F4-FIXTURES
           RGAI_CLEAR_ORPHAN_POISON: ${{ inputs.clear_orphan_poison }}
+          RGAI_REFUND_CAMPAIGN_ID: ${{ inputs.refund_campaign_id }}
         run: python3 -u tests/e2e/pilot_dev_walkthrough_once.py
       - uses: azure/login@v3
         if: steps.walk.outputs.session_id != ''
