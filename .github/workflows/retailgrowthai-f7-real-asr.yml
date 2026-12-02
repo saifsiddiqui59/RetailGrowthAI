@@ -1,7 +1,7 @@
 name: RetailGrowthAI F7 real CPU speech-to-text
 
-# Real faster-whisper (CTranslate2 int8, CPU only) decode of a synthetic spoken
-# clip through the production F7 ASR path. No secrets, environments, GPU or
+# Real faster-whisper (CTranslate2 int8, CPU only) decode of a pinned CC0 human
+# speech clip through the production F7 ASR path. No secrets, environments, GPU or
 # deployment. Supplements, never replaces, the four mandatory CI jobs.
 on:
   pull_request:
@@ -52,16 +52,31 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.11'
-      - name: Install FFmpeg and espeak-ng (synthetic speech only)
+      - name: Ensure reviewed FFmpeg and ffprobe available
+        shell: bash
         run: |
           set -euo pipefail
-          for i in 1 2 3; do
-            sudo apt-get -o Acquire::Retries=3 update -qq && \
-            sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends ffmpeg espeak-ng && break
-            sleep $((i * 10))
-          done
-          ffmpeg -hide_banner -version | head -1
-          espeak-ng --version
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            test "$(uname -m)" = x86_64
+            tag=autobuild-2026-11-18-12-39
+            archive=ffmpeg-n8.1.3-36-ge22a4510c9-linux64-gpl-8.1.tar.xz
+            digest=fce424851b0a982bdd4ac4e96f0e7b32cf29de999e54500676d41ad175ed0c79
+            asset="$RUNNER_TEMP/$archive"
+            timeout 320s curl --fail --location --silent --show-error --retry 2 \
+              --connect-timeout 15 --max-time 300 \
+              "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/$tag/$archive" \
+              --output "$asset"
+            printf '%s  %s\n' "$digest" "$asset" | sha256sum --check
+            mkdir "$RUNNER_TEMP/f7-media-extract" "$RUNNER_TEMP/f7-media-bin"
+            tar --extract --xz --file "$asset" --directory "$RUNNER_TEMP/f7-media-extract" \
+              --no-same-owner --no-same-permissions
+            for executable in ffmpeg ffprobe; do
+              mapfile -t paths < <(find "$RUNNER_TEMP/f7-media-extract" -type f -path "*/bin/$executable")
+              test "${#paths[@]}" -eq 1
+              install -m 0755 "${paths[0]}" "$RUNNER_TEMP/f7-media-bin/$executable"
+            done
+            echo "$RUNNER_TEMP/f7-media-bin" >> "$GITHUB_PATH"
+          fi
       - name: Install hash-locked CPU-only ASR wheels into a separate venv
         run: |
           set -euo pipefail

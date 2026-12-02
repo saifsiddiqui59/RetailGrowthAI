@@ -3,16 +3,16 @@
 
 Run by .github/workflows/retailgrowthai-f7-real-asr.yml after the pinned
 faster-whisper wheels and the SHA-verified Systran/faster-whisper-small
-checkpoint are installed. Synthesises a short spoken MP4 (espeak-ng, two
-phrases separated by a deliberate 2 s pause), then drives the production path:
+checkpoint are installed. Takes real human speech (the pinned CC0
+fixture already used by test_feature7_public_cc0.py) and splices a deliberate
+2.5 s silent pause between two sentences, then drives the production path:
 
   faster_whisper_cpu.mjs  (private MP4 -> 16 kHz WAV -> real CTranslate2 int8
                            decode -> signed transcript evidence)
   gap_cut_advisory.mjs    (pause-trim suggestions from the real word timings)
 
 and checks that the model heard the words and that the pause is proposed for
-trimming. Writes a small JSON receipt (no audio, no transcript text beyond the
-synthetic phrase) for the CI artifact.
+trimming. Writes a small JSON receipt (no audio) for the CI artifact.
 
 Usage: feature7_real_asr_acceptance.py --python <asr-venv python>
          --model-dir <dir> --manifest <json> --report <json>
@@ -26,12 +26,21 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+import urllib.request
 
 ROOT = Path(__file__).resolve().parents[2]
-PHRASE_A = "Welcome to our store."
-PHRASE_B = "Big Diwali sale today, twenty percent off on every saree."
-EXPECTED = ("welcome", "store", "sale", "today", "percent", "off")
-PAUSE_SECONDS = 2.0
+# Real human speech: CC0 public fixture already used by test_feature7_public_cc0.py.
+SOURCE = ("https://raw.githubusercontent.com/shotstack/test-media/"
+          "b790a2b72325feecd189291c52663ed8123b1839/captioning/")
+FILES = {"scott-ko.mp4": (33_513_207, "6a7fcaae6d30c66fd6c40ea76379676499f40276")}
+# Human reference (SRT cues 1-5): first part ends 10.86 s, second starts 11.25 s.
+REFERENCE = ("Hi, my name's Scott Ko, as an entrepreneur, I cannot overstate how important "
+             "it is these days to use video as a tool to reach your audience, your community, "
+             "and your customers. People connect with stories and video allows us to be the "
+             "most authentic we can be in order to tell those stories.")
+CUT_A = (0.0, 10.95)
+CUT_B = (10.95, 17.95)
+PAUSE_SECONDS = 2.5
 
 JS = r"""
 import fs from 'node:fs';
@@ -54,23 +63,42 @@ def run(cmd, **kw):
     return out
 
 
+def _fetch(name, target):
+    size, blob = FILES[name]
+    with urllib.request.urlopen(SOURCE + name, timeout=120) as response:
+        data = response.read(size + 1)
+    git = hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+    if len(data) != size or git != blob:
+        raise SystemExit("pinned CC0 fixture changed: " + name)
+    target.write_bytes(data)
+
+
 def make_video(work: Path) -> Path:
-    a, b, gap = work / "a.wav", work / "b.wav", work / "gap.wav"
-    run(["espeak-ng", "-v", "en-us", "-s", "150", "-w", str(a), PHRASE_A])
-    run(["espeak-ng", "-v", "en-us", "-s", "150", "-w", str(b), PHRASE_B])
-    run(["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i",
-         f"anullsrc=r=22050:cl=mono", "-t", str(PAUSE_SECONDS), str(gap)])
-    speech = work / "speech.wav"
-    run(["ffmpeg", "-nostdin", "-v", "error", "-i", str(a), "-i", str(gap), "-i", str(b),
-         "-filter_complex", "[0:a]aresample=22050[x];[1:a]aresample=22050[y];"
-         "[2:a]aresample=22050[z];[x][y][z]concat=n=3:v=0:a=1[o]", "-map", "[o]", str(speech)])
+    """Real speech with a deliberate 2.5 s silent pause spliced between sentences."""
+    src = work / "scott-ko.mp4"
+    _fetch("scott-ko.mp4", src)
     root = work / "private"
     root.mkdir(mode=0o700)
     video = root / "spoken.mp4"
-    run(["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "color=c=navy:s=360x640:r=24",
-         "-i", str(speech), "-shortest", "-c:v", "libx264", "-preset", "ultrafast",
-         "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", str(video)])
+    (a0, a1), (b0, b1) = CUT_A, CUT_B
+    graph = (f"[0:v]trim={a0}:{a1},setpts=PTS-STARTPTS,scale=360:640:force_original_aspect_ratio=increase,"
+             f"crop=360:640,fps=24,format=yuv420p[va];"
+             f"[0:v]trim={b0}:{b1},setpts=PTS-STARTPTS,scale=360:640:force_original_aspect_ratio=increase,"
+             f"crop=360:640,fps=24,format=yuv420p[vb];"
+             f"[0:a]atrim={a0}:{a1},asetpts=PTS-STARTPTS,aresample=44100,aformat=channel_layouts=mono[aa];"
+             f"[0:a]atrim={b0}:{b1},asetpts=PTS-STARTPTS,aresample=44100,aformat=channel_layouts=mono[ab];"
+             f"color=c=black:s=360x640:r=24:d={PAUSE_SECONDS},format=yuv420p[vg];"
+             f"anullsrc=r=44100:cl=mono:d={PAUSE_SECONDS}[ag];"
+             f"[va][aa][vg][ag][vb][ab]concat=n=3:v=1:a=1[v][a]")
+    run(["ffmpeg", "-nostdin", "-v", "error", "-i", str(src), "-filter_complex", graph,
+         "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "ultrafast",
+         "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", str(video)], timeout=240)
+    src.unlink()
     return video
+
+
+def _tokens(text):
+    return [w for w in (re.sub(r"[^a-z0-9']", "", x.lower()) for x in text.split()) if w]
 
 
 def main() -> int:
@@ -101,31 +129,36 @@ def main() -> int:
                   input=json.dumps(request), timeout=360)
         result = json.loads(out.stdout)
     t, gaps = result["transcript"], result["gaps"]
-    heard = [re.sub(r"[^a-z]", "", w["word"].lower()) for w in t["words"]]
-    found = [w for w in EXPECTED if w in heard]
-    pauses = [g for g in gaps["removable_gap_candidates"] if g["proposed_remove_ms"] >= 1000]
+    heard = _tokens(" ".join(w["word"] for w in t["words"]))
+    reference = _tokens(REFERENCE)
+    recall = sum(1 for w in set(reference) if w in set(heard)) / len(set(reference))
+    pause_start = (CUT_A[1] - CUT_A[0]) * 1000
+    pause_end = pause_start + PAUSE_SECONDS * 1000
+    covering = [g for g in gaps["removable_gap_candidates"]
+                if g["source_start_ms"] <= pause_start + 400 and g["source_end_ms"] >= pause_end - 400]
     receipt = {
         "version": "feature7_real_cpu_asr_acceptance_v1",
+        "speech": "CC0 human speech (shotstack/test-media scott-ko.mp4) with a spliced 2.5 s pause",
         "transcription_status": t["transcription_status"],
         "local_cpu_inference_invoked": t["local_cpu_inference_invoked"],
         "model_revision": t["model_revision"], "model_bin_sha256": t["model_bin_sha256"],
         "language": t["language"], "word_count": len(t["words"]),
-        "heard_words": heard, "expected_words_found": found,
+        "reference_vocabulary_recall": round(recall, 3),
         "decode_wall_seconds": t["actual_decode_wall_seconds"],
         "realtime_factor": t["actual_decode_realtime_factor"],
         "peak_rss_bytes": t["process_peak_rss_bytes"],
-        "pause_trim_candidates_ms": [g["proposed_remove_ms"] for g in gaps["removable_gap_candidates"]],
+        "pause_trim_candidates": gaps["removable_gap_candidates"],
         "gpu_used": False, "network_models": False,
     }
     Path(args.report).write_text(json.dumps(receipt, indent=2), encoding="utf-8")
     print(json.dumps(receipt, indent=2))
     assert t["transcription_status"] == "real_local_cpu_decoder_output", "not a real decode"
     assert t["local_cpu_inference_invoked"] is True and t["language"] == "en"
-    assert len(found) >= 4, f"model heard too few expected words: {found}"
-    assert len(pauses) == 1, f"expected exactly one >=1 s pause-trim candidate, got {gaps}"
-    first_b = next(w for w in t["words"] if re.sub(r"[^a-z]", "", w["word"].lower()) in ("big", "diwali", "sale"))
-    assert pauses[0]["source_end_ms"] <= first_b["startMs"] + 1, "pause candidate overlaps speech"
-    print("PASS: real CPU faster-whisper transcript drives captions words and pause trim")
+    assert recall >= 0.8, f"real model recall of the human reference too low: {recall:.2f}"
+    assert covering, f"spliced pause was not proposed for trimming: {gaps}"
+    assert all(not (w["startMs"] < covering[0]["source_end_ms"] and w["endMs"] > covering[0]["source_start_ms"])
+               for w in t["words"]), "pause candidate overlaps a spoken word"
+    print("PASS: real CPU faster-whisper transcript (human speech) drives caption words and pause trim")
     return 0
 
 
