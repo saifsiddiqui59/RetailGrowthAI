@@ -1,0 +1,155 @@
+name: "RetailGrowthAI DEV observability (OpenTelemetry flow telemetry, capped)"
+# DEV ONLY. Reuses the existing rgai-dev-appinsights + rgai-dev-law (never
+# creates a paid resource). Sets a small daily ingestion cap, wires the live Y1
+# app to App Insights, saves the flow evaluation queries and proves a probe
+# request with W3C traceparent/baggage arrives with session + thread ids.
+# The probe is unauthenticated (401) and carries no tenant data.
+on:
+  workflow_dispatch:
+    inputs:
+      daily_cap_gb:
+        description: Log Analytics daily ingestion cap in GB (free grant is 5 GB/month)
+        required: false
+        type: string
+        default: "0.15"
+permissions:
+  contents: read
+concurrency:
+  group: rgai-dev-observability
+  cancel-in-progress: false
+env:
+  RG: rg-retailgrowth-dev
+  Y1_APP: rgai-dev-y1-p0249-d4e5ddbd
+  WORKSPACE: rgai-dev-law
+  INSIGHTS: rgai-dev-appinsights
+  SWA_ORIGIN: https://purple-dune-06b5da200.2.azurestaticapps.net
+jobs:
+  observability:
+    if: github.repository == 'saifsiddiqui59/RetailGrowthAI' && github.ref == 'refs/heads/main'
+    environment: dev
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Offline checks (telemetry scrubbing + queries present)
+        env:
+          CAP: ${{ inputs.daily_cap_gb }}
+        run: |
+          set -euo pipefail
+          [[ "$CAP" =~ ^0\.[0-9]{1,2}$|^1(\.0)?$ ]] || { echo "::error::cap must be <= 1 GB/day"; exit 2; }
+          python3 -m unittest tests/reliability/test_request_diagnostics.py
+          ls ops/observability/queries/*.kql | wc -l | grep -qx 5
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Verify exact DEV scope and existing monitoring resources (no creation)
+        run: |
+          set -euo pipefail
+          test "$(az account show --query id -o tsv)" = "${{ secrets.AZURE_SUBSCRIPTION_ID }}"
+          az group show -g "$RG" -o json > "$RUNNER_TEMP/rg.json"
+          python3 - "$RUNNER_TEMP/rg.json" <<'PY'
+          import json,sys
+          o=json.load(open(sys.argv[1]))
+          t={k.lower():str(v).lower() for k,v in (o.get('tags') or {}).items()}
+          assert o['name']=='rg-retailgrowth-dev'
+          assert t.get('app')=='retailgrowthai' and t.get('environment')=='dev'
+          PY
+          test "$(az functionapp show -g "$RG" -n "$Y1_APP" --query name -o tsv)" = "$Y1_APP"
+          az monitor log-analytics workspace show -g "$RG" -n "$WORKSPACE" -o json > "$RUNNER_TEMP/law.json" || {
+            echo "::error::rgai-dev-law missing; not creating a paid resource"; exit 3; }
+          az monitor app-insights component show -g "$RG" --app "$INSIGHTS" -o json > "$RUNNER_TEMP/ai.json" || {
+            echo "::error::rgai-dev-appinsights missing; not creating a paid resource"; exit 3; }
+          python3 - "$RUNNER_TEMP/law.json" "$RUNNER_TEMP/ai.json" <<'PY'
+          import json,sys
+          law=json.load(open(sys.argv[1])); ai=json.load(open(sys.argv[2]))
+          assert ai['workspaceResourceId'].lower()==law['id'].lower(), 'App Insights not on rgai-dev-law'
+          assert law.get('retentionInDays',30)<=30
+          # IP masking stays on: no client IPs are stored.
+          assert not ai.get('disableIpMasking', False)
+          print('PASS: existing workspace-based App Insights on the 30-day DEV workspace')
+          PY
+      - name: Cap daily ingestion (keeps DEV inside the free grant)
+        env:
+          CAP: ${{ inputs.daily_cap_gb }}
+        run: |
+          set -euo pipefail
+          az monitor log-analytics workspace update -g "$RG" -n "$WORKSPACE" --quota "$CAP" -o none
+          got="$(az monitor log-analytics workspace show -g "$RG" -n "$WORKSPACE" --query workspaceCapping.dailyQuotaGb -o tsv)"
+          python3 -c "import sys; assert abs(float('$got')-float('$CAP'))<1e-6, '$got'"
+          echo "PASS: daily ingestion cap ${CAP} GB"
+      - name: Wire Y1 to App Insights without printing the connection string
+        run: |
+          set -euo pipefail
+          want="$(az monitor app-insights component show -g "$RG" --app "$INSIGHTS" --query connectionString -o tsv)"
+          test -n "$want"; echo "::add-mask::$want"
+          have="$(az functionapp config appsettings list -g "$RG" -n "$Y1_APP" \
+            --query "[?name=='APPLICATIONINSIGHTS_CONNECTION_STRING'].value | [0]" -o tsv)"
+          if [ -n "$have" ]; then echo "::add-mask::$have"; fi
+          if [ "$have" != "$want" ]; then
+            az functionapp config appsettings set -g "$RG" -n "$Y1_APP" -o none \
+              --settings "APPLICATIONINSIGHTS_CONNECTION_STRING=$want"
+            echo "Y1 telemetry setting updated (app restarts once)"; sleep 60
+          else
+            echo "Y1 already wired to rgai-dev-appinsights"
+          fi
+      - name: Save flow evaluation queries in the workspace (free, idempotent)
+        run: |
+          set -euo pipefail
+          wid="$(az monitor log-analytics workspace show -g "$RG" -n "$WORKSPACE" --query id -o tsv)"
+          for f in ops/observability/queries/*.kql; do
+            name="$(basename "$f" .kql)"
+            python3 - "$f" "$name" > "$RUNNER_TEMP/q.json" <<'PY'
+          import json,sys
+          q=open(sys.argv[1]).read(); n=sys.argv[2]
+          print(json.dumps({"properties":{"category":"RetailGrowthAI flow","displayName":n,"query":q,"version":2}}))
+          PY
+            az rest --method put --url "https://management.azure.com${wid}/savedSearches/${name}?api-version=2020-08-01" \
+              --body @"$RUNNER_TEMP/q.json" -o none
+            echo "saved $name"
+          done
+      - name: Probe with W3C trace context and prove the ids reach Log Analytics
+        run: |
+          set -euo pipefail
+          sid="$(openssl rand -hex 16)"; tid="$(openssl rand -hex 16)"; span="$(openssl rand -hex 8)"
+          base="https://$Y1_APP.azurewebsites.net/api/campaigns"
+          # Browser preflight must allow the propagation headers.
+          curl -sS --max-time 30 -o /dev/null -D "$RUNNER_TEMP/pre.txt" -X OPTIONS "$base" \
+            -H "Origin: $SWA_ORIGIN" -H 'Access-Control-Request-Method: POST' \
+            -H 'Access-Control-Request-Headers: authorization,content-type,traceparent,baggage'
+          head -1 "$RUNNER_TEMP/pre.txt"
+          grep -iE '^access-control-allow-headers:.*(traceparent|\*)' "$RUNNER_TEMP/pre.txt" \
+            || { echo "::error::CORS preflight does not allow traceparent/baggage"; cat "$RUNNER_TEMP/pre.txt" | grep -i '^access-control' || true; exit 4; }
+          code=""
+          for n in 1 2 3 4 5 6; do
+            code="$(curl -sS --max-time 60 -o /dev/null -w '%{http_code}' -X POST "$base" \
+              -H 'Content-Type: application/json' -H "traceparent: 00-$tid-$span-01" \
+              -H "baggage: rgai.session_id=$sid,rgai.thread_id=$tid" -d '{}' || true)"
+            [ "$code" = 401 ] && break; sleep 20
+          done
+          test "$code" = 401
+          az config set extension.use_dynamic_install=yes_without_prompt -o none 2>/dev/null || true
+          cid="$(az monitor log-analytics workspace show -g "$RG" -n "$WORKSPACE" --query customerId -o tsv)"
+          q="AppTraces | where TimeGenerated > ago(30m) | where Message has '$tid' | extend e=parse_json(Message) | project st=tostring(e.stage), s=tostring(e.session_id), t=tostring(e.thread_id), o=tostring(e.otel_trace_id), c=toint(e.status_code), OperationId"
+          for n in $(seq 1 20); do
+            az monitor log-analytics query -w "$cid" --analytics-query "$q" -o json > "$RUNNER_TEMP/hit.json" 2>/dev/null || echo '[]' > "$RUNNER_TEMP/hit.json"
+            if python3 - "$RUNNER_TEMP/hit.json" "$sid" "$tid" <<'PY'
+          import json,sys
+          rows=json.load(open(sys.argv[1])); sid,tid=sys.argv[2],sys.argv[3]
+          ok=[r for r in rows if r.get('s')==sid and r.get('t')==tid and r.get('o')==tid and str(r.get('c'))=='401' and r.get('st')=='brief']
+          if not ok: sys.exit(1)
+          print('PASS: probe event in Log Analytics with session+thread ids; operation id matches thread:', ok[0].get('OperationId')==tid)
+          PY
+            then echo "DEV_OBSERVABILITY=LIVE" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi
+            sleep 30
+          done
+          echo "::error::probe telemetry did not arrive within 10 minutes"; exit 5
+      - name: Clear Azure session
+        if: always()
+        run: az logout || true

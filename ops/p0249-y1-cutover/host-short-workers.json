@@ -15,6 +15,23 @@
     "version": "[4.0.0, 5.0.0)"
   },
   "logging": {
-    "logLevel": {"default": "Warning"}
+    "logLevel": {
+      "default": "Warning",
+      "Host.Results": "Information",
+      "Function": "Information",
+      "Function.recover_stale_jobs": "Warning",
+      "Function.dispatch_pending_posters": "Warning",
+      "Function.dispatch_onboarding_emails": "Warning",
+      "Function.feature2_collect_india_trends": "Warning"
+    },
+    "applicationInsights": {
+      "samplingSettings": {
+        "isEnabled": true,
+        "maxTelemetryItemsPerSecond": 2,
+        "excludedTypes": "Exception"
+      },
+      "enableLiveMetrics": false,
+      "enableDependencyTracking": false
+    }
   }
 }

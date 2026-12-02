@@ -5,14 +5,20 @@ the HTTP adapter's single response path, including invalid JSON responses.
 """
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import logging
 import math
+import os
 import re
 import time
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 _LOGGER = logging.getLogger("retailgrowthai.http")
+# Azure SDK request logging is INFO-level, chatty and carries storage URLs.
+# Only our allowlisted event is exported at INFO; SDK warnings still pass.
+logging.getLogger("azure").setLevel(logging.WARNING)
 _UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 _ROUTES = (
     ("POST", r"/campaigns", "campaign.create"),
@@ -30,7 +36,36 @@ _ROUTES = (
     ("GET", rf"/poster-jobs/{_UUID}/download", "poster.download"),
     ("POST", rf"/poster-drafts/{_UUID}/select", "poster.select"),
     ("GET", r"/creative/templates", "poster.templates"),
+    ("GET", rf"/campaigns/{_UUID}/days/{_UUID}/creative-plan", "plan.read"),
+    ("POST", rf"/campaigns/{_UUID}/feature4-plans", "plan.issue"),
+    ("GET", rf"/feature4-creative-plans/{_UUID}", "plan.review.read"),
+    ("POST", rf"/feature4-creative-plans/{_UUID}/review", "plan.review"),
+    ("POST", rf"/feature4-creative-plans/{_UUID}/revoke", "plan.revoke"),
+    ("POST", rf"/campaigns/{_UUID}/feature4-renders", "reel.f4.create"),
+    ("GET", rf"/feature4-render-jobs/{_UUID}", "reel.f4.status"),
+    ("GET", rf"/feature4-render-jobs/{_UUID}/download", "reel.f4.download"),
+    ("POST", rf"/campaigns/{_UUID}/days/{_UUID}/feature3-designs", "poster.f3.design"),
 )
+# Evaluation stage of the retailer flow: brief -> plan -> poster -> reel -> edit -> download.
+_STAGES = {
+    "campaign.create": "brief", "campaign.read": "brief",
+    "plan.read": "plan", "plan.issue": "plan", "plan.review.read": "plan",
+    "plan.review": "plan", "plan.revoke": "plan",
+    "poster.list": "poster", "poster.draft.create": "poster", "poster.draft.read": "poster",
+    "poster.render.create": "poster", "poster.status": "poster", "poster.select": "poster",
+    "poster.templates": "poster", "poster.f3.design": "poster",
+    "reel.create": "reel", "reel.status": "reel", "reel.f4.create": "reel",
+    "reel.f4.status": "reel",
+    "campaign.day.save": "edit", "poster.draft.save": "edit",
+    "reel.download": "download", "poster.download": "download",
+    "reel.f4.download": "download",
+}
+# OpenTelemetry W3C trace context + baggage. Only random 32-hex identifiers
+# minted by the website are accepted; anything else is dropped, never logged.
+_TRACEPARENT = re.compile(r"00-([0-9a-f]{32})-([0-9a-f]{16})-0[01]")
+_RANDOM_ID = re.compile(r"[0-9a-f]{32}")
+_BAGGAGE_KEYS = {"rgai.session_id": "session_id", "rgai.thread_id": "thread_id"}
+_SHOP_KEY_LABEL = b"rgai-telemetry-shop-key-v1"
 _METHODS = frozenset({"GET", "HEAD", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"})
 _ERRORS = frozenset({
     "INVALID_REQUEST", "UNAUTHORIZED", "FORBIDDEN", "NOT_FOUND",
@@ -57,6 +92,55 @@ def route_name(method, path):
     return "unknown"
 
 
+def otel_context(headers):
+    """Return validated {trace_id, session_id, thread_id} from W3C headers.
+
+    Values are only kept when they are exactly the random lowercase hex ids
+    the website generates, so no free text, email or token can be smuggled
+    into telemetry through these headers.
+    """
+    found = {"otel_trace_id": "", "session_id": "", "thread_id": ""}
+    if headers is None:
+        return found
+    try:
+        parent = headers.get("traceparent") or ""
+        baggage = headers.get("baggage") or ""
+    except Exception:
+        return found
+    if isinstance(parent, str) and len(parent) <= 64:
+        match = _TRACEPARENT.fullmatch(parent.strip())
+        if match and match.group(1) != "0" * 32:
+            found["otel_trace_id"] = match.group(1)
+    if isinstance(baggage, str) and len(baggage) <= 512:
+        for item in baggage.split(",")[:8]:
+            key, _, value = item.partition("=")
+            name = _BAGGAGE_KEYS.get(key.strip())
+            value = value.split(";", 1)[0].strip()
+            if name and _RANDOM_ID.fullmatch(value):
+                found[name] = value
+    return found
+
+
+def shop_key(shop_id, secret=None):
+    """Pseudonymous, stable per-shop key; the shop UUID itself is never logged.
+
+    Keyed with an existing server-only secret, so the key cannot be reversed
+    or recomputed from a shop UUID without that secret.
+    """
+    if secret is None:
+        secret = os.environ.get("RETAIL_SUPABASE_SERVICE_ROLE_KEY") or ""
+    if not secret or not isinstance(shop_id, str):
+        return ""
+    try:
+        canonical = str(UUID(shop_id))
+    except ValueError:
+        return ""
+    if canonical != shop_id.lower():
+        return ""
+    key = hmac.new(secret.encode(), _SHOP_KEY_LABEL, hashlib.sha256).digest()
+    return hmac.new(key, canonical.encode(), hashlib.sha256).hexdigest()[:16]
+
+
 def retry_advice(method, status_code):
     """Describe safe caller behavior, without retrying or weakening a guard.
 
@@ -71,9 +155,10 @@ def retry_advice(method, status_code):
 class RequestDiagnostics:
     """One fresh server correlation ID and one sanitized event per response."""
 
-    def __init__(self, method, path, *, clock=time.monotonic, logger=None):
+    def __init__(self, method, path, *, clock=time.monotonic, logger=None, headers=None):
         self.method = method if isinstance(method, str) and method in _METHODS else "OTHER"
         self.route = route_name(self.method, path)
+        self.context = otel_context(headers)
         self.trace = uuid4().hex
         self.clock = clock
         self.started = self.clock()
@@ -98,12 +183,19 @@ class RequestDiagnostics:
                       else ("OTHER" if status_code >= 400 else ""))
         advice = retry_advice(self.method, status_code)
         event = {
-            "event": "http.request", "schema_version": 1,
+            "event": "http.request", "schema_version": 2,
             "trace": self.trace, "method": self.method, "route": self.route,
             "status_code": status_code, "error_code": error_code,
             "latency_ms": latency, "retry_advice": advice,
             "status": ("ok" if status_code < 400 else
                        "denied" if status_code in (401, 403) else "failed"),
+            "stage": _STAGES.get(self.route, "other"),
+            "otel_trace_id": self.context["otel_trace_id"],
+            "session_id": self.context["session_id"],
+            "thread_id": self.context["thread_id"],
+            # Only from a successful, already-authorized response body.
+            "shop_key": (shop_key(payload.get("shop_id"))
+                         if status_code < 400 and type(payload) is dict else ""),
         }
         self.logger.info(json.dumps(event, separators=(",", ":"), sort_keys=True))
         headers = {
