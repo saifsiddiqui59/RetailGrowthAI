@@ -167,6 +167,23 @@ def step(name, fn, *deps):
     return None
 
 
+def write_report():
+    out = {"session_id": SESSION, "thread_id": THREAD, "steps": STEPS}
+    with open(os.path.join(os.environ.get("RUNNER_TEMP", "/tmp"), "walkthrough.json"), "w") as fh:
+        json.dump(out, fh, indent=1)
+    gh_out = os.environ.get("GITHUB_OUTPUT")
+    if gh_out:
+        with open(gh_out, "a") as fh:
+            fh.write("session_id=%s\nthread_id=%s\n" % (SESSION, THREAD))
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        with open(summary, "a") as fh:
+            fh.write("## DEV pilot walk-through\n\nsession `%s` thread `%s`\n\n| step | result | detail |\n|---|---|---|\n" % (SESSION, THREAD))
+            for s in STEPS:
+                fh.write("| %s | %s | %s |\n" % (s["step"], s["result"], s["detail"].replace("|", "/")))
+    return 0 if all(s["result"] == "PASS" for s in STEPS) else 1
+
+
 def main():
     env = dict(os.environ)
     need(env.get("RGAI_WALKTHROUGH_CONFIRM") == CONFIRM, "CONFIRM_REQUIRED")
@@ -279,6 +296,22 @@ def main():
         need(st == 200, "RERENDER_DAY_SAVE_HTTP_%s %s" % (st, first(out, "error")))
         return {"cid": cid, "did": fixtures.canonical(day["id"]),
                 "note": "caption 2 -> %s" % shot["overlay_text"]}
+
+    download_job = env.get("RGAI_DOWNLOAD_JOB_ID", "").strip()
+    if download_job:
+        # Read-only: re-check the private download of an existing finished
+        # F4 reel (no render, no quota), and that shop B is denied.
+        def reel_download():
+            jid = fixtures.canonical(download_job)
+            st, dl = api("GET", "/feature4-render-jobs/%s/download" % jid, tok)
+            need(st == 200 and first(dl, "url"), "F4_DOWNLOAD_HTTP_%s %s" % (st, first(dl, "error")))
+            mp4 = fetch_bytes(dl["url"])
+            need(mp4[4:8] == b"ftyp", "F4_NOT_MP4")
+            st_b, _ = api("GET", "/feature4-render-jobs/%s/download" % jid, tok_b)
+            need(st_b in (403, 404), "FOREIGN_SHOP_DOWNLOAD_HTTP_%s" % st_b)
+            return {"note": "mp4 %d bytes; shop B got %s" % (len(mp4), st_b)}
+        step("4d reel download (existing job)", reel_download)
+        return write_report()
 
     if rerender:
         need(not reuse, "RERENDER_AND_REUSE_ARE_EXCLUSIVE")
@@ -429,20 +462,7 @@ def main():
         return {"note": "shop B got %s" % st}
     step("8 shop B cannot read shop A campaign", isolation, b)
 
-    out = {"session_id": SESSION, "thread_id": THREAD, "steps": STEPS}
-    with open(os.path.join(os.environ.get("RUNNER_TEMP", "/tmp"), "walkthrough.json"), "w") as fh:
-        json.dump(out, fh, indent=1)
-    gh_out = os.environ.get("GITHUB_OUTPUT")
-    if gh_out:
-        with open(gh_out, "a") as fh:
-            fh.write("session_id=%s\nthread_id=%s\n" % (SESSION, THREAD))
-    summary = os.environ.get("GITHUB_STEP_SUMMARY")
-    if summary:
-        with open(summary, "a") as fh:
-            fh.write("## DEV pilot walk-through\n\nsession `%s` thread `%s`\n\n| step | result | detail |\n|---|---|---|\n" % (SESSION, THREAD))
-            for s in STEPS:
-                fh.write("| %s | %s | %s |\n" % (s["step"], s["result"], s["detail"].replace("|", "/")))
-    return 0 if all(s["result"] == "PASS" for s in STEPS) else 1
+    return write_report()
 
 
 if __name__ == "__main__":
