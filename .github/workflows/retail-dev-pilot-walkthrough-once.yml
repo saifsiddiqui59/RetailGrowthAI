@@ -134,6 +134,7 @@ jobs:
               "AppExceptions | where TimeGenerated > ago(3h) | project TimeGenerated, AppRoleName, OperationName, ExceptionType, m=substring(OuterMessage,0,300), inner=substring(replace_string(InnermostMessage, '\n', ' / '),0,900) | order by TimeGenerated desc | take 20" \
               "AppTraces | where TimeGenerated > ago(3h) | where AppRoleName !startswith 'rgai-dev-y1' | where SeverityLevel >= 2 or Message has_any ('Traceback','Error','FAILED','failed','HyperFrames') | project TimeGenerated, AppRoleName, m=substring(replace_string(Message, '\n', ' / '),0,900) | order by TimeGenerated desc | take 40" \
               "AppTraces | where TimeGenerated > ago(3h) | summarize n=count(), errors=countif(SeverityLevel >= 3) by AppRoleName" \
+              "AppTraces | where TimeGenerated > ago(3h) | where Message has 'feature4_cpu_render_message' | project TimeGenerated, AppRoleName, AppRoleInstance, m=substring(Message,0,300) | order by TimeGenerated desc | take 20" \
               "ContainerAppConsoleLogs_CL | where TimeGenerated > ago(3h) | where ContainerAppName_s has 'f4-cpu-worker' | where Log_s has_any ('Traceback','Error','error','FAILED','failed','HyperFrames') | project TimeGenerated, m=substring(Log_s,0,700) | order by TimeGenerated desc | take 60"; do
               echo; echo "\`\`\`"; echo "$q" | cut -c1-60
               az monitor log-analytics query -w "$cid" --analytics-query "$q" -o tsv 2>/dev/null \
@@ -141,6 +142,17 @@ jobs:
                 | cut -c1-1500 | head -60 || true
               echo "\`\`\`"
             done
+            # Which hosts could consume the F4 render queue? Names, state and
+            # the worker switch only; no setting values beyond that flag.
+            echo; echo "### Apps that may consume retail-feature4-cpu-render"; echo "\`\`\`"
+            for app in $(az functionapp list -g "$RG" --query "[].name" -o tsv 2>/dev/null); do
+              st="$(az functionapp show -g "$RG" -n "$app" --query state -o tsv 2>/dev/null)"
+              flag="$(az functionapp config appsettings list -g "$RG" -n "$app" --query "[?name=='RETAIL_FEATURE4_CPU_WORKER_ENABLED'].value | [0]" -o tsv 2>/dev/null)"
+              fns="$(az functionapp function list -g "$RG" -n "$app" --query "[].name" -o tsv 2>/dev/null | grep -c feature4_cpu_render || true)"
+              echo "functionapp $app state=$st F4_WORKER_FLAG=${flag:-unset} f4_render_functions=$fns"
+            done
+            az containerapp list -g "$RG" --query "[].{n:name,min:properties.template.scale.minReplicas,max:properties.template.scale.maxReplicas,img:properties.template.containers[0].image}" -o tsv 2>/dev/null | cut -c1-220
+            echo "\`\`\`"
             echo; echo "### Live worker console tail (if a replica is up)"; echo "\`\`\`"
             az containerapp logs show -g "$RG" -n rgai-dev-f4-cpu-worker --type console --tail 300 --format text 2>&1 \
               | grep -iE "traceback|error|fail|hyperframes|feature4|rgai.f4" | tail -60 | cut -c1-900
