@@ -236,7 +236,7 @@ class StaysStopOnly(unittest.TestCase):
     def test_any_gpu_run_workflow_has_always_teardown(self):
         for wf in sorted((ROOT / ".github/workflows").glob("*.y*ml")):
             text = wf.read_text(encoding="utf-8")
-            if re.search(r"gpu_run_guard\.py\"?\s+run\b|feature3_flux_gpu|feature5.*gpu.*start", text):
+            if re.search(r"gpu_run_guard\.py\"?\s+run\b|feature3_flux_gpu\.py\"?\s+start|gpu_dev_session_run|feature5.*gpu.*start", text):
                 with self.subTest(workflow=wf.name):
                     self.assertIn("if: always()", text)
                     self.assertIn("retail-dev-gpu-watchdog.yml", text)

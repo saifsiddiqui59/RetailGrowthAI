@@ -1,8 +1,12 @@
 """Repository-wide guard: nothing merged to main can start a paid GPU.
 
 The owner keeps F3 (poster studio) and F5 (motion video) GPU OFF until they
-explicitly approve it. The only allowed start path is the manual, operator-run
-scripts/ops/feature3_flux_gpu.py with all gates. This test fails CI if a
+explicitly approve it. Allowed start paths: the manual, operator-run
+scripts/ops/feature3_flux_gpu.py with all gates, and the owner-approved
+(2026-12-02) one-session workflow retail-dev-gpu-session-once.yml, which is
+manual dispatch only, needs a confirmation phrase, runs inside the
+gpu_run_guard.py teardown wrapper and always calls the watchdog teardown
+(see tests/infra/test_gpu_dev_session.py). This test fails CI if any other
 workflow, template or default flag would start or allocate a GPU by itself.
 Offline file reads only: no Azure, GitHub or provider calls.
 """
@@ -39,6 +43,11 @@ class GpuStaysOff(unittest.TestCase):
                 if GPU_PROFILE.search(line):
                     with self.subTest(workflow=wf.name, line=line.strip()[:80]):
                         self.assertNotRegex(line, r"\b(create|add|set|update|deploy|start)\b")
+
+    def test_only_the_approved_session_workflow_drives_the_gpu_session_script(self):
+        users = [wf.name for wf in WORKFLOWS
+                 if "gpu_dev_session_run.py" in wf.read_text(encoding="utf-8")]
+        self.assertEqual(users, ["retail-dev-gpu-session-once.yml"])
 
     def test_templates_declare_no_gpu_profile_or_vm(self):
         templates = [p for p in (ROOT / "infra").rglob("*")

@@ -67,6 +67,8 @@ shop,job,asset=[str(uuid4()) for _ in range(3)]
 graphs=[build_comfy_flux_graph(InferenceJob(shop,job,"text_to_image",prompt="Synthetic product")),
         build_comfy_flux_graph(InferenceJob(shop,job,"image_edit",(asset,),prompt="Synthetic edit"),edit=True),
         build_comfy_garment_preview_graph(InferenceJob(shop,job,"virtual_try_on",(asset,str(uuid4())),category="tops"))]
+from feature5_motion.infra.feature35_comfy_api_graphs import wan22_ti2v_5b_t4_preview
+graphs.append(wan22_ti2v_5b_t4_preview(prompt="Synthetic motion",seed=1,approved_input_file="start.png")["prompt"])
 with tempfile.TemporaryDirectory() as td:
     paths=[Path(td)/name for name in ("input","output","temp","user")]
     for p in paths:p.mkdir()
@@ -95,7 +97,7 @@ with tempfile.TemporaryDirectory() as td:
         proc.terminate()
         try:proc.wait(timeout=10)
         except subprocess.TimeoutExpired:proc.kill();proc.wait(timeout=10)
-print("CUDA-target image built; real CPU ComfyUI native node contracts passed; no GPU inference")
+print("CUDA-target image built; real CPU ComfyUI native node contracts (FLUX + Wan T4 preview) passed; no GPU inference")
 '
 receipt="${RUNNER_TEMP:-$work}/feature3-comfyui-build-receipt"
 mkdir -p "$receipt"

@@ -1,0 +1,208 @@
+name: RetailGrowthAI DEV one GPU session (F3 posters + F5 motion, then deallocate)
+
+# Owner approval 2026-12-02 21:02 UTC ("Go for gpu"): ONE complete GPU pass
+# on DEV test shop A, inside the $10/month DEV budget. Manual dispatch only,
+# with an exact confirmation phrase. The whole session runs inside
+# scripts/ops/gpu_run_guard.py run (hard limit, teardown in finally), and the
+# release-gpu job below calls the watchdog in teardown mode with
+# `if: always()`, so the GPU is stopped even if the runner dies.
+# Outputs are encrypted to the operator's public key before they become a
+# workflow artifact (this repository is public). See docs/gpu/GPU_DEV_SESSION.md.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Type YES-RGAI-DEV-ONE-GPU-SESSION"
+        required: true
+        type: string
+      image:
+        description: "ghcr.io/saifsiddiqui59/retailgrowthai-feature3-comfyui@sha256:..."
+        required: true
+        type: string
+      recipient_pubkey_b64:
+        description: "Base64 of an RSA public key PEM; outputs are encrypted to it"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: retailgrowth-dev-gpu-session
+  cancel-in-progress: false
+
+jobs:
+  gpu-session:
+    name: One guarded GPU session (F3 then F5)
+    if: github.repository == 'saifsiddiqui59/RetailGrowthAI' && github.ref == 'refs/heads/main' && inputs.confirm == 'YES-RGAI-DEV-ONE-GPU-SESSION'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: dev
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      SHOP_A: 88ae93a2-96b8-5165-afda-cd05cfe52add
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Validate inputs
+        env:
+          IMAGE: ${{ inputs.image }}
+          PUBKEY: ${{ inputs.recipient_pubkey_b64 }}
+        run: |
+          set -euo pipefail
+          [[ "$IMAGE" =~ ^ghcr\.io/saifsiddiqui59/retailgrowthai-feature3-comfyui@sha256:[0-9a-f]{64}$ ]]
+          echo "$PUBKEY" | base64 -d > "$RUNNER_TEMP/recipient.pem"
+          openssl pkey -pubin -in "$RUNNER_TEMP/recipient.pem" -noout
+
+      - name: Read the current official serverless T4 price (public price list)
+        run: |
+          set -euo pipefail
+          curl -fsS "https://prices.azure.com/api/retail/prices?currencyCode=USD&\$filter=serviceName%20eq%20'Azure%20Container%20Apps'%20and%20armRegionName%20eq%20'eastus'" \
+            -o "$RUNNER_TEMP/prices.json"
+          python3 - "$RUNNER_TEMP/prices.json" >> "$GITHUB_ENV" <<'PY'
+          import json, sys
+          from decimal import Decimal
+          sys.path.insert(0, ".")
+          from feature5_motion.azure_pricing import extract_rates
+          snap = json.load(open(sys.argv[1]))
+          try:
+              r = extract_rates(snap, region="eastus", gpu="T4")
+          except Exception as exc:
+              for row in snap.get("Items", []):
+                  if "GPU" in row.get("meterName", "") or "Active" in row.get("meterName", ""):
+                      print(row["meterName"], row["unitOfMeasure"], row["retailPrice"], file=sys.stderr)
+              raise SystemExit("PRICE_NOT_VERIFIED: " + str(exc))
+          rate = r.gpu_per_second_usd + 8 * r.cpu_per_second_usd + 56 * r.gib_per_second_usd
+          print("T4 all-in USD/s:", rate, "| worst case 900 s:", rate * 900, file=sys.stderr)
+          print("GPU_RATE=" + str(rate))
+          PY
+
+      - name: Authenticate existing Azure DEV OIDC credentials
+        uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Run F3 then F5 inside the always-teardown wrapper
+        env:
+          SUB: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          IMAGE: ${{ inputs.image }}
+          RGAI_GHCR_TOKEN: ${{ secrets.RGAI_GHCR_TOKEN }}
+        run: |
+          set -euo pipefail
+          test "$(az account show --query id -o tsv)" = "$SUB"
+          az extension add --name containerapp --upgrade --only-show-errors -y >/dev/null
+          session="$(python3 -c 'import uuid; print(uuid.uuid4())')"
+          echo "SESSION_ID=$session" >> "$GITHUB_ENV"
+          set +e
+          python3 scripts/ops/gpu_run_guard.py run --subscription "$SUB" --limit-minutes 45 -- \
+            python3 scripts/ops/gpu_dev_session_run.py --subscription "$SUB" --image "$IMAGE" \
+              --session "$session" --shop "$SHOP_A" --rate-usd-per-second "$GPU_RATE" \
+              --out "$RUNNER_TEMP/out"
+          code=$?
+          set -e
+          echo "SESSION_EXIT=$code" >> "$GITHUB_ENV"
+          exit 0
+
+      - name: Encode the motion clip and summarize quality (CPU, after GPU release)
+        if: always()
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/out/${SESSION_ID:-none}"
+          mkdir -p "$out"
+          cp "$RUNNER_TEMP/out/session.json" "$out/" 2>/dev/null || true
+          if ls "$out"/f5-frames/frame_*.png >/dev/null 2>&1; then
+            sudo apt-get install -y -qq ffmpeg >/dev/null
+            ffmpeg -loglevel error -framerate 24 -i "$out/f5-frames/frame_%03d.png" \
+              -c:v libx264 -pix_fmt yuv420p -crf 18 "$out/f5-motion.mp4"
+          fi
+          python3 - "$out" >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          import json, sys
+          from pathlib import Path
+          out = Path(sys.argv[1])
+          print("### DEV GPU session")
+          s = out / "session.json"
+          if s.exists():
+              d = json.loads(s.read_text())
+              for e in d.get("executions", []):
+                  print(f"- {e['mode']}: {e['status']}, ~{e['estimated_usd']} USD")
+              print(f"- estimated total: {d.get('estimated_total_usd')} USD")
+          for mode in ("f3", "f5"):
+              r = out / f"{mode}-receipt.json"
+              if r.exists():
+                  d = json.loads(r.read_text())
+                  print(f"- {mode} ok={d.get('ok')} steps={d.get('steps')} error={str(d.get('error'))[:200]}")
+          PY
+          echo "OUT_DIR=$out" >> "$GITHUB_ENV"
+
+      - name: Encrypt outputs to the operator key (repository is public)
+        if: always()
+        run: |
+          set -euo pipefail
+          tar -C "$(dirname "$OUT_DIR")" -czf "$RUNNER_TEMP/out.tgz" "$(basename "$OUT_DIR")"
+          openssl rand -out "$RUNNER_TEMP/k.bin" 32
+          openssl enc -aes-256-cbc -pbkdf2 -salt -in "$RUNNER_TEMP/out.tgz" -out "$RUNNER_TEMP/outputs.tgz.enc" -pass "file:$RUNNER_TEMP/k.bin"
+          openssl pkeyutl -encrypt -pubin -inkey "$RUNNER_TEMP/recipient.pem" \
+            -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 \
+            -in "$RUNNER_TEMP/k.bin" -out "$RUNNER_TEMP/outputs.key.enc"
+          rm -f "$RUNNER_TEMP/k.bin" "$RUNNER_TEMP/out.tgz"
+          mkdir -p "$RUNNER_TEMP/enc" && mv "$RUNNER_TEMP"/outputs.* "$RUNNER_TEMP/enc/"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gpu-session-encrypted
+          path: ${{ runner.temp }}/enc/
+          retention-days: 7
+
+      - name: Fail the job if the session failed
+        if: always()
+        run: test "${SESSION_EXIT:-1}" = 0
+
+  release-gpu:
+    name: Always stop and deallocate GPU
+    needs: gpu-session
+    if: always()
+    uses: ./.github/workflows/retail-dev-gpu-watchdog.yml
+    with:
+      mode: teardown
+    secrets: inherit
+
+  verify-nothing-billing:
+    name: Read back that no GPU is running
+    needs: release-gpu
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: dev
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/ops/gpu_run_guard.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Dry-run sweep must find nothing GPU still running
+        env:
+          SUB: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+        run: |
+          set -euo pipefail
+          az extension add --name containerapp --upgrade --only-show-errors -y >/dev/null
+          python3 scripts/ops/gpu_run_guard.py teardown --subscription "$SUB" | tee "$RUNNER_TEMP/v.json"
+          for j in rgai-dev-f3-flux-t4 rgai-dev-f5-wan-t4; do
+            az containerapp job execution list -g rg-retailgrowth-dev -n "$j" \
+              --query "[].{name:name,status:properties.status,start:properties.startTime,end:properties.endTime}" -o table 2>/dev/null || true
+          done
+          python3 -c "import json,sys; r=json.load(open(sys.argv[1])); assert r['found']==0, r; print('VERIFIED: no GPU execution, app, node or VM is running; GPU compute billing is zero')" "$RUNNER_TEMP/v.json"

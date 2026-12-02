@@ -1,0 +1,329 @@
+"""One DEV GPU session execution on a serverless T4 (owner-approved 2026-12-02).
+
+Runs inside the reviewed ComfyUI image as the command of ONE manual Container
+Apps job execution. Two modes, each its own job and execution:
+
+* ``f3``: Feature 3 AI posters on FLUX.2 Klein 4B (shared read-only model
+  mount). Produces a product poster, a synthetic adult model and a FLUX
+  garment preview (the repo's only "virtual try-on": image editing, not a
+  specialist try-on model).
+* ``f5``: Feature 5 motion video on Wan 2.2 TI2V 5B, a short T4 preview clip
+  animated from the F3 poster.
+
+ComfyUI runs on loopback only, with no custom nodes and offline flags. All
+outputs plus a receipt and the ComfyUI log are uploaded to ONE private blob
+container through a short-lived SAS given as a job secret (env RGAI_OUT_SAS).
+The upload happens in ``finally`` so a failed run still leaves its log. No
+database, tenant credential or provider key is present in this process.
+"""
+from __future__ import annotations
+
+import json
+import os
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import traceback
+from hashlib import sha256
+from pathlib import Path
+from urllib.parse import quote, urlsplit
+from urllib.request import Request, ProxyHandler, build_opener
+from uuid import UUID, uuid4
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parent))
+
+MOUNT = "/mnt/retailgrowth-models"
+COMFY_ROOT = "/opt/ComfyUI"
+STARTUP_SECONDS = 300
+PROMPT_SECONDS = 420
+
+F3_POSTER = ("Premium festive retail poster photograph: a folded emerald green silk kurta "
+             "with fine gold embroidery on a warm marble table, soft studio light, marigold "
+             "petals, shallow depth of field, clean empty space at the top for a headline, "
+             "high-end boutique catalog style")
+F3_MODEL = ("Full body studio photo of a smiling adult woman, about 30 years old, standing "
+            "straight facing the camera, plain light grey background, wearing a plain white "
+            "t-shirt and jeans, natural soft light")
+F3_GARMENT = ("Flat lay product photo of a single emerald green silk kurta with gold "
+              "embroidery on the neckline, laid flat on a plain white background, catalog style")
+F5_PROMPT = ("Slow cinematic push-in on the emerald silk kurta on the marble table, gentle "
+             "light shimmer on the gold embroidery, a few marigold petals drifting down, "
+             "steady camera, premium retail advert")
+
+
+class SessionError(RuntimeError):
+    pass
+
+
+def _uuid(value, name):
+    try:
+        if str(UUID(value)) != value:
+            raise ValueError
+    except (TypeError, ValueError, AttributeError) as exc:
+        raise SessionError(name + " must be a canonical UUID") from exc
+    return value
+
+
+class Uploader:
+    """PUT block blobs into one container SAS. Never logs the SAS."""
+
+    def __init__(self, sas_url, prefix):
+        parts = urlsplit(sas_url or "")
+        if parts.scheme != "https" or not parts.netloc.endswith(".blob.core.windows.net") or not parts.query:
+            raise SessionError("Private output container SAS missing")
+        self.base = parts.scheme + "://" + parts.netloc + parts.path.rstrip("/")
+        self.query = parts.query
+        self.prefix = prefix
+        self.opener = build_opener()
+
+    def url(self, name):
+        return self.base + "/" + quote(self.prefix + "/" + name) + "?" + self.query
+
+    def put(self, name, data, content_type):
+        req = Request(self.url(name), data=data, method="PUT", headers={
+            "x-ms-blob-type": "BlockBlob", "Content-Type": content_type,
+            "x-ms-version": "2021-08-06"})
+        with self.opener.open(req, timeout=120) as response:
+            if response.status not in (200, 201):
+                raise SessionError("Blob upload failed")
+
+    def get(self, name, limit=40 * 1024 * 1024):
+        req = Request(self.url(name), headers={"x-ms-version": "2021-08-06"})
+        with self.opener.open(req, timeout=120) as response:
+            data = response.read(limit + 1)
+        if len(data) > limit:
+            raise SessionError("Input too large")
+        return data
+
+
+def _comfy(port, route, body=None, timeout=10):
+    data = None if body is None else json.dumps(body).encode()
+    req = Request("http://127.0.0.1:%d%s" % (port, route), data=data,
+                  headers={"Content-Type": "application/json"})
+    with build_opener(ProxyHandler({})).open(req, timeout=timeout) as response:
+        return json.loads(response.read(8 * 1024 * 1024).decode("utf-8"))
+
+
+class Comfy:
+    """One private loopback ComfyUI process serving several fixed graphs."""
+
+    def __init__(self, folder, feature, log_path):
+        self.folder = folder
+        for name in ("input", "output", "temp", "user", "home"):
+            (folder / name).mkdir(mode=0o700, exist_ok=True)
+        config = folder / "models.yaml"
+        config.write_text("retailgrowth_%s:\n  base_path: %s/%s\n  is_default: true\n"
+                          "  diffusion_models: diffusion_models\n  text_encoders: text_encoders\n"
+                          "  vae: vae\n" % (feature, MOUNT, feature), encoding="utf-8")
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            self.port = sock.getsockname()[1]
+        env = {k: v for k, v in os.environ.items() if k in (
+            "PATH", "LD_LIBRARY_PATH", "CUDA_VISIBLE_DEVICES", "NVIDIA_VISIBLE_DEVICES",
+            "NVIDIA_DRIVER_CAPABILITIES", "LANG", "LC_ALL")}
+        env.update(HOME=str(folder / "home"), HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1",
+                   PYTHONNOUSERSITE="1", PYTHONDONTWRITEBYTECODE="1")
+        self.log = open(log_path, "ab")
+        self.process = subprocess.Popen(
+            [sys.executable, COMFY_ROOT + "/main.py", "--listen", "127.0.0.1", "--port", str(self.port),
+             "--disable-auto-launch", "--disable-all-custom-nodes", "--offline",
+             "--extra-model-paths-config", str(config),
+             "--input-directory", str(folder / "input"), "--output-directory", str(folder / "output"),
+             "--temp-directory", str(folder / "temp"), "--user-directory", str(folder / "user")],
+            cwd=COMFY_ROOT, env=env, stdin=subprocess.DEVNULL, stdout=self.log,
+            stderr=subprocess.STDOUT, start_new_session=True)
+        deadline = time.monotonic() + STARTUP_SECONDS
+        while True:
+            if self.process.poll() is not None or time.monotonic() > deadline:
+                raise SessionError("ComfyUI did not start")
+            try:
+                stats = _comfy(self.port, "/system_stats", timeout=5)
+                break
+            except OSError:
+                time.sleep(1)
+        devices = [d for d in stats.get("devices", []) if isinstance(d, dict)]
+        if not any(d.get("type") == "cuda" for d in devices):
+            raise SessionError("ComfyUI reported no CUDA device")
+        self.devices = [{k: d.get(k) for k in ("name", "type", "vram_total")} for d in devices]
+
+    def run(self, graph, output_node):
+        ack = _comfy(self.port, "/prompt", {"prompt": graph, "client_id": str(uuid4())}, timeout=30)
+        prompt_id = ack.get("prompt_id")
+        if not isinstance(prompt_id, str) or ack.get("node_errors"):
+            raise SessionError("ComfyUI refused the graph: " + json.dumps(ack.get("node_errors"))[:800])
+        t0 = time.monotonic()
+        while True:
+            if self.process.poll() is not None:
+                raise SessionError("ComfyUI exited during inference")
+            if time.monotonic() - t0 > PROMPT_SECONDS:
+                raise SessionError("ComfyUI prompt exceeded %ss" % PROMPT_SECONDS)
+            history = _comfy(self.port, "/history/" + prompt_id, timeout=30)
+            if history:
+                break
+            time.sleep(1)
+        record = history[prompt_id]
+        status = record.get("status") or {}
+        if status.get("status_str") != "success":
+            raise SessionError("ComfyUI run failed: " + json.dumps(status.get("messages"))[-1500:])
+        images = (record.get("outputs", {}).get(output_node) or {}).get("images") or []
+        files = []
+        for item in images:
+            name = item.get("filename", "")
+            if item.get("type") != "output" or item.get("subfolder") or "/" in name or ".." in name:
+                raise SessionError("Untrusted ComfyUI output path")
+            files.append(self.folder / "output" / name)
+        if not files:
+            raise SessionError("ComfyUI produced no output")
+        return files, round(time.monotonic() - t0, 2)
+
+    def close(self):
+        try:
+            os.killpg(self.process.pid, signal.SIGTERM)
+            self.process.wait(timeout=15)
+        except (ProcessLookupError, subprocess.TimeoutExpired):
+            try:
+                os.killpg(self.process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        self.log.close()
+
+
+def _gpu_info():
+    try:
+        out = subprocess.run(["nvidia-smi", "--query-gpu=name,memory.total,driver_version",
+                              "--format=csv,noheader"], capture_output=True, text=True, timeout=20)
+        return out.stdout.strip()[:200] or None
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def _image_quality(path):
+    """Cheap, honest signals only: size, sharpness, brightness, contrast."""
+    from PIL import Image, ImageFilter, ImageStat
+    with Image.open(path) as im:
+        rgb = im.convert("RGB")
+        gray = rgb.convert("L")
+        edges = gray.filter(ImageFilter.FIND_EDGES)
+        stat, estat = ImageStat.Stat(gray), ImageStat.Stat(edges)
+        return {"width": rgb.width, "height": rgb.height,
+                "mean_brightness": round(stat.mean[0], 1), "contrast_stddev": round(stat.stddev[0], 1),
+                "edge_sharpness": round(estat.mean[0], 2),
+                "blank_or_flat": stat.stddev[0] < 8}
+
+
+def run_f3(comfy, job_seed, shop_id, up, receipt):
+    from ai_providers_v2 import InferenceJob
+    from gpu_worker_v2 import build_comfy_flux_graph, build_comfy_garment_preview_graph
+    from PIL import Image
+
+    def flux(name, capability, prompt, size, assets=(), category=None):
+        job = InferenceJob(shop_id=shop_id, job_id=str(uuid4()), capability=capability,
+                           source_asset_ids=tuple(assets), prompt=prompt, category=category)
+        if capability == "virtual_try_on":
+            graph = build_comfy_garment_preview_graph(job, width=size, height=size)
+        else:
+            graph = build_comfy_flux_graph(job, width=size, height=size)
+        graph["6"]["inputs"]["noise_seed"] = job_seed
+        files, seconds = comfy.run(graph, "13")
+        data = files[0].read_bytes()
+        up.put(name + ".png", data, "image/png")
+        receipt["outputs"][name] = {"capability": capability, "seconds": seconds,
+                                    "sha256": sha256(data).hexdigest(), "bytes": len(data),
+                                    "quality": _image_quality(files[0])}
+        return files[0]
+
+    poster = flux("f3-poster", "text_to_image", F3_POSTER, 1024)
+    receipt["steps"].append("f3-poster")
+    model = flux("f3-model", "human_model", F3_MODEL, 768)
+    receipt["steps"].append("f3-model")
+    garment = flux("f3-garment", "text_to_image", F3_GARMENT, 768)
+    receipt["steps"].append("f3-garment")
+    for src, dst in ((model, "reference.png"), (garment, "garment.png")):
+        with Image.open(src) as im:
+            im.convert("RGB").save(comfy.folder / "input" / dst, "PNG")
+    flux("f3-tryon-preview", "virtual_try_on", "garment preview", 768,
+         assets=(str(uuid4()), str(uuid4())), category="tops")
+    receipt["steps"].append("f3-tryon-preview")
+    _ = poster
+
+
+def run_f5(comfy, job_seed, up, receipt):
+    from feature5_motion.infra.feature35_comfy_api_graphs import wan22_ti2v_5b_t4_preview, T4_PREVIEW
+    from PIL import Image
+    source = up.get("f3-poster.png")
+    (comfy.folder / "input" / "start.png").write_bytes(source)
+    with Image.open(comfy.folder / "input" / "start.png") as im:
+        im.verify()
+    graph = wan22_ti2v_5b_t4_preview(prompt=F5_PROMPT, seed=job_seed, approved_input_file="start.png")["prompt"]
+    files, seconds = comfy.run(graph, "11")
+    files = sorted(files)
+    if len(files) != T4_PREVIEW["frames"]:
+        raise SessionError("Unexpected frame count %d" % len(files))
+    frames = []
+    for i, path in enumerate(files):
+        data = path.read_bytes()
+        up.put("f5-frames/frame_%03d.png" % i, data, "image/png")
+        frames.append(sha256(data).hexdigest())
+    qualities = [_image_quality(files[i]) for i in (0, len(files) // 2, len(files) - 1)]
+    receipt["outputs"]["f5-motion"] = {"seconds": seconds, "frames": len(files),
+                                       "fps": T4_PREVIEW["fps"], "width": T4_PREVIEW["width"],
+                                       "height": T4_PREVIEW["height"], "frame_sha256": frames,
+                                       "quality_first_mid_last": qualities}
+    receipt["steps"].append("f5-motion")
+
+
+def main():
+    mode = os.environ.get("RGAI_SESSION_MODE")
+    if mode not in ("f3", "f5"):
+        raise SystemExit("RGAI_SESSION_MODE must be f3 or f5")
+    session = _uuid(os.environ.get("RGAI_SESSION_ID"), "RGAI_SESSION_ID")
+    shop = _uuid(os.environ.get("RGAI_SHOP_ID"), "RGAI_SHOP_ID")
+    up = Uploader(os.environ.get("RGAI_OUT_SAS"), session)
+    os.environ.pop("RGAI_OUT_SAS", None)
+    seed = int(session.replace("-", ""), 16) % (2 ** 31)
+    receipt = {"schema": "retailgrowth.dev.gpu-session-execution.v1", "mode": mode,
+               "session_id": session, "shop_id": shop, "started_unix": int(time.time()),
+               "gpu": _gpu_info(), "steps": [], "outputs": {}, "ok": False,
+               "human_reviewed": False, "commercial_publishing_allowed": False}
+    t0 = time.monotonic()
+    with tempfile.TemporaryDirectory(prefix="rgai-gpu-") as temp:
+        folder = Path(temp)
+        log = folder / "comfyui.log"
+        comfy = None
+        try:
+            from feature5_motion.shared_model_mount import check_mounted_files
+            check_mounted_files(MOUNT)
+            receipt["model_mount_sizes_verified"] = True
+            feature = "feature3" if mode == "f3" else "feature5"
+            boot = time.monotonic()
+            comfy = Comfy(folder, feature, log)
+            receipt["comfy_startup_seconds"] = round(time.monotonic() - boot, 2)
+            receipt["comfy_devices"] = comfy.devices
+            if mode == "f3":
+                run_f3(comfy, seed, shop, up, receipt)
+            else:
+                run_f5(comfy, seed, up, receipt)
+            receipt["ok"] = True
+        except BaseException as exc:  # noqa: BLE001 - always record why
+            receipt["error"] = (type(exc).__name__ + ": " + str(exc))[:2000]
+            receipt["traceback"] = traceback.format_exc()[-4000:]
+        finally:
+            if comfy is not None:
+                comfy.close()
+            receipt["execution_seconds"] = round(time.monotonic() - t0, 2)
+            try:
+                if log.exists():
+                    up.put(mode + "-comfyui.log", log.read_bytes()[-2 * 1024 * 1024:], "text/plain")
+            finally:
+                up.put(mode + "-receipt.json", json.dumps(receipt, indent=2).encode(), "application/json")
+    print(json.dumps({k: receipt[k] for k in ("mode", "ok", "steps", "execution_seconds")}))
+    return 0 if receipt["ok"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
