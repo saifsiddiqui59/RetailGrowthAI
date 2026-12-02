@@ -1,0 +1,10 @@
+.rg-guided-steps { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; padding: 0; margin: 16px 0; }
+.rg-guided-steps button { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--rg-border, #d8dbe2); background: transparent; color: inherit; border-radius: 999px; padding: 6px 12px; cursor: pointer; font: inherit; }
+.rg-guided-steps button span { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--rg-muted, #eef0f4); font-size: 12px; }
+.rg-guided-steps .is-current button { border-color: currentColor; font-weight: 600; }
+.rg-guided-steps .is-done button span { background: #1f8a4c; color: #fff; }
+.rg-guided-card { margin-bottom: 16px; }
+.rg-guided-cost { margin: 12px 0; padding: 10px 12px; border-radius: 8px; background: var(--rg-muted, #eef0f4); }
+.rg-guided-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.rg-guided-soon { display: flex; align-items: center; gap: 8px; }
+[data-rg-theme="dark"] .rg-guided-cost, [data-rg-theme="dark"] .rg-guided-steps button span { background: rgba(255,255,255,.08); }

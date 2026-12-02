@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Button } from '../../components/ui/button.jsx'
 import { Card } from '../../components/ui/card.jsx'
 import ActionCreditEstimate from '../subscription/ActionCreditEstimate.jsx'
+import { renderFailureMessage } from '../guided/guided-flow-model.mjs'
 import { createVideoTransport } from './video-transport.mjs'
 import { findFeature4CpuRenderJob } from './feature4-cpu-job-recovery.mjs'
 
@@ -215,7 +216,8 @@ export default function CreativePlanReview({ client, user, shopId, role }) {
         }
         setCpuJob({ ...verified, planId: currentPlan })
         if (verified.status === 'FAILED') {
-          setCpuError('Video rendering failed; check the private job status.')
+          const failure = renderFailureMessage(verified.error_code, 'cpu')
+          setCpuError(failure.title + '. ' + failure.detail + ' ' + failure.retry)
           return
         }
       } catch {
