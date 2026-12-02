@@ -124,7 +124,7 @@ def main():
     print(json.dumps(plan,sort_keys=True),flush=True)
     if mode=="apply": gate(e,plan["release_sha256"])
     env=pg_environment(e.get("RETAIL_SUPABASE_DB_URL",""))
-    ro=dict(env,PGOPTIONS="-c default_transaction_read_only=on -c statement_timeout=15000")
+    ro=dict(env,PGOPTIONS=(env.get("PGOPTIONS","")+" -c default_transaction_read_only=on -c statement_timeout=15000").strip())
     rows=history_rows(query(ro,HISTORY_SQL))
     required={p.name.split("_",1)[0] for p in (ROOT/"supabase/migrations").glob("*.sql")}
     if not required<={r.split("|")[0] for r in rows}: raise ValueError("Missing canonical migrations")

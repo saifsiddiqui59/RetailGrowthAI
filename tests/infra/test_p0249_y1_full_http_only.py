@@ -31,7 +31,7 @@ class Y1FullHttpOnlySourceTests(unittest.TestCase):
         self.assertEqual(set(after), MODULE.HTTP | {"p0249_health"})
         self.assertEqual(set(after.values()), {"route"})
         self.assertEqual(len(MODULE.WORKERS), 9)
-        self.assertEqual(len(MODULE.HTTP), 37)
+        self.assertEqual(len(MODULE.HTTP), 41)
         self.assertIn(b'json.dumps({"status":"ok","canary":"classic-y1-v1-p0249"})', prepared)
         self.assertNotIn(b"@app.queue_trigger", prepared)
         self.assertNotIn(b"@app.timer_trigger", prepared)

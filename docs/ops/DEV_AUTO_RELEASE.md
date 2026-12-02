@@ -7,7 +7,7 @@ After **RetailGrowthAI Part 1 CI** passes on a push to `main`, the workflow:
 
 1. Checks the commit is still the tip of `main` and its four mandatory CI jobs are green.
 2. Reads the DEV migration ledger **read-only** and finds which bundles are still missing,
-   in version order: Feature 3 `20261130120000` → Feature 7 `20261130150000` → credit `20261130160000` → Feature 4 poster sources `20261201120000` (`retail-dev-f4-poster-sources-release.yml`) → Feature 7 final-output registry `20261201130000` (`retail-dev-f7-final-output-release.yml`).
+   in version order: Feature 3 `20261130120000` → Feature 7 `20261130150000` → credit `20261130160000` → Feature 4 poster sources `20261201120000` (`retail-dev-f4-poster-sources-release.yml`) → Feature 7 final-output registry `20261201130000` (`retail-dev-f7-final-output-release.yml`) → Feature 6 social tables `20261201150000` (`retail-dev-f6-social-release.yml`).
 3. If nothing is missing it stops (about a minute, no backup, no database change).
 4. Otherwise, for the next missing bundle it makes a fresh private logical backup
    (Feature 3's existing verified backup routine; Feature 3's own workflow makes its own),

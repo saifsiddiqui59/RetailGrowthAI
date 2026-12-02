@@ -9,7 +9,7 @@ ROOT=Path(__file__).resolve().parents[2]/"azure-functions/campaign-api"
 sys.path.insert(0,str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "azure-functions/campaign-api/social_publishing"))
 def load(name):
-    spec=importlib.util.spec_from_file_location(name,ROOT/"social_publishing"/(name+".py"))
+    spec=importlib.util.spec_from_file_location(name,ROOT/(name+".py"))
     m=importlib.util.module_from_spec(spec)
     sys.modules[name]=m
     spec.loader.exec_module(m)
