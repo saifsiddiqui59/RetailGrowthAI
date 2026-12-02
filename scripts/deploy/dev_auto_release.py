@@ -1,4 +1,4 @@
-"""Automatic DEV release of the Feature 3, Feature 7, Feature 1 (credit), Feature 6 (social) and Feature 5 status database bundles.
+"""Automatic DEV release of the Feature 3, Feature 7, Feature 1 (credit), Feature 6 (social), Feature 5 status and Feature 2 AI cap database bundles.
 
 Runs after the mandatory "RetailGrowthAI Part 1 CI" passes on a push to main.
 It replaces the human steps (manual dispatch, typed commit SHA, typed
@@ -77,6 +77,7 @@ def stages():
     import feature7_final_output_dev_release as f7o
     import feature6_social_dev_release as f6
     import feature5_status_dev_release as f5s
+    import feature2_ai_cap_dev_release as f2cap
     return (
         Stage("feature3", f3.VERSION, f3.NAME, "retailgrowthai-feature3-workstreams.yml", "YES-F3-DEV-APPLY", True),
         Stage("feature7", f7.VERSION, f7.NAME, "retail-dev-f7-private-release.yml", "YES-F7-DEV-APPLY", False),
@@ -85,6 +86,7 @@ def stages():
         Stage("feature7_final_output", f7o.VERSION, f7o.NAME, "retail-dev-f7-final-output-release.yml", f7o.CONFIRM, False),
         Stage("feature5_status", f5s.VERSION, f5s.NAME, "retail-dev-f5-status-release.yml", f5s.CONFIRM, False),
         Stage("feature6_social", f6.VERSION, f6.NAME, "retail-dev-f6-social-release.yml", f6.CONFIRM, False),
+        Stage("feature2_ai_cap", f2cap.VERSION, f2cap.NAME, "retail-dev-f2-ai-cap-release.yml", f2cap.CONFIRM, False),
     )
 
 
@@ -111,6 +113,9 @@ def bundle_identity(key):
     if key == "feature5_status":
         import feature5_status_dev_release as f5s
         return f5s.build_bundle()[1]["bundle_sha256"]
+    if key == "feature2_ai_cap":
+        import feature2_ai_cap_dev_release as f2cap
+        return f2cap.build_bundle()[1]["bundle_sha256"]
     raise ValueError("Unknown stage")
 
 

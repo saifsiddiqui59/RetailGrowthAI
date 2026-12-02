@@ -100,6 +100,8 @@ class AdminStore:
                         "rpc/feature4_record_cpu_poison",
                         *("rpc/" + name for name in FEATURE7_WORKER_RPCS),
                         "rpc/feature2_reserve_ai_budget", "rpc/feature2_settle_ai_budget",
+                        "rpc/retail_credit_planner_reserve_ai_budget",
+                        "rpc/retail_credit_feature2_settle", "shop_ai_budget_controls",
                         "rpc/feature3_reserve_gpu_job", "rpc/feature3_claim_gpu_job",
                         "rpc/feature3_finish_gpu_job", "feature3_gpu_jobs",
                         "shop_ai_spend_reservations",
@@ -116,6 +118,8 @@ class AdminStore:
             raise ValueError("unsupported worker path")
         # F4 v2: no direct worker-table writes. All leasing/settlement must
         # pass service_role-only, fenced SQL transactions. Shops are read-only.
+        if path == "shop_ai_budget_controls" and method != "GET":
+            raise ValueError("AI budget approvals are operator-only")
         if path in ("shops", "feature4_cpu_render_jobs") and method != "GET":
             raise ValueError("feature4 worker tables are read-only")
         if path.startswith("rpc/feature4_") and method != "POST":
@@ -245,6 +249,27 @@ class AdminStore:
                           "storage_bucket": "retailgrowth-media",
                           "object_path": sid + "/uploads/" + object_id + ".png",
                           "mime_type": "image/png", "source": "UPLOAD", "license_name": "owned"}]
+
+    def ai_budget_enabled(self, shop_id):
+        """Read-only: does this shop hold an operator-enabled, unexpired AI budget?
+
+        Only a hint for routing a retained DEV fixture shop's own (non-canary)
+        brief to the metered planner. The SQL reservation RPC re-checks the
+        budget, subscription, role and global cap under row locks before any
+        paid call, so a stale or wrong answer here can never spend money.
+        """
+        rows = self.request("shop_ai_budget_controls", query={
+            "select": "enabled,period_cap_usd,approved_until",
+            "shop_id": "eq." + canonical_uuid(shop_id), "limit": "1",
+        })
+        if not isinstance(rows, list) or len(rows) != 1:
+            return False
+        row = rows[0]
+        try:
+            cap = float(row.get("period_cap_usd") or 0)
+        except (TypeError, ValueError):
+            return False
+        return row.get("enabled") is True and cap > 0 and bool(row.get("approved_until"))
 
     def campaign_status(self, cid):
         rows = self.request("campaigns", query={

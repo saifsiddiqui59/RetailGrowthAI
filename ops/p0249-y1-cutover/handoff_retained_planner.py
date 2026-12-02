@@ -86,7 +86,7 @@ def settings(app):
     data = safe_setting_map(read_azure("functionapp", "config", "appsettings", "list", "-g", RG, "-n", app))
     require(len({k.casefold() for k in data}) == len(data), "AMBIGUOUS_SETTINGS")
     keys = {*DISABLE, *MODE, *FOUNDRY, *RATE_KEYS, METERED_FLAG, REAL_AI_FLAG,
-            PROVIDER_STAGE_OWNER, OWNER, BACKUP, STAGE_OWNER, STAGE_BACKUP,
+            PROVIDER_STAGE_OWNER, REAL_AI_ENABLE_OWNER, OWNER, BACKUP, STAGE_OWNER, STAGE_BACKUP,
             *("AzureWebJobs." + n + ".Disabled" for n in ALL)}
     require(not any(k.casefold() in {x.casefold() for x in keys} and k not in keys for k in data),
             "SETTING_CASE_DRIFT")
@@ -208,6 +208,10 @@ def verify_stage_receipt(env, stage, target, *, source_verifier=verify_active_so
     print("P0249_PLANNER_STAGE=EXACT_ACTIVE_ZIP_AND_SUCCESSFUL_STAGE_RUN", flush=True)
 
 
+from f2_real_ai_profile import (APPROVED_REAL_AI_RATES, REAL_AI_ENABLE_OWNER,  # noqa: E402
+                                approved_real_ai_profile, zero_paid_profile)
+
+
 def verify_retained_fixture_stage_receipt(env, stage, target):
     """Explicit historical stage verifier for the active fixture-only lane.
 
@@ -218,8 +222,7 @@ def verify_retained_fixture_stage_receipt(env, stage, target):
     require(stage == FIXTURE_STAGE_RUN and target.get(STAGE_OWNER) == stage
             and target.get(OWNER) == FIXTURE_HANDOFF_RUN and target.get(BACKUP)
             and target.get(MODE[0]) == "false" and target.get(MODE[1]) == "true"
-            and all(target.get(k, "false") == "false" for k in (REAL_AI_FLAG, METERED_FLAG))
-            and not any(k in target for k in (*FOUNDRY, PROVIDER_STAGE_OWNER)),
+            and (zero_paid_profile(target) or approved_real_ai_profile(target)),
             "FIXTURE_HISTORICAL_STAGE_SCOPE_UNVERIFIED")
     folder = Path(env["RGAI_P0249_STAGE_ARTIFACT_DIR"])
     require((folder / "source.sha").read_text().strip() == FIXTURE_STAGE_SHA,
