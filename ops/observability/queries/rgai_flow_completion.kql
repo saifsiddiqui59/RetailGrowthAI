@@ -1,0 +1,24 @@
+// Each flow (thread): which stages it reached, failures, and whether it got to download.
+let rgai = AppTraces
+| where TimeGenerated > ago(7d)
+| where Message has "\"event\":\"http.request\""
+| extend e = parse_json(Message)
+| where toint(e.schema_version) >= 2
+| extend thread = tostring(e.thread_id), session = tostring(e.session_id),
+         stage = tostring(e.stage), route = tostring(e.route), status = tostring(e.status),
+         code = toint(e.status_code), err = tostring(e.error_code),
+         latency = toint(e.latency_ms), shop = tostring(e.shop_key);
+let thread_shop = rgai | where isnotempty(shop) and isnotempty(thread)
+| summarize shop = take_any(shop) by thread;
+let flow = rgai | where isnotempty(thread) | project-away shop
+| join kind=leftouter thread_shop on thread | project-away thread1
+| extend shop = iff(isempty(shop), "unknown", shop);
+flow
+| summarize started = min(TimeGenerated), last = max(TimeGenerated),
+            stages_ok = make_set_if(stage, status == "ok"),
+            failures = countif(status == "failed"), denials = countif(status == "denied"),
+            errors = make_set_if(err, isnotempty(err)), requests = count()
+          by thread, shop, session
+| extend completed = set_has_element(stages_ok, "download"),
+         minutes = datetime_diff("second", last, started) / 60.0
+| order by started desc

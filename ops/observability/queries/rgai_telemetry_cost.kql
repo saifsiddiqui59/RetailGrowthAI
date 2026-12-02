@@ -1,0 +1,5 @@
+// Ingestion guard: billable GB per day by table (daily cap is set on the workspace).
+Usage
+| where TimeGenerated > ago(30d) and IsBillable == true
+| summarize gb = round(sum(Quantity) / 1024.0, 4) by bin(TimeGenerated, 1d), DataType
+| order by TimeGenerated desc, gb desc

@@ -90,7 +90,7 @@ def dispatch(request, path):
     Diagnostics never log customer copy, shop IDs, JWTs, signed links or
     exception details. No automatic POST/PATCH replay is performed.
     """
-    diagnostics = RequestDiagnostics(request.method, path)
+    diagnostics = RequestDiagnostics(request.method, path, headers=request.headers)
     try:
         api = build_api()
         try:

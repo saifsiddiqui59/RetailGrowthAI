@@ -1,0 +1,24 @@
+// Per shop: how many flows (threads) reached each stage successfully in the last 7 days.
+// shop is a pseudonymous key (HMAC), never the shop UUID.
+let rgai = AppTraces
+| where TimeGenerated > ago(7d)
+| where Message has "\"event\":\"http.request\""
+| extend e = parse_json(Message)
+| where toint(e.schema_version) >= 2
+| extend thread = tostring(e.thread_id), session = tostring(e.session_id),
+         stage = tostring(e.stage), route = tostring(e.route), status = tostring(e.status),
+         code = toint(e.status_code), err = tostring(e.error_code),
+         latency = toint(e.latency_ms), shop = tostring(e.shop_key);
+let thread_shop = rgai | where isnotempty(shop) and isnotempty(thread)
+| summarize shop = take_any(shop) by thread;
+let flow = rgai | where isnotempty(thread) | project-away shop
+| join kind=leftouter thread_shop on thread | project-away thread1
+| extend shop = iff(isempty(shop), "unknown", shop);
+flow
+| where status == "ok"
+| summarize reached = dcount(thread) by shop, stage
+| evaluate pivot(stage, sum(reached))
+| project shop, brief = column_ifexists("brief", 0), plan = column_ifexists("plan", 0),
+          poster = column_ifexists("poster", 0), reel = column_ifexists("reel", 0),
+          edit = column_ifexists("edit", 0), download = column_ifexists("download", 0)
+| order by brief desc
