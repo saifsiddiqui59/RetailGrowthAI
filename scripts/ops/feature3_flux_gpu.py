@@ -243,6 +243,10 @@ def execute(args, *, runner=subprocess.run, environ=None):
         plan["worst_case_usd"] = str(rate * MAX_SECONDS)
         plan["max_usd"] = str(cap)
     if args.action == "start" and args.execute:
+        # Paid starts only inside scripts/ops/gpu_run_guard.py run, whose
+        # finally/signal handlers always stop and deallocate GPU afterwards.
+        if env.get("RETAIL_GPU_RUN_GUARD_ACTIVE") != "1":
+            raise GPUControlDenied("Start only via gpu_run_guard.py run, which always releases the GPU")
         if env.get("RETAIL_FEATURE35_LEASE_PROTOCOL_ACTIVE") != "YES":
             raise GPUControlDenied("Shared F3/F5 lease protocol not activated")
         try:

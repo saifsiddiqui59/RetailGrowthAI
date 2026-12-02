@@ -49,7 +49,8 @@ class GPUControls(unittest.TestCase):
         self.admission_id = str(uuid4())
         self.lease = patch('feature3_flux_gpu.acquire', return_value=True).start()
         self.addCleanup(patch.stopall)
-        self.env = {"RETAIL_FEATURE3_GPU_ENABLED": "1",
+        self.env = {"RETAIL_GPU_RUN_GUARD_ACTIVE": "1",
+                    "RETAIL_FEATURE3_GPU_ENABLED": "1",
                     "RETAIL_FEATURE3_FLUX_START_APPROVED": "YES",
                     "RETAIL_FEATURE3_COMFY_SHARED_MODELS_APPROVED": "YES",
                     "RETAIL_FEATURE35_EXCLUSIVE_ADMISSION_APPROVED": "YES",
