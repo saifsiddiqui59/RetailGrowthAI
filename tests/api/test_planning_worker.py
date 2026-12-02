@@ -151,6 +151,56 @@ def test_retained_dev_fixture_denial_never_falls_through_to_paid_provider(monkey
         assert not db.finish_calls
 
 
+def _fixture_admin(verified, budget):
+    from uuid import NAMESPACE_URL, uuid5
+    from admin_store import DEV_FIXTURE_ORIGIN, DEV_FIXTURE_MARK
+    db = FakeAdmin()
+    db.origin = DEV_FIXTURE_ORIGIN
+    db.row["shop_id"] = str(uuid5(NAMESPACE_URL, DEV_FIXTURE_MARK + ":" + UID))
+    db.retained_fixture_verified = lambda row: verified
+    db.ai_budget_enabled = lambda shop_id: budget
+    return db
+
+
+def test_budgeted_fixture_shop_own_brief_uses_metered_real_planner(monkeypatch):
+    import planning_worker
+    built = []
+    class Unconfigured:
+        configured = False
+        def __init__(self):
+            built.append(True)
+    monkeypatch.setattr(planning_worker, "AzureFoundryProvider", Unconfigured)
+    monkeypatch.setenv("RETAIL_ENABLE_METERED_CAMPAIGN_PLANNER", "true")
+    db = _fixture_admin(verified=False, budget=True)
+    assert process_campaign(CID, db, mock_enabled=False, retained_fixture_enabled=True) == "UNCONFIGURED"
+    assert built == [True]
+    assert db.fail_calls == [("FOUNDRY_NOT_CONFIGURED", True)]
+
+
+def test_exact_canary_brief_stays_free_even_with_budget(monkeypatch):
+    import planning_worker
+    class Forbidden:
+        def __init__(self):
+            raise AssertionError("canary must never reach the paid provider")
+    monkeypatch.setattr(planning_worker, "AzureFoundryProvider", Forbidden)
+    monkeypatch.setenv("RETAIL_ENABLE_METERED_CAMPAIGN_PLANNER", "true")
+    db = _fixture_admin(verified=True, budget=True)
+    assert process_campaign(CID, db, mock_enabled=False, retained_fixture_enabled=True) == "DRAFT"
+
+
+def test_fixture_own_brief_without_flag_or_budget_is_denied(monkeypatch):
+    import planning_worker
+    class Forbidden:
+        def __init__(self):
+            raise AssertionError("paid provider fallback forbidden")
+    monkeypatch.setattr(planning_worker, "AzureFoundryProvider", Forbidden)
+    for flag, budget in (("false", True), ("true", False)):
+        monkeypatch.setenv("RETAIL_ENABLE_METERED_CAMPAIGN_PLANNER", flag)
+        db = _fixture_admin(verified=False, budget=budget)
+        assert process_campaign(CID, db, mock_enabled=True, retained_fixture_enabled=True) == "DENIED"
+        assert db.fail_calls == [("FIXTURE_PLANNER_SCOPE_DENIED", True)]
+
+
 def test_retained_flag_does_not_mock_an_unrelated_shop(monkeypatch):
     from admin_store import DEV_FIXTURE_ORIGIN
     import planning_worker

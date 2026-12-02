@@ -1,0 +1,182 @@
+name: "RetailGrowthAI Feature 2 real AI DEV enable (Y1, USD 5 cap)"
+# Manual, DEV-protected (issue #403). Owner approved 2026-12-02: real GPT-4.1
+# Mini campaign text on DEV with a hard USD 5 total cap. The cap is enforced in
+# SQL by the feature2_ai_global_cap migration (released by the automatic DEV
+# release); this workflow refuses to grant any budget before it exists.
+# enable: verify the existing South India provider (ARM only), grant per-shop
+#   budgets within the remaining global headroom, then put the existing key
+#   and approved rates on the existing Y1 app and switch the metered planner on.
+# disable: revoke every shop budget and switch Y1 real AI off.
+# No new resource, GPU, model deployment, SWA upload or model call here.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/f2-real-ai-dev-enable-protected.yml'
+      - 'scripts/ops/f2_real_ai_dev_budget.py'
+      - 'tests/infra/test_f2_real_ai_dev_enable.py'
+      - 'ops/p0249-y1-cutover/f2_real_ai_profile.py'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: enable or disable
+        type: choice
+        default: enable
+        options: [enable, disable]
+      reviewed_main_sha:
+        description: Exact reviewed current main SHA
+        required: true
+        type: string
+      shop_ids:
+        description: Comma-separated shop UUIDs for enable (blank = credit pilot shop)
+        required: false
+        type: string
+        default: ""
+      per_shop_cap_usd:
+        description: Per-shop USD cap (never above the remaining USD 5 global headroom)
+        required: false
+        type: string
+        default: "1.00"
+      confirm:
+        description: Type YES-F2-REAL-AI-DEV-ENABLE or YES-F2-REAL-AI-DEV-DISABLE
+        required: true
+        type: string
+        default: "NO"
+permissions:
+  contents: read
+concurrency:
+  group: rgai-p0249-y1-five-get-release
+  cancel-in-progress: false
+env:
+  RG: rg-retailgrowth-dev
+  Y1_APP: rgai-dev-y1-p0249-d4e5ddbd
+  PROVIDER: rgai-dev-openai-d4e5ddbd
+  DEPLOYMENT: rgai-gpt-41-mini
+jobs:
+  offline:
+    name: F2 real AI enable offline guards
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Offline plan and guard tests
+        run: |
+          set -euo pipefail
+          python3 scripts/ops/f2_real_ai_dev_budget.py plan --shops 88ae93a2-96b8-5165-afda-cd05cfe52add
+          python3 -m unittest discover -s tests/infra -p test_f2_real_ai_dev_enable.py
+  release:
+    needs: offline
+    if: >-
+      github.repository == 'saifsiddiqui59/RetailGrowthAI' &&
+      github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_dispatch' &&
+      ((inputs.mode == 'enable' && inputs.confirm == 'YES-F2-REAL-AI-DEV-ENABLE') ||
+       (inputs.mode == 'disable' && inputs.confirm == 'YES-F2-REAL-AI-DEV-DISABLE'))
+    environment: dev
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Require exact reviewed main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVIEWED: ${{ inputs.reviewed_main_sha }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_SHA" = "$REVIEWED"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Disable - switch Y1 real AI off first, then revoke every shop budget
+        if: inputs.mode == 'disable'
+        env:
+          F2AI_CONFIRM: ${{ inputs.confirm }}
+          RETAIL_SUPABASE_DB_URL: ${{ secrets.RETAIL_SUPABASE_DB_URL }}
+          RETAIL_SUPABASE_ACCESS_TOKEN: ${{ secrets.RETAIL_SUPABASE_ACCESS_TOKEN }}
+        run: |
+          set -euo pipefail
+          az functionapp config appsettings set -g "$RG" -n "$Y1_APP" -o none --settings \
+            RETAIL_FEATURE2_REAL_AI_ENABLED=false RETAIL_ENABLE_METERED_CAMPAIGN_PLANNER=false
+          az functionapp config appsettings delete -g "$RG" -n "$Y1_APP" -o none \
+            --setting-names RETAIL_FOUNDRY_API_KEY
+          python3 scripts/ops/f2_real_ai_dev_budget.py disable
+          echo "F2_REAL_AI=DISABLED"
+      - name: Verify the existing DEV provider and deployment (ARM metadata only)
+        if: inputs.mode == 'enable'
+        run: |
+          set -euo pipefail
+          az cognitiveservices account show -g "$RG" -n "$PROVIDER" -o json > "$RUNNER_TEMP/acct.json"
+          az cognitiveservices account deployment show -g "$RG" -n "$PROVIDER" \
+            --deployment-name "$DEPLOYMENT" -o json > "$RUNNER_TEMP/dep.json"
+          python3 - "$RUNNER_TEMP/acct.json" "$RUNNER_TEMP/dep.json" <<'PY'
+          import json, sys
+          a = json.load(open(sys.argv[1])); d = json.load(open(sys.argv[2]))
+          ap = a.get("properties") or {}; dp = d.get("properties") or {}; m = dp.get("model") or {}
+          assert a.get("kind") == "OpenAI" and (a.get("sku") or {}).get("name") == "S0"
+          assert str(a.get("location", "")).replace(" ", "").lower() == "southindia"
+          assert str(ap.get("endpoint", "")).rstrip("/") == "https://rgai-dev-openai-d4e5ddbd.openai.azure.com"
+          assert dp.get("provisioningState") == "Succeeded"
+          assert m.get("name") == "gpt-4.1-mini" and m.get("version") == "2025-04-14"
+          assert (d.get("sku") or {}).get("name") == "Standard"
+          print("F2_PROVIDER=EXACT_EXISTING_DEV_SOUTH_INDIA_GPT41_MINI")
+          PY
+      - name: Grant per-shop budgets inside the SQL USD 5 global cap
+        if: inputs.mode == 'enable'
+        env:
+          F2AI_CONFIRM: ${{ inputs.confirm }}
+          SHOPS: ${{ inputs.shop_ids != '' && inputs.shop_ids || vars.RETAIL_CREDIT_PILOT_SHOP_ID }}
+          CAP: ${{ inputs.per_shop_cap_usd }}
+          RETAIL_SUPABASE_DB_URL: ${{ secrets.RETAIL_SUPABASE_DB_URL }}
+          RETAIL_SUPABASE_ACCESS_TOKEN: ${{ secrets.RETAIL_SUPABASE_ACCESS_TOKEN }}
+        run: python3 scripts/ops/f2_real_ai_dev_budget.py enable --shops "$SHOPS" --per-shop-cap "$CAP"
+      - name: Put the existing provider key and approved rates on Y1, then switch on
+        id: switch
+        if: inputs.mode == 'enable'
+        run: |
+          set -euo pipefail
+          test "$(az functionapp show -g "$RG" -n "$Y1_APP" --query name -o tsv)" = "$Y1_APP"
+          key="$(az cognitiveservices account keys list -g "$RG" -n "$PROVIDER" --query key1 -o tsv)"
+          test -n "$key"
+          echo "::add-mask::$key"
+          az functionapp config appsettings set -g "$RG" -n "$Y1_APP" -o none --settings \
+            "RETAIL_FOUNDRY_ENDPOINT=https://rgai-dev-openai-d4e5ddbd.openai.azure.com" \
+            "RETAIL_FOUNDRY_DEPLOYMENT=$DEPLOYMENT" \
+            "RETAIL_FOUNDRY_API_KEY=$key" \
+            RETAIL_FEATURE2_INPUT_USD_PER_MILLION=0.44 \
+            RETAIL_FEATURE2_OUTPUT_USD_PER_MILLION=1.76 \
+            RETAIL_FEATURE2_MAX_CALL_USD=0.05 \
+            "RGAI_F2_REAL_AI_ENABLE_RUN_ID=$GITHUB_RUN_ID" \
+            RETAIL_ENABLE_METERED_CAMPAIGN_PLANNER=true \
+            RETAIL_FEATURE2_REAL_AI_ENABLED=true
+      - name: Read back the approved real AI profile (values never printed)
+        if: inputs.mode == 'enable'
+        run: |
+          set -euo pipefail
+          az functionapp config appsettings list -g "$RG" -n "$Y1_APP" -o json > "$RUNNER_TEMP/s.json"
+          PYTHONPATH=ops/p0249-y1-cutover python3 - "$RUNNER_TEMP/s.json" <<'PY'
+          import json, sys
+          from f2_real_ai_profile import approved_real_ai_profile
+          s = {r["name"]: r.get("value") for r in json.load(open(sys.argv[1]))}
+          assert approved_real_ai_profile(s), "APPROVED_REAL_AI_PROFILE_MISMATCH"
+          print("F2_REAL_AI_Y1_PROFILE=APPROVED")
+          PY
+          rm -f "$RUNNER_TEMP/s.json"
+      - name: Switch real AI back off if the switch or readback failed
+        if: failure() && inputs.mode == 'enable' && steps.switch.outcome != 'skipped'
+        run: |
+          az functionapp config appsettings set -g "$RG" -n "$Y1_APP" -o none --settings \
+            RETAIL_FEATURE2_REAL_AI_ENABLED=false RETAIL_ENABLE_METERED_CAMPAIGN_PLANNER=false
+          echo "F2_REAL_AI_ROLLBACK=FLAGS_OFF"
+      - name: Clear Azure session
+        if: always()
+        run: az logout || true

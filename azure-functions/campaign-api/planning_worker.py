@@ -18,6 +18,19 @@ class RetryableJob(Exception):
     pass
 
 
+def _metered_real_ai_ready(admin, row):
+    """Real metered planning is switched on and this shop has an AI budget."""
+    if os.environ.get("RETAIL_ENABLE_METERED_CAMPAIGN_PLANNER") != "true":
+        return False
+    reader = getattr(admin, "ai_budget_enabled", None)
+    if not callable(reader):
+        return False
+    try:
+        return reader(row["shop_id"]) is True
+    except (StorageUnavailable, ValueError, KeyError, TypeError):
+        return False
+
+
 def process_campaign(campaign_id, admin, *, mock_enabled=False, provider=None, span_sink=None,
                      retained_fixture_enabled=False):
     cid = str(UUID(campaign_id))
@@ -58,11 +71,15 @@ def process_campaign(campaign_id, admin, *, mock_enabled=False, provider=None, s
             admin.fail(row, "FIXTURE_PLANNER_SCOPE_DENIED", permanent=True)
             return "DENIED"
         if retained_fixture_candidate(row):
-            if not admin.retained_fixture_verified(row):
+            if admin.retained_fixture_verified(row):
+                # The exact retained canary brief always stays free.
+                provider = MockFoundryProvider()
+            elif not _metered_real_ai_ready(admin, row):
                 admin.fail(row, "FIXTURE_PLANNER_SCOPE_DENIED", permanent=True)
                 worker_span("planning.denied", "DENIED")
                 return "DENIED"
-            provider = MockFoundryProvider()
+            # Otherwise a DEV test shop with an operator-enabled AI budget
+            # wrote its own brief: use the metered real planner below.
     metered_live = False
     if provider is None:
         live = AzureFoundryProvider()

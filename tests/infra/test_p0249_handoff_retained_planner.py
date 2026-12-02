@@ -359,3 +359,22 @@ class PlannerHandoff(unittest.TestCase):
                 with self.assertRaises(RuntimeError):
                     m.verify_retained_fixture_stage_receipt({}, stage, target)
             receipt.assert_not_called()
+
+    def test_only_the_exact_approved_real_ai_profile_passes_the_stage_scope(self):
+        base = {m.STAGE_OWNER: m.FIXTURE_STAGE_RUN, m.OWNER: m.FIXTURE_HANDOFF_RUN,
+                m.BACKUP: "saved", m.MODE[0]: "false", m.MODE[1]: "true"}
+        approved = {**base, m.REAL_AI_FLAG: "true", m.METERED_FLAG: "true",
+                    m.FOUNDRY[0]: m.PROVIDER_ORIGIN, m.FOUNDRY[1]: m.PROVIDER_DEPLOYMENT,
+                    m.FOUNDRY[2]: "synthetic-key-value", m.REAL_AI_ENABLE_OWNER: "4677000000",
+                    **m.APPROVED_REAL_AI_RATES}
+        self.assertTrue(m.zero_paid_profile(base))
+        self.assertTrue(m.approved_real_ai_profile(approved))
+        for drift in ({m.FOUNDRY[0]: "https://foreign.openai.azure.com"},
+                      {m.FOUNDRY[1]: "gpt-4o"},
+                      {"RETAIL_FEATURE2_MAX_CALL_USD": "0.50"},
+                      {m.METERED_FLAG: "false"},
+                      {m.REAL_AI_ENABLE_OWNER: ""},
+                      {m.PROVIDER_STAGE_OWNER: "123"}):
+            with self.subTest(drift=drift):
+                self.assertFalse(m.approved_real_ai_profile({**approved, **drift}))
+                self.assertFalse(m.zero_paid_profile({**approved, **drift}))
