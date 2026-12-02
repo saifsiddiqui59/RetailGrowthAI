@@ -44,7 +44,8 @@ export default function Feature7ReviewerMount({
     return () => { active = false; handle?.destroy() }
   }, [scoped, shopId, campaignId, userId, role, review, adapter])
   if (!scoped) return null
-  return <section aria-label="Private footage review in Video Studio">
+  return <section className="rg-editing-workbench" aria-label="Private footage review in Video Studio">
+    <header className="rg-editing-header"><p>INTELLIGENT EDITING / PRIVATE REVIEW</p><h2>Transcript &amp; footage review</h2></header>
     {notice && <p role="status">{notice}</p>}
     <div ref={holder} />
   </section>
