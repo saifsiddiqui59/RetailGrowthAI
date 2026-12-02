@@ -1,0 +1,239 @@
+/* Owner-approved Bloomberg-inspired shell + seven scoped feature themes.
+ * Presentation only: no synthetic metrics, new controls or runtime feature activation.
+ * Use existing feature roots so embedded F3/F4/F5/F7 can coexist.
+ */
+:root {
+  --rg-terminal-bg:#f4f5f6;
+  --rg-terminal-panel:#fff;
+  --rg-terminal-raised:#edf0f2;
+  --rg-terminal-ink:#17212c;
+  --rg-terminal-muted:#4b5865;
+  --rg-terminal-line:#cbd1d8;
+  --rg-terminal-accent:#9a4b00;
+  --rg-terminal-focus:#a44f00;
+  --rg-terminal-sidebar:#151515;
+  --rg-terminal-nav:#d9d9d9;
+  --rg-terminal-amber:#ff9700;
+  --rg-terminal-radius:8px;
+  --rg-terminal-motion:180ms;
+}
+:root[data-rg-theme="dark"] {
+  --rg-terminal-bg:#101010;
+  --rg-terminal-panel:#1c1c1c;
+  --rg-terminal-raised:#242424;
+  --rg-terminal-ink:#f2f2f2;
+  --rg-terminal-muted:#bcbcbc;
+  --rg-terminal-line:#484848;
+  --rg-terminal-accent:#ffb34d;
+  --rg-terminal-focus:#ffb34d;
+}
+:root .retail-shell {
+  background:var(--rg-terminal-bg);
+  color:var(--rg-terminal-ink);
+}
+:root .retail-shell .page,
+:root .retail-shell .content {background:var(--rg-terminal-bg);color:var(--rg-terminal-ink)}
+:root .retail-shell .sidebar {
+  background:var(--rg-terminal-sidebar);
+  color:var(--rg-terminal-nav);
+  border-inline-end:1px solid #454545;
+}
+:root .retail-shell .brand-mark {
+  background:var(--rg-terminal-amber);color:#191919;border-radius:6px;
+}
+:root .retail-shell .sidebar :is(.brand-copy small,.rg-nav-section,.sidebar-caption) {color:#bcbcbc}
+:root .retail-shell .sidebar .nav-link {
+  color:var(--rg-terminal-nav);border-radius:4px;
+  box-shadow:inset 2px 0 transparent;
+  transition:background-color var(--rg-terminal-motion),color var(--rg-terminal-motion);
+}
+:root .retail-shell .sidebar .nav-glyph {color:#c2c2c2}
+:root .retail-shell .sidebar .nav-link:hover {background:#303030;color:#fff}
+:root .retail-shell .sidebar .nav-link.active {
+  background:#32271a;color:#ffc373;box-shadow:inset 2px 0 var(--rg-terminal-amber);
+}
+:root .retail-shell .sidebar .nav-link.active .nav-glyph {color:#ffc373}
+:root .retail-shell .sidebar .collapse-toggle {background:#262626;border-color:#555;color:#f2f2f2}
+:root .retail-shell .sidebar-bottom {border-color:#414141}
+:root .retail-shell .topbar {
+  background:var(--rg-terminal-panel);color:var(--rg-terminal-muted);
+  border-color:var(--rg-terminal-line);
+}
+:root .retail-shell .topbar-context strong {color:var(--rg-terminal-ink)}
+:root .retail-shell .topbar-kicker {color:var(--rg-terminal-accent)}
+:root .retail-shell .rg-theme-button {
+  background:var(--rg-terminal-raised);color:var(--rg-terminal-ink);
+  border-color:var(--rg-terminal-line);border-radius:6px;
+}
+:root .retail-shell .account-trigger,
+:root .retail-shell .account-popover {
+  background:var(--rg-terminal-panel);color:var(--rg-terminal-ink);
+  border-color:var(--rg-terminal-line);
+}
+:root .retail-shell .content {max-width:1600px}
+:root .retail-shell .content :is(h1,h2) {letter-spacing:-.025em}
+:root .retail-shell .content .page-heading h1 {font-size:clamp(25px,3vw,36px)}
+:root .retail-shell .content .lead {color:var(--rg-terminal-muted)}
+:root .retail-shell .content .eyebrow {color:var(--rg-feature-accent,var(--rg-terminal-accent))}
+:root .retail-shell .content :is(.panel,.metric,.day-card) {
+  background:var(--rg-terminal-panel);border-color:var(--rg-terminal-line);
+  color:var(--rg-terminal-ink);border-radius:var(--rg-terminal-radius);box-shadow:none;
+}
+:root .retail-shell .content :is(.panel,.metric) > p {color:var(--rg-terminal-muted)}
+:root .retail-shell .content .metric strong {color:var(--rg-terminal-ink);font-variant-numeric:tabular-nums}
+:root .retail-shell .content .metric :is(span,small) {color:var(--rg-terminal-muted)}
+:root .retail-shell .content :is(a,button,input,textarea,select,[tabindex]):focus-visible {
+  outline:3px solid var(--rg-feature-focus,var(--rg-terminal-focus));outline-offset:3px;
+}
+:root .retail-shell .sidebar :is(a,button):focus-visible {outline-color:#ffb34d}
+:root .retail-shell .content :is(button,a[data-slot="button"]):not(:disabled):not([aria-disabled="true"]) {
+  transition:background-color var(--rg-terminal-motion),border-color var(--rg-terminal-motion),box-shadow var(--rg-terminal-motion);
+}
+:root .retail-shell .content .primary-action {
+  background:var(--rg-feature-button,#9a4b00);color:#fff;border-radius:6px;
+}
+:root[data-rg-theme="dark"] .retail-shell .content .primary-action {background:var(--rg-feature-button,#ffb34d);color:var(--rg-feature-button-ink,#171717)}
+:root .retail-shell .content .primary-action:hover {box-shadow:0 0 0 2px var(--rg-feature-focus,var(--rg-terminal-focus))}
+:root .retail-shell .content .text-link {color:var(--rg-feature-accent,var(--rg-terminal-accent))}
+@media (min-width:761px) {
+  :root .retail-shell .content {padding-top:26px}
+}
+
+/* F1 — Linear/Stripe: existing overview and admin, blue metrics. */
+.retail-shell :is(.overview,.platform-page) {
+  --rg-feature-accent:#1d4ed8;--rg-feature-focus:#1d4ed8;--rg-feature-button:#1d4ed8;
+}
+:root[data-rg-theme="dark"] .retail-shell :is(.overview,.platform-page) {
+  --rg-feature-accent:#93c5fd;--rg-feature-focus:#93c5fd;--rg-feature-button:#93c5fd;
+}
+:root .retail-shell .overview .rg-overview-metric::before {
+  background:var(--rg-feature-accent);border-radius:2px;
+}
+:root .retail-shell :is(.overview,.platform-page) :is(.metric,.rg-chart-panel) {
+  transition:border-color var(--rg-terminal-motion);
+}
+:root .retail-shell :is(.overview,.platform-page) :is(.metric,.rg-chart-panel):hover {
+  border-color:var(--rg-feature-accent);
+}
+
+/* F2 — Jasper/ChatGPT: prompt and plan panels; nested poster overrides below. */
+.retail-shell :is(.feature2-trends,.rg-dashboard) {
+  --rg-feature-accent:#6d28d9;--rg-feature-focus:#6d28d9;--rg-feature-button:#6d28d9;
+}
+:root[data-rg-theme="dark"] .retail-shell :is(.feature2-trends,.rg-dashboard) {
+  --rg-feature-accent:#c4b5fd;--rg-feature-focus:#c4b5fd;--rg-feature-button:#c4b5fd;
+}
+:root .retail-shell .rg-dashboard {
+  --rg-ink:var(--rg-terminal-ink);--rg-muted:var(--rg-terminal-muted);
+  --rg-line:var(--rg-terminal-line);--rg-surface:var(--rg-terminal-panel);
+}
+:root .retail-shell .rg-dashboard :is(.rg-panel,.rg-stats>div,.rg-calendar-day,.rg-plan-block,.rg-scene) {
+  background:var(--rg-terminal-panel);border-color:var(--rg-terminal-line);
+  color:var(--rg-terminal-ink);border-radius:var(--rg-terminal-radius);
+}
+:root .retail-shell .rg-dashboard :is(.rg-kicker,.rg-plan-time,.rg-calendar-index) {color:var(--rg-feature-accent)}
+:root .retail-shell .rg-dashboard :is(.rg-field>span,.rg-field small,.rg-calendar-topic,.rg-calendar-status,.rg-footnote,.rg-asset-id) {color:var(--rg-terminal-muted)}
+:root .retail-shell .rg-dashboard :is(.rg-field input:not([type=color]):not([type=checkbox]),.rg-field textarea,select) {
+  background:var(--rg-terminal-raised);color:var(--rg-terminal-ink);border-color:var(--rg-terminal-line);
+}
+:root .retail-shell .rg-dashboard .rg-button.rg-primary {
+  background:var(--rg-feature-button);color:#fff;border-radius:6px;
+}
+:root[data-rg-theme="dark"] .retail-shell .rg-dashboard .rg-button.rg-primary {color:#171717}
+:root .retail-shell .rg-dashboard .rg-calendar-day.is-selected {border-color:var(--rg-feature-accent);box-shadow:inset 0 0 0 1px var(--rg-feature-accent)}
+:root .retail-shell .feature2-trends :is(.feature2-prompt-workspace,.feature2-saved-drafts) {
+  background:var(--rg-terminal-panel);color:var(--rg-terminal-ink);
+  border:1px solid var(--rg-terminal-line);border-radius:var(--rg-terminal-radius);
+  padding:clamp(14px,2.2vw,24px);
+}
+:root .retail-shell .feature2-trends :is(h1,h2) {color:var(--rg-feature-accent)}
+
+/* F3 — Canva/Adobe Express: canvas framing, not canvas pixels or transforms. */
+.retail-shell :is(.rg-creative,[aria-label="Feature3 private poster workspace"]) {
+  --rg-feature-accent:#be185d;--rg-feature-focus:#be185d;--rg-feature-button:#be185d;
+}
+:root[data-rg-theme="dark"] .retail-shell :is(.rg-creative,[aria-label="Feature3 private poster workspace"]) {
+  --rg-feature-accent:#f9a8d4;--rg-feature-focus:#f9a8d4;--rg-feature-button:#f9a8d4;
+}
+:root .retail-shell .rg-dashboard .rg-creative {
+  border-block-start:3px solid var(--rg-feature-accent);
+}
+:root .retail-shell .rg-creative .rg-creative-preview {
+  background:#29242a;border:1px solid #745565;border-radius:8px;
+  box-shadow:inset 0 0 0 1px #383138;
+}
+:root .retail-shell .rg-creative .rg-creative-canvas {border-radius:2px}
+:root .retail-shell .rg-creative .rg-creative-controls {
+  border-inline-start:2px solid var(--rg-feature-accent);padding-inline-start:12px;
+}
+
+/* F4 — CapCut: keep the editor dark in both shell modes. Never animate the playhead. */
+:root .retail-shell .f4-studio {
+  --rg-feature-accent:#67e8f9;--rg-feature-focus:#67e8f9;
+  --f4-bg:#141719;--f4-line:#414b50;--f4-accent:#67e8f9;
+  background:var(--f4-bg);color:#eef5f7;border-radius:8px;
+}
+:root .retail-shell .f4-studio .f4-scene {background:#202629;border-color:var(--f4-line);border-radius:6px}
+:root .retail-shell .f4-studio .f4-submit:not(:disabled) {background:#67e8f9;color:#10242b}
+:root .retail-shell .f4-studio .f4-timeline {background:#101618}
+:root .retail-shell .f4-studio .f4-timeline button.f4-selected {background:#67e8f9;border-color:#67e8f9;color:#10242b}
+:root .retail-shell .f4-studio .f4-ts-editor {border-color:var(--f4-line);border-radius:6px}
+
+/* F5 — Runway/Kling: existing feature-gated motion status panel only. */
+.retail-shell .f5-premium-motion {
+  --rg-feature-accent:#6d28d9;--rg-feature-focus:#6d28d9;
+  border:1px solid var(--rg-terminal-line);border-inline-start:3px solid var(--rg-feature-accent);
+  padding:clamp(14px,2.2vw,24px);margin-block:16px;min-width:0;border-radius:8px;
+  background:linear-gradient(135deg,var(--rg-terminal-raised),var(--rg-terminal-panel));
+  color:var(--rg-terminal-ink);
+}
+:root[data-rg-theme="dark"] .retail-shell .f5-premium-motion,
+:root .retail-shell .f4-studio .f5-premium-motion {
+  --rg-feature-accent:#c4b5fd;--rg-feature-focus:#c4b5fd;
+}
+:root .retail-shell .f4-studio .f5-premium-motion {
+  --rg-terminal-panel:#20202b;--rg-terminal-raised:#2a233b;--rg-terminal-ink:#f2f2f2;
+}
+:root .retail-shell .f5-premium-motion h3 {color:var(--rg-feature-accent)}
+:root .retail-shell .f5-premium-motion li {overflow-wrap:anywhere}
+
+/* F6 — Buffer: existing calendar/social pages, including gated routes. */
+.retail-shell [data-rg-workspace="publishing"] {
+  --rg-feature-accent:#047857;--rg-feature-focus:#047857;--rg-feature-button:#047857;
+}
+:root[data-rg-theme="dark"] .retail-shell [data-rg-workspace="publishing"] {
+  --rg-feature-accent:#6ee7b7;--rg-feature-focus:#6ee7b7;--rg-feature-button:#6ee7b7;
+}
+:root .retail-shell [data-rg-workspace="publishing"] :is(.day-card,.rg-verified-calendar-day,.rg-f1-read-card) {
+  border-block-start:2px solid var(--rg-feature-accent);
+  transition:border-color var(--rg-terminal-motion);
+}
+:root .retail-shell [data-rg-workspace="publishing"] .rg-month-date {font-variant-numeric:tabular-nums}
+:root .retail-shell [data-rg-workspace="publishing"] .rg-calendar-date strong {color:var(--rg-feature-accent)}
+
+/* F7 — Descript/ElevenLabs: existing transcript/quality panels and private review. */
+.retail-shell :is(.rgai-f7-review,[aria-label="Intelligent Video Editing"]) {
+  --rg-feature-accent:#9a3412;--rg-feature-focus:#9a3412;
+  --panel-bg:var(--rg-terminal-panel);--panel-border:var(--rg-terminal-line);
+  --panel-elevated:var(--rg-terminal-raised);--input-bg:var(--rg-terminal-raised);
+  --input-fg:var(--rg-terminal-ink);
+}
+:root[data-rg-theme="dark"] .retail-shell :is(.rgai-f7-review,[aria-label="Intelligent Video Editing"]),
+:root .retail-shell .f4-studio .rgai-f7-review {
+  --rg-feature-accent:#fdba74;--rg-feature-focus:#fdba74;
+}
+:root .retail-shell .f4-studio .rgai-f7-review {
+  --panel-bg:#202629;--panel-elevated:#2b3134;--panel-border:#4d5559;--input-bg:#2b3134;--input-fg:#f2f2f2;
+}
+:root .retail-shell :is(.rgai-f7-review,[aria-label="Intelligent Video Editing"]) {
+  border-inline-start:3px solid var(--rg-feature-accent);border-radius:8px;
+}
+:root .retail-shell .rgai-f7-review input[type="range"] {accent-color:var(--rg-feature-accent)}
+:root .retail-shell .rgai-f7-review :is(h2,h3) {color:var(--rg-feature-accent)}
+
+/* Keep existing responsive layout; do not animate playback, media, drag or resize. */
+@media(prefers-reduced-motion:reduce) {
+  :root .retail-shell :is(.sidebar,.nav-link,.metric,.rg-chart-panel,.day-card,.rg-verified-calendar-day,.rg-f1-read-card,.rg-button,button,a[data-slot="button"]) {
+    transition:none!important;animation:none!important;
+  }
+}
