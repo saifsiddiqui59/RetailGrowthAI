@@ -1,0 +1,148 @@
+name: RetailGrowthAI theme1328 isolated DEV preview
+# Deliberately limited to this same-repository draft PR. Never changes main.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [main]
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+concurrency:
+  group: retailgrowthai-theme1328-preview
+  cancel-in-progress: false
+jobs:
+  gate:
+    if: github.repository == 'saifsiddiqui59/RetailGrowthAI' && github.event.pull_request.number == 1328 && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'feat/lovable-dashboard-ui-20261202'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Verify mandatory CI on this exact PR head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 48); do
+            current="$(gh api "repos/$GITHUB_REPOSITORY/pulls/1328" --jq .head.sha)"
+            test "$current" = "$PR_HEAD"
+            run="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/frontend-bootstrap.yml/runs?event=pull_request&head_sha=$PR_HEAD&per_page=20" --jq '.workflow_runs | map(select(.head_sha == "'"$PR_HEAD"'")) | first | .id // empty')"
+            if [ -n "$run" ]; then
+              state="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq .status)"
+              if [ "$state" = completed ]; then
+                test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq .conclusion)" = success
+                gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" > "$RUNNER_TEMP/ci-jobs.json"
+                python3 -c 'import json,sys; jobs=json.load(open(sys.argv[1]))["jobs"]; expected={"Frontend build + contract tests","Python / uv + campaign contract tests","FFmpeg codecs + renderer tests","Supabase isolation + authentication client tests"}; assert expected <= {j["name"] for j in jobs if j["conclusion"]=="success"}' "$RUNNER_TEMP/ci-jobs.json"
+                echo "Exact-head CI 4/4 passed: $run"
+                exit 0
+              fi
+            fi
+            sleep 20
+          done
+          echo "::error::Exact-head CI not verified"
+          exit 1
+  preview:
+    needs: gate
+    # Retain the EXISTING protected dev environment; do not change its approvals.
+    environment: dev
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      pull-requests: read
+      id-token: write
+    env:
+      RG: rg-retailgrowth-dev
+      SWA: retailgrowthai-dev-preview
+      Y1_APP: rgai-dev-y1-p0249-d4e5ddbd
+      MAIN_ORIGIN: https://purple-dune-06b5da200.2.azurestaticapps.net
+      PR_HEAD: ${{ github.event.pull_request.head.sha }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Require current PR head and check website flag policy
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$PR_HEAD"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/pulls/1328" --jq .head.sha)" = "$PR_HEAD"
+          python3 -m unittest tests/infra/test_website_release_flags.py
+          python3 scripts/deploy/website_release_flags.py check
+          curl --fail --silent --show-error --max-time 20 "$MAIN_ORIGIN/rgai-build.json" > "$RUNNER_TEMP/main-before.json"
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Verify existing SWA capacity and existing backend switches
+        run: |
+          set -euo pipefail
+          test "$(az staticwebapp show -g "$RG" -n "$SWA" --query defaultHostname -o tsv)" = "${MAIN_ORIGIN#https://}"
+          # No resource creation, upgrade, deletion or quota workarounds.
+          az staticwebapp environment list -g "$RG" -n "$SWA" --query '[].name' -o json
+          az functionapp config appsettings list -g "$RG" -n "$Y1_APP" --query "[?starts_with(name, 'RETAIL_FEATURE')].{name:name,value:value}" -o json > "$RUNNER_TEMP/y1-flags.json"
+          python3 scripts/deploy/website_release_flags.py plan --backend-json "$RUNNER_TEMP/y1-flags.json" --tree "$(git rev-parse HEAD:frontend)"
+          rm -f "$RUNNER_TEMP/y1-flags.json"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Build actual candidate frontend using existing DEV flags
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          npm test
+          npm run build -- --outDir "$RUNNER_TEMP/theme1328" --emptyOutDir
+          git diff --exit-code -- .env.production package.json
+          printf '{"preview":"theme1328","source_sha":"%s"}\n' "$PR_HEAD" > "$RUNNER_TEMP/theme1328/rgai-preview.json"
+      - name: Verify public artifact and current head
+        run: |
+          set -euo pipefail
+          python3 scripts/deploy/verify_p0249_local_swa_build.py --dist "$RUNNER_TEMP/theme1328" --expected y1
+          python3 scripts/deploy/scan_public_frontend_credentials.py "$RUNNER_TEMP/theme1328"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/pulls/1328" --jq .head.sha)" = "$PR_HEAD"
+      - name: Fetch masked ephemeral token for existing DEV SWA
+        id: token
+        run: |
+          set -euo pipefail
+          t="$(az staticwebapp secrets list -g "$RG" -n "$SWA" --query properties.apiKey -o tsv)"
+          test -n "$t"
+          echo "::add-mask::$t"
+          echo "token=$t" >> "$GITHUB_OUTPUT"
+      - name: Upload ONLY the named theme1328 environment
+        id: upload
+        uses: Azure/static-web-apps-deploy@1a947af9992250f3bc2e68ad0754c0b0c11566c9
+        with:
+          azure_static_web_apps_api_token: ${{ steps.token.outputs.token }}
+          action: upload
+          app_location: ${{ runner.temp }}/theme1328
+          api_location: ''
+          output_location: ''
+          skip_app_build: true
+          skip_api_build: true
+          production_branch: main
+          deployment_environment: theme1328
+      - name: Verify actual preview URL and unchanged main website
+        env:
+          PREVIEW_URL: ${{ steps.upload.outputs.static_web_app_url }}
+        run: |
+          set -euo pipefail
+          python3 -c 'import os,urllib.parse; u=urllib.parse.urlsplit(os.environ["PREVIEW_URL"]); assert u.scheme=="https" and u.hostname.startswith("purple-dune-06b5da200-theme1328.") and u.hostname.endswith(".azurestaticapps.net") and not u.username and not u.query and not u.fragment'
+          ok=0
+          for n in 1 2 3 4 5 6; do
+            if curl --fail --silent --show-error --max-time 20 "${PREVIEW_URL%/}/rgai-preview.json" > "$RUNNER_TEMP/preview.json" && python3 -c 'import json,sys,os; x=json.load(open(sys.argv[1])); assert x=={"preview":"theme1328","source_sha":os.environ["PR_HEAD"]}' "$RUNNER_TEMP/preview.json"; then
+              ok=1; break
+            fi
+            sleep 15
+          done
+          test "$ok" = 1
+          curl --fail --silent --show-error --max-time 20 "$MAIN_ORIGIN/rgai-build.json" > "$RUNNER_TEMP/main-after.json"
+          cmp "$RUNNER_TEMP/main-before.json" "$RUNNER_TEMP/main-after.json"
+          printf 'Verified preview: %s\nSource: %s\n' "$PREVIEW_URL" "$PR_HEAD" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Clear Azure session
+        if: always()
+        run: az logout || true
