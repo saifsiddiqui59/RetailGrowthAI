@@ -293,3 +293,15 @@ class WorkerPackagingTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Feature7AutoEditFailureLogTests(unittest.TestCase):
+    def test_uncertain_auto_edit_failure_is_logged_redacted_and_reraised(self):
+        src = (ROOT / "azure-functions/feature4-cpu-worker/function_app.py").read_text()
+        self.assertIn("log_feature7_auto_edit_failure(request_id, exc)\n                raise", src)
+        import feature4_worker_handoff as handoff
+        exc = RuntimeError("Review staging unconfirmed https://x.example/a?sig=abc eyJhbGciOiJIUzI1NiJ9.e30.x")
+        detail = handoff.failure_detail(exc)
+        self.assertIn("Review staging unconfirmed", detail)
+        self.assertNotIn("https://", detail)
+        self.assertNotIn("eyJhbGci", detail)

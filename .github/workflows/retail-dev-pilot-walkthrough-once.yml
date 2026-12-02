@@ -130,12 +130,15 @@ jobs:
             echo "## Worker errors, last 3 h"
             for q in \
               "AppTraces | where TimeGenerated > ago(3h) | where Message has 'rgai.f4.render.failed' | extend e=parse_json(Message) | project TimeGenerated, job=tostring(e.job), code=tostring(e.error_code), type=tostring(e.error_type), detail=tostring(e.detail) | order by TimeGenerated desc | take 10" \
-              "AppExceptions | where TimeGenerated > ago(3h) | project TimeGenerated, AppRoleName, OperationName, ExceptionType, m=substring(OuterMessage,0,500) | order by TimeGenerated desc | take 20" \
+              "AppTraces | where TimeGenerated > ago(3h) | where Message has 'rgai.f7.autoedit.failed' | extend e=parse_json(Message) | project TimeGenerated, req=tostring(e.request), type=tostring(e.error_type), detail=tostring(e.detail) | order by TimeGenerated desc | take 10" \
+              "AppExceptions | where TimeGenerated > ago(3h) | project TimeGenerated, AppRoleName, OperationName, ExceptionType, m=substring(OuterMessage,0,300), inner=substring(replace_string(InnermostMessage, '\n', ' / '),0,900) | order by TimeGenerated desc | take 20" \
               "AppTraces | where TimeGenerated > ago(3h) | where AppRoleName !startswith 'rgai-dev-y1' | where SeverityLevel >= 2 or Message has_any ('Traceback','Error','FAILED','failed','HyperFrames') | project TimeGenerated, AppRoleName, m=substring(replace_string(Message, '\n', ' / '),0,900) | order by TimeGenerated desc | take 40" \
               "AppTraces | where TimeGenerated > ago(3h) | summarize n=count(), errors=countif(SeverityLevel >= 3) by AppRoleName" \
               "ContainerAppConsoleLogs_CL | where TimeGenerated > ago(3h) | where ContainerAppName_s has 'f4-cpu-worker' | where Log_s has_any ('Traceback','Error','error','FAILED','failed','HyperFrames') | project TimeGenerated, m=substring(Log_s,0,700) | order by TimeGenerated desc | take 60"; do
               echo; echo "\`\`\`"; echo "$q" | cut -c1-60
-              az monitor log-analytics query -w "$cid" --analytics-query "$q" -o tsv 2>/dev/null | cut -c1-1200 | head -60 || true
+              az monitor log-analytics query -w "$cid" --analytics-query "$q" -o tsv 2>/dev/null \
+                | sed -E 's#[a-zA-Z][a-zA-Z0-9+.-]*://[^ ]+#<url>#g; s#eyJ[A-Za-z0-9_-]{8,}[A-Za-z0-9._-]*#<jwt>#g' \
+                | cut -c1-1500 | head -60 || true
               echo "\`\`\`"
             done
             echo; echo "### Live worker console tail (if a replica is up)"; echo "\`\`\`"
