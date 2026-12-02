@@ -334,19 +334,3 @@
  .rg-f1-read-card {padding:12px}
  .rg-f1-read-pager {flex-direction:column;align-items:stretch}
 }
-
-
-/* Lovable UI Lab adaptation: scoped to the existing dashboard overview. */
-.rg-overview-studios {margin-block:26px;min-width:0}
-.rg-overview-studios h2 {margin:4px 0 8px}
-.rg-overview-studios > p {margin:0 0 12px}
-.rg-overview-studios .rg-action-list {list-style:none;padding:0;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px}
-.rg-overview-studios .rg-action-list li {display:flex;min-width:0}
-.rg-overview-studios .rg-overview-studio-link {display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;flex:1;gap:12px;min-width:0;text-decoration:none}
-.rg-overview-studio-icon {display:grid;place-items:center;width:42px;height:42px;border-radius:11px;background:#dcefe6;color:#195743;font-size:23px}
-.rg-overview-studio-copy {display:flex;flex:1;flex-direction:column;gap:8px;min-width:0;overflow-wrap:anywhere}
-.rg-overview-studio-copy > span:not(.rg-overview-studio-action) {font-size:13px;font-weight:400;line-height:1.5}
-.rg-overview-studio-action {margin-top:auto;font-size:13px;font-weight:750}
-.rg-overview-studios .rg-overview-studio-link:focus-visible {outline:3px solid #1d6050;outline-offset:3px}
-:root[data-rg-theme="dark"] .rg-overview-studios .rg-overview-studio-link:focus-visible {outline-color:#a9ebd7}
-:root[data-rg-theme="dark"] .rg-overview-studio-icon {background:#173f35;color:#a9ebd7}
