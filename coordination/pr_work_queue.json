@@ -467,22 +467,15 @@
       "base_branch": "main",
       "work_owner": "manual-integration",
       "priority": "P2",
-      "phase": "in-progress",
-      "claim": {
-        "owner": "manual-integration-chat-theme1328",
-        "head_sha": "233684d8d3f1fceb1a94d95d8f915f521cc61596",
-        "claimed_at": "2026-12-02T08:35:43.913Z",
-        "expires_at": "2026-12-02T10:05:43.913Z"
-      },
+      "phase": "needs-triage",
+      "claim": null,
       "checkpoint": {
-        "recorded_at": "2026-12-02T08:35:43.913Z",
         "owner": "manual-integration-chat-theme1328",
         "head_sha": "233684d8d3f1fceb1a94d95d8f915f521cc61596",
-        "commits_reported": 4,
-        "tests_reported": "Source comparison: root routing and dashboard logic unchanged except intended styling/guide; chart axes only; preview workflow removed.",
-        "ci_reported": "pending 46842670423",
-        "next_action": "Fresh 4/4 exact-head CI, expected-head merge authorized by owner; normal protected DEV release then hosted visual check.",
-        "evidence_status": "worker-reported-unverified"
+        "merge_sha": "ce1fe55c75d61021d7a6b54653dce1401827657a",
+        "ci": "Exact PR 4/4 passed",
+        "next_action": "Verify postmerge main CI and normal protected DEV release; remove merged PR on next queue refresh.",
+        "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1328"
     }
