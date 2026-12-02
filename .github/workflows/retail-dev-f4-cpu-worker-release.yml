@@ -279,7 +279,7 @@ jobs:
         # container) still listened on retail-feature4-cpu-render with an older
         # package, took DEV reel jobs and failed them as INVALID_RENDER_INPUT
         # with no telemetry. Switch its worker flag off (the trigger is then not
-        # indexed). Reversible app setting; the app itself is left in place.
+        # indexed) and stop the app. Both reversible; the app is not deleted.
         run: |
           set -euo pipefail
           legacy=rgai-dev-f4cpu-d4e5ddbd
@@ -288,13 +288,20 @@ jobs:
           fi
           az functionapp config appsettings set -g "$RG" -n "$legacy" -o none \
             --settings RETAIL_FEATURE4_CPU_WORKER_ENABLED=false
+          # ARM's function list can stay stale after the setting change, so
+          # also stop the app (reversible: az functionapp start) and prove it.
+          id="$(az functionapp show -g "$RG" -n "$legacy" --query id -o tsv)"
+          az rest --method post --url "https://management.azure.com$id/syncfunctiontriggers?api-version=2023-12-01" -o none 2>/dev/null || true
+          az functionapp stop -g "$RG" -n "$legacy" -o none
+          state=""
           for i in $(seq 1 20); do
-            n="$(az functionapp function list -g "$RG" -n "$legacy" --query "[].name" -o tsv 2>/dev/null | grep -c feature4_cpu_render || true)"
-            [ "$n" = 0 ] && break
+            state="$(az resource show --ids "$id" --query properties.state -o tsv 2>/dev/null || true)"
+            [ "$state" = Stopped ] && break
             sleep 15
           done
-          if [ "$n" != 0 ]; then
-            echo "::error::legacy native F4 app still indexes the render trigger"; exit 1
+          flag="$(az functionapp config appsettings list -g "$RG" -n "$legacy" --query "[?name=='RETAIL_FEATURE4_CPU_WORKER_ENABLED'].value | [0]" -o tsv)"
+          if [ "$state" != Stopped ] || [ "$flag" != false ]; then
+            echo "::error::legacy native F4 app is not stopped (state=$state flag=$flag)"; exit 1
           fi
           echo "F4_LEGACY_NATIVE_WORKER=RENDER_TRIGGER_OFF" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Prove the worker's host logs reach rgai-dev-law (read only)
