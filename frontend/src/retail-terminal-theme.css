@@ -276,3 +276,85 @@
 @media(prefers-reduced-motion:reduce) {
   :root .retail-shell .feature2-trends .feature2-item {transition:none!important}
 }
+
+/* Second pass: terminal login and restrained, feature-specific UI motion.
+ * No animated values, fabricated progress, media transforms or playback changes.
+ */
+.login-screen .login-story {
+  background:linear-gradient(145deg,#121212,#252525);color:#f2f2f2;
+}
+.login-screen .login-story-brand .brand-mark,.login-screen .login-mobile-brand .brand-mark {
+  background:#ff9700;color:#191919;border-radius:6px;
+}
+.login-screen .login-eyebrow,.login-screen .login-story-copy h1 em {color:#ffc373}
+.login-screen .login-story-copy p,.login-screen .login-story-footer {color:#c9c9c9}
+.login-screen .login-story-proof span {color:#f0f0f0;border-color:#626262;background:#ffffff0d}
+.login-screen .login-card .login-submit {background:#9a4b00;color:white;border-radius:6px}
+.login-screen .login-card .login-submit:hover:not(:disabled) {background:#783900}
+.login-screen .login-card .login-switch button {color:#9a4b00}
+.login-screen .login-card :is(button,input,a):focus-visible {outline:3px solid #a44f00;outline-offset:3px}
+.login-screen .login-card .login-helper {color:#4b5865}
+.login-screen .login-card .login-security {color:#56616b}
+:root:is([data-rg-theme],:not([data-rg-theme])) .retail-shell .content :is(.panel,.metric) {scroll-margin-block:18px}
+:root:is([data-rg-theme],:not([data-rg-theme])) .retail-shell .content .rg-dashboard :is(.rg-secondary,.rg-quiet) {
+  background:var(--rg-terminal-raised);color:var(--rg-terminal-ink);border:1px solid var(--rg-terminal-line);
+}
+:root:is([data-rg-theme],:not([data-rg-theme])) .retail-shell .content .rg-dashboard .rg-request-preview {
+  background:var(--rg-terminal-raised);border-color:var(--rg-terminal-line);color:var(--rg-terminal-ink);
+}
+:root:is([data-rg-theme],:not([data-rg-theme])) .retail-shell .content .rg-dashboard .rg-request-preview p {color:var(--rg-terminal-muted)}
+:root:is([data-rg-theme],:not([data-rg-theme])) .retail-shell .content .rg-dashboard .rg-caption-preview {
+  background:var(--rg-terminal-raised);color:var(--rg-terminal-ink);
+}
+:root:is([data-rg-theme],:not([data-rg-theme])) .retail-shell .content .rg-dashboard .rg-creative .rg-creative-consent {color:var(--rg-terminal-ink)}
+:root:is([data-rg-theme],:not([data-rg-theme])) .retail-shell .content .f4-studio .f4-ts-clip.is-selected {outline:2px solid #67e8f9;outline-offset:-2px}
+:root:is([data-rg-theme],:not([data-rg-theme])) .retail-shell .content .f4-studio :is(.f4-head h2,.f4-subtitle) {color:#eef5f7}
+:root:is([data-rg-theme],:not([data-rg-theme])) .retail-shell .content .f4-studio .f4-head .f4-eyebrow {color:#67e8f9}
+:root:is([data-rg-theme],:not([data-rg-theme])) .retail-shell .content .f4-studio .rgai-f7-review :is(h2,h3) {color:#fdba74}
+:root:is([data-rg-theme],:not([data-rg-theme])) .retail-shell .content [data-rg-workspace="publishing"] .rg-month-count,
+:root:is([data-rg-theme],:not([data-rg-theme])) .retail-shell [data-rg-workspace="publishing"] .rg-month-count {background:#d1fae5;color:#065f46}
+:root[data-rg-theme="dark"] .retail-shell [data-rg-workspace="publishing"] .rg-month-count {background:#153b30;color:#a7f3d0}
+@keyframes rg-terminal-shimmer {
+  from {background-position:200% 0}
+  to {background-position:-200% 0}
+}
+@media (prefers-reduced-motion:no-preference) {
+  /* F1: real loading placeholders only, never numeric count interpolation. */
+  :root:is([data-rg-theme],:not([data-rg-theme])) .retail-shell .rg-skeleton {
+    background:linear-gradient(100deg,var(--rg-terminal-raised) 25%,var(--rg-terminal-line) 50%,var(--rg-terminal-raised) 75%);
+    background-size:200% 100%;animation:rg-terminal-shimmer 1.5s linear 3;
+  }
+  /* F2: editor field focus and card interaction without moving text. */
+  .retail-shell .feature2-trends :is(textarea,select,input) {
+    transition:border-color var(--rg-terminal-motion),box-shadow var(--rg-terminal-motion);
+  }
+  .retail-shell .feature2-trends textarea:focus-visible {box-shadow:0 0 0 2px var(--rg-feature-focus)}
+  /* F3: frame highlight only; no scaling or moving the editing canvas. */
+  .retail-shell .rg-creative .rg-creative-preview {
+    transition:border-color var(--rg-terminal-motion),box-shadow var(--rg-terminal-motion);
+  }
+  .retail-shell .rg-creative .rg-creative-preview:focus-within {border-color:#f9a8d4;box-shadow:inset 0 0 0 1px #f9a8d4}
+  /* F4: selection colors only; never transition playhead, seek or clip geometry. */
+  .retail-shell .f4-studio .f4-ts-clip {transition:background-color var(--rg-terminal-motion),border-color var(--rg-terminal-motion)}
+  /* F5: user focus highlight, not a simulated generation indicator. */
+  .retail-shell .f5-premium-motion {transition:border-color var(--rg-terminal-motion),box-shadow var(--rg-terminal-motion)}
+  .retail-shell .f5-premium-motion:focus-within {box-shadow:0 0 0 2px var(--rg-feature-focus)}
+  /* F6: existing calendar card highlight, no animated scheduling state. */
+  .retail-shell [data-rg-workspace="publishing"] :is(.day-card,.rg-verified-calendar-day,.rg-f1-read-card):hover {
+    border-color:var(--rg-feature-accent);
+  }
+  /* F7: actual editing controls only; no synthetic audio waveform. */
+  .retail-shell .rgai-f7-review :is(.rgai-f7-caption-review,.rgai-f7-caption-correction,.rgai-f7-quality-review) {
+    transition:border-color var(--rg-terminal-motion);
+  }
+  .retail-shell .rgai-f7-review :is(.rgai-f7-caption-review,.rgai-f7-caption-correction,.rgai-f7-quality-review):focus-within {
+    border-color:var(--rg-feature-focus);
+  }
+  .login-screen .login-submit {transition:background-color var(--rg-terminal-motion)}
+}
+@media (prefers-reduced-motion:reduce) {
+  .login-screen .login-submit,
+  :root:is([data-rg-theme],:not([data-rg-theme])) .retail-shell :is(.rg-skeleton,.rg-creative-preview,.f4-ts-clip,.f5-premium-motion,.rgai-f7-review textarea,.feature2-trends textarea) {
+    animation:none!important;transition:none!important;
+  }
+}
