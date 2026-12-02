@@ -38,16 +38,16 @@ export default function Feature7PersistedReviews({shopId,role}){
  if(item)try{adapter=createFeature7ReviewAdapter({enabled:true,review:item.review,binding:item.binding,
   supabaseUrl:import.meta.env?.VITE_SUPABASE_URL,publishableKey:import.meta.env?.VITE_SUPABASE_PUBLISHABLE_KEY,
   tokenProvider:()=>client.getAccessToken()})}catch{}
- return <section className="panel" aria-label="Intelligent Video Editing">
-  <h2>Intelligent Video Editing</h2>
+ return <section className="panel rg-editing-library" aria-label="Intelligent Video Editing">
+  <header className="rg-editing-header"><p>INTELLIGENT EDITING / REVIEW DESK</p><h2>Intelligent Video Editing</h2></header>
   <p>Open an authorized, prepared private review. This does not start a render or spend credits.</p>
-  <Feature7AutoEdit shopId={shopId} ctx={ctx} onStaged={()=>query.refetch()}/>
-  <button type="button" onClick={()=>{setSelected('');query.refetch()}}>Refresh private reviews</button>
+  <div className="rg-editing-library-grid"><div className="rg-editing-prepare"><h3>Prepare an edit</h3><Feature7AutoEdit shopId={shopId} ctx={ctx} onStaged={()=>query.refetch()}/></div>
+  <div className="rg-editing-queue"><h3>Review history</h3><button type="button" onClick={()=>{setSelected('');query.refetch()}}>Refresh private reviews</button>
   {query.isError&&<p role="alert">Private review history is unavailable.</p>}
   {query.isPending&&<p role="status">Checking authorized reviews…</p>}
   {query.isSuccess&&items.length===0&&<p>No current prepared reviews for this business.</p>}
   {items.map((x,i)=><button key={x.id} type="button" aria-pressed={selected===x.id}
-   onClick={()=>setSelected(x.id)}>Open private review {i+1}</button>)}
+   onClick={()=>setSelected(x.id)}>Open private review {i+1}</button>)}</div></div>
   {item&&adapter&&<Feature7ReviewerMount key={item.id} enabled shopId={shopId}
    campaignId={item.campaignId} userId={user.id} role={role} review={item.review} adapter={adapter}/>}
   {approved.isSuccess&&approved.data.length>0&&<div aria-label="Approved edits">
