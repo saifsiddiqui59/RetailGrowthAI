@@ -14,6 +14,11 @@ on:
         required: true
         type: string
         default: "NO"
+      clear_orphan_poison:
+        description: Also delete the 3 owner-approved orphan failed-job rows from 2026-10-23
+        required: false
+        type: boolean
+        default: true
 permissions:
   contents: read
 concurrency:
@@ -56,6 +61,7 @@ jobs:
           RGAI_DEV_SERVICE_KEY: ${{ secrets.RETAIL_SUPABASE_SERVICE_ROLE_KEY }}
           RGAI_DEV_PUBLISHABLE_KEY: sb_publishable_tEqNinZfiLzrAyF4E1pAeQ_vZRvJYjq
           RGAI_REUSABLE_FIXTURES_CONFIRM: OWNER-AUTHORIZED-REUSABLE-DEV-F4-FIXTURES
+          RGAI_CLEAR_ORPHAN_POISON: ${{ inputs.clear_orphan_poison }}
         run: python3 -u tests/e2e/pilot_dev_walkthrough_once.py
       - uses: azure/login@v3
         if: steps.walk.outputs.session_id != ''

@@ -41,6 +41,11 @@ BRIEF = ("One day of friendly styling tips for our synthetic test boutique's "
 SESSION = secrets.token_hex(16)
 THREAD = secrets.token_hex(16)
 STEPS = []
+# Owner-approved (2026-12-02) clean-up: 3 poison rows from 2026-10-23 test
+# planning jobs whose campaigns no longer exist. Exact ids only.
+ORPHAN_POISON = ("4ed4fd5c-2ea8-4e9a-8307-a0155710d9ad",
+                 "57cbd9b3-a38f-4cde-9ec6-0319a8fca4c6",
+                 "8d79e9ef-5548-46f5-9acc-19f56a20e769")
 
 
 class StepFailed(Exception):
@@ -184,6 +189,24 @@ def main():
         return rows if st == 200 and isinstance(rows, list) else []
 
     spend_before = len(ai_spend())
+
+    def clear_orphan_poison():
+        ids = ",".join(ORPHAN_POISON)
+        st, rows = call(SB + "/rest/v1/job_poison_events?" + urlencode(
+            {"id": "in.(" + ids + ")", "select": "id,job_id"}), headers=admin_h)
+        need(st == 200 and isinstance(rows, list), "POISON_READ_HTTP_%s" % st)
+        if not rows:
+            return {"note": "already clear"}
+        jobs = ",".join(r["job_id"] for r in rows)
+        st, live = call(SB + "/rest/v1/campaigns?" + urlencode(
+            {"id": "in.(" + jobs + ")", "select": "id"}), headers=admin_h)
+        need(st == 200 and live == [], "POISON_JOB_STILL_HAS_CAMPAIGN")
+        st, gone = call(SB + "/rest/v1/job_poison_events?" + urlencode(
+            {"id": "in.(" + ids + ")"}), "DELETE", headers={**admin_h, "Prefer": "return=representation"})
+        need(st == 200 and isinstance(gone, list) and len(gone) == len(rows), "POISON_DELETE_HTTP_%s" % st)
+        return {"note": "deleted %d orphan rows" % len(gone)}
+    if env.get("RGAI_CLEAR_ORPHAN_POISON") == "true":
+        step("0 clear 3 orphan failed-job rows", clear_orphan_poison)
 
     # 1. Brief -> campaign text
     def brief():
