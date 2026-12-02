@@ -1,0 +1,323 @@
+name: "RetailGrowthAI F4 CPU worker DEV release (scale-to-zero, Y1 switches)"
+# Manual, DEV-protected. Owner approved 2026-12-02: deploy the F4 CPU video
+# worker as a scale-to-zero CPU Container App and switch the F3 poster v2,
+# F4 video studio and F7 editing paths on through Y1 settings.
+# enable: build the F4 OCI image from reviewed main (same steps as the Task 6
+#   PREPARE_CONTAINER_CPU job), push it to GHCR, create the four existing-account
+#   queues if absent, deploy rgai-dev-f4-cpu-worker in the EXISTING CPU env with
+#   min 1 replica until the Functions host proves its triggers, then scale to
+#   zero (max 1) and only then turn the Y1 switches on. Any failure leaves
+#   the Y1 switches off.
+# disable: turn the Y1 worker switches off (the app then stays at zero).
+# No GPU, no new environment, no SWA upload (the website release follows Y1).
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/retail-dev-f4-cpu-worker-release.yml'
+      - 'scripts/deploy/feature4_cpu_worker_app.py'
+      - 'tests/infra/test_feature4_cpu_worker_app.py'
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        default: enable
+        options: [enable, disable]
+      reviewed_main_sha:
+        description: Exact reviewed current main SHA
+        required: true
+        type: string
+      confirm:
+        description: Type YES-F4-CPU-WORKER-DEV-ENABLE or YES-F4-CPU-WORKER-DEV-DISABLE
+        required: true
+        type: string
+        default: "NO"
+permissions:
+  contents: read
+concurrency:
+  # Same group as every protected Y1 settings/package writer.
+  group: ${{ github.event_name == 'pull_request' && format('rgai-f4-worker-offline-{0}', github.event.pull_request.number) || 'rgai-p0249-y1-five-get-release' }}
+  cancel-in-progress: false
+env:
+  RG: rg-retailgrowth-dev
+  Y1_APP: rgai-dev-y1-p0249-d4e5ddbd
+  CPU_ENV: rgai-dev-p0249-cpu-env
+  WORKER_APP: rgai-dev-f4-cpu-worker
+  PACKAGE: ghcr.io/saifsiddiqui59/retailgrowthai-f4-cpu-worker
+jobs:
+  offline:
+    name: F4 CPU worker release offline guards
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s tests/infra -p test_feature4_cpu_worker_app.py -v
+
+  build:
+    needs: offline
+    if: >-
+      github.repository == 'saifsiddiqui59/RetailGrowthAI' &&
+      github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' &&
+      inputs.mode == 'enable' && inputs.confirm == 'YES-F4-CPU-WORKER-DEV-ENABLE'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.push.outputs.image }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Require exact reviewed main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVIEWED: ${{ inputs.reviewed_main_sha }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_SHA" = "$REVIEWED"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884
+        with:
+          version: '0.13.1'
+          enable-cache: false
+      - name: Install SHA256-pinned F4 FFmpeg x264/AAC/drawtext build
+        run: |
+          set -euo pipefail
+          tag=autobuild-2026-11-18-12-39
+          archive=ffmpeg-n8.1.3-36-ge22a4510c9-linux64-gpl-8.1.tar.xz
+          digest=fce424851b0a982bdd4ac4e96f0e7b32cf29de999e54500676d41ad175ed0c79
+          asset="$RUNNER_TEMP/$archive"
+          curl --fail --location --silent --show-error --retry 2 --max-time 300 \
+            "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/$tag/$archive" --output "$asset"
+          printf '%s  %s\n' "$digest" "$asset" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/x" "$RUNNER_TEMP/f4bin"
+          tar --extract --xz --file "$asset" --directory "$RUNNER_TEMP/x" --no-same-owner --no-same-permissions
+          install -m 0755 "$(find "$RUNNER_TEMP/x" -type f -path '*/bin/ffmpeg')" "$RUNNER_TEMP/f4bin/ffmpeg"
+          install -m 0755 "$(find "$RUNNER_TEMP/x" -type f -path '*/bin/ffprobe')" "$RUNNER_TEMP/f4bin/ffprobe"
+          echo "$RUNNER_TEMP/f4bin" >> "$GITHUB_PATH"
+      - name: Stage exact F4 runtime into the OCI build context
+        run: |
+          set -euo pipefail
+          python3 scripts/deploy/package_feature4_cpu.py --check
+          python3 video-engine/hyperframes/lock_guard.py \
+            --lock video-engine/hyperframes/package-lock.json --report "$RUNNER_TEMP/f4cpu-lock.json"
+          export PUPPETEER_CACHE_DIR="$RUNNER_TEMP/f4-oci-browser"
+          npm ci --prefix video-engine/hyperframes --no-audit --no-fund
+          video-engine/hyperframes/node_modules/.bin/puppeteer browsers install chrome-headless-shell
+          pinned=mcr.microsoft.com/azure-functions/python@sha256:18950c5360096c1b03337e823988d3707051d735d9337f449aea72451c9cf82e
+          docker pull --platform linux/amd64 "$pinned"
+          deps="$RUNNER_TEMP/f4-oci-python-packages"
+          mkdir -p "$deps"
+          docker run --rm --platform linux/amd64 --user "$(id -u):$(id -g)" \
+            --entrypoint python3 -e HOME=/tmp \
+            -v "$GITHUB_WORKSPACE/azure-functions/campaign-api/requirements.txt:/tmp/requirements.txt:ro" \
+            -v "$deps:/tmp/packages" "$pinned" -m pip --isolated install \
+            --ignore-installed --only-binary=:all: --no-cache-dir --no-compile \
+            --target /tmp/packages -r /tmp/requirements.txt
+          uv python install 3.11
+          uv run --no-project --python 3.11 python scripts/deploy/stage_feature4_cpu_container.py \
+            --destination "$RUNNER_TEMP/f4-oci-context" \
+            --node "$(command -v node)" --ffmpeg "$(command -v ffmpeg)" --ffprobe "$(command -v ffprobe)" \
+            --python-packages "$deps" --browser-cache "$PUPPETEER_CACHE_DIR"
+      - name: Build and prove the image (zero OFF, two ON triggers, codecs, browser)
+        run: |
+          set -euo pipefail
+          pinned=mcr.microsoft.com/azure-functions/python@sha256:18950c5360096c1b03337e823988d3707051d735d9337f449aea72451c9cf82e
+          docker build --platform linux/amd64 \
+            --build-arg FUNCTIONS_BASE="$pinned" --build-arg SOURCE_SHA="$GITHUB_SHA" \
+            --tag rgai-f4cpu:local "$RUNNER_TEMP/f4-oci-context"
+          for flag in false true; do
+            timeout 180s docker run --rm --network none --entrypoint python3 \
+              -e RETAIL_FEATURE4_CPU_WORKER_ENABLED="$flag" rgai-f4cpu:local -S /opt/rgai/probe_feature4_cpu_container.py
+          done
+      - name: Push to GHCR and record the immutable digest
+        id: push
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="$PACKAGE:${GITHUB_SHA}-${GITHUB_RUN_ID}"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker tag rgai-f4cpu:local "$tag"
+          docker push "$tag"
+          ref="$(docker image inspect "$tag" --format '{{range .RepoDigests}}{{println .}}{{end}}' | grep "^$PACKAGE@sha256:" | head -1)"
+          [[ "$ref" =~ ^ghcr\.io/saifsiddiqui59/retailgrowthai-f4-cpu-worker@sha256:[a-f0-9]{64}$ ]]
+          docker logout ghcr.io
+          echo "image=$ref" >> "$GITHUB_OUTPUT"
+          echo "F4_CPU_WORKER_IMAGE=$ref" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    needs: [offline, build]
+    if: >-
+      github.repository == 'saifsiddiqui59/RetailGrowthAI' &&
+      github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' &&
+      inputs.mode == 'enable' && inputs.confirm == 'YES-F4-CPU-WORKER-DEV-ENABLE'
+    environment: dev
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      id-token: write
+      contents: read
+    env:
+      IMAGE: ${{ needs.build.outputs.image }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Read existing Y1 storage and telemetry settings (values masked)
+        run: |
+          set -euo pipefail
+          test "$(az account show --query id -o tsv)" = "${{ secrets.AZURE_SUBSCRIPTION_ID }}"
+          az functionapp config appsettings list -g "$RG" -n "$Y1_APP" -o json > "$RUNNER_TEMP/y1.json"
+          python3 - "$RUNNER_TEMP/y1.json" <<'PY'
+          import json, os, re, sys
+          s = {r["name"]: r.get("value") or "" for r in json.load(open(sys.argv[1]))}
+          assert re.search(r"(^|;)AccountName=rgaid4e5ddbdf0d21d96(;|$)", s.get("RETAIL_STORAGE", "")), "Y1_RETAIL_STORAGE"
+          with open(os.environ["GITHUB_ENV"], "a") as env:
+              for k in ("RETAIL_STORAGE", "APPLICATIONINSIGHTS_CONNECTION_STRING"):
+                  if s.get(k):
+                      print("::add-mask::" + s[k])
+                      env.write(f"{k}<<RGAI_EOF\n{s[k]}\nRGAI_EOF\n")
+          PY
+          rm -f "$RUNNER_TEMP/y1.json"
+      - name: Create the worker queues on the existing account if absent
+        run: |
+          set -euo pipefail
+          for q in retail-feature4-cpu-render retail-feature4-cpu-render-poison \
+                   retail-feature7-edit-render retail-feature7-review-produce; do
+            AZURE_STORAGE_CONNECTION_STRING="$RETAIL_STORAGE" az storage queue create -n "$q" -o none
+          done
+          echo "F4_CPU_WORKER_QUEUES=PRESENT"
+      - name: Deploy the worker with one warm replica and prove the Functions host indexed its triggers
+        env:
+          RETAIL_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.RETAIL_SUPABASE_SERVICE_ROLE_KEY }}
+          RGAI_GHCR_TOKEN: ${{ secrets.RGAI_GHCR_TOKEN }}
+        run: |
+          set -euo pipefail
+          az extension add --name containerapp --upgrade --only-show-errors -y
+          az containerapp env show -g "$RG" -n "$CPU_ENV" -o json > "$RUNNER_TEMP/cae.json"
+          ai=""; [ -n "${APPLICATIONINSIGHTS_CONNECTION_STRING:-}" ] && ai="--app-insights"
+          python3 scripts/deploy/feature4_cpu_worker_app.py body --env-json "$RUNNER_TEMP/cae.json" \
+            --image "$IMAGE" --run "$GITHUB_RUN_ID" --sha "$GITHUB_SHA" --min 1 $ai > "$RUNNER_TEMP/app.json"
+          sub="$(az account show --query id -o tsv)"
+          url="https://management.azure.com/subscriptions/$sub/resourceGroups/$RG/providers/Microsoft.App/containerApps/$WORKER_APP?api-version=2025-01-01"
+          az rest --method put --url "$url" --body "@$RUNNER_TEMP/app.json" -o none
+          rm -f "$RUNNER_TEMP/app.json"
+          for i in $(seq 1 40); do
+            az rest --method get --url "$url" -o json > "$RUNNER_TEMP/live.json"
+            state="$(jq -r .properties.provisioningState "$RUNNER_TEMP/live.json")"
+            [ "$state" = Succeeded ] && break
+            [ "$state" = Failed ] && { echo "::error::worker provisioning failed"; exit 1; }
+            sleep 15
+          done
+          python3 scripts/deploy/feature4_cpu_worker_app.py verify --app-json "$RUNNER_TEMP/live.json" --image "$IMAGE" --min 1
+          # The warm replica must start the Functions host and index the F4
+          # render, F4 poison and F7 edit triggers (names only; no values).
+          found=""
+          for i in $(seq 1 40); do
+            az containerapp logs show -g "$RG" -n "$WORKER_APP" --type console --tail 300 --format text \
+              2> /dev/null > "$RUNNER_TEMP/log.txt" || true
+            if grep -q feature4_cpu_render_message "$RUNNER_TEMP/log.txt" \
+               && grep -q feature4_cpu_poison_message "$RUNNER_TEMP/log.txt" \
+               && grep -q feature7_edit_render_message "$RUNNER_TEMP/log.txt"; then
+              found=yes; break
+            fi
+            sleep 15
+          done
+          grep -Eo 'Host started|Job host started|Found the following functions|Functions\.[A-Za-z0-9_]+' "$RUNNER_TEMP/log.txt" | sort | uniq -c || true
+          rm -f "$RUNNER_TEMP/log.txt"
+          test "$found" = yes || { echo "::error::Functions host did not index the worker triggers"; exit 1; }
+          echo "F4_CPU_WORKER_HOST=THREE_TRIGGERS_INDEXED"
+      - name: Scale the worker to zero at rest (max one replica)
+        env:
+          RETAIL_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.RETAIL_SUPABASE_SERVICE_ROLE_KEY }}
+          RGAI_GHCR_TOKEN: ${{ secrets.RGAI_GHCR_TOKEN }}
+        run: |
+          set -euo pipefail
+          ai=""; [ -n "${APPLICATIONINSIGHTS_CONNECTION_STRING:-}" ] && ai="--app-insights"
+          python3 scripts/deploy/feature4_cpu_worker_app.py body --env-json "$RUNNER_TEMP/cae.json" \
+            --image "$IMAGE" --run "$GITHUB_RUN_ID" --sha "$GITHUB_SHA" --min 0 $ai > "$RUNNER_TEMP/app.json"
+          sub="$(az account show --query id -o tsv)"
+          url="https://management.azure.com/subscriptions/$sub/resourceGroups/$RG/providers/Microsoft.App/containerApps/$WORKER_APP?api-version=2025-01-01"
+          az rest --method put --url "$url" --body "@$RUNNER_TEMP/app.json" -o none
+          rm -f "$RUNNER_TEMP/app.json"
+          for i in $(seq 1 40); do
+            az rest --method get --url "$url" -o json > "$RUNNER_TEMP/live.json"
+            [ "$(jq -r .properties.provisioningState "$RUNNER_TEMP/live.json")" = Succeeded ] && break
+            sleep 15
+          done
+          python3 scripts/deploy/feature4_cpu_worker_app.py verify --app-json "$RUNNER_TEMP/live.json" --image "$IMAGE" --min 0
+      - name: Turn the Y1 switches on (F3 poster v2, F4 studio and dispatch, F7 edit dispatch)
+        id: switch
+        run: |
+          set -euo pipefail
+          settings="$(python3 -c 'import sys; sys.path.insert(0,"scripts/deploy"); import feature4_cpu_worker_app as m; print(" ".join(k+"="+v for k,v in m.Y1_ON.items()))')"
+          # shellcheck disable=SC2086
+          az functionapp config appsettings set -g "$RG" -n "$Y1_APP" -o none --settings \
+            $settings "RGAI_F4_CPU_WORKER_RELEASE_RUN_ID=$GITHUB_RUN_ID"
+          az functionapp config appsettings list -g "$RG" -n "$Y1_APP" -o json > "$RUNNER_TEMP/s.json"
+          python3 - "$RUNNER_TEMP/s.json" <<'PY'
+          import json, sys
+          sys.path.insert(0, "scripts/deploy")
+          import feature4_cpu_worker_app as m
+          s = {r["name"]: r.get("value") for r in json.load(open(sys.argv[1]))}
+          bad = [k for k, v in m.Y1_ON.items() if s.get(k) != v]
+          assert not bad, "Y1_SWITCHES_NOT_ON " + ",".join(bad)
+          print("F4_CPU_WORKER_Y1_SWITCHES=ON " + ",".join(sorted(m.Y1_ON)))
+          PY
+          rm -f "$RUNNER_TEMP/s.json"
+      - name: Turn the Y1 worker switches back off if the switch step failed
+        if: failure() && steps.switch.outcome == 'failure'
+        run: |
+          settings="$(python3 -c 'import sys; sys.path.insert(0,"scripts/deploy"); import feature4_cpu_worker_app as m; print(" ".join(k+"="+v for k,v in m.Y1_OFF.items()))')"
+          # shellcheck disable=SC2086
+          az functionapp config appsettings set -g "$RG" -n "$Y1_APP" -o none --settings $settings
+          echo "F4_CPU_WORKER_ROLLBACK=Y1_SWITCHES_OFF"
+      - name: Clear Azure session
+        if: always()
+        run: az logout || true
+
+  disable:
+    needs: offline
+    if: >-
+      github.repository == 'saifsiddiqui59/RetailGrowthAI' &&
+      github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' &&
+      inputs.mode == 'disable' && inputs.confirm == 'YES-F4-CPU-WORKER-DEV-DISABLE'
+    environment: dev
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Turn the Y1 worker switches off
+        run: |
+          set -euo pipefail
+          settings="$(python3 -c 'import sys; sys.path.insert(0,"scripts/deploy"); import feature4_cpu_worker_app as m; print(" ".join(k+"="+v for k,v in m.Y1_OFF.items()))')"
+          # shellcheck disable=SC2086
+          az functionapp config appsettings set -g "$RG" -n "$Y1_APP" -o none --settings $settings
+          echo "F4_CPU_WORKER_Y1_SWITCHES=OFF"
+      - name: Clear Azure session
+        if: always()
+        run: az logout || true
