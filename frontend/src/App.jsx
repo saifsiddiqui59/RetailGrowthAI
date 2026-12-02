@@ -201,7 +201,7 @@ function AppShell() {
             <AccountMenu />
           </div>
         </header>
-        <main className="content">
+        <main className="content" data-rg-workspace={/^\/(?:calendar|connections|publishing|social)(?:\/|$)/i.test(location.pathname) ? "publishing" : undefined}>
           <Suspense fallback={<div className="rg-route-loading" role="status">Loading workspace…</div>}>
           <Routes>
             <Route path="/" element={platformAdmin ? <Navigate to="/platform-admin" replace /> : <DashboardOverview />} />
