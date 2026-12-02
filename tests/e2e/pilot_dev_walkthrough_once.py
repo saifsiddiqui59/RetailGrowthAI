@@ -385,11 +385,14 @@ def main():
     def review():
         rid = a["review_id"]
         st, rows = rest("feature7_private_reviews?" + urlencode({
-            "id": "eq." + rid, "select": "id,candidate_sha256,proposal_sha256,source_ids,state,revision"}), tok)
+            "id": "eq." + rid, "select": "id,canonical_draft_sha256,candidate_sha256,proposal_sha256,source_ids,state,revision"}), tok)
         need(st == 200 and rows, "REVIEW_READ_HTTP_%s" % st)
         row = rows[0]
         for asset in row.get("source_ids") or []:
-            st, _ = rpc("feature7_review_source", tok, {"p_id": rid, "p_asset": asset, "p_revision": 0})
+            # Same 5-argument call the website's review panel makes.
+            st, _ = rpc("feature7_review_source", tok, {
+                "p_id": rid, "p_asset": asset, "p_revision": 0,
+                "p_draft": row["canonical_draft_sha256"], "p_candidate": row["candidate_sha256"]})
             need(st == 200, "REVIEW_SOURCE_HTTP_%s" % st)
         st, d = rpc("feature7_decide_private_review", tok, {
             "p_id": rid, "p_revision": 0, "p_candidate": row["candidate_sha256"],

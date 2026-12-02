@@ -79,3 +79,14 @@ class WorkflowShell(unittest.TestCase):
         for block in blocks:
             out = subprocess.run(["bash", "-n"], input=block, text=True, capture_output=True)
             self.assertEqual(out.returncode, 0, out.stderr)
+
+
+class WalkthroughRpcSignatures(unittest.TestCase):
+    def test_f7_rpc_calls_match_the_sql_signatures(self):
+        src = open(os.path.join(ROOT, "tests", "e2e", "pilot_dev_walkthrough_once.py")).read()
+        sql = open(os.path.join(ROOT, "supabase", "candidates", "feature7_private_release_fences_20261130.sql")).read()
+        self.assertIn("feature7_review_source(p_id uuid,p_asset uuid,p_revision integer,p_draft text,p_candidate text)", sql)
+        call = src.split('rpc("feature7_review_source"', 1)[1].split("})", 1)[0]
+        for arg in ("p_id", "p_asset", "p_revision", "p_draft", "p_candidate"):
+            self.assertIn('"%s"' % arg, call)
+        self.assertIn('rpc("feature7_request_owned_auto_edit"', src)
