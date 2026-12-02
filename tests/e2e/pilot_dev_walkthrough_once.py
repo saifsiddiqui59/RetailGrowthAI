@@ -244,14 +244,22 @@ def main():
                 "note": "status=%s days=%d real_ai=%s usd=%s" % (
                     c.get("status"), len(c["days"]), real,
                     rows[-1].get("actual_usd") if real else "-")}
-    b = step("1 brief + campaign text (real AI)", brief)
+    reuse = env.get("RGAI_REUSE_CAMPAIGN_ID", "").strip()
+    if reuse:
+        # Re-test auto-edit/review/download on an existing campaign with an
+        # APPROVED video plan, without spending another Trial campaign slot.
+        b = {"cid": fixtures.canonical(reuse), "did": None}
+        record("1-4 brief, plan, poster, reel", "SKIP", "reusing existing campaign")
+    else:
+        b = step("1 brief + campaign text (real AI)", brief)
 
     # 2. Creative plan (F2 read)
     def plan():
         st, p = api("GET", "/campaigns/%s/days/%s/creative-plan" % (b["cid"], b["did"]), tok)
         need(st == 200 and isinstance(p, dict), "CREATIVE_PLAN_HTTP_%s %s" % (st, first(p, "error")))
         return {"note": "keys=" + ",".join(sorted(p)[:8])}
-    step("2 creative plan", plan, b)
+    if not reuse:
+        step("2 creative plan", plan, b)
 
     # 3. Poster draft -> render -> download
     def poster():
@@ -275,7 +283,8 @@ def main():
         png = fetch_bytes(dl["url"])
         need(png[:8] == b"\x89PNG\r\n\x1a\n", "POSTER_NOT_PNG")
         return {"note": "png %d bytes" % len(png)}
-    step("3 poster render + download", poster, b)
+    if not reuse:
+        step("3 poster render + download", poster, b)
 
     # 4. Reel: F4 creative plan issue -> approve -> CPU render -> download
     def reel():
@@ -302,7 +311,8 @@ def main():
         mp4 = fetch_bytes(dl["url"])
         need(mp4[4:8] == b"ftyp", "F4_NOT_MP4")
         return {"plan_id": plan_id, "note": "mp4 %d bytes" % len(mp4)}
-    r = step("4 reel (F4 CPU render) + download", reel, b)
+    if not reuse:
+        step("4 reel (F4 CPU render) + download", reel, b)
 
     # 5. Auto-edit this video: upload spoken MP4, request auto-edit
     def auto_edit():
@@ -324,7 +334,7 @@ def main():
         need(row.get("state") == "STAGED" and row.get("review_id"),
              "AUTO_EDIT_%s %s" % (row.get("state"), row.get("failure")))
         return {"review_id": row["review_id"], "note": "spoken mp4 %d bytes -> STAGED" % len(mp4)}
-    a = step("5 Auto-edit this video (spoken MP4)", auto_edit, b, r)
+    a = step("5 Auto-edit this video (spoken MP4)", auto_edit, b)
 
     # 6. Review: open private sources, approve
     def review():
