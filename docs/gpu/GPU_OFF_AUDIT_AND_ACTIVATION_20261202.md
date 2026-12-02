@@ -24,6 +24,6 @@ Gap found and fixed: the last audit (2026-10-22) found **no** Azure cost budget 
 1. Azure portal > Cost Management > Budgets on `rg-retailgrowth-dev`: monthly budget (for example $50) with e-mail alerts at 80% and 100%. Free.
 2. Check T4 quota for `Consumption-GPU-NC8as-T4` in East US on `rgai-f5-gpu-canary-eastus` (read-only workflow `retail-dev-feature3-flux-t4-quota-once.yml`); request quota if 0.
 3. Approve adding the serverless T4 GPU profile to `rgai-f5-gpu-canary-eastus` and creating one manual Container Apps job (manual trigger, timeout 900 s, 0 retries, parallelism 1, digest-pinned `ghcr.io/saifsiddiqui59/retailgrowthai-feature3-comfyui`, read-only `rgai-models-readonly` mount, tags project/environment/feature). Claude can prepare this as a reviewed PR.
-4. One test run: `inspect` first, then `start --execute` with the current per-second rate and `--max-usd` of $2.50 or less; read back the execution and stop it with `stop --execution <name>` if needed.
+4. One test run, always through `scripts/ops/gpu_run_guard.py run` (see `GPU_AUTO_DEALLOCATE.md`; the launcher refuses otherwise): `inspect` first, then `start --execute` with the current per-second rate and `--max-usd` of $2.50 or less; read back the execution and stop it with `stop --execution <name>` if needed.
 5. Only after a good test run: wire the F3 GPU queue consumer, set Y1 `RETAIL_FEATURE3_GPU_ENABLED`, and turn on the website model review flags.
 6. F5 motion needs its own reviewed A100 job, launcher and admission route before step 3 applies to it.

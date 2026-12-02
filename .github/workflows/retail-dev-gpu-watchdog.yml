@@ -1,0 +1,87 @@
+name: RetailGrowthAI DEV GPU watchdog (stop and deallocate only)
+
+# Independent cost backstop. Every 10 minutes it stops or deallocates any GPU
+# resource in the DEV subscription that has been running for 15 minutes or
+# more: GPU Container Apps job executions, GPU container apps, dedicated GPU
+# workload profile nodes and GPU VMs. It never creates, starts or deletes
+# anything and never touches CPU resources. See scripts/ops/gpu_run_guard.py.
+#
+# A workflow that runs a GPU session must also call this workflow with
+# mode=teardown in a job that has `if: always()`, so the GPU is released right
+# after the run, success or failure (see docs/gpu/GPU_AUTO_DEALLOCATE.md).
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/retail-dev-gpu-watchdog.yml'
+      - 'scripts/ops/gpu_run_guard.py'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "watchdog (15 min grace) or teardown (stop everything GPU now)"
+        type: choice
+        options: [watchdog, teardown]
+        default: watchdog
+  workflow_call:
+    inputs:
+      mode:
+        type: string
+        default: teardown
+
+permissions:
+  contents: read
+
+concurrency:
+  group: retailgrowth-dev-gpu-watchdog
+  cancel-in-progress: false
+
+jobs:
+  sweep:
+    name: Stop and deallocate leftover GPU
+    if: github.repository == 'saifsiddiqui59/RetailGrowthAI'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    environment: dev
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      MODE: ${{ inputs.mode || 'watchdog' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/ops/gpu_run_guard.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Authenticate existing Azure DEV OIDC credentials
+        uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Stop or deallocate GPU resources (never starts anything)
+        shell: bash
+        env:
+          SUB: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+        run: |
+          set -euo pipefail
+          case "$MODE" in watchdog|teardown) ;; *) echo "bad mode"; exit 2 ;; esac
+          test "$(az account show --query id -o tsv)" = "$SUB"
+          az extension add --name containerapp --upgrade --only-show-errors >/dev/null
+          python3 scripts/ops/gpu_run_guard.py "$MODE" --subscription "$SUB" --execute \
+            | tee "$RUNNER_TEMP/gpu-sweep.json"
+          python3 - "$RUNNER_TEMP/gpu-sweep.json" >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          import json, sys
+          r = json.load(open(sys.argv[1]))
+          print(f"### GPU {r['mode']} sweep: {r['found']} item(s) needed action")
+          for a in r["actions"]:
+              print(f"- {a['kind']}: " + ", ".join(f"{k}={v}" for k, v in a.items() if k not in ("kind",)))
+          for a in r["failed"]:
+              print(f"- FAILED {a['kind']}: {a['error']}")
+          if not r["found"]:
+              print("- Nothing GPU was running. Billing for GPU compute is zero.")
+          PY
