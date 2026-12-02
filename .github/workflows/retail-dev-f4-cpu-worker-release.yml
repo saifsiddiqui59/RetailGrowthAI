@@ -191,6 +191,10 @@ jobs:
                   if s.get(k):
                       print("::add-mask::" + s[k])
                       env.write(f"{k}<<RGAI_EOF\n{s[k]}\nRGAI_EOF\n")
+          # The worker's only durable log path is App Insights on rgai-dev-law
+          # (the CPU environment has no log destination by design, see the Y1
+          # release gate). Never deploy a worker whose failures are invisible.
+          assert s.get("APPLICATIONINSIGHTS_CONNECTION_STRING"), "Y1_APP_INSIGHTS_MISSING"
           PY
           rm -f "$RUNNER_TEMP/y1.json"
       - name: Create the worker queues on the existing account if absent
@@ -270,6 +274,25 @@ jobs:
             sleep 15
           done
           python3 scripts/deploy/feature4_cpu_worker_app.py verify --app-json "$RUNNER_TEMP/live.json" --image "$IMAGE" --min 0
+      - name: Prove the worker's host logs reach rgai-dev-law (read only)
+        continue-on-error: true
+        run: |
+          set -u
+          az config set extension.use_dynamic_install=yes_without_prompt -o none 2>/dev/null || true
+          cid="$(az monitor log-analytics workspace show -g "$RG" -n rgai-dev-law --query customerId -o tsv)"
+          q="AppTraces | where TimeGenerated > ago(40m) | where Message has 'feature4_cpu_render_message' | count"
+          seen=0
+          for i in $(seq 1 12); do
+            seen="$(az monitor log-analytics query -w "$cid" --analytics-query "$q" --query '[0].Count' -o tsv 2>/dev/null || echo 0)"
+            [ "${seen:-0}" != 0 ] && break
+            sleep 30
+          done
+          if [ "${seen:-0}" != 0 ]; then
+            echo "F4_WORKER_TELEMETRY=IN_WORKSPACE rows=$seen" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::worker host traces not seen in rgai-dev-law within 6 minutes"
+            echo "F4_WORKER_TELEMETRY=NOT_SEEN" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Turn the Y1 switches on (F3 poster v2, F4 studio and dispatch, F7 edit dispatch)
         id: switch
         run: |

@@ -8,6 +8,8 @@ The injected 'admin' is a trusted service client; NEVER pass browser objects.
 from __future__ import annotations
 
 import hashlib
+import json
+import logging
 import math
 import os
 import re
@@ -17,7 +19,7 @@ from pathlib import Path
 from uuid import UUID
 
 from creative_contract import render_inputs, CreativeContractError
-from render_adapter import run_compiled_reel
+from render_adapter import run_compiled_reel, CreativeRenderError
 from professional import VideoPlanError
 
 BUCKET = "retailgrowth-media"
@@ -33,6 +35,45 @@ SOURCE_MIME = {
     "audio": {"audio/mpeg": ".mp3", "audio/wav": ".wav",
               "audio/mp4": ".m4a", "audio/aac": ".aac", "audio/flac": ".flac"},
 }
+
+
+_LOG = logging.getLogger("rgai.feature4.worker")
+# Redact anything credential- or URL-shaped before a failure reason leaves the
+# worker. The reason is renderer/validator text, never request bodies.
+_REDACT = (
+    (re.compile(r"[a-z][a-z0-9+.-]*://\S+", re.I), "<url>"),
+    (re.compile(r"eyJ[A-Za-z0-9_-]{8,}(?:\.[A-Za-z0-9_-]+){0,2}"), "<jwt>"),
+    (re.compile(r"(?i)\b(sig|key|token|secret|password|accountkey|sb_secret)[=:]\s*\S+"), r"\1=<redacted>"),
+    (re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+"), "<email>"),
+    (re.compile(r"[A-Za-z0-9+/_-]{40,}={0,2}"), "<blob>"),
+)
+FAILURE_DETAIL_CHARS = 900
+
+
+def failure_detail(exc):
+    """Bounded, redacted reason for one failed render (exception chain)."""
+    parts, seen = [], set()
+    while exc is not None and id(exc) not in seen and len(parts) < 3:
+        seen.add(id(exc))
+        parts.append(type(exc).__name__ + ": " + str(exc))
+        exc = exc.__cause__ or exc.__context__
+    text = " <- ".join(parts)
+    for pattern, repl in _REDACT:
+        text = pattern.sub(repl, text)
+    text = " ".join(text.split())
+    return text[-FAILURE_DETAIL_CHARS:]
+
+
+def log_render_failure(job_id, code, exc, *, permanent):
+    """One structured worker event per failed render (console + App Insights)."""
+    event = {"event": "rgai.f4.render.failed", "schema_version": 1,
+             "job": str(job_id)[:8], "error_code": code,
+             "permanent": bool(permanent), "error_type": type(exc).__name__,
+             "detail": failure_detail(exc)}
+    try:
+        _LOG.error(json.dumps(event, sort_keys=True))
+    except Exception:  # never let logging mask the original failure
+        pass
 
 
 class Feature4HandoffError(ValueError):
@@ -322,10 +363,19 @@ def process_feature4_render(job_id, admin, media, *, render_fn=run_compiled_reel
                 # second credit charge is produced by this adapter.
                 return "STALE"
             return "SUCCEEDED"
-    except (CreativeContractError, VideoPlanError, Feature4HandoffError, ValueError):
+    except CreativeRenderError as exc:
+        # The renderer itself (HyperFrames/Chromium/FFmpeg, timeout, local
+        # publication) failed on an input that already passed validation.
+        # That is a runtime fault, not bad input: retry within the attempt cap.
+        log_render_failure(jid, "RENDER_RUNTIME_FAILED", exc, permanent=False)
+        admin.render_failure(claim, "RENDER_RUNTIME_FAILED")
+        raise
+    except (CreativeContractError, VideoPlanError, Feature4HandoffError, ValueError) as exc:
+        log_render_failure(jid, "INVALID_RENDER_INPUT", exc, permanent=True)
         admin.render_failure(claim, "INVALID_RENDER_INPUT", permanent=True)
         raise
-    except Exception:
+    except Exception as exc:
+        log_render_failure(jid, "RENDER_FAILED", exc, permanent=False)
         admin.render_failure(claim, "RENDER_FAILED")
         raise
 

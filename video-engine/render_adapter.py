@@ -102,6 +102,18 @@ def verify_mp4(path, *, duration, width, height, fps):
         raise CreativeRenderError("Corrupt or unavailable MP4 metadata") from exc
 
 
+_PROGRESS_PREFIXES = ("render progress", "[INFO]", "[initSession", "[DEBUG]")
+
+
+def _stderr_reason(stderr, limit=700):
+    """Tail of renderer stderr without progress/trace noise, so the real
+    failure line (e.g. FEATURE4 RENDER FAILED, a Chromium launch error or an
+    out-of-memory kill) is not pushed out by thousands of progress lines."""
+    lines = [line for line in (stderr or "").splitlines()
+             if line.strip() and not line.lstrip().startswith(_PROGRESS_PREFIXES)]
+    return "\n".join(lines)[-limit:] or "(no stderr)"
+
+
 def run_compiled_reel(request, manifest, asset_root, private_output_dir, *,
                       node_binary="node", timeout_seconds=780,
                       allow_synthetic_test=False):
@@ -149,7 +161,8 @@ def run_compiled_reel(request, manifest, asset_root, private_output_dir, *,
             process.communicate()
             raise CreativeRenderError("HyperFrames render exceeded its hard time limit") from exc
         if process.returncode != 0:
-            raise CreativeRenderError("HyperFrames failed: " + stderr[-500:])
+            raise CreativeRenderError("HyperFrames failed (exit %d): %s" % (
+                process.returncode, _stderr_reason(stderr)))
         required = request["output"]
         scratch_fingerprint = _stable_encoded_fingerprint(scratch_out)
         proof = verify_mp4(scratch_out, duration=request["duration_seconds"],

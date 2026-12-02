@@ -14,10 +14,20 @@
     }
   },
   "logging": {
+    "logLevel": {
+      "default": "Information",
+      "Azure.Core": "Warning",
+      "Azure.Storage": "Warning",
+      "Host.Triggers.Queue": "Warning"
+    },
     "applicationInsights": {
       "samplingSettings": {
-        "isEnabled": true
-      }
+        "isEnabled": true,
+        "maxTelemetryItemsPerSecond": 2,
+        "excludedTypes": "Exception;Trace"
+      },
+      "enableLiveMetrics": false,
+      "enableDependencyTracking": false
     }
   },
   "extensionBundle": {
