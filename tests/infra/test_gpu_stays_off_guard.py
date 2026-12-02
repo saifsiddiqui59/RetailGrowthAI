@@ -1,0 +1,86 @@
+"""Repository-wide guard: nothing merged to main can start a paid GPU.
+
+The owner keeps F3 (poster studio) and F5 (motion video) GPU OFF until they
+explicitly approve it. The only allowed start path is the manual, operator-run
+scripts/ops/feature3_flux_gpu.py with all gates. This test fails CI if a
+workflow, template or default flag would start or allocate a GPU by itself.
+Offline file reads only: no Azure, GitHub or provider calls.
+"""
+from dataclasses import fields
+from pathlib import Path
+import re
+import sys
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+WORKFLOWS = sorted((ROOT / ".github/workflows").glob("*.y*ml"))
+
+START_COMMANDS = re.compile(
+    r"containerapp\s+job\s+start|\baz\s+vm\s+(create|start)\b|"
+    r"workload-profile\s+(add|set|update)|start-feature3-flux-gpu\.sh|"
+    r"feature3_flux_gpu\.py\"?\s+start|api\.runpod\.io|console\.vast\.ai|cloud\.vast\.ai",
+    re.I)
+GPU_PROFILE = re.compile(r"Consumption-GPU|NC\d+as[-_]?(T4|A100)|Standard_N[CDV]\d", re.I)
+APPROVAL_FLAG = re.compile(
+    r"(RETAIL_FEATURE3_GPU_ENABLED|FEATURE7_GPU_ENABLED)\s*[:=]\s*[\"']?(1|true|yes)\b|"
+    r"(RETAIL_FEATURE3_FLUX_START_APPROVED|RETAIL_FEATURE35_[A-Z_]*APPROVED|"
+    r"RETAIL_FEATURE35_LEASE_PROTOCOL_ACTIVE)\s*[:=]\s*[\"']?YES\b", re.I)
+
+
+class GpuStaysOff(unittest.TestCase):
+    def test_workflows_cannot_start_or_allocate_gpu(self):
+        self.assertTrue(WORKFLOWS)
+        for wf in WORKFLOWS:
+            text = wf.read_text(encoding="utf-8")
+            for pattern in (START_COMMANDS, APPROVAL_FLAG):
+                with self.subTest(workflow=wf.name, pattern=pattern.pattern[:40]):
+                    self.assertIsNone(pattern.search(text))
+            # GPU profile/SKU names may only appear in read-only quota checks.
+            for line in text.splitlines():
+                if GPU_PROFILE.search(line):
+                    with self.subTest(workflow=wf.name, line=line.strip()[:80]):
+                        self.assertNotRegex(line, r"\b(create|add|set|update|deploy|start)\b")
+
+    def test_templates_declare_no_gpu_profile_or_vm(self):
+        templates = [p for p in (ROOT / "infra").rglob("*")
+                     if p.suffix in (".bicep", ".json") and p.is_file()]
+        self.assertTrue(templates)
+        for path in templates:
+            text = path.read_text(encoding="utf-8")
+            with self.subTest(template=str(path.relative_to(ROOT))):
+                self.assertIsNone(GPU_PROFILE.search(text))
+                for kind in re.findall(r"workloadProfileType[\"']?\s*[:=]\s*[\"']([^\"']+)", text):
+                    self.assertEqual(kind, "Consumption")
+
+    def test_website_keeps_gpu_bound_features_off(self):
+        env = (ROOT / "frontend/.env.production").read_text(encoding="utf-8")
+        for key in ("VITE_FEATURE3_MODEL_REVIEW_ENABLED", "VITE_FEATURE3_PRIVATE_BINARY_ENABLED"):
+            self.assertRegex(env, r"(?m)^" + key + r"=false$")
+
+    def test_f3_launcher_caps_and_gates(self):
+        sys.path.insert(0, str(ROOT / "scripts/ops"))
+        import feature3_flux_gpu as f3
+        from decimal import Decimal
+        self.assertLessEqual(f3.MAX_SECONDS, 900)
+        self.assertLessEqual(f3.MAX_CAP_USD, Decimal("2.5"))
+        src = (ROOT / "scripts/ops/feature3_flux_gpu.py").read_text(encoding="utf-8")
+        for needle in ('"--execute", action="store_true"', "RETAIL_FEATURE3_GPU_ENABLED",
+                       "RETAIL_FEATURE3_FLUX_START_APPROVED", "_require_cost_budget(sub, runner)",
+                       'replicaRetryLimit") != 0', '"manual"'):
+            self.assertIn(needle, src)
+
+    def test_f5_motion_runtime_defaults_off(self):
+        sys.path.insert(0, str(ROOT))
+        from feature5_motion.runtime_host import RuntimeFlags
+        flags = RuntimeFlags()
+        self.assertTrue(all(getattr(flags, f.name) is False for f in fields(flags)))
+        import inspect
+        from feature5_motion.native_worker_invocation import NativeWorkerInvocation
+        self.assertIs(inspect.signature(NativeWorkerInvocation.__init__).parameters["enabled"].default, False)
+        # The F5 job route is not registered on the live function app.
+        app = (ROOT / "azure-functions/campaign-api/function_app.py").read_text(encoding="utf-8")
+        self.assertNotIn("register_motion_route", app)
+
+
+if __name__ == "__main__":
+    unittest.main()

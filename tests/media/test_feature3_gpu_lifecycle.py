@@ -40,6 +40,12 @@ class GPUControls(unittest.TestCase):
         self.binding = {"properties":{"azureFile":{"accountName":"rgaimodelseastus26",
             "shareName":"retailgrowth-models","accessMode":"ReadOnly"}}}
         self.executions = []
+        self.budgets = {"value": [{
+            "id": "/subscriptions/" + SUB + "/resourceGroups/rg-retailgrowth-dev/providers/"
+                  "Microsoft.Consumption/budgets/rgai-dev-monthly",
+            "properties": {"category": "Cost", "timeGrain": "Monthly", "amount": 50,
+                           "notifications": {"actual80": {"enabled": True, "threshold": 80,
+                                                          "contactEmails": ["owner@example.invalid"]}}}}]}
         self.admission_id = str(uuid4())
         self.lease = patch('feature3_flux_gpu.acquire', return_value=True).start()
         self.addCleanup(patch.stopall)
@@ -59,6 +65,9 @@ class GPUControls(unittest.TestCase):
             val = self.data
         elif argv[1:5] == ["containerapp","env","storage","show"]:
             val = self.binding
+        elif argv[1:4] == ["rest", "--method", "get"]:
+            assert "Microsoft.Consumption/budgets" in argv[5], argv
+            val = self.budgets
         elif argv[1:5] == ["containerapp", "job", "execution", "list"]:
             val = self.executions
         elif argv[1:4] == ["containerapp", "job", "start"]:
@@ -117,6 +126,34 @@ class GPUControls(unittest.TestCase):
         self.assertEqual(self.lease.call_args.kwargs["lease_id"], self.admission_id)
         self.assertTrue(any(x[1:4] == ["containerapp", "job", "start"] for x in self.calls))
         self.assertFalse(any("create" in x for argv in self.calls for x in argv))
+
+    def test_missing_or_weak_cost_budget_blocks_start(self):
+        good = deepcopy(self.budgets)
+        weak = []
+        for mutate in (lambda b: b["value"].clear(),
+                       lambda b: b["value"][0]["properties"].update(timeGrain="Annually"),
+                       lambda b: b["value"][0]["properties"].update(amount=5000),
+                       lambda b: b["value"][0]["properties"]["notifications"]["actual80"].update(enabled=False),
+                       lambda b: b["value"][0]["properties"]["notifications"]["actual80"].update(contactEmails=[]),
+                       lambda b: b["value"][0].update(id="/subscriptions/" + SUB +
+                           "/resourceGroups/other-rg/providers/Microsoft.Consumption/budgets/x"),
+                       lambda b: b.update(value=None)):
+            self.budgets = deepcopy(good)
+            mutate(self.budgets)
+            weak.append(self.budgets)
+        for budget in weak:
+            self.budgets = budget
+            with self.subTest(budget=budget), self.assertRaises(GPUControlDenied):
+                self.invoke(execute=True)
+        self.lease.assert_not_called()
+        self.assertFalse(any(x[1:4] == ["containerapp","job","start"] for x in self.calls))
+
+    def test_stop_never_depends_on_cost_budget(self):
+        self.budgets = {"value": []}
+        self.executions = [{"name": "running-1", "status": "Running"}]
+        receipt = self.invoke("stop", execute=True, execution="running-1")
+        self.assertEqual(receipt["result"], "COMMAND_SUBMITTED_NOT_VERIFIED")
+        self.assertFalse(any(x[1:2] == ["rest"] for x in self.calls))
 
     def test_failed_or_uncertain_lease_never_starts(self):
         self.lease.side_effect = AdmissionDenied("unavailable")
