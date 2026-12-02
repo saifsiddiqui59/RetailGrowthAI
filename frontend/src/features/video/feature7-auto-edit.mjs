@@ -1,7 +1,8 @@
 /** Retailer-side F7 "Auto-edit this video" (DEV only, user JWT only).
  * Uploads one private MP4 to the shop's own uploads/ folder (Storage RLS
- * checks owner, MIME and size), then asks public.feature7_request_auto_edit
- * to queue it. The database checks membership, the APPROVED video plan, the
+ * checks owner, MIME and size), then asks public.feature7_request_owned_auto_edit
+ * to queue it with the retailer's "I own this video" declaration, which the
+ * database records as the owner-rights basis for that exact upload. The database checks membership, the APPROVED video plan, the
  * exact uploaded object and the daily limit; the CPU worker does the rest.
  * No service key, no media URL, no render and no credit here.
  */
@@ -19,6 +20,7 @@ export const AUTO_EDIT_MESSAGES={
  video_already_used:'This video was already sent for auto-editing.',
  campaign_unavailable:'This campaign cannot be edited right now.',
  daily_limit_reached:'You have reached today’s auto-edit limit. Try again tomorrow.',
+ confirm_video_ownership:'Tick “I own this video” to auto-edit it. Upload it again if you changed it.',
  no_speech_found:'We could not hear any speech in this video.',
  no_speech_audio:'This video has no sound track.',
  video_length_15_to_120_seconds:'Videos must be 15 to 120 seconds long.',
@@ -94,8 +96,8 @@ export async function requestAutoEdit({shopId,campaignId,file,confirmedRights,
   headers:{apikey:ctx.publishableKey,authorization:'Bearer '+jwt,'content-type':'video/mp4','x-upsert':'false'},
   body:file})
  need(up&&up.ok&&!up.redirected)
- const out=await call({...ctx,fetchImpl},'/rest/v1/rpc/feature7_request_auto_edit',
-  {method:'POST',body:JSON.stringify({p_shop:shopId,p_campaign:campaignId,p_path:path})})
+ const out=await call({...ctx,fetchImpl},'/rest/v1/rpc/feature7_request_owned_auto_edit',
+  {method:'POST',body:JSON.stringify({p_shop:shopId,p_campaign:campaignId,p_path:path,p_owner_confirmed:true})})
  need(out&&typeof out==='object')
  if(typeof out.error==='string'&&REASON.test(out.error))return {error:out.error}
  need(id(out.request_id)&&out.state==='QUEUED')

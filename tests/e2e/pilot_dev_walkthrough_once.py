@@ -321,7 +321,9 @@ def main():
         st, _ = call(SB + "/storage/v1/object/retailgrowth-media/" + path, "POST", tok, mp4,
                      headers={"Content-Type": "video/mp4", "x-upsert": "false"}, timeout=120)
         need(st in (200, 201), "UPLOAD_HTTP_%s" % st)
-        st, out = rpc("feature7_request_auto_edit", tok, {"p_shop": sid, "p_campaign": b["cid"], "p_path": path})
+        # Same call the website makes when the retailer ticks "I own this video".
+        st, out = rpc("feature7_request_owned_auto_edit", tok, {"p_shop": sid, "p_campaign": b["cid"],
+                                                               "p_path": path, "p_owner_confirmed": True})
         need(st == 200 and isinstance(out, dict) and not out.get("error"),
              "AUTO_EDIT_REQUEST_%s %s" % (st, first(out, "error", "message")))
         req_id = first(out, "request_id", "id")

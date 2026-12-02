@@ -25,8 +25,8 @@ test('uploads to the shop uploads folder without upsert, then queues only ids an
  assert.equal(calls[0].init.headers['x-upsert'],'false')
  assert.equal(calls[0].init.headers['content-type'],'video/mp4')
  assert.equal(calls[0].init.redirect,'error')
- assert.equal(calls[1].url,DEV+'/rest/v1/rpc/feature7_request_auto_edit')
- assert.deepEqual(JSON.parse(calls[1].init.body),{p_shop:shop,p_campaign:campaign,p_path:path})
+ assert.equal(calls[1].url,DEV+'/rest/v1/rpc/feature7_request_owned_auto_edit')
+ assert.deepEqual(JSON.parse(calls[1].init.body),{p_shop:shop,p_campaign:campaign,p_path:path,p_owner_confirmed:true})
 })
 
 test('database reasons come back as bounded codes with friendly text',async()=>{
@@ -36,6 +36,7 @@ test('database reasons come back as bounded codes with friendly text',async()=>{
  assert.deepEqual(out,{error:'approve_video_plan_first'})
  assert.match(autoEditMessage('approve_video_plan_first'),/Approve a video plan/)
  assert.match(autoEditMessage('<script>'),/could not finish/)
+ assert.match(autoEditMessage('confirm_video_ownership'),/I own this video/)
 })
 
 test('non-MP4, oversized, unconfirmed rights, foreign tokens and redirects never upload',async()=>{

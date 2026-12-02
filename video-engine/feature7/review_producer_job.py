@@ -1,7 +1,8 @@
 """Feature7 "Auto-edit this video": one queue message -> one fenced attempt.
 
 claim request -> read the exact upload generation -> download the private MP4
--> verify bytes/codecs -> register it as a verified F7 video source -> build a
+-> verify bytes/codecs -> record the retailer's declared owner rights for those
+bytes -> register it as a verified F7 video source -> build a
 one-scene F4 draft from the campaign's APPROVED plan -> real CPU faster-whisper
 transcript + review engine (review_producer.mjs) -> stage a PENDING F7 review
 for the same retailer -> attach the server-held draft -> settle the request.
@@ -159,6 +160,12 @@ def process_feature7_auto_edit(shop_id, request_id, *, deps, asr, producer=run_p
                 "basis": "retailer_declared_owned_upload", "request_id": request_id,
                 "actor_id": actor, "object_path": path, "source_sha256": sha},
                 sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+            # The retailer's "I own this video" declaration (recorded with the
+            # request) becomes the owner-rights row for these exact bytes.
+            if deps.rpc("feature7_auto_edit_provision_rights", {
+                    "p_shop": shop_id, "p_request": request_id, "p_token": token,
+                    "p_sha": sha, "p_rights_sha": rights}) is not True:
+                raise Feature7ProducerError("confirm_video_ownership")
             asset = deps.rpc("feature7_register_verified_video", {
                 "p_shop": shop_id, "p_actor": actor, "p_path": path, "p_sha": sha,
                 "p_rights_sha": rights, "p_bytes": size, "p_duration": int(duration * 1000),

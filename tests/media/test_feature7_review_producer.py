@@ -71,6 +71,7 @@ class Feature7ReviewProducerTests(unittest.TestCase):
         self.path = f"{self.i['shop']}/uploads/{uuid4()}.mp4"
         self.calls = []
         self.failed = None
+        self.rights_ok = True
         outer = self
 
         class Deps:
@@ -84,6 +85,9 @@ class Feature7ReviewProducerTests(unittest.TestCase):
                 if name == "feature7_read_upload_generation":
                     return {"object_path": outer.path, "source_bytes": outer.video.stat().st_size,
                             "object_id": str(uuid4()), "object_updated_at": "2026-12-02T00:00:00Z"}
+                if name == "feature7_auto_edit_provision_rights":
+                    outer.provisioned = body
+                    return outer.rights_ok
                 if name == "feature7_register_verified_video":
                     outer.registered = body
                     return outer.i["asset"]
@@ -142,6 +146,12 @@ class Feature7ReviewProducerTests(unittest.TestCase):
         self.assertEqual(self.calls[-3:], ["feature7_stage_verified_review", "feature7_attach_review_draft", "finish"])
         sha = hashlib.sha256(self.video.read_bytes()).hexdigest()
         self.assertEqual(self.registered["p_sha"], sha)
+        # Owner rights are recorded for the exact verified bytes, before registration.
+        self.assertLess(self.calls.index("feature7_auto_edit_provision_rights"),
+                        self.calls.index("feature7_register_verified_video"))
+        self.assertEqual(self.provisioned["p_sha"], sha)
+        self.assertEqual(self.provisioned["p_token"], self.i["token"])
+        self.assertEqual(self.provisioned["p_rights_sha"], self.registered["p_rights_sha"])
         self.assertEqual(self.staged["p_ids"], [self.i["asset"]])
         proposal = self.staged["p_proposal"]
         self.assertIs(proposal["approved"], False)
@@ -167,6 +177,12 @@ class Feature7ReviewProducerTests(unittest.TestCase):
         self.deps.download = lambda shop, key, dest: (original(shop, key, dest), Path(dest).open("ab").write(b"x"))
         self.assertEqual(self.run_job()["status"], "FAILED")
         self.assertEqual(self.failed, "video_changed_during_upload")
+        self.assertNotIn("feature7_register_verified_video", self.calls)
+
+    def test_without_the_owner_declaration_nothing_is_registered(self):
+        self.rights_ok = False
+        self.assertEqual(self.run_job()["status"], "FAILED")
+        self.assertEqual(self.failed, "confirm_video_ownership")
         self.assertNotIn("feature7_register_verified_video", self.calls)
 
     def test_queue_message_is_two_canonical_uuids_only(self):
