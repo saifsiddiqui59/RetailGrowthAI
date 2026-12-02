@@ -1,0 +1,109 @@
+name: Feature7 auto-edit requests protected DEV release
+# Offline plan on PRs. Protected apply runs only on main from workflow_dispatch,
+# normally by the automatic DEV release, in the dev environment.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/retail-dev-f7-auto-edit-release.yml'
+      - 'scripts/deploy/feature7_auto_edit_dev_release.py'
+      - 'supabase/candidates/feature7_auto_edit_requests_20261202.sql'
+      - 'tests/infra/test_feature7_auto_edit_dev_release.py'
+      - 'tests/security/feature7_auto_edit_negative.sql'
+  workflow_dispatch:
+    inputs:
+      release_mode:
+        description: "Offline plan by default; apply requires protected DEV"
+        type: choice
+        default: plan
+        options: [plan, verify, YES-F7-AUTO-EDIT-DEV-APPLY]
+      reviewed_main_sha:
+        type: string
+        required: false
+      reviewed_bundle_sha256:
+        type: string
+        required: false
+      reviewed_history_sha256:
+        type: string
+        required: false
+      verified_backup_reference:
+        type: string
+        required: false
+permissions:
+  contents: read
+  actions: read
+jobs:
+  plan:
+    name: F7 auto-edit bundle plan and guards
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Offline exact bundle plan and guard tests
+        run: |
+          python3 scripts/deploy/feature7_auto_edit_dev_release.py | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 -m unittest discover -s tests/infra -p test_feature7_auto_edit_dev_release.py
+  rehearsal:
+    name: F7 auto-edit disposable SQL rehearsal
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: supabase/setup-cli@v3
+        with:
+          version: '2.84.2'
+      - run: supabase db start
+      - name: Apply the candidate and auto-edit request negatives on disposable Supabase
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          psql -X -v ON_ERROR_STOP=1 -h 127.0.0.1 -p 54322 -U postgres -d postgres -f tests/security/feature7_auto_edit_negative.sql
+      - if: always()
+        run: supabase stop --no-backup
+  protected-db-release:
+    needs: [plan, rehearsal]
+    if: github.repository == 'saifsiddiqui59/RetailGrowthAI' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && (inputs.release_mode == 'YES-F7-AUTO-EDIT-DEV-APPLY' || inputs.release_mode == 'verify')
+    environment: dev
+    concurrency:
+      group: rgai-dev-supabase-migration
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Verify current main and exact completed four-job main CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVIEWED_SHA: ${{ inputs.reviewed_main_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$REVIEWED_SHA" =~ ^[a-f0-9]{40}$ && "$REVIEWED_SHA" == "$GITHUB_SHA" ]]
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+          run_id="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/frontend-bootstrap.yml/runs?branch=main&event=push&head_sha=$GITHUB_SHA" --jq '.workflow_runs | sort_by(.id) | last | select(.status=="completed" and .conclusion=="success") | .id')"
+          [[ "$run_id" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/jobs" | jq -e '.jobs | length == 4 and all(.[]; .status=="completed" and .conclusion=="success") and ([.[].name]|sort) == (["Frontend build + contract tests","FFmpeg codecs + renderer tests","Python / uv + campaign contract tests","Supabase isolation + authentication client tests"]|sort)'
+      - name: Inspect protected DEV prerequisites or apply exact reviewed bundle
+        env:
+          F7AUTO_CONFIRM: ${{ inputs.release_mode }}
+          F7AUTO_MAIN_SHA: ${{ inputs.reviewed_main_sha }}
+          F7AUTO_BUNDLE_SHA: ${{ inputs.reviewed_bundle_sha256 }}
+          F7AUTO_HISTORY_SHA: ${{ inputs.reviewed_history_sha256 }}
+          F7AUTO_BACKUP_REF: ${{ inputs.verified_backup_reference }}
+          RETAIL_SUPABASE_DB_URL: ${{ secrets.RETAIL_SUPABASE_DB_URL }}
+          RETAIL_SUPABASE_ACCESS_TOKEN: ${{ secrets.RETAIL_SUPABASE_ACCESS_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$F7AUTO_CONFIRM" = verify ]; then
+            python3 scripts/deploy/feature7_auto_edit_dev_release.py --inspect | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            python3 scripts/deploy/feature7_auto_edit_dev_release.py --apply
+          fi

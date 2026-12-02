@@ -4,6 +4,7 @@ import { useRetailAuth } from '../../auth/AuthProvider.jsx'
 import { discoverPersistedReviews } from './feature7-persisted-review-discovery.mjs'
 import { createFeature7ReviewAdapter } from './feature7-review-transport.mjs'
 import Feature7ReviewerMount from './Feature7ReviewerMount.jsx'
+import Feature7AutoEdit from './Feature7AutoEdit.jsx'
 import { listApprovedReviews, requestEditRender, getFinalOutputLink } from './feature7-render-request.mjs'
 
 const ENABLED=import.meta.env?.VITE_FEATURE7_PRIVATE_REVIEW_ENABLED==='true'
@@ -40,6 +41,7 @@ export default function Feature7PersistedReviews({shopId,role}){
  return <section className="panel" aria-label="Intelligent Video Editing">
   <h2>Intelligent Video Editing</h2>
   <p>Open an authorized, prepared private review. This does not start a render or spend credits.</p>
+  <Feature7AutoEdit shopId={shopId} ctx={ctx} onStaged={()=>query.refetch()}/>
   <button type="button" onClick={()=>{setSelected('');query.refetch()}}>Refresh private reviews</button>
   {query.isError&&<p role="alert">Private review history is unavailable.</p>}
   {query.isPending&&<p role="status">Checking authorized reviews…</p>}

@@ -101,6 +101,43 @@ def _tokens(text):
     return [w for w in (re.sub(r"[^a-z0-9']", "", x.lower()) for x in text.split()) if w]
 
 
+def run_review_engine(args, video, sha):
+    """The "Auto-edit this video" engine (review_producer.mjs) with the REAL model:
+    F4 bridge draft -> signed transcript -> review with captions and pause trims."""
+    import sys
+    import uuid
+    sys.path[:0] = [str(ROOT / "video-engine"), str(ROOT / "video-engine/feature7")]
+    from feature4_review_bridge import build_feature7_review_view
+    from review_producer_job import build_draft
+    shop, campaign, actor, req, asset, approval = (str(uuid.uuid4()) for _ in range(6))
+    script = {"source_feature": "feature2", "approved": True, "approval_id": approval,
+              "approved_text": ["Big sale today", "Visit us"], "cta": "Visit us"}
+    snapshot = {"shop_id": shop, "campaign_id": campaign, "video_job_id": req, "approval_id": approval,
+                "idempotency_key": "feature7-auto-" + req, "script": script,
+                "brand": {"shop_name": "Acceptance", "primary_color": "#202020", "logo_asset_id": None},
+                "assets": {asset: {"shop_id": shop, "kind": "video", "source_feature": "retailer",
+                                   "approved": True, "storage_bucket": "retailgrowth-media",
+                                   "object_path": f"{shop}/uploads/{uuid.uuid4()}.mp4",
+                                   "mime_type": "video/mp4", "license_name": "owned",
+                                   "rights_evidence": "CC0 public test speech", "rights_source": "CC0"}}}
+    view = build_feature7_review_view(build_draft(shop, asset, script, 20.0), snapshot)
+    job = {"shop_id": shop, "campaign_id": campaign, "actor_id": actor, "request_id": req,
+           "role": "OWNER", "f4_view": view,
+           "video": {"asset_id": asset, "root": str(video.parent), "relative_path": video.name,
+                     "sha256": sha, "rights_revision": "1", "has_audio": True},
+           "asr": {"python_bin": str(Path(args.python).absolute()),
+                   "model_dir": str(Path(args.model_dir).resolve()),
+                   "model_manifest": str(Path(args.manifest).resolve()), "threads": 2}}
+    out = run(["node", str(ROOT / "video-engine/feature7/review_producer.mjs")],
+              input=json.dumps(job), timeout=600)
+    produced = json.loads(out.stdout)
+    proposal = produced["request"]["proposal"]
+    assert proposal["approved"] is False and proposal["renderable"] is False
+    assert produced["request"]["source_ids"] == [asset]
+    assert produced["summary"]["pause_trim_candidates"] >= 1, produced["summary"]
+    return produced["summary"]
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--python", required=True)
@@ -128,6 +165,7 @@ def main() -> int:
         out = run(["node", "--input-type=module", "-e", JS], cwd=ROOT,
                   input=json.dumps(request), timeout=360)
         result = json.loads(out.stdout)
+        produced = run_review_engine(args, video, sha)
     t, gaps = result["transcript"], result["gaps"]
     heard = _tokens(" ".join(w["word"] for w in t["words"]))
     reference = _tokens(REFERENCE)
@@ -148,6 +186,7 @@ def main() -> int:
         "realtime_factor": t["actual_decode_realtime_factor"],
         "peak_rss_bytes": t["process_peak_rss_bytes"],
         "pause_trim_candidates": gaps["removable_gap_candidates"],
+        "review_engine": produced,
         "gpu_used": False, "network_models": False,
     }
     Path(args.report).write_text(json.dumps(receipt, indent=2), encoding="utf-8")

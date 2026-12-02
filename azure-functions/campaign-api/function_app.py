@@ -401,11 +401,20 @@ def recover_stale_jobs(timer: func.TimerRequest):
         finally:
             # Approved F7 edits run on the same F4 CPU image; enqueue here for
             # the same scale-to-zero reason. OFF by default.
-            if feature7_edit_dispatch_enabled(os.environ):
-                from queue_adapter import AzureFeature7EditQueue
-                from recovery_runtime import dispatch_feature7_edits
-                dispatch_feature7_edits(
-                    admin, AzureFeature7EditQueue(os.environ["RETAIL_STORAGE"]))
+            try:
+                if feature7_edit_dispatch_enabled(os.environ):
+                    from queue_adapter import AzureFeature7EditQueue
+                    from recovery_runtime import dispatch_feature7_edits
+                    dispatch_feature7_edits(
+                        admin, AzureFeature7EditQueue(os.environ["RETAIL_STORAGE"]))
+            finally:
+                # F7 "Auto-edit this video" requests: same CPU image, same reason.
+                from recovery_runtime import feature7_auto_edit_dispatch_enabled
+                if feature7_auto_edit_dispatch_enabled(os.environ):
+                    from queue_adapter import AzureFeature7ReviewQueue
+                    from recovery_runtime import dispatch_feature7_auto_edits
+                    dispatch_feature7_auto_edits(
+                        admin, AzureFeature7ReviewQueue(os.environ["RETAIL_STORAGE"]))
 
 
 @app.queue_trigger(arg_name="message", queue_name="retail-campaign-planning-poison",

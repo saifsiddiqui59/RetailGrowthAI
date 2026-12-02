@@ -186,8 +186,11 @@ class DispatchTests(unittest.TestCase):
         source = (ROOT / "azure-functions/campaign-api/function_app.py").read_text()
         body = source[source.index("def recover_stale_jobs"):source.index("def planning_poison")]
         self.assertLess(body.index("reconcile_feature4_cpu"), body.index("dispatch_feature7_edits"))
-        self.assertEqual(body.count("finally:"), 2)
+        self.assertEqual(body.count("finally:"), 3)
         self.assertIn("feature7_edit_dispatch_enabled(os.environ)", body)
+        # Auto-edit requests run after F7 edits, even if the edit dispatch fails.
+        self.assertLess(body.index("dispatch_feature7_edits"), body.index("dispatch_feature7_auto_edits"))
+        self.assertIn("feature7_auto_edit_dispatch_enabled(os.environ)", body)
 
 
 class WorkerDepsTests(unittest.TestCase):
