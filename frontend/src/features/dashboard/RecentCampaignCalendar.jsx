@@ -73,7 +73,7 @@ export default function RecentCampaignCalendar() {
       <h1>Campaign calendar</h1>
       <p className="lead">Review verified dates from your latest campaign in this browser session. Draft dates are not social publishing confirmations.</p>
     </div><Button asChild className="primary-action rg-workspace-cta"><Link to="/campaigns">Open campaign studio</Link></Button></div>
-    <Card className="panel">
+    <Card className="panel rg-publishing-recent">
       {!eligible && <p role="status">Sign in and select a business with the RetailGrowthAI DEV campaign API configured to view authorized campaign dates.</p>}
       {eligible && <>
         <div className="rg-library-tools">
@@ -122,6 +122,6 @@ export default function RecentCampaignCalendar() {
       </>}
       <p className="rg-library-safety">This is the most recent per-user/per-shop campaign hint, not a cross-campaign calendar. No publishing or media job is triggered. Global calendars remain part of Feature #6 integration.</p>
     </Card>
-    <ShopMonthCalendar client={client} configured={configured} user={user} shopId={shopId}/>
+    <div className="rg-publishing-all"><ShopMonthCalendar client={client} configured={configured} user={user} shopId={shopId}/></div>
   </div>
 }
