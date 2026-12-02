@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import json
 from pathlib import Path
 import subprocess
 import xml.etree.ElementTree as ET
@@ -28,6 +29,8 @@ REQUIRED = {
     "test_feature5_native_worker_full_cpu_acceptance",
     "test_feature5_part3_gpu_off_acceptance",
     "test_feature5_native_http",
+    "test_feature5_runtime_host",
+    "test_feature5_private_gateway_authorization",
 }
 
 
@@ -82,6 +85,29 @@ def check_db():
         "-f",str(ROOT/"tests/security/poster_feature5_status_read_negative.sql")],
         cwd=ROOT,check=True,timeout=120)
     print("PASS: retailer motion status read; owner/viewer/foreign/anon/revoked; local fixture only")
+    # Execute the exact new production catalog query against the disposable
+    # database after the existing candidate fixtures, not a mock of SQL.
+    catalog_path=ROOT/"feature5_motion/release_readiness.py"
+    node=ast.parse(catalog_path.read_text(encoding="utf-8"))
+    sql=[ast.literal_eval(item.value) for item in node.body
+         if isinstance(item,ast.Assign)
+         and any(isinstance(t,ast.Name) and t.id=="CATALOG_SQL" for t in item.targets)]
+    if len(sql)!=1 or type(sql[0]) is not str:
+        raise RuntimeError("Missing exact F5 catalog query")
+    result=subprocess.run(["psql","-X","-qAt","-v","ON_ERROR_STOP=1",
+        "-h","127.0.0.1","-p","54322","-U","postgres","-d","postgres",
+        "-c","begin read only; "+sql[0]+" rollback;"],
+        cwd=ROOT,check=True,timeout=60,capture_output=True,text=True)
+    facts=json.loads(result.stdout.strip())
+    for key in ("private_tables","internal_functions","status_acl","private_media"):
+        if facts.get(key) is not True:
+            raise RuntimeError("Disposable F5 catalog check failed: "+key)
+    # The fixtures install candidates, not protected migration receipts.
+    for key in ("f7_receipt","credit_receipt","status_receipt"):
+        if facts.get(key) is not False:
+            raise RuntimeError("Unexpected protected receipt in disposable F5 fixture: "+key)
+    print("PASS: exact read-only catalog SQL, ACLs and absent protected receipts; local fixture only")
+
 
 
 def main():
