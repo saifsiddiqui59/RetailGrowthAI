@@ -50,13 +50,25 @@ export default function DashboardOverview() {
 
   return (
     <div className="overview">
-      <div className="page-heading">
-        <div><div className="eyebrow">PERFORMANCE OVERVIEW</div><h1>Campaign workspace</h1>
+      <div className="page-heading rg-terminal-home">
+        <div><div className="eyebrow">RETAILGROWTHAI / PERFORMANCE OVERVIEW</div><h1>Campaign workspace</h1>
           <p className="lead">{live
             ? 'Your business campaign and render activity, securely counted from your RetailGrowthAI DEV workspace.'
             : 'Create, review and render marketing campaigns. Sign in to see real business metrics.'}</p></div>
         <Button asChild className="primary-action rg-overview-primary"><Link to="/campaigns">Open campaign studio <span aria-hidden="true">→</span></Link></Button>
       </div>
+      <section className="rg-terminal-feature-guide" aria-label="Workspace design guide">
+        <div className="rg-terminal-guide-heading"><h2>Seven creative workspaces</h2><p>Design guide · availability follows your account permissions and enabled features.</p></div>
+        <ul>
+          <li><span className="rg-guide-dot rg-guide-f1" aria-hidden="true" />Dashboard</li>
+          <li><span className="rg-guide-dot rg-guide-f2" aria-hidden="true" />Creative Director</li>
+          <li><span className="rg-guide-dot rg-guide-f3" aria-hidden="true" />Poster Studio</li>
+          <li><span className="rg-guide-dot rg-guide-f4" aria-hidden="true" />Video Studio</li>
+          <li><span className="rg-guide-dot rg-guide-f5" aria-hidden="true" />AI Motion</li>
+          <li><span className="rg-guide-dot rg-guide-f6" aria-hidden="true" />Publishing</li>
+          <li><span className="rg-guide-dot rg-guide-f7" aria-hidden="true" />Intelligent Editing</li>
+        </ul>
+      </section>
       <div className="dashboard-filter-row">
         {live && shops.length > 0 && <label>Business
           <select aria-label="Dashboard business" value={shopId} onChange={(event) => selectShop(event.target.value)}>
