@@ -216,11 +216,12 @@ def main():
             {"id": "eq." + cid, "select": "id,shop_id,status"}), headers=admin_h)
         need(st == 200 and rows == [{"id": cid, "shop_id": sid, "status": "FAILED"}],
              "REFUND_TARGET_NOT_A_FAILED_PILOT_CAMPAIGN")
-        q = urlencode({"shop_id": "eq." + sid, "operation": "eq.campaign", "job_id": "eq." + cid})
-        st, gone = call(SB + "/rest/v1/shop_usage_reservations?" + q, "DELETE",
-                        headers={**admin_h, "Prefer": "return=representation"})
-        need(st == 200 and isinstance(gone, list) and len(gone) <= 1, "REFUND_DELETE_HTTP_%s" % st)
-        return {"note": "refunded %d campaign slot" % len(gone)}
+        # Same audited, idempotent path as the automatic system-failure refund.
+        st, out = call(SB + "/rest/v1/rpc/retail_quota_refund_failed_job", "POST",
+                       body={"p_operation": "campaign", "p_job_id": cid}, headers=admin_h)
+        need(st == 200 and isinstance(out, dict) and out.get("outcome") in ("REFUNDED", "NO_RESERVATION"),
+             "REFUND_RPC_HTTP_%s" % st)
+        return {"note": "campaign slot %s" % out["outcome"]}
     if env.get("RGAI_REFUND_CAMPAIGN_ID"):
         step("0 refund failed campaign quota slot", refund_failed_campaign)
 
@@ -256,11 +257,11 @@ def main():
             {"campaign_id": "eq." + cid, "shop_id": "eq." + sid, "status": "eq.FAILED",
              "select": "id,created_at", "order": "created_at.desc", "limit": "1"}), headers=admin_h)
         need(st == 200 and isinstance(jobs, list) and len(jobs) == 1, "RERENDER_NO_FAILED_REEL_%s" % st)
-        q = urlencode({"shop_id": "eq." + sid, "operation": "eq.render", "job_id": "eq." + jobs[0]["id"]})
-        st, gone = call(SB + "/rest/v1/shop_usage_reservations?" + q, "DELETE",
-                        headers={**admin_h, "Prefer": "return=representation"})
-        need(st == 200 and isinstance(gone, list) and len(gone) <= 1, "RENDER_REFUND_HTTP_%s" % st)
-        return {"note": "refunded %d render slot (job %s)" % (len(gone), jobs[0]["id"][:8])}
+        st, out = call(SB + "/rest/v1/rpc/retail_quota_refund_failed_job", "POST",
+                       body={"p_operation": "render", "p_job_id": jobs[0]["id"]}, headers=admin_h)
+        need(st == 200 and isinstance(out, dict) and out.get("outcome") in ("REFUNDED", "NO_RESERVATION"),
+             "RENDER_REFUND_RPC_HTTP_%s" % st)
+        return {"note": "render slot %s (job %s)" % (out["outcome"], jobs[0]["id"][:8])}
 
     def edit_reel_text():
         # A normal retailer edit of one reel caption, so the F4 plan issued
