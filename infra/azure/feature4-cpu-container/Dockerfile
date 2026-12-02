@@ -23,12 +23,25 @@ RUN apt-get update -qq \
     && rm -rf /var/lib/apt/lists/*
 COPY worker/ /home/site/wwwroot/
 COPY probe_feature4_cpu_container.py /opt/rgai/probe_feature4_cpu_container.py
+# F7 CPU speech-to-text (faster-whisper 1.2.1, CTranslate2 int8). Separate
+# hash-locked venv outside wwwroot; pinned Systran/faster-whisper-small model,
+# every file SHA256-verified here and again before/after each decode. No GPU,
+# torch or onnxruntime; the worker runs it offline (HF_HUB_OFFLINE=1).
+# -B: no __pycache__ may land in the hash-sealed wwwroot tree.
+RUN python3 -m venv --copies /opt/rgai/asr-env \
+    && /opt/rgai/asr-env/bin/pip install --no-cache-dir --disable-pip-version-check --no-deps \
+       --require-hashes --only-binary=:all: -r /home/site/wwwroot/asr_runtime/requirements.txt \
+    && python3 -B /home/site/wwwroot/asr_runtime/fetch_model.py --dest /opt/rgai/asr-model \
+    && /opt/rgai/asr-env/bin/python -B -c "import sys; sys.dont_write_bytecode = True; sys.path.insert(0, '/home/site/wwwroot'); import faster_whisper; assert faster_whisper.__version__ == '1.2.1'; from faster_whisper_cpu import validate_local_model; validate_local_model('/opt/rgai/asr-model', '/home/site/wwwroot/asr_runtime/model_manifest.json')"
 ENV AzureWebJobsScriptRoot=/home/site/wwwroot \
     FUNCTIONS_WORKER_RUNTIME=python \
     PYTHONPATH=/home/site/wwwroot/.python_packages/lib/site-packages:/home/site/wwwroot \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONNOUSERSITE=1 \
     RETAIL_FEATURE4_CPU_WORKER_ENABLED=false \
-    RETAIL_FEATURE4_CPU_WORKER_DISPATCH_TIMER=false
+    RETAIL_FEATURE4_CPU_WORKER_DISPATCH_TIMER=false \
+    FEATURE7_ASR_PYTHON=/opt/rgai/asr-env/bin/python \
+    FEATURE7_ASR_MODEL_DIR=/opt/rgai/asr-model \
+    FEATURE7_ASR_MODEL_MANIFEST=/home/site/wwwroot/asr_runtime/model_manifest.json
 WORKDIR /home/site/wwwroot
 # Inherit the supported Functions host entrypoint. No public routes in this image.

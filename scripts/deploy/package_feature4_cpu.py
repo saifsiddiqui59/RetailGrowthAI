@@ -39,7 +39,10 @@ SERVICE_MODULES = (
 )
 ISOLATED_MODULES = ("function_app.py", "cpu_backend.py", "feature7_edit_worker.py")
 # F7 approved-edit orchestration runs inside this worker (default OFF).
-FEATURE7_MODULES = ("edit_execution.py",)
+FEATURE7_MODULES = ("edit_execution.py", "faster_whisper_cpu.py")
+# F7 CPU speech-to-text runtime pins. The image build installs the hash-locked
+# wheels into a separate venv and fetches the SHA-verified model from these.
+FEATURE7_ASR_RUNTIME = ("requirements.txt", "model_manifest.json", "fetch_model.py")
 STATIC_FILES = ("render.mjs", "package.json", "package-lock.json")
 
 
@@ -64,6 +67,8 @@ def sources():
         if name in mapping:
             raise ValueError("Duplicate Python module name in separate F4 worker: " + name)
         mapping[name] = VIDEO / "feature7" / name
+    for name in FEATURE7_ASR_RUNTIME:
+        mapping["asr_runtime/" + name] = VIDEO / "feature7" / "asr_runtime" / name
     for name in STATIC_FILES:
         mapping["hyperframes/" + name] = VIDEO / "hyperframes" / name
     for rel, file in mapping.items():
