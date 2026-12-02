@@ -195,3 +195,19 @@ def test_unregistered_api_never_bills_and_pending_worker_remains_off():
     assert api.handle("GET", f"/feature4-render-jobs/{JOB}",
                       "Bearer shop-user") == (
         503, {"error": "FEATURE4_V2_DISABLED"})
+
+
+
+def test_plan_lookup_reads_media_snapshot():
+    """The reel download re-checks rights against media_snapshot; the JWT
+    plan lookup must select it, or every download is SOURCE_RIGHTS_REVOKED."""
+    from tenant_store import TenantStore
+    seen = {}
+    t = object.__new__(TenantStore)
+
+    def fake(table, token, query=None, **kw):
+        seen["select"] = query["select"]
+        return []
+    t._request = fake
+    assert t.feature4_creative_plan("jwt", "u", "11111111-1111-4111-8111-111111111111") is None
+    assert "media_snapshot" in seen["select"].split(",")
