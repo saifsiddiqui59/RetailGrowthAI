@@ -1,0 +1,104 @@
+name: "RetailGrowthAI DEV pilot walk-through (synthetic shops, CPU only)"
+# DEV ONLY, manual. Signs in the retained synthetic owner of the credit pilot
+# shop (Synthetic Boutique A) and walks the real CPU pilot flow: brief, real
+# metered AI text (USD 5 total / USD 1 shop cap enforced in SQL), creative
+# plan, poster, F4 CPU reel, Auto-edit this video, review, final render and
+# download; then checks Synthetic Boutique B is denied. Results are read back
+# from the existing Log Analytics workspace by the run's session id.
+# No GPU, no social publish, no new Azure resource, no real retailer.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type YES-RGAI-DEV-PILOT-WALKTHROUGH
+        required: true
+        type: string
+        default: "NO"
+permissions:
+  contents: read
+concurrency:
+  group: rgai-dev-live-canary
+  cancel-in-progress: false
+jobs:
+  walkthrough:
+    if: >-
+      github.repository == 'saifsiddiqui59/RetailGrowthAI' &&
+      github.ref == 'refs/heads/main' &&
+      inputs.confirm == 'YES-RGAI-DEV-PILOT-WALKTHROUGH'
+    environment: dev
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    permissions:
+      id-token: write
+      contents: read
+    env:
+      PYTHONPATH: ai-agents/src:tests/e2e
+      RG: rg-retailgrowth-dev
+      WORKSPACE: rgai-dev-law
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Offline checks
+        run: |
+          python3 -m py_compile tests/e2e/pilot_dev_walkthrough_once.py
+          python3 -m unittest tests/infra/test_pilot_dev_walkthrough.py -v
+      - name: Install ffmpeg + espeak-ng (spoken test MP4)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg espeak-ng
+      - name: Walk the pilot flow
+        id: walk
+        continue-on-error: true
+        env:
+          RGAI_WALKTHROUGH_CONFIRM: ${{ inputs.confirm }}
+          RGAI_PILOT_SHOP_ID: ${{ vars.RETAIL_CREDIT_PILOT_SHOP_ID }}
+          RGAI_DEV_SERVICE_KEY: ${{ secrets.RETAIL_SUPABASE_SERVICE_ROLE_KEY }}
+          RGAI_DEV_PUBLISHABLE_KEY: sb_publishable_tEqNinZfiLzrAyF4E1pAeQ_vZRvJYjq
+          RGAI_REUSABLE_FIXTURES_CONFIRM: OWNER-AUTHORIZED-REUSABLE-DEV-F4-FIXTURES
+        run: python3 -u tests/e2e/pilot_dev_walkthrough_once.py
+      - uses: azure/login@v3
+        if: steps.walk.outputs.session_id != ''
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Read the run back from telemetry (Log Analytics, read only)
+        if: steps.walk.outputs.session_id != ''
+        env:
+          SID: ${{ steps.walk.outputs.session_id }}
+        run: |
+          set -euo pipefail
+          [[ "$SID" =~ ^[a-f0-9]{32}$ ]]
+          az config set extension.use_dynamic_install=yes_without_prompt -o none 2>/dev/null || true
+          cid="$(az monitor log-analytics workspace show -g "$RG" -n "$WORKSPACE" --query customerId -o tsv)"
+          q="AppTraces | where TimeGenerated > ago(3h) | where Message has '$SID' | extend e=parse_json(Message) | summarize n=count(), errors=countif(toint(e.status_code) >= 500), p95_ms=percentile(toint(e.latency_ms),95) by stage=tostring(e.stage), route=tostring(e.route), code=tostring(e.status_code) | order by stage asc"
+          sleep 120
+          az monitor log-analytics query -w "$cid" --analytics-query "$q" -o json > "$RUNNER_TEMP/tele.json" || echo '[]' > "$RUNNER_TEMP/tele.json"
+          python3 - "$RUNNER_TEMP/tele.json" <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import json, sys
+          rows = json.load(open(sys.argv[1]))
+          print("\n## Telemetry for this session (AppTraces)\n")
+          print("| stage | route | status | count | 5xx | p95 ms |\n|---|---|---|---|---|---|")
+          for r in rows:
+              print("| %s | %s | %s | %s | %s | %s |" % (r.get("stage"), r.get("route"), r.get("code"), r.get("n"), r.get("errors"), r.get("p95_ms")))
+          if not rows:
+              print("| (no rows yet: ingestion delay or telemetry gap) | | | | |")
+          PY
+          q2="AppExceptions | where TimeGenerated > ago(3h) | summarize n=count() by type=ExceptionType, op=OperationName | top 10 by n"
+          az monitor log-analytics query -w "$cid" --analytics-query "$q2" -o json > "$RUNNER_TEMP/exc.json" || echo '[]' > "$RUNNER_TEMP/exc.json"
+          python3 -c "import json,sys;r=json.load(open(sys.argv[1]));print('\n## Exceptions last 3h (all DEV)\n');[print('-',x.get('type'),x.get('op'),x.get('n')) for x in r] or print('- none')" "$RUNNER_TEMP/exc.json" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Upload step report (no secrets)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pilot-walkthrough
+          path: ${{ runner.temp }}/walkthrough.json
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Fail when any step failed
+        if: steps.walk.outcome != 'success'
+        run: exit 1
+      - name: Logout
+        if: always()
+        run: az logout || true
