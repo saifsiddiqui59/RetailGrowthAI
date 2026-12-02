@@ -36,7 +36,7 @@ jobs:
         run: |
           set -euo pipefail
           grep -Fxq 'VITE_SUPABASE_URL=https://jeearzffnjbvghwjjjrf.supabase.co' .env.production
-          grep -Fxq 'VITE_CAMPAIGN_API_BASE_URL=https://rgai-dev-functions-d4e5ddbd.azurewebsites.net' .env.production
+          grep -Fxq 'VITE_CAMPAIGN_API_BASE_URL=https://rgai-dev-y1-p0249-d4e5ddbd.azurewebsites.net' .env.production
           # Actual reviewed source must contain bounded GET-only recovery.
           grep -Fq 'const READ_TIMEOUT_MS = 12000' src/features/campaigns/campaign-api.mjs
           grep -Fq 'const READ_ATTEMPTS = 2' src/features/campaigns/campaign-api.mjs

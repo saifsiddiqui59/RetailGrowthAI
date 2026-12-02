@@ -133,3 +133,13 @@ The coordinator PR adds read-only cross-feature/test policy regressions, DEV pro
 
 ## Feature-self-merge CI rules (active override) — effective 2026-10-31
 A feature lead may merge its own *eligible, reviewed and main-targeted* PR after the four required exact-final-head CI jobs pass, GitHub mergeable/non-draft, affected ownership and required review verified, and newest main state rechecked. Use expected-head SHA, never bypass protections or force merge. Afterward, require four fresh main CI jobs successful at the precise merge SHA before accepted task DONE. A stacked child PR is not direct-main-ready. Protected/critical shared changes require independent reviewer or owner approval. See `docs/FEATURE_SELF_MERGE_POLICY_20261031.md`. Historic coordinator-only CI routing above no longer applies to ordinary feature-owned changes.
+
+## DEV website release (single build)
+
+`frontend/.env.production` is the one place the DEV website's API origin (Y1)
+and feature flags are declared. `.github/workflows/retail-dev-website-release.yml`
+runs after every green main CI (and on manual dispatch), reads the Y1
+`RETAIL_FEATURE*` switches, builds any flag whose backend is off as OFF (it never
+turns one on), and uploads to the existing SWA only when the served
+`/rgai-build.json` build id differs. Feature 6 social and GPU-bound Feature 3
+flags must stay declared `false` (`scripts/deploy/website_release_flags.py check`).

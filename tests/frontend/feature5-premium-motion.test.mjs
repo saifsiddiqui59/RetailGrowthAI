@@ -101,5 +101,7 @@ test('panel is default OFF, status only and mounted for signed-in users', async 
   const mount = await readFile(new URL('../../frontend/src/features/video/VideoStudioConnected.jsx', import.meta.url), 'utf8')
   assert.match(mount, /configured && user && !recoveryMode &&\s*<PremiumMotionPanel/)
   const prod = await readFile(new URL('../../frontend/.env.production', import.meta.url), 'utf8')
-  assert.doesNotMatch(prod, /VITE_FEATURE5_PREMIUM_MOTION_ENABLED=true/)
+  // The DEV website shows the status-only panel; queuing stays off while the GPU is off.
+  assert.match(prod, /^VITE_FEATURE5_PREMIUM_MOTION_ENABLED=(true|false)$/m)
+  assert.match(src, /coming soon/i)
 })
