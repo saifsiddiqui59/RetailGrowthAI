@@ -45,6 +45,7 @@ FEATURE7_AUTO_EDIT_RPCS = frozenset({
     "feature7_auto_edit_finish", "feature7_auto_edit_fail",
     "feature7_read_upload_generation", "feature7_register_verified_video",
     "feature7_stage_verified_review", "feature7_attach_review_draft",
+    "feature7_auto_edit_provision_rights",
 })
 _F7_UPLOAD_VIDEO = re.compile(
     r"^([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})"
