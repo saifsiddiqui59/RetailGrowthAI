@@ -499,3 +499,20 @@
   .retail-shell :is(.rg-director-composer,.rg-motion-jobs,.rg-editing-workbench):focus-within {border-color:var(--rg-feature-focus,var(--rg-terminal-focus))}
 }
 @media(prefers-reduced-motion:reduce){.retail-shell :is(.rg-director-composer,.rg-poster-stage-title,.rg-video-stage-title,.rg-motion-jobs,.rg-publishing-recent,.rg-editing-workbench){transition:none!important;animation:none!important}}
+
+/* Real calendar and agenda, and the authorized F7 review library. */
+.retail-shell .rg-publishing-calendar-agenda {display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin-block:14px}
+.retail-shell .rg-publishing-calendar-agenda:empty {display:none}
+.retail-shell .rg-publishing-agenda {min-width:0;background:var(--rg-terminal-raised);border:1px solid var(--rg-terminal-line);padding:12px;border-radius:8px}
+.retail-shell .rg-publishing-agenda h3 {margin:0 0 10px;font-size:14px}
+.retail-shell .rg-publishing-agenda .rg-calendar-grid {grid-template-columns:minmax(0,1fr);margin:0}
+@container(min-width:850px){.retail-shell .rg-publishing-calendar-agenda {grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);align-items:start}}
+.retail-shell .rg-editing-library {container-type:inline-size;min-width:0}
+.retail-shell .rg-editing-library-grid {display:grid;gap:12px;margin-block:16px}
+.retail-shell :is(.rg-editing-prepare,.rg-editing-queue) {min-width:0;border:1px solid var(--rg-terminal-line);background:var(--rg-terminal-raised);padding:16px;border-radius:8px}
+.retail-shell .rg-editing-library-grid h3 {font-size:15px;margin:0 0 12px}
+.retail-shell .rg-editing-queue button {display:block;width:100%;text-align:left;padding:10px 12px;margin:6px 0;border:1px solid var(--rg-terminal-line);border-radius:5px;background:var(--rg-terminal-panel);color:var(--rg-terminal-ink)}
+.retail-shell .rg-editing-queue button[aria-pressed="true"] {border-color:var(--rg-feature-focus);box-shadow:inset 3px 0 var(--rg-feature-focus)}
+@container(min-width:700px){.retail-shell .rg-editing-library-grid {grid-template-columns:minmax(0,1.45fr) minmax(0,1fr)}}
+.retail-shell .rg-editing-library [aria-label="Approved edits"] {margin-top:16px;border-top:1px solid var(--rg-terminal-line);padding-top:12px}
+.retail-shell .rg-editing-library [aria-label="Approved edits"] > div {padding-block:10px;border-bottom:1px solid var(--rg-terminal-line)}
