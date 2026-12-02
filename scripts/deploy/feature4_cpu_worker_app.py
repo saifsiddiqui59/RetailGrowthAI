@@ -103,6 +103,10 @@ def body(cae, image, run, sha, env, *, min_replicas=0, app_insights=False):
         {"name": "RETAIL_SUPABASE_SERVICE_ROLE_KEY", "secretRef": "retail-supabase-service"},
         {"name": "RETAIL_SUPABASE_URL", "value": SUPABASE},
         {"name": "AzureWebJobsSecretStorageType", "value": "files"},
+        # The Functions base image turns console logging OFF; the release
+        # proves the indexed triggers from the host log, and the Container
+        # Apps log stream is the only view of a scale-to-zero replica.
+        {"name": "AzureFunctionsJobHost__Logging__Console__IsEnabled", "value": "true"},
         {"name": "RGAI_F4_WORKER_RELEASE_RUN_ID", "value": run},
         *({"name": k, "value": v} for k, v in WORKER_FLAGS.items()),
     ]

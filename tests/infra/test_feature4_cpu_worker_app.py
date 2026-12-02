@@ -45,6 +45,7 @@ class BodyTests(unittest.TestCase):
             self.assertIn("secretRef", env[name])
             self.assertNotIn("value", env[name])
         self.assertEqual(env["RETAIL_FEATURE4_CPU_WORKER_DISPATCH_TIMER"]["value"], "false")
+        self.assertEqual(env["AzureFunctionsJobHost__Logging__Console__IsEnabled"]["value"], "true")
 
     def test_rejects_unpinned_image_wrong_env_and_missing_secret(self):
         with self.assertRaises(ValueError):
