@@ -42,7 +42,7 @@ export default function PremiumMotionPanel({ client, shopId, env = import.meta.e
   return (
     <section className="f5-premium-motion" aria-labelledby="f5-premium-motion-title">
       <h3 id="f5-premium-motion-title">Premium AI motion</h3>
-      <p>Short AI motion clips made from your approved shots will appear here. New clips can be started once premium motion is switched on for your shop.</p>
+      <p>Premium AI motion is coming soon. Short AI motion clips made from your approved shots will appear here once it is switched on for your shop.</p>
       <button type="button" disabled={state.busy} onClick={refresh}>Refresh status</button>
       {state.message && <p role="alert">{state.message}</p>}
       <ul aria-live="polite">

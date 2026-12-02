@@ -40,7 +40,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          grep -Fxq 'VITE_CAMPAIGN_API_BASE_URL=https://rgai-dev-functions-d4e5ddbd.azurewebsites.net' frontend/.env.production
+          grep -Fxq 'VITE_CAMPAIGN_API_BASE_URL=https://rgai-dev-y1-p0249-d4e5ddbd.azurewebsites.net' frontend/.env.production
           test -s experiments/wineshop-node-http-control/site/index.html
           test -s experiments/wineshop-node-http-control/site/staticwebapp.config.json
           node - <<'NODE'

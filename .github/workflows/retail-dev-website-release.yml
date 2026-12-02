@@ -1,0 +1,165 @@
+name: "RetailGrowthAI DEV website release (Y1 + all feature flags)"
+# The ONE DEV website (SWA) build. Flags come only from frontend/.env.production;
+# a flag whose Y1 backend setting is off is built OFF (never turned on here).
+# Runs after every green main CI and on manual dispatch. Skips the upload when the
+# served build id already matches. Existing SWA only: no new resources, GPU,
+# paid AI, Y1 setting change, campaign, render or credit.
+on:
+  workflow_run:
+    workflows: ["RetailGrowthAI Part 1 CI"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      force_upload:
+        description: Upload even when the served build id already matches
+        required: false
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: rgai-dev-website-release
+  cancel-in-progress: false
+env:
+  RG: rg-retailgrowth-dev
+  Y1_APP: rgai-dev-y1-p0249-d4e5ddbd
+  SWA: retailgrowthai-dev-preview
+  SWA_ORIGIN: https://purple-dune-06b5da200.2.azurestaticapps.net
+jobs:
+  release:
+    if: >-
+      github.repository == 'saifsiddiqui59/RetailGrowthAI' &&
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' ||
+       github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main')
+    environment: dev
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - name: Release only the current main
+        id: main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          head="$(git rev-parse HEAD)"
+          current="$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)"
+          if [ "$head" != "$current" ]; then
+            echo "Main moved to $current; its own CI run will release the website."
+            echo "current=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Offline flag policy
+        if: steps.main.outputs.current == 'true'
+        run: |
+          set -euo pipefail
+          python3 -m unittest tests/infra/test_website_release_flags.py
+          python3 scripts/deploy/website_release_flags.py check
+      - uses: azure/login@v3
+        if: steps.main.outputs.current == 'true'
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Read Y1 feature switches and plan effective flags
+        if: steps.main.outputs.current == 'true'
+        run: |
+          set -euo pipefail
+          test "$(az functionapp show -g "$RG" -n "$Y1_APP" --query name -o tsv)" = "$Y1_APP"
+          # Only RETAIL_FEATURE* true/false switches leave Azure; nothing is echoed.
+          az functionapp config appsettings list -g "$RG" -n "$Y1_APP" \
+            --query "[?starts_with(name, 'RETAIL_FEATURE')].{name:name,value:value}" -o json \
+            > "$RUNNER_TEMP/y1-flags.json"
+          python3 scripts/deploy/website_release_flags.py plan \
+            --backend-json "$RUNNER_TEMP/y1-flags.json" --tree "$(git rev-parse HEAD:frontend)"
+          rm -f "$RUNNER_TEMP/y1-flags.json"
+      - name: Skip when the served website already has this build
+        id: served
+        if: steps.main.outputs.current == 'true'
+        env:
+          FORCE: ${{ inputs.force_upload || false }}
+        run: |
+          set -euo pipefail
+          served="$(curl -fsS --max-time 20 "$SWA_ORIGIN/rgai-build.json" 2>/dev/null \
+            | python3 -c 'import json,sys; print(json.load(sys.stdin).get("build_id",""))' 2>/dev/null || true)"
+          if [ "$FORCE" != "true" ] && [ "$served" = "$RGAI_WEBSITE_BUILD_ID" ]; then
+            echo "DEV_WEBSITE=ALREADY_SERVED $RGAI_WEBSITE_BUILD_ID"
+            echo "upload=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "upload=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-node@v7
+        if: steps.served.outputs.upload == 'true'
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Build the Y1 website with the effective flags
+        if: steps.served.outputs.upload == 'true'
+        working-directory: frontend
+        run: |
+          set -euo pipefail
+          npm ci --no-audit --no-fund
+          npm test
+          npm run build -- --outDir "$RUNNER_TEMP/website" --emptyOutDir
+          git diff --exit-code -- .env.production package.json
+          printf '{"build_id":"%s","main_sha":"%s"}\n' "$RGAI_WEBSITE_BUILD_ID" "$(git rev-parse HEAD)" \
+            > "$RUNNER_TEMP/website/rgai-build.json"
+      - name: Verify artifact graph, Y1 origin and no secrets
+        if: steps.served.outputs.upload == 'true'
+        run: |
+          set -euo pipefail
+          python3 scripts/deploy/verify_p0249_local_swa_build.py --dist "$RUNNER_TEMP/website" --expected y1
+          python3 scripts/deploy/scan_public_frontend_credentials.py "$RUNNER_TEMP/website"
+          test -s "$RUNNER_TEMP/website/staticwebapp.config.json"
+          if [ "$VITE_FEATURE2_CREATIVE_PLAN_ENABLED" = true ]; then
+            grep -FRq 'Show creative plan' "$RUNNER_TEMP/website/assets/"
+          fi
+          if grep -REq 'sb_secret_|SERVICE_ROLE_KEY|RETAIL_FOUNDRY_API_KEY|rgai-dev-functions-d4e5ddbd' "$RUNNER_TEMP/website"; then
+            echo "::error::forbidden marker in public artifact"; exit 3
+          fi
+      - name: Fetch masked ephemeral token for exact existing DEV SWA
+        id: swa_token
+        if: steps.served.outputs.upload == 'true'
+        run: |
+          set -euo pipefail
+          t="$(az staticwebapp secrets list -g "$RG" -n "$SWA" --query properties.apiKey -o tsv)"
+          test -n "$t"
+          echo "::add-mask::$t"
+          echo "token=$t" >> "$GITHUB_OUTPUT"
+      - name: Upload the tested website once
+        if: steps.served.outputs.upload == 'true'
+        uses: Azure/static-web-apps-deploy@1a947af9992250f3bc2e68ad0754c0b0c11566c9
+        with:
+          azure_static_web_apps_api_token: ${{ steps.swa_token.outputs.token }}
+          action: upload
+          app_location: ${{ runner.temp }}/website
+          api_location: ''
+          output_location: ''
+          skip_app_build: true
+          skip_api_build: true
+          production_branch: main
+      - name: Verify the served website is this build on Y1
+        if: steps.served.outputs.upload == 'true'
+        run: |
+          set -euo pipefail
+          ok=0
+          for n in 1 2 3 4 5 6; do
+            served="$(curl -fsS --max-time 20 "$SWA_ORIGIN/rgai-build.json" 2>/dev/null \
+              | python3 -c 'import json,sys; print(json.load(sys.stdin).get("build_id",""))' 2>/dev/null || true)"
+            if [ "$served" = "$RGAI_WEBSITE_BUILD_ID" ] && python3 scripts/deploy/verify_p0249_swa_origin.py --expected y1; then ok=1; break; fi
+            sleep 20
+          done
+          test "$ok" = 1
+          echo "DEV_WEBSITE=SERVED $RGAI_WEBSITE_BUILD_ID" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Clear Azure session
+        if: always()
+        run: az logout || true
