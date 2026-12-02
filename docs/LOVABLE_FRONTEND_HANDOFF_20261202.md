@@ -16,3 +16,6 @@ Adapt the studio navigation cards to the existing React/Vite and React Router ap
 - Claude/maintainer: inspect the diff against current main and coordinate concurrent changes. Do not merge or deploy solely from Lovable's preview evidence.
 - Next design batch: Creative Director, Poster Studio, Video Studio, Motion and Editing screens as credits permit; reuse source and real contracts. Do not claim their completion from this navigation-only PR.
 - After accepted integration, update canonical PROJECT_STATE, NEXT_TASK, DECISIONS and WORK_LOG with exact PR/CI receipts per shared ownership policy.
+
+## Superseding owner design decision
+See FRONTEND_DESIGN_LOCK_20261202.md. The earlier navigation-card prototype has been reverted, and PR #1328 now contains the first CSS-only Bloomberg-inspired shell and seven scoped feature themes. Existing React/Vite components and working controls remain intact. Source validation only; CI and browser acceptance remain pending. Do not merge based on Lovable sandbox tests.
