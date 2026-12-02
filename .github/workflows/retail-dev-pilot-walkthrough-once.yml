@@ -110,17 +110,19 @@ jobs:
         if: inputs.diagnose_only || steps.walk.outcome == 'failure'
         continue-on-error: true
         run: |
-          set -uo pipefail
+          set -u
+          az config set extension.dynamic_install_allow_preview=true -o none 2>/dev/null || true
           az config set extension.use_dynamic_install=yes_without_prompt -o none 2>/dev/null || true
           cid="$(az monitor log-analytics workspace show -g "$RG" -n "$WORKSPACE" --query customerId -o tsv)"
           {
             echo "## Worker errors, last 3 h"
             for q in \
               "AppExceptions | where TimeGenerated > ago(3h) | project TimeGenerated, AppRoleName, OperationName, ExceptionType, m=substring(OuterMessage,0,500) | order by TimeGenerated desc | take 20" \
-              "AppTraces | where TimeGenerated > ago(3h) | where SeverityLevel >= 3 or Message has_any ('Traceback','Error','FAILED','failed') | where Message !has 'http.request' | project TimeGenerated, AppRoleName, m=substring(Message,0,700) | order by TimeGenerated desc | take 40" \
+              "AppTraces | where TimeGenerated > ago(3h) | where AppRoleName !startswith 'rgai-dev-y1' | where SeverityLevel >= 2 or Message has_any ('Traceback','Error','FAILED','failed','HyperFrames') | project TimeGenerated, AppRoleName, m=substring(replace_string(Message, '\n', ' / '),0,900) | order by TimeGenerated desc | take 40" \\
+              "AppTraces | where TimeGenerated > ago(3h) | summarize n=count(), errors=countif(SeverityLevel >= 3) by AppRoleName" \
               "ContainerAppConsoleLogs_CL | where TimeGenerated > ago(3h) | where ContainerAppName_s has 'f4-cpu-worker' | where Log_s has_any ('Traceback','Error','error','FAILED','failed','HyperFrames') | project TimeGenerated, m=substring(Log_s,0,700) | order by TimeGenerated desc | take 60"; do
               echo; echo "\`\`\`"; echo "$q" | cut -c1-60
-              az monitor log-analytics query -w "$cid" --analytics-query "$q" -o tsv 2>&1 | cut -c1-900 | head -60
+              az monitor log-analytics query -w "$cid" --analytics-query "$q" -o tsv 2>/dev/null | cut -c1-1200 | head -60 || true
               echo "\`\`\`"
             done
             echo; echo "### Live worker console tail (if a replica is up)"; echo "\`\`\`"
