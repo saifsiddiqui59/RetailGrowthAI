@@ -81,6 +81,7 @@ def stages():
     import feature7_auto_edit_dev_release as f7auto
     import feature7_owner_rights_dev_release as f7own
     import feature7_attach_draft_fix_dev_release as f7att
+    import trial_quota_refund_dev_release as qref
     return (
         Stage("feature3", f3.VERSION, f3.NAME, "retailgrowthai-feature3-workstreams.yml", "YES-F3-DEV-APPLY", True),
         Stage("feature7", f7.VERSION, f7.NAME, "retail-dev-f7-private-release.yml", "YES-F7-DEV-APPLY", False),
@@ -93,6 +94,7 @@ def stages():
         Stage("feature7_auto_edit", f7auto.VERSION, f7auto.NAME, "retail-dev-f7-auto-edit-release.yml", f7auto.CONFIRM, False),
         Stage("feature7_owner_rights", f7own.VERSION, f7own.NAME, "retail-dev-f7-owner-rights-release.yml", f7own.CONFIRM, False),
         Stage("feature7_attach_draft", f7att.VERSION, f7att.NAME, "retail-dev-f7-attach-draft-release.yml", f7att.CONFIRM, False),
+        Stage("trial_quota_refund", qref.VERSION, qref.NAME, "retail-dev-quota-refund-release.yml", qref.CONFIRM, False),
     )
 
 
@@ -131,6 +133,9 @@ def bundle_identity(key):
     if key == "feature7_attach_draft":
         import feature7_attach_draft_fix_dev_release as f7att
         return f7att.build_bundle()[1]["bundle_sha256"]
+    if key == "trial_quota_refund":
+        import trial_quota_refund_dev_release as qref
+        return qref.build_bundle()[1]["bundle_sha256"]
     raise ValueError("Unknown stage")
 
 

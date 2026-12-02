@@ -51,7 +51,9 @@ class WalkthroughGuards(unittest.TestCase):
         src = open(os.path.join(ROOT, "tests/e2e/pilot_dev_walkthrough_once.py")).read()
         # Refund only ONE render slot, only of a FAILED reel job of the pilot shop.
         self.assertIn('"status": "eq.FAILED"', src)
-        self.assertIn('"operation": "eq.render"', src)
+        # Through the audited, idempotent service-only refund, never a raw DELETE.
+        self.assertIn('{"p_operation": "render", "p_job_id": jobs[0]["id"]}', src)
+        self.assertNotIn("shop_usage_reservations", src)
         self.assertIn("RERENDER_AND_REUSE_ARE_EXCLUSIVE", src)
 
 if __name__ == "__main__":
