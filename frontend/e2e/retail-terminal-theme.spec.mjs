@@ -19,15 +19,15 @@ const sheet = [
 const markup = `<div class="retail-shell shell">
   <aside class="sidebar"><nav><a href="#overview" class="nav-link active">Overview</a></nav></aside>
   <div class="page"><header class="topbar">RetailGrowthAI</header><main class="content">
-    <div class="overview" id="overview"><section class="metric rg-overview-metric"><strong>—</strong><span>Records</span></section><div class="rg-skeleton"></div></div>
-    <section class="feature2-trends"><section class="feature2-prompt-workspace"><label>Brief<textarea></textarea></label></section></section>
-    <div class="rg-dashboard"><section class="rg-creative rg-panel"><div class="rg-creative-preview"><canvas class="rg-creative-canvas" width="80" height="80"></canvas></div></section></div>
-    <section class="f4-studio"><div class="f4-timeline"><button class="f4-selected">Scene</button></div>
+    <div class="overview" id="overview"><div class="metrics"><section class="metric rg-overview-metric"><strong>—</strong><span>Records</span></section></div><div class="rg-skeleton"></div></div>
+    <section class="feature2-trends"><label class="feature2-brief">Brief<textarea></textarea></label><section class="feature2-prompt-workspace"><div class="feature2-prompt-pair"><label>Original<textarea></textarea></label><label>Improved<textarea></textarea></label></div></section></section>
+    <div class="rg-dashboard"><section class="rg-creative rg-panel"><div class="rg-creative-grid"><div class="rg-creative-controls"><label>Format<select><option>Portrait</option></select></label></div><div class="rg-creative-preview"><canvas class="rg-creative-canvas" width="80" height="80"></canvas><p class="rg-subtle">Local preview</p></div></div></section></div>
+    <section class="f4-studio"><div class="f4-layout"><form class="f4-controls"><label>Scene<input /></label></form><aside class="f4-view"><div class="f4-timeline"><button class="f4-selected">Scene</button></div></aside></div>
       <div class="f4-studio-track-body"><div class="f4-ts-clip is-selected" style="left:0;width:80px">Clip</div></div>
       <section class="f5-premium-motion"><h3>Motion</h3><button>Refresh status</button></section>
       <section class="rgai-f7-review"><h2>Review</h2><div class="rgai-f7-caption-correction"><textarea aria-label="Caption"></textarea></div></section>
     </section>
-    <section data-rg-workspace="publishing"><div class="day-card"><span class="rg-month-count">Draft</span></div></section>
+    <section data-rg-workspace="publishing"><div class="day-card"><span class="rg-month-count">Draft</span></div><section class="rg-calendar-month"><table class="rg-calendar-month-table"><tbody><tr><td><span class="rg-month-date">1</span></td></tr></tbody></table></section></section>
   </main></div>
 </div>`
 
@@ -53,6 +53,20 @@ for (const mode of ['light', 'dark']) {
         expect(accent).toBe(expected[i])
       }
       await expect(page.locator('.sidebar')).toHaveCSS('background-color', 'rgb(21, 21, 21)')
+      // Composition acceptance: these check geometry/material, not just accent tokens.
+      await expect(page.locator('.topbar')).toHaveCSS('background-color', 'rgb(23, 23, 23)')
+      await expect(page.locator('.overview .metrics')).toHaveCSS('gap', '1px')
+      await expect(page.locator('.feature2-brief textarea')).toHaveCSS('min-height', '130px')
+      await expect(page.locator('.rg-creative-preview')).toHaveCSS('background-color', mode === 'dark' ? 'rgb(44, 46, 53)' : 'rgb(228, 230, 235)')
+      await expect(page.locator('.f4-view')).toHaveCSS('background-color', 'rgb(11, 13, 16)')
+      await expect(page.locator('.f5-premium-motion')).toHaveCSS('background-image', /radial-gradient/)
+      await expect(page.locator('.rg-calendar-month-table td')).toHaveCSS('height', width === 390 ? '54px' : '88px')
+      await expect(page.locator('.rgai-f7-caption-correction textarea')).toHaveCSS('min-height', '118px')
+      for (const selector of ['.rg-creative-grid', '.f4-layout']) {
+        const columns = await page.locator(selector).evaluate(el => getComputedStyle(el).gridTemplateColumns.trim().split(/\s+/).length)
+        expect(columns).toBe(width === 390 ? 1 : 2)
+      }
+
       await expect(page.locator('.f4-selected')).toHaveCSS('background-color', 'rgb(103, 232, 249)')
       await expect(page.locator('.rg-skeleton')).toHaveCSS('animation-name', 'none')
       const colors = await page.locator('.metric').evaluate(el => ({ fg: getComputedStyle(el.querySelector('strong')).color, bg: getComputedStyle(el).backgroundColor }))
