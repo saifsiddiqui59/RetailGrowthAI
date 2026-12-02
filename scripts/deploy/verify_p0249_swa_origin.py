@@ -17,6 +17,7 @@ FLEX = "https://rgai-dev-functions-d4e5ddbd.azurewebsites.net"
 ROUTES = (
     "/",
     "/business",
+    "/guided",
     "/campaigns",
     "/trends",
     "/testing-chat",
