@@ -48,48 +48,74 @@ export default function DashboardOverview() {
     { title: 'Sample reel target', value: '30s', hint: 'Illustrative storyboard only' },
   ]
 
+  const env = import.meta.env || {}
+  const on = key => env[key] === 'true'
+  const today = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' })
+  const shopName = shops.find(shop => shop.id === shopId)?.name
+  // Status reflects build-time switches only; each workspace still enforces
+  // its own authorization and backend gates when opened.
+  const spaces = [
+    { code: 'F1', key: 'f1', name: 'Dashboard & credits', to: '/subscription', desc: 'Plan limits, usage this period and AI credit reservations.', status: 'Available' },
+    { code: 'F2', key: 'f2', name: 'Creative Director', to: '/trends', desc: 'Write the brief, improve the prompt and generate reviewed drafts.', status: 'Available' },
+    { code: 'F3', key: 'f3', name: 'Poster Studio', to: '/campaigns', desc: 'Design posters for each campaign day with your approved photos.', status: 'Available' },
+    { code: 'F4', key: 'f4', name: 'Video Studio', to: '/creative-studio', desc: 'Storyboard, preview monitor and multi-track Reel timeline.', status: on('VITE_FEATURE4_CPU_RENDER_ENABLED') ? 'Available' : 'Preview only' },
+    { code: 'F5', key: 'f5', name: 'AI Motion', to: '/creative-studio', desc: 'Short motion clips from approved shots. Not switched on yet.', status: 'Coming soon' },
+    { code: 'F6', key: 'f6', name: 'Social Publishing', to: '/calendar', desc: 'Month view and agenda for every reviewed draft day.', status: on('VITE_PART2_SOCIAL_ENABLED') ? 'Available' : 'Planning only' },
+    { code: 'F7', key: 'f7', name: 'Intelligent Editing', to: '/creative-studio', desc: 'Captions, pause trims and approved edit history for spoken video.', status: on('VITE_FEATURE7_PRIVATE_REVIEW_ENABLED') ? 'Available' : 'Not enabled' },
+  ]
+
   return (
-    <div className="overview">
-      <div className="page-heading rg-terminal-home">
-        <div><div className="eyebrow">RETAILGROWTHAI / PERFORMANCE OVERVIEW</div><h1>Campaign workspace</h1>
+    <div className="overview rg-home">
+      <section className="page-heading rg-terminal-home rg-home-hero" aria-labelledby="rg-home-title">
+        <div className="rg-home-hero-copy">
+          <div className="eyebrow">{live && shopName ? shopName.toUpperCase() + ' · ' : ''}{today.toUpperCase()}</div>
+          <h1 id="rg-home-title">Campaign workspace</h1>
           <p className="lead">{live
             ? 'Your business campaign and render activity, securely counted from your RetailGrowthAI DEV workspace.'
-            : 'Create, review and render marketing campaigns. Sign in to see real business metrics.'}</p></div>
-        <Button asChild className="primary-action rg-overview-primary"><Link to="/campaigns">Open campaign studio <span aria-hidden="true">→</span></Link></Button>
-      </div>
-      <section className="rg-terminal-feature-guide" aria-label="Workspace design guide">
-        <div className="rg-terminal-guide-heading"><h2>Seven creative workspaces</h2><p>Design guide · availability follows your account permissions and enabled features.</p></div>
-        <ul>
-          <li><span className="rg-guide-dot rg-guide-f1" aria-hidden="true" />Dashboard</li>
-          <li><span className="rg-guide-dot rg-guide-f2" aria-hidden="true" />Creative Director</li>
-          <li><span className="rg-guide-dot rg-guide-f3" aria-hidden="true" />Poster Studio</li>
-          <li><span className="rg-guide-dot rg-guide-f4" aria-hidden="true" />Video Studio</li>
-          <li><span className="rg-guide-dot rg-guide-f5" aria-hidden="true" />AI Motion</li>
-          <li><span className="rg-guide-dot rg-guide-f6" aria-hidden="true" />Publishing</li>
-          <li><span className="rg-guide-dot rg-guide-f7" aria-hidden="true" />Intelligent Editing</li>
-        </ul>
+            : 'Create, review and render marketing campaigns. Sign in to see real business metrics.'}</p>
+          <div className="rg-home-actions">
+            <Button asChild className="primary-action rg-overview-primary"><Link to="/campaigns">Open campaign studio <span aria-hidden="true">→</span></Link></Button>
+            <Button asChild variant="outline"><Link to="/guided">Guided campaign</Link></Button>
+          </div>
+        </div>
+        <div className="dashboard-filter-row rg-home-controls">
+          <Badge className={'data-mode ' + (live ? 'is-live' : 'is-demo')}>{live ? 'LIVE · Tenant-secured' : 'DEMO · Sample data'}</Badge>
+          {live && shops.length > 0 && <label>Business
+            <select aria-label="Dashboard business" value={shopId} onChange={(event) => selectShop(event.target.value)}>
+              {shops.map((shop) => <option key={shop.id} value={shop.id}>{shop.name}</option>)}
+            </select></label>}
+          {live && shopId && <Button size="sm" variant="outline" disabled={pending}
+            aria-label="Refresh business metrics" onClick={() => metricsQuery.refetch()}>{pending ? 'Refreshing…' : 'Refresh metrics'}</Button>}
+        </div>
       </section>
-      <div className="dashboard-filter-row">
-        {live && shops.length > 0 && <label>Business
-          <select aria-label="Dashboard business" value={shopId} onChange={(event) => selectShop(event.target.value)}>
-            {shops.map((shop) => <option key={shop.id} value={shop.id}>{shop.name}</option>)}
-          </select></label>}
-        <Badge className={'data-mode ' + (live ? 'is-live' : 'is-demo')}>{live ? 'LIVE · Tenant-secured' : 'DEMO · Sample data'}</Badge>
-        {live && shopId && <Button size="sm" variant="outline" disabled={pending}
-          aria-label="Refresh business metrics" onClick={() => metricsQuery.refetch()}>Refresh metrics</Button>}
-      </div>
       {error && <p role="alert" className="notice-error">{error} <Button size="sm" variant="outline" onClick={() => {
         if (shopsQuery.isError) shopsQuery.refetch()
         else metricsQuery.refetch()
       }}>Retry</Button></p>}
       {!authLoading && live && !shopsQuery.isPending && !shops.length && !error && <p role="status">No accessible businesses yet. <Link to="/account">Create a business in Account.</Link></p>}
-      {pending && <p role="status">Loading verified business metrics…</p>}
-      <section className="metrics" aria-label={live ? 'Live business metrics' : 'Illustrative metrics'}>
+      {pending && <p role="status" className="rg-visually-hidden">Loading verified business metrics…</p>}
+      <section className="metrics rg-home-metrics" aria-label={live ? 'Live business metrics' : 'Illustrative metrics'}>
         {cards.map((item) => <Card className="metric rg-overview-metric" key={item.title}>
           <span>{item.title}</span>
           {pending && live ? <Skeleton className="rg-skeleton" aria-hidden="true" /> : <strong>{item.value ?? '—'}</strong>}
           <small>{item.hint}</small>
         </Card>)}
+      </section>
+      <section className="rg-home-spaces" aria-labelledby="rg-home-spaces-title">
+        <div className="rg-home-section-head"><h2 id="rg-home-spaces-title">Creative workspaces</h2>
+          <p>Status follows the features switched on for this website. Each workspace still checks your permissions.</p></div>
+        <ul>
+          {spaces.map(space => <li key={space.code}>
+            <Link to={space.to} className={'rg-space-tile rg-space-' + space.key}>
+              <span className="rg-space-art" aria-hidden="true"><span className="rg-space-code">{space.code}</span><span className="rg-space-motif" /></span>
+              <span className="rg-space-body">
+                <span className="rg-space-top"><strong>{space.name}</strong>
+                  <span className={'rg-space-status is-' + space.status.toLowerCase().replace(/\s+/g, '-')}>{space.status}</span></span>
+                <span className="rg-space-desc">{space.desc}</span>
+              </span>
+            </Link>
+          </li>)}
+        </ul>
       </section>
       <div className="rg-analytics-workbench">
       {live && !error && !pending && <Card className="panel rg-chart-panel" aria-label="Verified business analytics">
@@ -100,7 +126,11 @@ export default function DashboardOverview() {
       <div className="dashboard-section-grid rg-overview-actions">
         <Card className="panel rg-overview-action-card">
           <div className="eyebrow">YOUR WORKFLOW</div><h2>From idea to campaign</h2>
-          <p>1. Add your business and approved images. 2. Generate and edit your campaign. 3. Render a private vertical video and download it.</p>
+          <ol className="rg-home-steps">
+            <li><span aria-hidden="true">01</span>Add your business and approved images.</li>
+            <li><span aria-hidden="true">02</span>Generate and edit your campaign.</li>
+            <li><span aria-hidden="true">03</span>Render a private vertical video and download it.</li>
+          </ol>
           <Link className="text-link" to="/campaigns">Create or review campaigns →</Link>
           <p><Link className="text-link" to="/creative-studio">Explore Creative Studio →</Link></p>
         </Card>

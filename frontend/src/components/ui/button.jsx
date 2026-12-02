@@ -2,15 +2,17 @@ import { Slot } from '@radix-ui/react-slot'
 import { cva } from 'class-variance-authority'
 import { cn } from '../../lib/utils.mjs'
 
+// Colours, borders and motion come from rg-design-system.css tokens so every
+// button follows the saved light/dark preference (no fixed white-on-white).
 export const buttonVariants = cva(
-  'inline-flex shrink-0 items-center justify-center gap-2 rounded-lg text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50',
+  'rg-btn inline-flex shrink-0 items-center justify-center gap-2 text-sm font-semibold focus-visible:outline-none disabled:pointer-events-none',
   { variants: {
     variant: {
-      default: 'bg-emerald-700 text-white hover:bg-emerald-800',
-      outline: 'border border-slate-200 bg-white text-emerald-800 hover:bg-emerald-50',
-      ghost: 'text-slate-700 hover:bg-slate-100',
+      default: 'rg-btn--primary',
+      outline: 'rg-btn--outline',
+      ghost: 'rg-btn--ghost',
     },
-    size: { default: 'h-10 px-4 py-2', sm: 'h-8 px-3', icon: 'h-9 w-9' },
+    size: { default: 'rg-btn--md', sm: 'rg-btn--sm', icon: 'rg-btn--icon' },
   }, defaultVariants: { variant: 'default', size: 'default' } },
 )
 
