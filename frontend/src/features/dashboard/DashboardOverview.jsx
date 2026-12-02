@@ -12,36 +12,6 @@ import { Card } from '../../components/ui/card.jsx'
 
 const EMPTY = { campaigns: null, drafts: null, reelsReady: null, rendersProcessing: null }
 
-// Adapted from Lovable UI Lab. Navigation links, not capability or job receipts.
-const STUDIO_ENTRIES = [
-  { title: 'Creative Director', glyph: '✧', description: 'Review trends and develop a campaign idea.', to: '/trends', action: 'Explore trends' },
-  { title: 'Poster Studio', glyph: '▧', description: 'Review poster design and approved campaign assets.', to: '/campaigns', action: 'Open campaign studio' },
-  { title: 'Video Studio', glyph: '▷', description: 'Explore Reel planning and storyboard editing.', to: '/creative-studio', action: 'Open creative workspace' },
-  { title: 'Premium AI Motion', glyph: '◈', description: 'Review creative plans; premium generation availability is not asserted here.', to: '/creative-studio', action: 'Review creative plans' },
-  { title: 'Intelligent Editing', glyph: '≋', description: 'Explore editing and review tools in Creative Studio.', to: '/creative-studio', action: 'Explore editing tools' },
-]
-
-function StudioEntries() {
-  return <section className="rg-overview-studios" aria-labelledby="rg-overview-studios-heading">
-    <div className="eyebrow">CREATE &amp; MANAGE</div>
-    <h2 id="rg-overview-studios-heading">Start creating</h2>
-    <p>Choose a workspace. Opening a tool does not start generation or spend credits.</p>
-    <ul className="rg-action-list" aria-label="Creative workspaces">
-      {STUDIO_ENTRIES.map(entry => <li key={entry.title}>
-        <Link className="rg-action-tile rg-overview-studio-link" to={entry.to}>
-          <span className="rg-overview-studio-icon" aria-hidden="true">{entry.glyph}</span>
-          <span className="rg-overview-studio-copy">
-            <strong>{entry.title}</strong>
-            <span>{entry.description}</span>
-            <span className="rg-overview-studio-action">{entry.action} <span aria-hidden="true">→</span></span>
-          </span>
-        </Link>
-      </li>)}
-    </ul>
-  </section>
-}
-
-
 export default function DashboardOverview() {
   const { client, configured, user, loading: authLoading } = useRetailAuth()
   // Keep query keys scoped to an authenticated principal. No stale counts are
@@ -114,7 +84,6 @@ export default function DashboardOverview() {
         <VerifiedMetricsChart title="Your business records" labels={['Campaigns', 'Drafts', 'Completed Reels', 'Processing']}
           values={[stats.campaigns, stats.drafts, stats.reelsReady, stats.rendersProcessing]} />
       </Card>}
-      <StudioEntries />
       <div className="dashboard-section-grid rg-overview-actions">
         <Card className="panel rg-overview-action-card">
           <div className="eyebrow">YOUR WORKFLOW</div><h2>From idea to campaign</h2>
