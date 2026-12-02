@@ -9,6 +9,7 @@ const sheet = [
   css('features/campaigns/CampaignDashboard.css'),
   css('features/creative/PosterStudio.css'),
   css('features/video/VideoStudio.css'),
+  css('features/video/TimelineStudioSurface.css'),
   readFileSync(new URL('../../video-engine/feature7/reviewer_panel.css', import.meta.url), 'utf8'),
   css('retail-terminal-theme.css'),
 ].join('\n')
@@ -22,7 +23,7 @@ const markup = `<div class="retail-shell shell">
     <section class="feature2-trends"><section class="feature2-prompt-workspace"><label>Brief<textarea></textarea></label></section></section>
     <div class="rg-dashboard"><section class="rg-creative rg-panel"><div class="rg-creative-preview"><canvas class="rg-creative-canvas" width="80" height="80"></canvas></div></section></div>
     <section class="f4-studio"><div class="f4-timeline"><button class="f4-selected">Scene</button></div>
-      <div class="f4-ts-clip is-selected">Clip</div>
+      <div class="f4-studio-track-body"><div class="f4-ts-clip is-selected" style="left:0;width:80px">Clip</div></div>
       <section class="f5-premium-motion"><h3>Motion</h3><button>Refresh status</button></section>
       <section class="rgai-f7-review"><h2>Review</h2><div class="rgai-f7-caption-correction"><textarea aria-label="Caption"></textarea></div></section>
     </section>
@@ -73,4 +74,20 @@ test('motion is tied to existing UI and is removed when reduced motion is reques
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await expect(page.locator('.rg-skeleton')).toHaveCSS('animation-name', 'none')
   await expect(page.locator('.f4-ts-clip')).toHaveCSS('transition-property', 'none')
+})
+
+test('actual login route uses terminal styling without signing in or contacting a service', async ({ page }) => {
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url())
+    return url.hostname === '127.0.0.1' && url.port === '5173' ? route.continue() : route.abort()
+  })
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto('/account')
+    await expect(page.getByRole('heading', { name: 'Sign in to continue' })).toBeVisible()
+    await expect(page.locator('.login-submit')).toHaveCSS('background-color', 'rgb(154, 75, 0)')
+    await expect(page.getByRole('textbox', { name: 'Email' })).toBeVisible()
+    const dimensions = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth }))
+    expect(dimensions.scroll).toBeLessThanOrEqual(dimensions.width + 1)
+  }
 })
