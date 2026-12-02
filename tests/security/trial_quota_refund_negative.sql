@@ -7,6 +7,10 @@ select (:'HOST'='127.0.0.1' and :'PORT'='54322' and :'DBNAME'='postgres') as dis
 \else
 select 1/0;
 \endif
+select to_regclass('public.feature4_creative_plans') is null as feature4_plans_missing \gset
+\if :feature4_plans_missing
+\i supabase/candidates/feature4_reviewed_cpu_plans_20261121.sql
+\endif
 select to_regclass('public.feature4_cpu_render_jobs') is null as feature4_jobs_missing \gset
 \if :feature4_jobs_missing
 \i supabase/candidates/feature4_cpu_render_jobs_20261121.sql
