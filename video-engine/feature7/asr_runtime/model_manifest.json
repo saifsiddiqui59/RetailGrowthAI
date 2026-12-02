@@ -1,0 +1,13 @@
+{
+  "version": "feature7_faster_whisper_model_manifest_v1",
+  "model_project": "Systran/faster-whisper-small",
+  "model_revision": "536b0662742c02347bc0e980a01041f333bce120",
+  "commercial_rights_reviewed": true,
+  "rights_basis": "Whisper weights by OpenAI (MIT); CTranslate2 conversion by SYSTRAN (MIT model card). Owner approved real CPU speech-to-text for Feature 7 on 2026-12-02.",
+  "files": {
+    "config.json": "0000000000000000000000000000000000000000000000000000000000000000",
+    "model.bin": "0000000000000000000000000000000000000000000000000000000000000000",
+    "tokenizer.json": "0000000000000000000000000000000000000000000000000000000000000000",
+    "vocabulary.txt": "0000000000000000000000000000000000000000000000000000000000000000"
+  }
+}
