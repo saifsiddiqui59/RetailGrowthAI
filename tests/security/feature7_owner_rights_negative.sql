@@ -124,9 +124,17 @@ do $$ declare c jsonb; c2 jsonb; g jsonb; asset uuid; tok uuid; begin
   -- Second request: the upload changes after the declaration -> refused.
   c2:=public.feature7_auto_edit_claim('fb000000-0000-4000-8000-000000000001',current_setting('fb.req2')::uuid);
   if c2 is null then raise exception 'FAIL: claim 2'; end if;
-  update storage.objects set updated_at=now()+interval '1 second'
-    where name='fb000000-0000-4000-8000-000000000001/uploads/fb200000-0000-4000-8000-000000000002.mp4';
-  if public.feature7_auto_edit_provision_rights('fb000000-0000-4000-8000-000000000001',current_setting('fb.req2')::uuid,(c2->>'attempt_token')::uuid,repeat('c',64),repeat('f',64))
+  -- (storage's updated_at trigger pins now() inside this transaction, so the
+  -- replaced generation is simulated on the declared side.)
+  perform set_config('fb.tok2',c2->>'attempt_token',true);
+end $$;
+reset role;
+update retail_private.feature7_owner_rights_declarations set object_updated_at=object_updated_at-interval '1 second'
+  where request_id=current_setting('fb.req2')::uuid;
+set local role service_role;
+select set_config('request.jwt.claims','{"role":"service_role"}',true);
+do $$ begin
+  if public.feature7_auto_edit_provision_rights('fb000000-0000-4000-8000-000000000001',current_setting('fb.req2')::uuid,current_setting('fb.tok2')::uuid,repeat('c',64),repeat('f',64))
   then raise exception 'FAIL: replaced upload provisioned'; end if;
 end $$;
 -- Service role still cannot write the rights table directly.
