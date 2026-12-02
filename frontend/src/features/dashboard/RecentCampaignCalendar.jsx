@@ -91,6 +91,7 @@ export default function RecentCampaignCalendar() {
           <Badge>Verified campaign: {verifiedCampaign.status}</Badge>
           <span>{days.length} verified draft dates in this campaign</span>
         </div>}
+        <div className="rg-publishing-calendar-agenda">
         {!!days.length && <section className="rg-calendar-month" aria-label="Recent verified draft month">
           <div className="rg-calendar-month-toolbar">
             <div><h2>Draft month view</h2><p>Only dates verified for this one campaign are marked; none are published.</p></div>
@@ -111,13 +112,14 @@ export default function RecentCampaignCalendar() {
             </tr>)}</tbody>
           </table>
         </section>}
-        {!!currentMonthDays.length && <div className="rg-calendar-grid" aria-label="Verified campaign day schedule">
+        {!!currentMonthDays.length && <div className="rg-publishing-agenda"><h3>Draft agenda</h3><div className="rg-calendar-grid" aria-label="Verified campaign day schedule">
           {currentMonthDays.map(day=><Card className="rg-verified-calendar-day" key={day.id}>
             <div className="rg-calendar-date"><strong>{day.scheduled_date}</strong>
               <Badge>{day.review_status}</Badge></div>
             <h2>{day.topic}</h2><span>Day {day.day_index} · Not published</span>
           </Card>)}
-        </div>}
+        </div></div>}
+        </div>
         {verifiedCampaign && !days.length && <p role="status">No verified draft schedule is available. Campaign status: {verifiedCampaign.status}.</p>}
       </>}
       <p className="rg-library-safety">This is the most recent per-user/per-shop campaign hint, not a cross-campaign calendar. No publishing or media job is triggered. Global calendars remain part of Feature #6 integration.</p>
