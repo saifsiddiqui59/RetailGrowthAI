@@ -245,7 +245,46 @@ def main():
                     c.get("status"), len(c["days"]), real,
                     rows[-1].get("actual_usd") if real else "-")}
     reuse = env.get("RGAI_REUSE_CAMPAIGN_ID", "").strip()
-    if reuse:
+    rerender = env.get("RGAI_RERENDER_CAMPAIGN_ID", "").strip()
+
+    def refund_failed_render():
+        # Owner-approved refund of ONE Trial render slot used by this pilot
+        # campaign's latest FAILED F4 reel job. A refunded job can't restart
+        # (credit lifecycle trigger), so the reel is re-run as a new plan.
+        cid = fixtures.canonical(rerender)
+        st, jobs = call(SB + "/rest/v1/feature4_cpu_render_jobs?" + urlencode(
+            {"campaign_id": "eq." + cid, "shop_id": "eq." + sid, "status": "eq.FAILED",
+             "select": "id,created_at", "order": "created_at.desc", "limit": "1"}), headers=admin_h)
+        need(st == 200 and isinstance(jobs, list) and len(jobs) == 1, "RERENDER_NO_FAILED_REEL_%s" % st)
+        q = urlencode({"shop_id": "eq." + sid, "operation": "eq.render", "job_id": "eq." + jobs[0]["id"]})
+        st, gone = call(SB + "/rest/v1/shop_usage_reservations?" + q, "DELETE",
+                        headers={**admin_h, "Prefer": "return=representation"})
+        need(st == 200 and isinstance(gone, list) and len(gone) <= 1, "RENDER_REFUND_HTTP_%s" % st)
+        return {"note": "refunded %d render slot (job %s)" % (len(gone), jobs[0]["id"][:8])}
+
+    def edit_reel_text():
+        # A normal retailer edit of one reel caption, so the F4 plan issued
+        # next is new (a plan has exactly one render job).
+        cid = fixtures.canonical(rerender)
+        st, c = api("GET", "/campaigns/" + cid, tok)
+        need(st == 200 and isinstance(c, dict) and c.get("days"), "RERENDER_CAMPAIGN_HTTP_%s" % st)
+        day = c["days"][0]
+        inst = json.loads(json.dumps(day["instagram"]))
+        shot = inst["reel"]["storyboard"][1]
+        options = ("Fresh styling inspiration", "New styling inspiration")
+        shot["overlay_text"] = options[1] if shot["overlay_text"] == options[0] else options[0]
+        st, out = api("PATCH", "/campaigns/%s/days/%s" % (cid, day["id"]), tok,
+                      {"topic": day["topic"], "linkedin": day["linkedin"], "instagram": inst})
+        need(st == 200, "RERENDER_DAY_SAVE_HTTP_%s %s" % (st, first(out, "error")))
+        return {"cid": cid, "did": fixtures.canonical(day["id"]),
+                "note": "caption 2 -> %s" % shot["overlay_text"]}
+
+    if rerender:
+        need(not reuse, "RERENDER_AND_REUSE_ARE_EXCLUSIVE")
+        r0 = step("0 refund failed reel render slot", refund_failed_render)
+        b = step("4a edit reel caption (new plan)", edit_reel_text, r0)
+        record("1-3 brief, plan, poster", "SKIP", "re-rendering existing campaign")
+    elif reuse:
         # Re-test auto-edit/review/download on an existing campaign with an
         # APPROVED video plan, without spending another Trial campaign slot.
         b = {"cid": fixtures.canonical(reuse), "did": None}
@@ -258,7 +297,7 @@ def main():
         st, p = api("GET", "/campaigns/%s/days/%s/creative-plan" % (b["cid"], b["did"]), tok)
         need(st == 200 and isinstance(p, dict), "CREATIVE_PLAN_HTTP_%s %s" % (st, first(p, "error")))
         return {"note": "keys=" + ",".join(sorted(p)[:8])}
-    if not reuse:
+    if not (reuse or rerender):
         step("2 creative plan", plan, b)
 
     # 3. Poster draft -> render -> download
@@ -283,7 +322,7 @@ def main():
         png = fetch_bytes(dl["url"])
         need(png[:8] == b"\x89PNG\r\n\x1a\n", "POSTER_NOT_PNG")
         return {"note": "png %d bytes" % len(png)}
-    if not reuse:
+    if not (reuse or rerender):
         step("3 poster render + download", poster, b)
 
     # 4. Reel: F4 creative plan issue -> approve -> CPU render -> download
@@ -336,7 +375,11 @@ def main():
         need(row.get("state") == "STAGED" and row.get("review_id"),
              "AUTO_EDIT_%s %s" % (row.get("state"), row.get("failure")))
         return {"review_id": row["review_id"], "note": "spoken mp4 %d bytes -> STAGED" % len(mp4)}
-    a = step("5 Auto-edit this video (spoken MP4)", auto_edit, b)
+    if rerender:
+        a = None
+        record("5-7 auto-edit, review, final", "SKIP", "reel re-render only")
+    else:
+        a = step("5 Auto-edit this video (spoken MP4)", auto_edit, b)
 
     # 6. Review: open private sources, approve
     def review():
@@ -353,7 +396,7 @@ def main():
             "p_proposal": row["proposal_sha256"], "p_action": "APPROVE", "p_confirmed": True})
         need(st == 200 and first(d, "state") == "APPROVED", "REVIEW_DECIDE_HTTP_%s %s" % (st, str(d)[:120]))
         return {"note": "approved"}
-    rv = step("6 review + approve", review, a)
+    rv = step("6 review + approve", review, a) if a is not None or not rerender else None
 
     # 7. Final edit render + download
     def final():
@@ -372,7 +415,8 @@ def main():
         st_b, out_b = rpc("feature7_my_final_output", tok_b, {"p_review": rid})
         need(out_b is None or st_b in (400, 401, 403, 404), "FOREIGN_SHOP_SAW_FINAL_OUTPUT")
         return {"note": "final mp4 %d bytes; shop B denied" % len(mp4)}
-    step("7 final edit render + download", final, rv)
+    if not rerender:
+        step("7 final edit render + download", final, rv)
 
     # 8. Two-shop isolation on the new campaign
     def isolation():

@@ -45,6 +45,15 @@ class WalkthroughGuards(unittest.TestCase):
         self.assertFalse(re.search(r"az (group|resource|vm) create", text))
 
 
+    def test_rerender_is_owner_approved_reel_only_mode(self):
+        wf = (ROOT / ".github/workflows/retail-dev-pilot-walkthrough-once.yml").read_text()
+        self.assertIn("RGAI_RERENDER_CAMPAIGN_ID: ${{ inputs.rerender_campaign_id }}", wf)
+        src = (ROOT / "tests/e2e/pilot_dev_walkthrough_once.py").read_text()
+        # Refund only ONE render slot, only of a FAILED reel job of the pilot shop.
+        self.assertIn('"status": "eq.FAILED"', src)
+        self.assertIn('"operation": "eq.render"', src)
+        self.assertIn("RERENDER_AND_REUSE_ARE_EXCLUSIVE", src)
+
 if __name__ == "__main__":
     unittest.main()
 
