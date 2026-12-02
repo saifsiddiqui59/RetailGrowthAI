@@ -34,6 +34,11 @@ on:
         required: false
         type: string
         default: ""
+      rerender_campaign_id:
+        description: Owner-approved only. Refund ONE Trial render used by this pilot campaign's failed reel, edit one caption, render the reel again
+        required: false
+        type: string
+        default: ""
 permissions:
   contents: read
 concurrency:
@@ -80,6 +85,7 @@ jobs:
           RGAI_CLEAR_ORPHAN_POISON: ${{ inputs.clear_orphan_poison }}
           RGAI_REFUND_CAMPAIGN_ID: ${{ inputs.refund_campaign_id }}
           RGAI_REUSE_CAMPAIGN_ID: ${{ inputs.reuse_campaign_id }}
+          RGAI_RERENDER_CAMPAIGN_ID: ${{ inputs.rerender_campaign_id }}
         run: python3 -u tests/e2e/pilot_dev_walkthrough_once.py
       - uses: azure/login@v3
         if: steps.walk.outputs.session_id != '' || inputs.diagnose_only || steps.walk.outcome == 'failure'
