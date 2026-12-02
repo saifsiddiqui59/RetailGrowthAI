@@ -387,7 +387,7 @@
 
 /* Workspace architecture pass. Actual existing controls, not mock destinations.
    Use container widths because the studios can be embedded in Campaign Studio. */
-.retail-shell .content :is(.overview,.rg-director-workbench,.rg-creative,.f4-studio,.f5-premium-motion,.rg-campaign-calendar-page,.rg-editing-workbench) {container-type:inline-size;min-width:0}
+.retail-shell .content :is(.overview,.feature2-trends[aria-label="Trend intelligence workspace"],.rg-creative,.f4-studio,.f5-premium-motion,.rg-campaign-calendar-page,.rg-editing-workbench) {container-type:inline-size;min-width:0}
 .retail-shell .rg-studio-section-title {font-size:12px;text-transform:uppercase;letter-spacing:.1em;font-weight:750;margin:0 0 12px;color:inherit}
 .retail-shell .rg-analytics-workbench {display:grid;gap:16px;min-width:0}
 .retail-shell .overview .rg-overview-actions {display:grid;gap:12px;min-width:0;margin:0}
@@ -419,14 +419,8 @@
 .retail-shell .rg-director-evidence .feature2-trends {padding:0;margin:16px 0}
 .retail-shell .rg-director-evidence .feature2-saved-drafts {padding:14px 0 0;border:0;border-top:1px solid var(--rg-terminal-line);border-radius:0}
 .retail-shell .rg-director-evidence details {border-bottom:1px solid var(--rg-terminal-line);padding:12px 0;overflow-wrap:anywhere}
-@container (min-width:850px) {
-  .retail-shell .rg-director-composer {grid-column:1}
-  .retail-shell .rg-director-evidence {grid-column:2;grid-row:1}
-}
 .retail-shell .rg-director-workbench {grid-template-columns:minmax(0,1fr)}
-/* Grid tracks respond to the real content width, not the physical display. */
-@media(min-width:1150px){.retail-shell .rg-director-workbench {grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}}
-@media(max-width:1149px){.retail-shell .rg-director-composer,.retail-shell .rg-director-evidence {grid-column:auto;grid-row:auto}}
+@container (min-width:850px){.retail-shell .rg-director-workbench {grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}}
 /* F3 — properties rail and neutral, large artboard surface. */
 :root .retail-shell .rg-creative .rg-creative-grid {display:grid;gap:12px;align-items:start;grid-template-columns:minmax(0,1fr)}
 :root .retail-shell .rg-creative .rg-creative-controls {padding:18px;background:var(--rg-terminal-panel);border:1px solid var(--rg-terminal-line);border-radius:8px;gap:12px;min-width:0}
