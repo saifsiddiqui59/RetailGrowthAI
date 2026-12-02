@@ -209,11 +209,17 @@ def dispatch_and_wait(stage, inputs, sha, *, poll=30, limit=150 * 60):
         time.sleep(poll)
         if run is None:
             fresh = [r for r in github("GET", runs_path).get("workflow_runs", [])
-                     if r["id"] not in before and r["head_sha"] == sha]
+                     if r["id"] not in before]
             if len(fresh) > 1:
                 raise RuntimeError("More than one new " + stage.key + " run; reconcile manually")
             if fresh:
                 run = fresh[0]
+                if run["head_sha"] != sha:
+                    # main moved after this release started: the dispatched run checks out
+                    # the new tip and refuses it. Stop now instead of polling until the
+                    # limit, which holds the concurrency group and blocks every newer release.
+                    raise RuntimeError("main moved during the " + stage.key + " release (dispatched run "
+                                       + str(run["id"]) + "); the next green main run retries")
                 print("Dispatched " + stage.key + ": " + run["html_url"], flush=True)
                 summary("- " + stage.key + ": [run " + str(run["id"]) + "](" + run["html_url"] + ")")
             continue

@@ -49,6 +49,32 @@ class StageOrderTests(unittest.TestCase):
         self.assertEqual(auto.history_sha256(rows), f7.digest("\n".join(rows) + "\n"))
 
 
+class DispatchTests(unittest.TestCase):
+    def fake(self, new_run):
+        calls = {"n": 0}
+        def github(method, path, body=None):
+            if method == "POST":
+                return {}
+            if path.endswith("per_page=30"):
+                calls["n"] += 1
+                return {"workflow_runs": [] if calls["n"] == 1 else [new_run]}
+            return {**new_run, "status": "completed", "conclusion": "success"}
+        return github
+
+    def test_main_moved_during_dispatch_fails_fast(self):
+        stage = auto.stages()[0]
+        run = {"id": 7, "head_sha": "e" * 40, "html_url": "u"}
+        with mock.patch.object(auto, "github", self.fake(run)), mock.patch.object(auto.time, "sleep"):
+            with self.assertRaisesRegex(RuntimeError, "main moved"):
+                auto.dispatch_and_wait(stage, {}, SHA, poll=0, limit=60)
+
+    def test_matching_run_is_followed_to_success(self):
+        stage = auto.stages()[0]
+        run = {"id": 8, "head_sha": SHA, "html_url": "u"}
+        with mock.patch.object(auto, "github", self.fake(run)), mock.patch.object(auto.time, "sleep"):
+            self.assertEqual(auto.dispatch_and_wait(stage, {}, SHA, poll=0, limit=60)["conclusion"], "success")
+
+
 class PendingTests(unittest.TestCase):
     def rows(self, *keys):
         by_key = {s.key: s for s in auto.stages()}
