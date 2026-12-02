@@ -47,3 +47,15 @@ class WalkthroughGuards(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WorkflowShell(unittest.TestCase):
+    def test_every_run_step_is_valid_bash(self):
+        import subprocess
+        import yaml
+        steps = yaml.safe_load(open(WORKFLOW))["jobs"]["walkthrough"]["steps"]
+        for step in steps:
+            if "run" in step:
+                out = subprocess.run(["bash", "-n"], input=step["run"], text=True,
+                                     capture_output=True)
+                self.assertEqual(out.returncode, 0, step.get("name", "") + out.stderr)
