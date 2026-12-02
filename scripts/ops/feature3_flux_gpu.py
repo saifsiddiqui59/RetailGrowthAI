@@ -177,6 +177,44 @@ def _start_readiness(data, sub, runner, reviewed_image, runtime):
             "gpu_started":False,"provider_call_permitted":False}
 
 
+BUDGET_API = "2023-05-01"
+
+
+def _require_cost_budget(sub, runner):
+    """Refuse a paid start unless the DEV resource group has a cost alarm.
+
+    The per-run cap above bounds one execution. This read-only check makes
+    sure an Azure monthly Cost budget with an enabled e-mail alert at or
+    below 100% exists on the exact resource group, so repeated or forgotten
+    runs are noticed by the owner. A budget alerts; it does not stop spend.
+    """
+    url = ("https://management.azure.com/subscriptions/" + sub + "/resourceGroups/" +
+           GROUP + "/providers/Microsoft.Consumption/budgets?api-version=" + BUDGET_API)
+    data = _az(["rest", "--method", "get", "--url", url], runner)
+    rows = data.get("value") if isinstance(data, dict) else None
+    if not isinstance(rows, list):
+        raise GPUControlDenied("Cannot read Azure cost budget; GPU start refused")
+    prefix = ("/subscriptions/" + sub + "/resourcegroups/" + GROUP.lower() +
+              "/providers/microsoft.consumption/budgets/")
+    for row in rows:
+        props = row.get("properties") if isinstance(row, dict) else None
+        if (not isinstance(props, dict) or
+                not str(row.get("id", "")).lower().startswith(prefix) or
+                props.get("category") != "Cost" or props.get("timeGrain") != "Monthly"):
+            continue
+        amount = props.get("amount")
+        if type(amount) not in (int, float) or not 0 < amount <= 1000:
+            continue
+        notes = props.get("notifications")
+        if isinstance(notes, dict) and any(
+                isinstance(n, dict) and n.get("enabled") is True and n.get("contactEmails")
+                and type(n.get("threshold")) in (int, float) and 0 < n["threshold"] <= 100
+                for n in notes.values()):
+            return True
+    raise GPUControlDenied("No monthly Azure cost budget with an enabled alert on the DEV "
+                           "resource group; GPU start refused")
+
+
 def _executions(job, sub, runner):
     rows = _az(["containerapp", "job", "execution", "list", "--name", job,
                 "--resource-group", GROUP, "--subscription", sub], runner)
@@ -243,6 +281,8 @@ def execute(args, *, runner=subprocess.run, environ=None):
         readiness = _start_readiness(data, sub, runner, env.get("RETAIL_FEATURE3_FLUX_REVIEWED_IMAGE"), runtime)
         if args.action == "inspect":
             return {**plan, **readiness, "mode":"READ_ONLY", "result":"CONFIG_VERIFIED_ONLY"}
+    if args.action == "start":
+        _require_cost_budget(sub, runner)
     running = _executions(args.job, sub, runner)
     if args.action == "start":
         if any(str(x.get("status", "")).lower() not in TERMINAL for x in running):
