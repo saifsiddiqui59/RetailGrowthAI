@@ -1,0 +1,28 @@
+# RetailGrowthAI frontend design lock — 2026-12-02
+
+Status: owner-approved design direction; implementation not yet accepted. Recorded on draft PR #1328 for Claude and future agents. Supersedes the earlier proposal to use one generic premium AI Studio theme or rebuild individual pages.
+
+## Global design
+Owner requested "global design exactly like boomberg" and accepted seven feature themes. Interpret Bloomberg as the Bloomberg Terminal professional workspace (not Bloomberg news website). Reproduce the visual language with original RetailGrowthAI branding and assets, not third-party logos or proprietary source. Dark-first near-black #101010, charcoal #242424, amber #FF9700, off-white #F2F2F2; green/red semantic statuses with text/icons and verified contrast. Keep light mode. Dense but readable data panels, compact common sidebar/header, accessible controls, responsive layout, consistent typography and spacing. Suggested palette is a starting point; tune contrast against real screens.
+
+## Locked feature design references
+| Feature | Reference | Accent | Scoped visual behavior |
+|---|---|---|---|
+| F1 Dashboard / Super Admin | Linear + Stripe | #2563EB blue | compact KPI panels, verified charts, subtle counter transitions |
+| F2 Creative Director | Jasper + ChatGPT | #8B5CF6 purple | conversational editing, storyboard panel transitions, truthful loading/streaming states |
+| F3 Poster Studio | Canva + Adobe Express | #EC4899 pink | canvas, existing editing toolbars, gallery transitions, zoom interactions |
+| F4 Professional Video Studio | CapCut | #0891B2 cyan | dark preview workspace, existing timeline and controls, subtle scene transitions |
+| F5 Premium AI Motion | Runway + Kling AI | #7C3AED violet | cinematic panels and real job progress, no fake generation |
+| F6 Social Publishing | Buffer | #059669 emerald | existing calendars, platform cards, verified schedule indicators |
+| F7 Intelligent Editing / Voice | Descript + ElevenLabs | #EA580C orange | existing waveform/transcript/caption/voice controls and B-roll interactions, where implemented |
+
+## Implementation boundaries
+- Styling-only by default. Preserve existing routes, component behavior, handlers, labels/accessible names, keyboard shortcuts, feature flags, forms, auth, role checks, tenant scoping, API contracts, credit/billing, actual loading/error/empty and progress states, private downloads and backend behavior.
+- Audit main and active PRs before changes. Use global CSS semantic tokens and scoped per-feature overrides; no arbitrary global resets or framework migration. Existing React/Vite/React Router/Tailwind/Konva remain. CSS first; new animation dependencies only if justified, free and reviewed. No new pages/buttons or sample data in live mode. No new AI/media features inferred from design references.
+- Animate user-triggered UI transitions (roughly 150–250ms), honor prefers-reduced-motion, keep focus visible, avoid motion that disrupts editing/playback, do not simulate processing or generate fake waveforms. Verify contrast, desktop/mobile, keyboard, light/dark, and reduced motion.
+- Lovable is an isolated design reference tool, free credits only; no production data, credentials, public publishing, new backend/database, or paid dependencies. GPU OFF. No Azure/Supabase deployment, WineShopPOS or PROD changes.
+- Earlier PR #1328 navigation-card prototype is NOT the locked theme implementation; hold merge and revise/reconcile any added navigation with the styling-only scope. No existing functional work should be overwritten.
+- Next: baseline inventory and screenshot comparisons of actual screens using safe test fixtures if permitted; shared token/style implementation, then scoped F1–F7 visual overrides and accessibility/functional regression testing. One coordinated PR, exact-head four-job CI plus desktop/mobile Playwright, no deployment until separately authorized. Update canonical project documentation after accepted integration.
+
+## Work log
+2026-12-02: Owner confirmed Bloomberg global visual direction and all seven feature reference themes. Documentation only; no theme applied or tested in application. Bloomberg Terminal interpretation and initial palette are implementation assumptions recorded for review.
