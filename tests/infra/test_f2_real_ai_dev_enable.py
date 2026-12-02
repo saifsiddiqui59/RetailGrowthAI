@@ -80,3 +80,12 @@ class WorkflowTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CreditPlannerFlag(unittest.TestCase):
+    def test_enable_switches_planner_to_typed_credit_reservation(self):
+        import pathlib
+        text = (pathlib.Path(__file__).resolve().parents[2] /
+                ".github/workflows/f2-real-ai-dev-enable-protected.yml").read_text()
+        self.assertIn("RETAIL_CREDIT_LEDGER_ENABLED=true", text)
+        self.assertIn("CREDIT_PLANNER_FLAG_OFF", text)
