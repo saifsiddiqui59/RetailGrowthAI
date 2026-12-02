@@ -237,3 +237,42 @@
     transition:none!important;animation:none!important;
   }
 }
+
+/* Additional existing surfaces discovered in the parallel inventory. */
+.retail-shell .subscription-page {
+  --rg-feature-accent:#1d4ed8;--rg-feature-focus:#1d4ed8;--rg-feature-button:#1d4ed8;
+}
+:root[data-rg-theme="dark"] .retail-shell .subscription-page {
+  --rg-feature-accent:#93c5fd;--rg-feature-focus:#93c5fd;--rg-feature-button:#93c5fd;
+}
+:root .retail-shell .subscription-page .plan-card {
+  background:var(--rg-terminal-panel);color:var(--rg-terminal-ink);
+  border-color:var(--rg-terminal-line);border-radius:8px;
+}
+.retail-shell .feature2-trends {--panel:var(--rg-terminal-panel);--border:var(--rg-terminal-line)}
+:root .retail-shell .feature2-trends .feature2-item {
+  border-radius:8px;transition:border-color var(--rg-terminal-motion);
+}
+:root .retail-shell .feature2-trends .feature2-item:hover {border-color:var(--rg-feature-accent)}
+:root .retail-shell .feature2-trends :is(textarea,select,input:not([type=checkbox]):not([type=radio])) {
+  background:var(--rg-terminal-raised);color:var(--rg-terminal-ink);border-color:var(--rg-terminal-line);
+}
+:root .retail-shell .feature2-trends .feature2-item-actions button:not(:disabled) {
+  background:var(--rg-feature-button);color:#fff;
+}
+:root[data-rg-theme="dark"] .retail-shell .feature2-trends .feature2-item-actions button:not(:disabled) {color:#171717}
+:root .retail-shell .rg-creative :is([aria-label="AI Poster Studio creation modes"],[aria-label="Private v2 poster drafts"]) {
+  border:1px solid var(--rg-terminal-line);border-radius:8px;padding:clamp(12px,2vw,20px);
+}
+:root .retail-shell .f5-premium-motion button,
+:root .retail-shell .rgai-f7-review :is(button,select) {
+  background:var(--panel-elevated,var(--rg-terminal-raised));
+  color:var(--input-fg,var(--rg-terminal-ink));
+  border:1px solid var(--panel-border,var(--rg-terminal-line));
+  border-radius:6px;
+}
+:root .retail-shell .f5-premium-motion button {min-height:40px;padding:8px 12px;font:inherit}
+:root .retail-shell .f5-premium-motion button:disabled {opacity:.55;cursor:not-allowed}
+@media(prefers-reduced-motion:reduce) {
+  :root .retail-shell .feature2-trends .feature2-item {transition:none!important}
+}
