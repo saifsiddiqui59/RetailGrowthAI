@@ -62,8 +62,7 @@ jobs:
         if: steps.main.outputs.current == 'true'
         run: |
           set -euo pipefail
-          python3 -m pip install -q pytest
-          python3 -m pytest -q tests/infra/test_website_release_flags.py
+          python3 -m unittest tests/infra/test_website_release_flags.py
           python3 scripts/deploy/website_release_flags.py check
       - uses: azure/login@v3
         if: steps.main.outputs.current == 'true'

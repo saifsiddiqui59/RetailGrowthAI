@@ -1,9 +1,8 @@
 """Offline tests for the single DEV website flag source (frontend/.env.production)."""
 import importlib.util
 import sys
+import unittest
 from pathlib import Path
-
-import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location("website_release_flags", ROOT / "scripts/deploy/website_release_flags.py")
@@ -31,7 +30,7 @@ def test_every_flag_read_by_the_frontend_is_declared():
     assert used <= set(w.FLAGS), sorted(used - set(w.FLAGS))
 
 
-@pytest.mark.parametrize("bad,code", [
+BAD = [
     (ENV.replace(w.Y1_ORIGIN, "https://rgai-dev-functions-d4e5ddbd.azurewebsites.net"), "FORBIDDEN_MARKER"),
     (ENV.replace("VITE_PART2_SOCIAL_ENABLED=false", "VITE_PART2_SOCIAL_ENABLED=true"), "MUST_BE_OFF"),
     (ENV.replace("VITE_FEATURE3_MODEL_REVIEW_ENABLED=false", "VITE_FEATURE3_MODEL_REVIEW_ENABLED=true"), "MUST_BE_OFF"),
@@ -39,10 +38,15 @@ def test_every_flag_read_by_the_frontend_is_declared():
     (ENV + "VITE_FEATURE9_NEW_ENABLED=true\n", "UNKNOWN_FLAG"),
     (ENV + "VITE_FEATURE2_CREATIVE_PLAN_ENABLED=true\n", "DUPLICATE_ENV_KEY"),
     (ENV + "x=sb_secret_abc\n", "FORBIDDEN_MARKER"),
-])
-def test_policy_rejects(bad, code):
-    with pytest.raises(ValueError, match=code):
-        w.check(bad)
+]
+
+
+class PolicyRejects(unittest.TestCase):
+    def test_policy_rejects(self):
+        for bad, code in BAD:
+            with self.subTest(code=code):
+                with self.assertRaisesRegex(ValueError, code):
+                    w.check(bad)
 
 
 def test_backend_off_only_turns_flags_off_and_ignores_other_settings():
@@ -88,3 +92,26 @@ def test_workflow_is_the_single_guarded_release():
     assert "rgai-dev-website-release" in WF and "cancel-in-progress: false" in WF
     for forbidden in ("staticwebapp create", "functionapp create", "gpu", "GPU_ENABLED=true"):
         assert forbidden not in WF
+
+
+class WebsiteFlags(unittest.TestCase):
+    def test_repo_env_passes_policy_and_points_at_y1(self):
+        test_repo_env_passes_policy_and_points_at_y1()
+
+    def test_every_flag_read_by_the_frontend_is_declared(self):
+        test_every_flag_read_by_the_frontend_is_declared()
+
+    def test_backend_off_only_turns_flags_off_and_ignores_other_settings(self):
+        test_backend_off_only_turns_flags_off_and_ignores_other_settings()
+
+    def test_real_ai_label_needs_y1_real_ai(self):
+        test_real_ai_label_needs_y1_real_ai()
+
+    def test_build_id_changes_with_tree_and_flags(self):
+        test_build_id_changes_with_tree_and_flags()
+
+    def test_workflow_is_the_single_guarded_release(self):
+        test_workflow_is_the_single_guarded_release()
+
+if __name__ == "__main__":
+    unittest.main()
