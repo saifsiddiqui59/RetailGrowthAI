@@ -106,6 +106,28 @@ class AnonymousProbeTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             stage.anonymous_pull_denied(self.path,DIG,FakeOpener(b'{}',None))
 
+    def test_head_unsupported_falls_back_to_anonymous_get(self):
+        for code in (405,501):
+            for final,expected in ((http(403),True),(b"{}",False),(http(429),False)):
+                opener=FakeOpener(b'{"token":"anon"}',http(code))
+                opener.results.append(final)
+                self.assertEqual(stage.anonymous_pull_denied(self.path,DIG,opener),expected)
+                self.assertEqual([req.get_method() for req in opener.calls[1:]],["HEAD","GET"])
+                self.assertEqual(opener.calls[1].full_url,opener.calls[2].full_url)
+                self.assertEqual(opener.calls[2].get_header("Authorization"),"Bearer anon")
+
+    def test_privacy_probe_redacts_and_fails_closed_on_transport(self):
+        from contextlib import redirect_stdout
+        output=io.StringIO()
+        with redirect_stdout(output):
+            self.assertFalse(stage.anonymous_pull_denied(self.path,DIG,
+                FakeOpener(b'{"token":"secret-test-bearer"}',OSError("secret-test-error"))))
+            self.assertFalse(stage.anonymous_pull_denied(self.path,DIG,
+                FakeOpener(b'{"token":"secret-test-bearer"}',b"{}")))
+        self.assertIn("stage=anonymous-manifest-HEAD status=transport-unverified",output.getvalue())
+        self.assertIn("stage=anonymous-manifest-HEAD status=readable",output.getvalue())
+        self.assertNotIn("secret-test",output.getvalue())
+
 class StageGhcrFlowTests(unittest.TestCase):
     def run_flow(self,public=False,readback="sha256:"+"d"*64):
         calls=[]
