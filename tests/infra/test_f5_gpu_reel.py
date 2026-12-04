@@ -114,6 +114,8 @@ class F5GpuReel(unittest.TestCase):
         self.assertIn("uses: ./.github/workflows/retail-dev-gpu-watchdog.yml", text)
         self.assertIn("mode: teardown", text)
         self.assertIn("if: always() && needs.reel.result != 'skipped'", text)
+        release = text.split("\n  release-gpu:", 1)[1].split("\n  verify-nothing-billing:", 1)[0]
+        self.assertIn("id-token: write", release)
         self.assertIn("if [ \"${RUN_STARTED:-0}\" != 1 ]; then usd=0", text)
         # No artifacts: output goes only to the shop's private storage path.
         self.assertNotIn("upload-artifact", text)

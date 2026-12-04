@@ -178,6 +178,11 @@ jobs:
     name: Always stop and deallocate GPU
     needs: reel
     if: always() && needs.reel.result != 'skipped'
+    # The called sweep job logs in with OIDC, so the caller must grant it;
+    # without this GitHub refuses the whole run at startup.
+    permissions:
+      contents: read
+      id-token: write
     uses: ./.github/workflows/retail-dev-gpu-watchdog.yml
     with:
       mode: teardown
