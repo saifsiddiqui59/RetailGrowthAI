@@ -18,6 +18,7 @@ ROUTES = (
     "/",
     "/business",
     "/guided",
+    "/reel",
     "/campaigns",
     "/trends",
     "/testing-chat",

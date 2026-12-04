@@ -59,6 +59,7 @@ export default function GuidedCampaignFlow() {
     <div className="page-heading">
       <div><div className="eyebrow">CREATE &amp; MANAGE</div><h1>Guided campaign</h1>
         <p className="lead">Six steps from a short brief to a poster and Reel you can share. You see the credit cost before every step, and nothing starts until you press the button in that tool.</p>
+        <p>Only need one video? <Link to="/reel">Create a reel</Link> from your images without a full campaign.</p>
       </div>
     </div>
     {configured && user && <label className="rg-creative-shop">Business
