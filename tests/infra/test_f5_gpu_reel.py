@@ -119,6 +119,9 @@ class F5GpuReel(unittest.TestCase):
         self.assertIn("if [ \"${RUN_STARTED:-0}\" != 1 ]; then usd=0", text)
         # No artifacts: output goes only to the shop's private storage path.
         self.assertNotIn("upload-artifact", text)
+        # Encoding uses the digest-pinned FFmpeg build, never the runner apt mirror.
+        self.assertNotIn("apt-get", text)
+        self.assertIn("sha256sum --check", text)
         self.assertIn("F5_REEL_GPU_IMAGE", text)
 
     def test_image_pin_is_unset_or_a_digest(self):

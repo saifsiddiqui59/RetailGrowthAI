@@ -34,3 +34,14 @@ The GPU image is pinned in `infra/azure/feature3-comfyui/F5_REEL_GPU_IMAGE`. Whi
 `unset`, requests stay queued and nothing is claimed. It must be an image built from a main
 that contains the reel inputs in `poster-engine/gpu_dev_session.py` (`RGAI_F5_INPUT_NAME`,
 `RGAI_F5_PROMPT_B64`).
+
+## Activation (2026-12-04)
+- DB stage `feature5_gpu_reel` applied on DEV by the automatic release.
+- Image pinned: built from main `0c3db04` (run 47419166967, tag `0c3db04…-47419166967-1`),
+  `sha256:e9158daf…a6d7`. The run's privacy probe failed only because the GHCR package is
+  publicly readable (same as the image used for the first GPU pass); the push itself succeeded.
+- Measured on the first GPU pass (2026-12-04): one F5 execution took 462 s on the T4 at
+  about USD 0.000433/s all-in, so about USD 0.20 (about 19 INR) per reel; worst case 900 s
+  is about USD 0.39 (about 37 INR). Monthly caps: USD 6 (about 570 INR) and 20 reels.
+  INR uses the owner's rule: today's USD rate, or 95 if it is lower.
+- Encoding on the runner uses the same digest-pinned FFmpeg build as CI (no apt mirror).
