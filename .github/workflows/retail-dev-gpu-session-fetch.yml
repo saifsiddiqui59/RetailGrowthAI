@@ -64,7 +64,24 @@ jobs:
           test -d "$RUNNER_TEMP/out/$SESSION_ID"
 
       - name: Encode the motion clip, summarize and encrypt
-        run: bash scripts/ops/gpu_session_package.sh "$RUNNER_TEMP/out/$SESSION_ID" "$RUNNER_TEMP/recipient.pem" "$RUNNER_TEMP/enc" >> "$GITHUB_STEP_SUMMARY"
+        run: bash scripts/ops/gpu_session_package.sh "$RUNNER_TEMP/out/$SESSION_ID" "$RUNNER_TEMP/recipient.pem" "$RUNNER_TEMP/enc" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Store the review copy next to the session's private blobs
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/out/$SESSION_ID"
+          # Quality and timing telemetry only (no tokens or URLs in receipts).
+          python3 scripts/ops/gpu_session_quality.py "$out" | tee -a "$GITHUB_STEP_SUMMARY"
+          key="$(az storage account keys list -g rg-retailgrowth-dev -n rgaimodelseastus26 --query '[0].value' -o tsv)"
+          echo "::add-mask::$key"
+          for f in f5-motion.mp4; do
+            if [ -f "$out/$f" ]; then
+              AZURE_STORAGE_KEY="$key" az storage blob upload --account-name rgaimodelseastus26 \
+                --container-name gpu-session-outputs --name "$SESSION_ID/$f" --file "$out/$f" \
+                --overwrite --auth-mode key --only-show-errors -o none
+              echo "stored private review copy: gpu-session-outputs/$SESSION_ID/$f"
+            fi
+          done
 
       - uses: actions/upload-artifact@v4
         with:

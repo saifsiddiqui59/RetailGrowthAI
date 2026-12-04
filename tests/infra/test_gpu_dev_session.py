@@ -1,6 +1,7 @@
 """Owner-approved single DEV GPU session (2026-12-02): offline checks only."""
 from decimal import Decimal
 from pathlib import Path
+import json
 import os
 import re
 import sys
@@ -76,6 +77,21 @@ class GpuDevSession(unittest.TestCase):
                 s.wait_for_profile("sub", limit_s=60, sleep=lambda _: None, now=lambda: next(clock))
         finally:
             s.az = orig
+
+    def test_quality_print_drops_urls_and_tokens(self):
+        import tempfile, io, contextlib
+        import gpu_session_quality as q
+        with tempfile.TemporaryDirectory() as d:
+            Path(d, "f3-receipt.json").write_text(json.dumps({
+                "ok": True, "out_sas": "https://x?sig=1", "timings": {"a": 1.5},
+                "quality": {"note": "https://leak?sig=2", "contrast": 0.4}}))
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                q.main(d)
+            text = buf.getvalue()
+        self.assertIn("contrast", text)
+        self.assertNotIn("sig=", text)
+        self.assertNotIn("out_sas", text)
 
     def test_image_must_be_digest_pinned_private_package(self):
         self.assertIsNone(s.IMAGE.fullmatch("ghcr.io/saifsiddiqui59/retailgrowthai-feature3-comfyui:latest"))
