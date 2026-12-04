@@ -62,3 +62,9 @@ test('panel stays hidden unless the GPU reel build switch is on', () => {
   assert.match(src, /if \(!PREMIUM_MOTION_ENABLED\) return null/)
   assert.doesNotMatch(src, /service_role|SERVICE_KEY/)
 })
+
+test('Create a reel mounts the premium motion panel for the selected business', () => {
+  const src = readFileSync(new URL('../../frontend/src/features/reel/QuickReel.jsx', import.meta.url), 'utf8')
+  assert.match(src, /import PremiumMotionReel from '\.\/PremiumMotionReel\.jsx'/)
+  assert.match(src, /<PremiumMotionReel client=\{client\} shopId=\{shopId\} images=\{images\} thumbs=\{thumbs\} \/>/)
+})
