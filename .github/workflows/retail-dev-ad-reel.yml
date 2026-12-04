@@ -201,7 +201,10 @@ jobs:
           python3 scripts/ops/ad_reel_make.py music --script "$W/script.json" --voice-dir "$W/voice" --out-dir "$W/voice"
           python3 scripts/ops/ad_reel_queue.py progress --claim "$W/claim.json" --step RENDER
           python3 scripts/ops/ad_reel_make.py render --photo "$W/photo.png" --script "$W/script.json" --voice-dir "$W/voice" --claim "$W/claim.json" --out "$W/reel.mp4"
-          ffprobe -v error -show_entries stream=codec_name,width,height,r_frame_rate,duration -of compact "$W/reel.mp4"
+          # Self-check (numbers only): smoothness, voice heard by an independent
+          # speech-to-text model, music level under the voice, loudness.
+          python3 scripts/ops/ad_reel_make.py qa --mp4 "$W/reel.mp4" --script "$W/script.json" --voice-dir "$W/voice" | tee "$RUNNER_TEMP/qa.json"
+          { echo "### Reel self-check"; cat "$RUNNER_TEMP/qa.json"; } >> "$GITHUB_STEP_SUMMARY"
           python3 scripts/ops/ad_reel_queue.py upload --claim "$W/claim.json" --mp4 "$W/reel.mp4"
           echo "UPLOADED=1" >> "$GITHUB_ENV"
 

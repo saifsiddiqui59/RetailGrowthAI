@@ -386,17 +386,22 @@ class Renderer:
         self.cover_scale = 1.6
 
     def camera(self, shot, p):
-        """(mode, zoom, dx, dy) for progress p in [0,1] of a shot."""
-        e = ease(p)
+        """(mode, zoom, x, y) for progress p in [0,1] of a shot. For "cover"
+        shots x/y are positions inside the travel range (0..1), so a move can
+        never hit an edge and stop; for "fit" shots they are small offsets."""
+        e = 0.5 * p + 0.5 * ease(p)  # gentle in/out but never standing still
+
+        def lerp(a_, b_):
+            return a_ + (b_ - a_) * e
         return {
-            "full": ("fit", 1.0 + 0.06 * e, 0, 0),
-            "zoom_detail": ("cover", 1.15 + 0.25 * e, 0, -0.10 * e),
-            "pan_down": ("cover", 1.25, 0, -0.18 + 0.36 * e),
-            "pan_up": ("cover", 1.25, 0, 0.18 - 0.36 * e),
-            "texture": ("cover", 1.7 + 0.15 * e, 0.05 - 0.1 * e, 0.05),
-            "drift_left": ("fit", 1.12, 0.05 - 0.1 * e, 0),
-            "drift_right": ("fit", 1.12, -0.05 + 0.1 * e, 0),
-        }.get(shot, ("fit", 1.0 + 0.06 * e, 0, 0))
+            "full": ("fit", lerp(1.0, 1.06), 0, 0),
+            "zoom_detail": ("cover", lerp(1.15, 1.4), 0.5, lerp(0.45, 0.35)),
+            "pan_down": ("cover", 1.3, 0.5, lerp(0.2, 0.8)),
+            "pan_up": ("cover", 1.3, 0.5, lerp(0.8, 0.2)),
+            "texture": ("cover", lerp(1.8, 1.95), lerp(0.35, 0.65), 0.55),
+            "drift_left": ("fit", 1.12, lerp(0.04, -0.04), 0),
+            "drift_right": ("fit", 1.12, lerp(-0.04, 0.04), 0),
+        }.get(shot, ("fit", lerp(1.0, 1.06), 0, 0))
 
     def shot_frame(self, shot, p):
         from PIL import Image
@@ -405,11 +410,8 @@ class Renderer:
             img, base = self.cover, self.cover_scale
             # Crop window in source-image coordinates (float, sub-pixel).
             cw, ch = W * base / zoom, H * base / zoom
-            cx = img.width / 2 + dx * img.width
-            cy = img.height / 2 + dy * img.height
-            cx = min(max(cx, cw / 2), img.width - cw / 2) if cw < img.width else img.width / 2
-            cy = min(max(cy, ch / 2), img.height - ch / 2) if ch < img.height else img.height / 2
-            x0, y0 = cx - cw / 2, cy - ch / 2
+            x0 = max(0.0, img.width - cw) * dx - max(0.0, cw - img.width) / 2
+            y0 = max(0.0, img.height - ch) * dy - max(0.0, ch - img.height) / 2
             return img.transform((W, H), Image.AFFINE, (cw / W, 0, x0, 0, ch / H, y0), resample=Image.BICUBIC)
         frame = self.bg.copy()
         fw, fh = self.fg_size[0] * zoom, self.fg_size[1] * zoom
@@ -533,7 +535,7 @@ def render(photo, script, plan, voice_wav, music_wav, out, shop_name="", ffmpeg=
            "-i", str(voice_wav), "-i", str(music_wav),
            "-filter_complex",
            "[1:a]aresample=48000,asplit=2[v][sc];"
-           "[2:a]aresample=48000,volume=0.55[m];"
+           "[2:a]aresample=48000,volume=0.22[m];"
            "[m][sc]sidechaincompress=threshold=0.03:ratio=8:attack=20:release=400[duck];"
            "[v][duck]amix=inputs=2:duration=first:normalize=0,loudnorm=I=-14:TP=-1.5:LRA=11[a]",
            "-map", "0:v", "-map", "[a]",
@@ -560,6 +562,72 @@ def render(photo, script, plan, voice_wav, music_wav, out, shop_name="", ffmpeg=
     if code != 0:
         raise MakeError("RENDER_FAILED")
     return {"frames": frames, "seconds": total, "render_seconds": round(time.time() - started, 1)}
+
+
+
+# ---------------------------------------------------------------- self-check
+
+def _words(text):
+    return re.findall(r"[a-z']+", text.lower())
+
+
+def quality_check(mp4, script, plan, ffmpeg="ffmpeg", ffprobe="ffprobe", asr=True):
+    """Numbers only (safe for public logs): duration/fps/frames, motion jumps,
+    loudness, music ducking under the voice and how much of the script an
+    independent speech-to-text model hears."""
+    import numpy as np
+    info = json.loads(subprocess.run([ffprobe, "-v", "error", "-count_frames", "-show_entries",
+                                      "stream=codec_type,width,height,r_frame_rate,nb_read_frames,duration",
+                                      "-of", "json", str(mp4)], capture_output=True, text=True, check=True).stdout)
+    v = next(x for x in info["streams"] if x["codec_type"] == "video")
+    a = next((x for x in info["streams"] if x["codec_type"] == "audio"), None)
+    out = {"width": v["width"], "height": v["height"], "fps": v["r_frame_rate"],
+           "frames": int(v.get("nb_read_frames") or 0), "video_seconds": round(float(v["duration"]), 2),
+           "audio_seconds": round(float(a["duration"]), 2) if a else 0}
+    # Motion: mean absolute difference between consecutive small grey frames.
+    raw = subprocess.run([ffmpeg, "-loglevel", "error", "-i", str(mp4), "-vf", "scale=108:192,format=gray",
+                          "-f", "rawvideo", "-"], capture_output=True, check=True).stdout
+    frames = np.frombuffer(raw, dtype=np.uint8).reshape(-1, 192, 108).astype(np.float32)
+    diffs = np.abs(np.diff(frames, axis=0)).mean(axis=(1, 2))
+    med = float(np.median(diffs)) if len(diffs) else 0.0
+    cuts = [int(seg["start"] * FPS) for seg in plan["segments"]]
+    jumps = [i for i, d in enumerate(diffs) if d > max(8.0, 6 * med)
+             and not any(abs(i - c) <= int(0.6 * FPS) for c in cuts) and i > int(2.6 * FPS)]
+    frozen = int(sum(1 for d in diffs if d < 0.02))
+    out.update({"motion_median": round(med, 3), "motion_p99": round(float(np.percentile(diffs, 99)), 2) if len(diffs) else 0,
+                "unexpected_jumps": len(jumps), "frozen_frames": frozen})
+    # Audio: loudness and music level with and without the voice.
+    pcm = subprocess.run([ffmpeg, "-loglevel", "error", "-i", str(mp4), "-ac", "1", "-ar", "16000", "-f", "s16le", "-"],
+                         capture_output=True, check=True).stdout
+    audio = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768
+
+    def db(x):
+        return round(20 * math.log10(max(1e-6, float(np.sqrt(np.mean(x * x))) if len(x) else 1e-6)), 1)
+    speech = np.zeros(len(audio), dtype=bool)
+    for seg in plan["segments"]:
+        speech[int(seg["start"] * 16000):int(seg["end"] * 16000)] = True
+    gaps = ~speech
+    gaps[: int(0.6 * 16000)] = False
+    out.update({"audio_rms_db": db(audio), "voice_sections_db": db(audio[speech]),
+                "music_only_sections_db": db(audio[gaps]) if gaps.any() else None,
+                "silent_audio": bool(db(audio) < -45)})
+    lufs = subprocess.run([ffmpeg, "-hide_banner", "-i", str(mp4), "-af", "ebur128", "-f", "null", "-"],
+                          capture_output=True, text=True).stderr
+    m = re.findall(r"I:\s+(-?[0-9.]+) LUFS", lufs)
+    out["integrated_lufs"] = float(m[-1]) if m else None
+    if asr:
+        try:
+            from faster_whisper import WhisperModel
+            model = WhisperModel("base.en", device="cpu", compute_type="int8")
+            segs, _ = model.transcribe(audio, language="en", beam_size=1)
+            heard = _words(" ".join(x.text for x in segs))
+            expected = _words(" ".join(spoken_lines(script)))
+            hs = set(heard)
+            out["script_words_heard"] = round(sum(1 for w_ in expected if w_ in hs) / max(1, len(expected)), 3)
+        except Exception as exc:  # noqa: BLE001 - quality check must not fail the reel
+            out["script_words_heard"] = None
+            out["asr_error"] = type(exc).__name__
+    return out
 
 
 # ---------------------------------------------------------------- probe
@@ -613,6 +681,11 @@ def main(argv=None):
     r.add_argument("--voice-dir", required=True)
     r.add_argument("--out", required=True)
     r.add_argument("--claim")
+    qc = sub.add_parser("qa")
+    qc.add_argument("--mp4", required=True)
+    qc.add_argument("--script", required=True)
+    qc.add_argument("--voice-dir", required=True)
+    qc.add_argument("--no-asr", action="store_true")
     pr = sub.add_parser("probe")
     pr.add_argument("--out-dir", required=True)
     pr.add_argument("--real-voice", action="store_true")
@@ -653,6 +726,11 @@ def main(argv=None):
         info = render(a.photo, script, plan, vd / "voice.wav", vd / "music.wav", a.out, shop_name=clean(shop, 40))
         print(json.dumps(info))
         return 0
+    if a.cmd == "qa":
+        script = json.loads(Path(a.script).read_text())
+        plan = json.loads((Path(a.voice_dir) / "plan.json").read_text())
+        print(json.dumps(quality_check(a.mp4, script, plan, asr=not a.no_asr)))
+        return 0
     if a.cmd == "probe":
         out = Path(a.out_dir)
         out.mkdir(parents=True, exist_ok=True)
@@ -674,6 +752,7 @@ def main(argv=None):
         mix_voice(meta, plan, vdir, vdir / "voice.wav")
         info = render(out / "photo.png", script, plan, vdir / "voice.wav", vdir / "music.wav", out / "reel.mp4",
                       shop_name="Synthetic Boutique")
+        info["qa"] = quality_check(out / "reel.mp4", script, plan, asr=a.real_voice)
         print(json.dumps({"voice": {k: meta[k] for k in ("synth_seconds",)},
                           "speech_seconds": round(sum(x["seconds"] for x in meta["lines"]), 1), **info}))
         return 0
