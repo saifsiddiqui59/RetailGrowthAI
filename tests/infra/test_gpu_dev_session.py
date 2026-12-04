@@ -83,13 +83,18 @@ class GpuDevSession(unittest.TestCase):
         import gpu_session_quality as q
         with tempfile.TemporaryDirectory() as d:
             Path(d, "f3-receipt.json").write_text(json.dumps({
-                "ok": True, "out_sas": "https://x?sig=1", "timings": {"a": 1.5},
+                "ok": True, "out_sas": "https://x?sig=1", "execution_seconds": 812.5,
+                "outputs": {"f3-poster": {"seconds": 99.1, "sha256": "ab" * 32,
+                                          "quality": {"contrast": 0.4}}},
                 "quality": {"note": "https://leak?sig=2", "contrast": 0.4}}))
             buf = io.StringIO()
             with contextlib.redirect_stdout(buf):
                 q.main(d)
             text = buf.getvalue()
         self.assertIn("contrast", text)
+        self.assertIn("812.5", text)
+        self.assertIn("99.1", text)
+        self.assertNotIn("abab", text)
         self.assertNotIn("sig=", text)
         self.assertNotIn("out_sas", text)
 
