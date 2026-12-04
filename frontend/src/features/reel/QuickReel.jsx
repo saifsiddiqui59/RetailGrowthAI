@@ -14,6 +14,7 @@ import {
   QUICK_REEL_MAX_IMAGES, QUICK_REEL_STEPS, buildQuickReelRequest, eligibleReelImages,
   isId, progressKey, quickReelError, readProgress, stepPosition, todayIn,
 } from './quick-reel-model.mjs'
+import PremiumMotionReel from './PremiumMotionReel.jsx'
 import './quick-reel.css'
 
 const env = import.meta.env || {}
@@ -293,6 +294,8 @@ export default function QuickReel() {
         {!working && <Button type="button" variant="outline" onClick={startOver}>Start over</Button>}
       </div>
     </Card>}
+
+    {configured && user && shopId && <PremiumMotionReel client={client} shopId={shopId} images={images} thumbs={thumbs} />}
 
     {error && <p role="alert" className="rg-quick-reel-error">{error}</p>}
   </div>
