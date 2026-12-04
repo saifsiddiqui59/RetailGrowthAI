@@ -1,0 +1,73 @@
+name: RetailGrowthAI DEV GPU session outputs fetch (CPU only, no GPU)
+
+# Re-packages the outputs one DEV GPU session already wrote to the private
+# blob container gpu-session-outputs (run by retail-dev-gpu-session-once.yml),
+# without starting any GPU. Used when the session's own packaging step failed
+# after the GPU work succeeded. Outputs are encrypted to the operator's public
+# key before they become an artifact (this repository is public).
+on:
+  workflow_dispatch:
+    inputs:
+      session_id:
+        description: "Session id (UUID) printed by the GPU session run"
+        required: true
+        type: string
+      recipient_pubkey_b64:
+        description: "Base64 of an RSA public key PEM; outputs are encrypted to it"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  fetch:
+    name: Download, encode and encrypt one session's outputs
+    if: github.repository == 'saifsiddiqui59/RetailGrowthAI' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: dev
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Validate inputs
+        env:
+          SESSION: ${{ inputs.session_id }}
+          PUBKEY: ${{ inputs.recipient_pubkey_b64 }}
+        run: |
+          set -euo pipefail
+          [[ "$SESSION" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]]
+          echo "SESSION_ID=$SESSION" >> "$GITHUB_ENV"
+          echo "$PUBKEY" | base64 -d > "$RUNNER_TEMP/recipient.pem"
+          openssl pkey -pubin -in "$RUNNER_TEMP/recipient.pem" -noout
+
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Download the session's blobs (storage key stays masked)
+        run: |
+          set -euo pipefail
+          key="$(az storage account keys list -g rg-retailgrowth-dev -n rgaimodelseastus26 --query '[0].value' -o tsv)"
+          echo "::add-mask::$key"
+          mkdir -p "$RUNNER_TEMP/out"
+          AZURE_STORAGE_KEY="$key" az storage blob download-batch --account-name rgaimodelseastus26 \
+            --source gpu-session-outputs --pattern "$SESSION_ID/*" --destination "$RUNNER_TEMP/out" \
+            --auth-mode key --only-show-errors -o none
+          test -d "$RUNNER_TEMP/out/$SESSION_ID"
+
+      - name: Encode the motion clip, summarize and encrypt
+        run: bash scripts/ops/gpu_session_package.sh "$RUNNER_TEMP/out/$SESSION_ID" "$RUNNER_TEMP/recipient.pem" "$RUNNER_TEMP/enc" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gpu-session-encrypted
+          path: ${{ runner.temp }}/enc/
+          retention-days: 7
