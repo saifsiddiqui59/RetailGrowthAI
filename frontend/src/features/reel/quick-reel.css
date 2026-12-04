@@ -1,0 +1,16 @@
+.rg-quick-reel-images { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; padding: 0; margin: 12px 0; }
+.rg-quick-reel-images label { display: flex; flex-direction: column; gap: 4px; padding: 8px; border: 1px solid var(--rg-border, #d8dbe2); border-radius: 8px; cursor: pointer; }
+.rg-quick-reel-images label:has(input:checked) { border-color: currentColor; box-shadow: 0 0 0 1px currentColor; }
+.rg-quick-reel-images img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; }
+.rg-quick-reel-images small { opacity: .7; }
+.rg-quick-reel textarea { width: 100%; font: inherit; }
+.rg-quick-reel-steps { list-style: none; padding: 0; margin: 12px 0; display: grid; gap: 6px; }
+.rg-quick-reel-steps li { display: flex; align-items: center; gap: 8px; opacity: .6; }
+.rg-quick-reel-steps li.is-current, .rg-quick-reel-steps li.is-done { opacity: 1; }
+.rg-quick-reel-steps li.is-current { font-weight: 600; }
+.rg-quick-reel-steps span { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--rg-muted, #eef0f4); font-size: 12px; }
+.rg-quick-reel-steps .is-done span { background: #1f8a4c; color: #fff; }
+.rg-quick-reel-result video { width: 100%; max-width: 320px; aspect-ratio: 9 / 16; background: #000; border-radius: 8px; }
+.rg-quick-reel-error { color: #b42318; }
+[data-rg-theme="dark"] .rg-quick-reel-steps span { background: rgba(255,255,255,.08); }
+[data-rg-theme="dark"] .rg-quick-reel-error { color: #fda29b; }

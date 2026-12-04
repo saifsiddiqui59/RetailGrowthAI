@@ -30,6 +30,7 @@ const RetailerInbox = lazy(() => import('./features/dashboard/RetailerInbox.jsx'
 const RecentCampaignCalendar = lazy(() => import('./features/dashboard/RecentCampaignCalendar.jsx'))
 const BusinessSettings = lazy(() => import('./features/dashboard/BusinessSettings.jsx'))
 const GuidedCampaignFlow = lazy(() => import('./features/guided/GuidedCampaignFlow.jsx'))
+const QuickReel = lazy(() => import('./features/reel/QuickReel.jsx'))
 // Feature 6 social publishing. Build-time OFF unless VITE_PART2_SOCIAL_ENABLED
 // is 'true'; until then /social is not routed and no social page is loaded.
 const socialPublishingEnabled = import.meta.env?.VITE_PART2_SOCIAL_ENABLED === 'true'
@@ -37,6 +38,7 @@ const socialPublishingEnabled = import.meta.env?.VITE_PART2_SOCIAL_ENABLED === '
 const links = [
   { to: '/', label: 'Overview', icon: '▦', end: true, group: 'WORKSPACE', feature: 'f1' },
   { to: '/guided', label: 'Guided campaign', icon: '➜' },
+  { to: '/reel', label: 'Create a reel', icon: '▶', feature: 'f4' },
   { to: '/campaigns', label: 'Campaigns', icon: '▤', feature: 'f3' },
   { to: '/trends', label: 'Trend Intelligence', icon: '◉', group: 'CREATE', feature: 'f2' },
   { to: '/creative-studio', label: 'Creative Studio', icon: '✧', feature: 'f4' },
@@ -54,7 +56,7 @@ const links = [
 // Route -> feature workspace scope used only for visual accents (no behaviour).
 const FEATURE_BY_ROUTE = [
   [/^\/(?:business)?$/, 'f1'], [/^\/subscription/, 'f1'], [/^\/(?:trends|guided)/, 'f2'],
-  [/^\/campaigns/, 'f3'], [/^\/creative-studio/, 'f4'], [/^\/(?:calendar|connections|publishing|social)/, 'f6'],
+  [/^\/campaigns/, 'f3'], [/^\/(?:creative-studio|reel)/, 'f4'], [/^\/(?:calendar|connections|publishing|social)/, 'f6'],
 ]
 function featureFor(pathname) {
   return FEATURE_BY_ROUTE.find(([pattern]) => pattern.test(pathname))?.[1] || 'shell'
@@ -217,6 +219,7 @@ function AppShell() {
             <Route path="/" element={platformAdmin ? <Navigate to="/platform-admin" replace /> : <DashboardOverview />} />
             <Route path="/business" element={<DashboardOverview />} />
             <Route path="/guided" element={<GuidedCampaignFlow />} />
+            <Route path="/reel" element={<QuickReel />} />
             <Route path="/campaigns" element={<CampaignDashboard />} />
             <Route path="/trends" element={<TrendWorkspace />} />
             <Route path="/testing-chat" element={<TestingConsole />} />
