@@ -10,8 +10,11 @@ import json
 import sys
 from pathlib import Path
 
-FIELDS = ("ok", "mode", "steps", "error", "gpu", "timings", "seconds", "quality",
-          "images", "frames", "f5_input", "model_check", "startup_seconds", "total_seconds")
+FIELDS = ("ok", "mode", "steps", "error", "gpu", "outputs", "f5_input",
+          "model_mount_sizes_verified", "comfy_startup_seconds", "execution_seconds")
+# Per-output keys worth reading; hashes are left out to keep the log short.
+OUTPUT_FIELDS = ("capability", "seconds", "bytes", "quality", "frames", "fps",
+                 "width", "height", "quality_first_mid_last")
 
 
 def safe(value, depth=0):
@@ -36,7 +39,9 @@ def main(folder: str) -> int:
             print(f"- {mode}: no receipt")
             continue
         data = json.loads(path.read_text(encoding="utf-8"))
-        kept = {k: safe(v) for k, v in data.items() if k in FIELDS}
+        kept = {k: safe(v) for k, v in data.items() if k in FIELDS and k != "outputs"}
+        kept["outputs"] = {name: {k: safe(v) for k, v in (o or {}).items() if k in OUTPUT_FIELDS}
+                           for name, o in (data.get("outputs") or {}).items()}
         print(f"#### {mode}\n```json\n{json.dumps(kept, indent=1, sort_keys=True)[:6000]}\n```")
     files = sorted(p.relative_to(out).as_posix() for p in out.rglob("*") if p.is_file()
                    and not p.name.startswith("frame_"))
