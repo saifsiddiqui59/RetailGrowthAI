@@ -12,6 +12,7 @@ import ad_reel_make as mk  # noqa: E402
 import ad_reel_queue as q  # noqa: E402
 
 HAS_NUMPY = importlib.util.find_spec("numpy") is not None
+HAS_PIL = importlib.util.find_spec("PIL") is not None
 SHOP, REQ, LEASE = ("9c000000-0000-4000-8000-000000000001", "9c300000-0000-4000-8000-000000000001",
                     "9c400000-0000-4000-8000-000000000001")
 
@@ -39,6 +40,7 @@ class ScriptTests(unittest.TestCase):
             with self.assertRaises(mk.MakeError):
                 mk.validate_script(bad)
 
+    @unittest.skipUnless(HAS_PIL, "Pillow not installed")
     def test_script_call_sends_photo_and_line_only_and_prices_tokens(self):
         from PIL import Image
         seen = {}
