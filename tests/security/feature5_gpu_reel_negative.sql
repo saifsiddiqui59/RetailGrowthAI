@@ -120,10 +120,13 @@ end $$;
 reset role;
 insert into storage.objects(bucket_id,name,owner)
 select 'retailgrowth-media', '9b000000-0000-4000-8000-000000000001/renders/'||id::text||'.mp4', null from reel_ids where n=1;
+create temp table lease_hold on commit drop as
+  select lease_token from retail_private.feature5_gpu_reels where id=(select id from reel_ids where n=1);
+grant select on lease_hold to service_role;
 set local role service_role;
 select set_config('request.jwt.claims','{"role":"service_role"}',true);
 do $$ declare f jsonb; rid uuid:=(select id from reel_ids where n=1); lease uuid; begin
-  select lease_token into lease from retail_private.feature5_gpu_reels where id=rid;
+  select lease_token into lease from lease_hold;
   f:=public.feature5_gpu_reel_finish(rid,lease,true,0.4,null);
   if f->>'status'<>'SUCCEEDED' or not exists(select 1 from public.media_assets
       where id=(f->>'output_asset_id')::uuid and shop_id='9b000000-0000-4000-8000-000000000001'
