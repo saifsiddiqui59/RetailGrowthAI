@@ -43,8 +43,8 @@ class F4CpuZipStageWorkflowContract(unittest.TestCase):
     def test_sources_sealed_before_azure_publish(self):
         src=W.read_text()
         for token in (
-            "ffmpeg-n8.1.3-36-ge22a4510c9-linux64-gpl-8.1.tar.xz",
-            "fce424851b0a982bdd4ac4e96f0e7b32cf29de999e54500676d41ad175ed0c79",
+            "ffmpeg-n8.1.3-1018-g945159fc5b-linux64-gpl-8.1.tar.xz",
+            "3bd3f0fbc19de29dc1ab395ca8539cd4f202d6a95be6a7ff7a8e2ddb966f92da",
             "npm ci --prefix video-engine/hyperframes","lock_guard.py",
             "browsers install chrome-headless-shell","uv python install 3.11",
             "package_feature4_cpu.py --build","verify_feature4_cpu_release.py",

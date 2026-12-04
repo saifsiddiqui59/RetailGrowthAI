@@ -71,7 +71,7 @@ def log(msg, **kw):
     print(json.dumps({"t": datetime.now(timezone.utc).strftime("%H:%M:%S"), "msg": msg, **kw}), flush=True)
 
 
-def job_body(*, sub, mode, image, session, shop, location, env_id):
+def job_body(*, sub, mode, image, session, shop, location, env_id, extra_env=()):
     name, feature = JOBS[mode]
     return {
         "location": location,
@@ -99,7 +99,8 @@ def job_body(*, sub, mode, image, session, shop, location, env_id):
                     "env": [{"name": "RGAI_SESSION_MODE", "value": mode},
                             {"name": "RGAI_SESSION_ID", "value": session},
                             {"name": "RGAI_SHOP_ID", "value": shop},
-                            {"name": "RGAI_OUT_SAS", "secretRef": "out-sas"}],
+                            {"name": "RGAI_OUT_SAS", "secretRef": "out-sas"},
+                            *({"name": k, "value": v} for k, v in extra_env)],
                     "resources": {"cpu": 8.0, "memory": "56Gi"},
                     "volumeMounts": [{"volumeName": "models", "mountPath": "/mnt/retailgrowth-models"}],
                 }],
