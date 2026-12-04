@@ -63,11 +63,16 @@ def identity(environ):
         require(ok,"Exact DEV subscription required")
     return sha,target,sub,run,attempt
 
+def _privacy_status(stage,status):
+    # Fixed stage and numeric HTTP status only; no response body, token or URL.
+    print(f"FEATURE3_GHCR_PRIVACY stage={stage} status={status}",flush=True)
+
 def anonymous_pull_denied(image_path,digest,opener=None):
     """True only when an anonymous client cannot read the exact manifest.
 
-    Any successful anonymous manifest read means the package is public and the
-    stage must fail closed. Network/protocol errors are treated as unverified.
+    Public or inconclusive responses remain a hard failure. HEAD unsupported
+    (405/501) falls back to a GET of the same manifest, not an authenticated
+    request. No response body or bearer token is logged.
     """
     opener=opener or urllib.request.build_opener(_NoRedirect)
     scope=urllib.parse.quote(f"repository:{image_path}:pull",safe=":/")
@@ -76,18 +81,32 @@ def anonymous_pull_denied(image_path,digest,opener=None):
             body=r.read(65536)
         token=json.loads(body).get("token","")
     except urllib.error.HTTPError as e:
+        _privacy_status("anonymous-token",e.code)
         return e.code in (401,403)
+    except (OSError,ValueError,AttributeError):
+        _privacy_status("anonymous-token","unverified-response")
+        return False
     require(type(token) is str and token,"Anonymous registry probe unverified")
-    req=urllib.request.Request(f"https://{GHCR}/v2/{image_path}/manifests/{digest}",method="HEAD",
-        headers={"Authorization":"Bearer "+token,
-                 "Accept":"application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, "
-                          "application/vnd.docker.distribution.manifest.v2+json, "
-                          "application/vnd.docker.distribution.manifest.list.v2+json"})
-    try:
-        with opener.open(req,timeout=30):
+    headers={"Authorization":"Bearer "+token,
+             "Accept":"application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, "
+                      "application/vnd.docker.distribution.manifest.v2+json, "
+                      "application/vnd.docker.distribution.manifest.list.v2+json"}
+    for method in ("HEAD","GET"):
+        req=urllib.request.Request(f"https://{GHCR}/v2/{image_path}/manifests/{digest}",method=method,
+                                  headers=headers)
+        try:
+            with opener.open(req,timeout=30):
+                _privacy_status("anonymous-manifest-"+method,"readable")
+                return False
+        except urllib.error.HTTPError as e:
+            _privacy_status("anonymous-manifest-"+method,e.code)
+            if method=="HEAD" and e.code in (405,501):
+                continue
+            return e.code in (401,403,404)
+        except OSError:
+            _privacy_status("anonymous-manifest-"+method,"transport-unverified")
             return False
-    except urllib.error.HTTPError as e:
-        return e.code in (401,403,404)
+    return False
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs):
@@ -152,8 +171,8 @@ def load_receipt(folder,sha):
 def match_build(reviewed,rebuilt):
     keys=("source_commit","base_image","comfy_revision","comfy_archive_sha256",
           "requirements_lock_sha256","constraints_sha256")
-    require(all(reviewed.get(k) and reviewed[k]==rebuilt.get(k) for k in keys),
-            "Rebuilt image source/dependency drift; no publication")
+    mismatched=[k for k in keys if not reviewed.get(k) or reviewed[k]!=rebuilt.get(k)]
+    require(not mismatched,"Rebuilt image source/dependency drift; no publication; fields="+",".join(mismatched))
 
 def verify_readback(immutable,local_id):
     cmd(["docker","pull",immutable],timeout=900)
