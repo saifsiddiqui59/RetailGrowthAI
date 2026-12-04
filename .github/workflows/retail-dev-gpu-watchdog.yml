@@ -9,9 +9,20 @@ name: RetailGrowthAI DEV GPU watchdog (stop and deallocate only)
 # A workflow that runs a GPU session must also call this workflow with
 # mode=teardown in a job that has `if: always()`, so the GPU is released right
 # after the run, success or failure (see docs/gpu/GPU_AUTO_DEALLOCATE.md).
+#
+# GitHub runs this repository's cron only every few hours in practice
+# (2026-12-03/04: ~9 h apart), so the schedule is not the backstop. The real
+# hard stop is Azure's own per-job replica timeout (900 s, 0 retries, manual
+# trigger), which this sweep keeps tight. The sweep also runs after every
+# Part 1 CI run, on any branch or PR (free on this public repository; the
+# sweep always runs the main-branch copy of this file, stop-only), to catch
+# anything else.
 on:
   schedule:
     - cron: "*/10 * * * *"
+  workflow_run:
+    workflows: ["RetailGrowthAI Part 1 CI"]
+    types: [completed]
   push:
     branches: [main]
     paths:
