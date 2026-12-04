@@ -18,6 +18,10 @@ RG = "rg-retailgrowth-dev"
 ENV_ID = f"/subscriptions/{SUB}/resourceGroups/{RG}/providers/Microsoft.App/managedEnvironments/gpu-env"
 
 
+SAFE_JOB_CONFIG = {"triggerType": "Manual", "replicaTimeout": 900, "replicaRetryLimit": 0,
+                   "manualTriggerConfig": {"parallelism": 1, "replicaCompletionCount": 1}}
+
+
 def ago(minutes):
     return (NOW - timedelta(minutes=minutes)).isoformat().replace("+00:00", "Z")
 
@@ -31,7 +35,8 @@ class FakeAzure:
         ]}}]
         self.jobs = [
             {"name": "f3-flux", "id": f"/subscriptions/{SUB}/resourceGroups/{RG}/x",
-             "properties": {"environmentId": ENV_ID, "workloadProfileName": "t4"}},
+             "properties": {"environmentId": ENV_ID, "workloadProfileName": "t4",
+                            "configuration": dict(SAFE_JOB_CONFIG)}},
             {"name": "f4-cpu", "id": f"/subscriptions/{SUB}/resourceGroups/{RG}/x",
              "properties": {"environmentId": ENV_ID, "workloadProfileName": "Consumption"}},
         ]
@@ -96,6 +101,9 @@ class FakeAzure:
             self.revs[0]["properties"]["active"] = False
         elif a[:4] == ["containerapp", "env", "workload-profile", "update"]:
             self.envs[0]["properties"]["workloadProfiles"][2]["minimumCount"] = 0
+        elif a[:3] == ["containerapp", "job", "update"]:
+            job = next(j for j in self.jobs if j["name"] == val("--name"))
+            job["properties"]["configuration"] = dict(SAFE_JOB_CONFIG)
         elif a[:2] == ["vm", "deallocate"]:
             next(v for v in self.vms if v["name"] == val("--name"))["powerState"] = "VM deallocated"
 
@@ -211,6 +219,54 @@ class RunWrapper(unittest.TestCase):
         calls, t = self._teardown(ok=False)
         rc = g.run_guarded(["true"], SUB, limit_s=60, popen=self._popen(0), teardown=t)
         self.assertEqual(rc, 3)
+
+
+class AzureHardStop(unittest.TestCase):
+    """Azure itself ends every GPU execution; the sweep keeps those limits tight."""
+
+    def test_compliant_gpu_job_needs_nothing(self):
+        self.assertEqual(g.job_limit_drift({"configuration": SAFE_JOB_CONFIG}), [])
+
+    def test_loose_limits_are_tightened_and_read_back(self):
+        az = FakeAzure()
+        az.jobs[0]["properties"]["configuration"] = {
+            "triggerType": "Manual", "replicaTimeout": 7200, "replicaRetryLimit": 2,
+            "manualTriggerConfig": {"parallelism": 3, "replicaCompletionCount": 1}}
+        r = g.sweep(SUB, grace_s=0, execute=True, runner=az, now=NOW, sleep=lambda _: None)
+        harden = [a for a in r["actions"] if a["kind"] == "job_harden"]
+        self.assertEqual(harden[0]["drift"], ["replica_timeout", "retries", "parallelism"])
+        upd = next(w for w in az.writes if w[:3] == ["containerapp", "job", "update"])
+        self.assertEqual(upd[upd.index("--replica-timeout") + 1], "900")
+        self.assertEqual(upd[upd.index("--replica-retry-limit") + 1], "0")
+        self.assertFalse([f for f in r["failed"] if f["kind"] == "job_harden"])
+
+    def test_self_starting_gpu_job_is_reported_not_ignored(self):
+        az = FakeAzure()
+        az.jobs[0]["properties"]["configuration"] = dict(SAFE_JOB_CONFIG, triggerType="Schedule")
+        r = g.sweep(SUB, grace_s=0, execute=True, runner=az, now=NOW, sleep=lambda _: None)
+        self.assertTrue([f for f in r["failed"] if f["kind"] == "job_harden"])
+        self.assertFalse(r["gpu_billing_stopped"])
+
+    def test_cpu_job_limits_are_never_touched(self):
+        az = FakeAzure()
+        g.sweep(SUB, grace_s=0, execute=True, runner=az, now=NOW, sleep=lambda _: None)
+        self.assertFalse([w for w in az.writes if "f4-cpu" in w])
+
+    def test_session_jobs_are_created_inside_the_hard_stop(self):
+        import gpu_dev_session_run as s
+        import os
+        os.environ.setdefault("RGAI_GHCR_TOKEN", "t")
+        os.environ.setdefault("RGAI_OUT_SAS", "https://a.blob.core.windows.net/c?sig")
+        for mode in ("f3", "f5"):
+            body = s.job_body(sub="s", mode=mode, image="i", session="x", shop="y",
+                              location="eastus", env_id="e")
+            self.assertEqual(g.job_limit_drift(body["properties"]), [])
+
+    def test_watchdog_also_runs_after_every_ci_run(self):
+        wf = (ROOT / ".github/workflows/retail-dev-gpu-watchdog.yml").read_text(encoding="utf-8")
+        self.assertIn('workflows: ["RetailGrowthAI Part 1 CI"]', wf)
+        ci = (ROOT / ".github/workflows/frontend-bootstrap.yml").read_text(encoding="utf-8")
+        self.assertIn("name: RetailGrowthAI Part 1 CI", ci)
 
 
 class StaysStopOnly(unittest.TestCase):

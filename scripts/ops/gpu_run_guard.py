@@ -26,8 +26,12 @@ What "stop billing" means per resource kind (deallocate, not just stop):
   nodes are released.
 * Virtual machines with a GPU size (Standard_N*): ``vm deallocate``. A VM that
   is only "stopped" still bills compute, so it is deallocated as well.
+* GPU Container Apps jobs whose own Azure limits drift looser than the hard
+  stop (manual trigger, 1 replica, 0 retries, replica timeout <= 900 s) are
+  tightened back. Those limits are enforced by Azure itself, so every GPU
+  execution ends within 15 minutes even if GitHub never runs this file again.
 
-Nothing is created, started, scaled up or deleted. CPU resources are never
+Nothing is created, started, scaled up or deleted; limits are only tightened. CPU resources are never
 touched. Dry-run unless ``--execute``. No secrets are read or printed.
 """
 from __future__ import annotations
@@ -119,6 +123,26 @@ def gpu_profiles(sub, runner):
     return result
 
 
+MAX_REPLICA_TIMEOUT_S = 900
+
+
+def job_limit_drift(props):
+    """Ways a GPU job's own Azure limits are looser than the hard stop."""
+    c = props.get("configuration") or {}
+    m = c.get("manualTriggerConfig") or {}
+    drift = []
+    if str(c.get("triggerType", "")).lower() != "manual":
+        drift.append("trigger_not_manual")
+    timeout = c.get("replicaTimeout")
+    if type(timeout) is not int or not 0 < timeout <= MAX_REPLICA_TIMEOUT_S:
+        drift.append("replica_timeout")
+    if c.get("replicaRetryLimit") not in (0, None):
+        drift.append("retries")
+    if m.get("parallelism") not in (1, None) or m.get("replicaCompletionCount") not in (1, None):
+        drift.append("parallelism")
+    return drift
+
+
 def plan(sub, runner, *, grace_s, now=None):
     """Read-only: list every action needed to end GPU billing."""
     now = now or datetime.now(timezone.utc)
@@ -139,6 +163,12 @@ def plan(sub, runner, *, grace_s, now=None):
         if not on_gpu(_props(job)):
             continue
         name, rg = job.get("name"), _rg(job.get("id"))
+        # Azure's own hard stop: a GPU job must be manual-only, one replica,
+        # no retries and killed by Azure after MAX_REPLICA_TIMEOUT_S. That
+        # holds even when no GitHub runner or watchdog is alive.
+        drift = job_limit_drift(_props(job))
+        if drift:
+            actions.append({"kind": "job_harden", "job": name, "rg": rg, "drift": drift})
         rows = _az(["containerapp", "job", "execution", "list", "--name", name,
                     "--resource-group", rg, "--subscription", sub], runner)
         for ex in _list(rows):
@@ -202,6 +232,14 @@ def _apply(action, sub, runner):
     elif k == "profile_min_zero":
         args = ["containerapp", "env", "workload-profile", "update", "--name", action["env"],
                 "--workload-profile-name", action["profile"], "--min-nodes", "0"]
+    elif k == "job_harden":
+        if "trigger_not_manual" in action["drift"]:
+            # A scheduled/event GPU job can start itself; the CLI cannot turn
+            # it back to manual, so a person must delete or fix it.
+            raise TeardownError("GPU job is not manual-trigger; fix or delete it by hand")
+        args = ["containerapp", "job", "update", "--name", action["job"],
+                "--replica-timeout", str(MAX_REPLICA_TIMEOUT_S), "--replica-retry-limit", "0",
+                "--parallelism", "1", "--replica-completion-count", "1"]
     elif k == "vm_deallocate":
         args = ["vm", "deallocate", "--name", action["vm"]]
     else:
