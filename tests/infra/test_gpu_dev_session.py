@@ -80,6 +80,10 @@ class GpuDevSession(unittest.TestCase):
         self.assertRegex(text, r"gpu_run_guard\.py run --subscription \"\$SUB\" --limit-minutes \d+ --")
         self.assertIn("uses: ./.github/workflows/retail-dev-gpu-watchdog.yml", text)
         self.assertIn("mode: teardown", text)
+        # A reusable call can only get id-token if the caller job grants it;
+        # without it GitHub refuses the whole run at startup.
+        release = text.split("\n  release-gpu:", 1)[1].split("\n  verify-nothing-billing:", 1)[0]
+        self.assertIn("id-token: write", release)
         self.assertEqual(text.count("if: always()") >= 2, True)
         # Outputs leave the runner only encrypted (public repository).
         self.assertIn("openssl pkeyutl -encrypt", text)
