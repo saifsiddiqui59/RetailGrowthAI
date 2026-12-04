@@ -1,0 +1,214 @@
+name: RetailGrowthAI DEV premium motion reels (F5 GPU, one request per run, then deallocate)
+
+# Owner request 2026-12-02: "Lets add gpu as well for standalone reel and I
+# should able download it". The website's "Create a reel" page queues a
+# Premium motion (GPU) request through public.feature5_gpu_reel_request
+# (OWNER/EDITOR, own uploaded image, capped in the database). This workflow:
+#   1. poll   - cheap Supabase read of the queue (no Azure, no GPU);
+#   2. reel   - only when a request waits: claims ONE under the monthly USD/run
+#               caps, runs ONE Wan 2.2 T4 execution of the shared job
+#               rgai-dev-f5-wan-t4 inside scripts/ops/gpu_run_guard.py run
+#               (hard limit + teardown in finally), encodes the MP4 on the
+#               runner and registers it as <shop>/renders/<request>.mp4,
+#               served only through the private-media gateway;
+#   3. release-gpu - ALWAYS calls the watchdog in teardown mode;
+#   4. verify-nothing-billing - reads back that no GPU is running.
+# Nothing leaves the runner except into the shop's private storage path.
+# The GPU image is pinned in infra/azure/feature3-comfyui/F5_REEL_GPU_IMAGE;
+# while it says "unset" requests stay queued and nothing is claimed.
+on:
+  schedule:
+    - cron: "4-59/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: retailgrowth-dev-gpu-session
+  cancel-in-progress: false
+
+env:
+  RGAI_SUPABASE_URL: https://jeearzffnjbvghwjjjrf.supabase.co
+
+jobs:
+  poll:
+    name: Any premium motion reel waiting?
+    if: github.repository == 'saifsiddiqui59/RetailGrowthAI' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: dev
+    outputs:
+      pending: ${{ steps.q.outputs.pending }}
+      image: ${{ steps.q.outputs.image }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            scripts/ops/f5_gpu_reel_queue.py
+            infra/azure/feature3-comfyui/F5_REEL_GPU_IMAGE
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - id: q
+        env:
+          RGAI_SUPABASE_SERVICE_KEY: ${{ secrets.RETAIL_SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          set -euo pipefail
+          image="$(tr -d '[:space:]' < infra/azure/feature3-comfyui/F5_REEL_GPU_IMAGE)"
+          if [[ ! "$image" =~ ^ghcr\.io/saifsiddiqui59/retailgrowthai-feature3-comfyui@sha256:[0-9a-f]{64}$ ]]; then
+            echo "GPU reel image not pinned yet; requests stay queued" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "pending=0" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          n="$(python3 scripts/ops/f5_gpu_reel_queue.py pending)"
+          [[ "$n" =~ ^[0-9]+$ ]]
+          echo "Queued premium motion reels: $n" >> "$GITHUB_STEP_SUMMARY"
+          echo "pending=$n" >> "$GITHUB_OUTPUT"
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+
+  reel:
+    name: One guarded GPU reel (F5 only)
+    needs: poll
+    if: needs.poll.outputs.pending != '0' && needs.poll.outputs.pending != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: dev
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      RGAI_SUPABASE_SERVICE_KEY: ${{ secrets.RETAIL_SUPABASE_SERVICE_ROLE_KEY }}
+      IMAGE: ${{ needs.poll.outputs.image }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Read the current official serverless T4 price (public price list)
+        run: |
+          set -euo pipefail
+          pip install -q pillow==11.3.0
+          curl -fsS "https://prices.azure.com/api/retail/prices?currencyCode=USD&\$filter=serviceName%20eq%20'Azure%20Container%20Apps'%20and%20armRegionName%20eq%20'eastus'" \
+            -o "$RUNNER_TEMP/prices.json"
+          python3 - "$RUNNER_TEMP/prices.json" >> "$GITHUB_ENV" <<'PY'
+          import json, sys
+          sys.path.insert(0, ".")
+          from feature5_motion.azure_pricing import extract_rates
+          r = extract_rates(json.load(open(sys.argv[1])), region="eastus", gpu="T4")
+          rate = r.gpu_per_second_usd + 8 * r.cpu_per_second_usd + 56 * r.gib_per_second_usd
+          worst = rate * 900
+          if worst > 2.5:
+              raise SystemExit("PRICE_ABOVE_CAP")
+          print("GPU_RATE=" + str(rate))
+          print("WORST_USD=" + str(round(worst, 4)))
+          PY
+
+      - name: Claim one request under the database caps
+        run: |
+          set -euo pipefail
+          python3 scripts/ops/f5_gpu_reel_queue.py claim --worst-usd "$WORST_USD" --out "$RUNNER_TEMP/claim.json" | tee "$RUNNER_TEMP/claim-summary.json"
+          if python3 -c "import json,sys; sys.exit(0 if json.load(open(sys.argv[1]))['claimed'] else 1)" "$RUNNER_TEMP/claim-summary.json"; then
+            echo "CLAIMED=1" >> "$GITHUB_ENV"
+            python3 scripts/ops/f5_gpu_reel_queue.py source --claim "$RUNNER_TEMP/claim.json" --out "$RUNNER_TEMP/source.png"
+          else
+            echo "Nothing claimed: $(cat "$RUNNER_TEMP/claim-summary.json")" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Authenticate existing Azure DEV OIDC credentials
+        if: env.CLAIMED == '1'
+        uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Run F5 inside the always-teardown wrapper
+        if: env.CLAIMED == '1'
+        env:
+          SUB: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          RGAI_GHCR_TOKEN: ${{ secrets.RGAI_GHCR_TOKEN }}
+        run: |
+          set -euo pipefail
+          echo "RUN_STARTED=1" >> "$GITHUB_ENV"
+          test "$(az account show --query id -o tsv)" = "$SUB"
+          az extension add --name containerapp --upgrade --only-show-errors -y >/dev/null
+          set +e
+          python3 scripts/ops/gpu_run_guard.py run --subscription "$SUB" --limit-minutes 30 -- \
+            python3 scripts/ops/f5_gpu_reel_run.py --subscription "$SUB" --image "$IMAGE" \
+              --claim "$RUNNER_TEMP/claim.json" --source "$RUNNER_TEMP/source.png" \
+              --rate-usd-per-second "$GPU_RATE" --out "$RUNNER_TEMP/out"
+          echo "RUN_EXIT=$?" >> "$GITHUB_ENV"
+          exit 0
+
+      - name: Encode the reel, store it privately and finish the request
+        if: always() && env.CLAIMED == '1'
+        run: |
+          set -euo pipefail
+          req="$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['request_id'])" "$RUNNER_TEMP/claim.json")"
+          frames="$RUNNER_TEMP/out/$req/f5-frames"
+          usd="$(python3 - "$RUNNER_TEMP/out/reel-run.json" "$WORST_USD" <<'PY'
+          import json, sys
+          try:
+              d = json.load(open(sys.argv[1]))
+              print(d["executions"][0]["estimated_usd"] if d.get("executions") else sys.argv[2])
+          except Exception:
+              print(sys.argv[2])
+          PY
+          )"
+          code=GPU_EXECUTION_FAILED
+          if [ "${RUN_STARTED:-0}" != 1 ]; then usd=0; code=SOURCE_UNAVAILABLE; fi
+          echo "Estimated GPU cost USD: $usd" >> "$GITHUB_STEP_SUMMARY"
+          if [ "${RUN_EXIT:-1}" = 0 ] && ls "$frames"/frame_*.png >/dev/null 2>&1; then
+            sudo apt-get install -y -qq ffmpeg >/dev/null
+            # ~4 s vertical reel: forward then backward (seamless loop), 720x1248, H.264, no audio.
+            ffmpeg -loglevel error -framerate 24 -i "$frames/frame_%03d.png" \
+              -filter_complex "[0:v]split[a][b];[b]reverse,trim=start_frame=1,setpts=PTS-STARTPTS[r];[a][r]concat=n=2:v=1[v];[v]scale=720:1248:flags=lanczos,format=yuv420p[o]" \
+              -map "[o]" -c:v libx264 -preset slow -crf 18 -movflags +faststart -an "$RUNNER_TEMP/reel.mp4"
+            python3 scripts/ops/f5_gpu_reel_queue.py upload --claim "$RUNNER_TEMP/claim.json" --mp4 "$RUNNER_TEMP/reel.mp4"
+            python3 scripts/ops/f5_gpu_reel_queue.py finish --claim "$RUNNER_TEMP/claim.json" --ok --usd "$usd" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            python3 scripts/ops/f5_gpu_reel_queue.py finish --claim "$RUNNER_TEMP/claim.json" --error "$code" --usd "$usd" | tee -a "$GITHUB_STEP_SUMMARY"
+            if [ -f "$RUNNER_TEMP/out/$req/f5-receipt.json" ]; then
+              python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print('- receipt error:', str(d.get('error'))[:300])" "$RUNNER_TEMP/out/$req/f5-receipt.json" >> "$GITHUB_STEP_SUMMARY"
+            fi
+            exit 1
+          fi
+          rm -rf "$RUNNER_TEMP/out" "$RUNNER_TEMP/source.png" "$RUNNER_TEMP/claim.json"
+
+  release-gpu:
+    name: Always stop and deallocate GPU
+    needs: reel
+    if: always() && needs.reel.result != 'skipped'
+    uses: ./.github/workflows/retail-dev-gpu-watchdog.yml
+    with:
+      mode: teardown
+    secrets: inherit
+
+  verify-nothing-billing:
+    name: Read back that no GPU is running
+    needs: release-gpu
+    if: always() && needs.release-gpu.result != 'skipped'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: dev
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/ops/gpu_run_guard.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Dry-run sweep must find nothing GPU still running
+        env:
+          SUB: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+        run: |
+          set -euo pipefail
+          az extension add --name containerapp --upgrade --only-show-errors -y >/dev/null
+          python3 scripts/ops/gpu_run_guard.py teardown --subscription "$SUB" | tee "$RUNNER_TEMP/v.json"
+          python3 -c "import json,sys; r=json.load(open(sys.argv[1])); assert r['found']==0, r; print('VERIFIED: no GPU running')" "$RUNNER_TEMP/v.json"

@@ -252,14 +252,37 @@ def run_f3(comfy, job_seed, shop_id, up, receipt):
     _ = poster
 
 
+def f5_inputs(env):
+    """Start image name and motion prompt. Defaults are the one-pass session's
+    (the F3 poster and F5_PROMPT); the /reel GPU path passes a retailer image
+    name and a prompt, base64-encoded so no shell or YAML quoting applies."""
+    import base64
+    import re
+    name = env.get("RGAI_F5_INPUT_NAME") or "f3-poster.png"
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}[.]png", name):
+        raise SessionError("Invalid F5 input name")
+    raw = env.get("RGAI_F5_PROMPT_B64")
+    if not raw:
+        return name, F5_PROMPT
+    try:
+        prompt = base64.b64decode(raw, validate=True).decode("utf-8").strip()
+    except (ValueError, UnicodeDecodeError) as exc:
+        raise SessionError("Invalid F5 prompt") from exc
+    if not 3 <= len(prompt) <= 600 or any(ord(ch) < 32 for ch in prompt):
+        raise SessionError("Invalid F5 prompt")
+    return name, prompt
+
+
 def run_f5(comfy, job_seed, up, receipt):
     from feature5_motion.infra.feature35_comfy_api_graphs import wan22_ti2v_5b_t4_preview, T4_PREVIEW
     from PIL import Image
-    source = up.get("f3-poster.png")
+    input_name, prompt = f5_inputs(os.environ)
+    receipt["f5_input"] = input_name
+    source = up.get(input_name)
     (comfy.folder / "input" / "start.png").write_bytes(source)
     with Image.open(comfy.folder / "input" / "start.png") as im:
         im.verify()
-    graph = wan22_ti2v_5b_t4_preview(prompt=F5_PROMPT, seed=job_seed, approved_input_file="start.png")["prompt"]
+    graph = wan22_ti2v_5b_t4_preview(prompt=prompt, seed=job_seed, approved_input_file="start.png")["prompt"]
     files, seconds = comfy.run(graph, "11")
     files = sorted(files)
     if len(files) != T4_PREVIEW["frames"]:
