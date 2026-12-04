@@ -70,6 +70,10 @@ def build_bundle():
             and lowered.count("create table ") == 1
             and "create table retail_private.feature5_gpu_reels (" in lowered
             and lowered.count(" to authenticated;") == 2
+            and all(g.endswith(" to service_role;") or g in (
+                "grant execute on function public.feature5_gpu_reel_request(uuid,uuid,text) to authenticated;",
+                "grant execute on function public.feature5_gpu_reels(uuid,integer) to authenticated;")
+                for g in (x.strip() for x in lowered.splitlines()) if g.startswith("grant "))
             and "grant execute on function public.feature5_gpu_reel_request(uuid,uuid,text) to authenticated;" in lowered
             and "grant execute on function public.feature5_gpu_reels(uuid,integer) to authenticated;" in lowered
             and lowered.count("insert into public.") == 1
