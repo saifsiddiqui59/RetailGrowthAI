@@ -54,6 +54,29 @@ class GpuDevSession(unittest.TestCase):
             self.assertEqual(p["template"]["volumes"][0]["storageName"], "rgai-models-readonly")
         self.assertNotEqual(s.JOBS["f3"][0], s.JOBS["f5"][0])
 
+    def test_profile_add_is_polled_not_blocking(self):
+        states = iter([("Updating", False), ("Updating", True), ("Succeeded", True)])
+        calls = []
+
+        def fake_az(args, **kw):
+            calls.append((args, kw))
+            state, has = next(states)
+            profiles = [{"name": "gpu-t4", "workloadProfileType": s.PROFILE_TYPE}] if has else []
+            return {"properties": {"provisioningState": state, "workloadProfiles": profiles}}
+
+        orig = s.az
+        s.az = fake_az
+        try:
+            env = s.wait_for_profile("sub", sleep=lambda _: None)
+            self.assertEqual(env["properties"]["provisioningState"], "Succeeded")
+            self.assertEqual(len(calls), 3)
+            clock = iter([0, 0, 5000])
+            states = iter([("Updating", False)] * 3)
+            with self.assertRaises(s.SessionDenied):
+                s.wait_for_profile("sub", limit_s=60, sleep=lambda _: None, now=lambda: next(clock))
+        finally:
+            s.az = orig
+
     def test_image_must_be_digest_pinned_private_package(self):
         self.assertIsNone(s.IMAGE.fullmatch("ghcr.io/saifsiddiqui59/retailgrowthai-feature3-comfyui:latest"))
         self.assertIsNotNone(s.IMAGE.fullmatch(

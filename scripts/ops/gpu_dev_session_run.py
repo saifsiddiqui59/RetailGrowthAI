@@ -40,6 +40,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 GROUP = "rg-retailgrowth-dev"
 ENVIRONMENT = "rgai-f5-gpu-canary-eastus"
+PROFILE_WAIT_S = 1200
 PROFILE_NAME = "gpu-t4"
 PROFILE_TYPE = "Consumption-GPU-NC8as-T4"
 MODEL_BINDING = "rgai-models-readonly"
@@ -58,9 +59,9 @@ class SessionDenied(RuntimeError):
     pass
 
 
-def az(args, *, parse=True, quiet_error=True):
+def az(args, *, parse=True, quiet_error=True, timeout=300):
     proc = subprocess.run(["az", *args, "--only-show-errors", "-o", "json"],
-                          capture_output=True, text=True, timeout=300, check=False)
+                          capture_output=True, text=True, timeout=timeout, check=False)
     if proc.returncode != 0:
         detail = "" if quiet_error else proc.stderr[-600:]
         raise SessionDenied("Azure call failed: az " + " ".join(args[:4]) + (" " + detail if detail else ""))
@@ -118,15 +119,40 @@ def check_cost(rate, cap):
     return rate * TIMEOUT_S
 
 
+def wait_for_profile(sub, *, limit_s=PROFILE_WAIT_S, every_s=20, sleep=time.sleep, now=time.monotonic):
+    """Poll until the T4 profile exists and the environment update finished."""
+    deadline = now() + limit_s
+    while True:
+        env = az(["containerapp", "env", "show", "-g", GROUP, "-n", ENVIRONMENT, "--subscription", sub])
+        props = env["properties"]
+        state = str(props.get("provisioningState", ""))
+        has = any(p.get("workloadProfileType") == PROFILE_TYPE for p in props.get("workloadProfiles") or [])
+        if has and state == "Succeeded":
+            log("serverless T4 workload profile ready")
+            return env
+        if state in ("Failed", "Canceled"):
+            raise SessionDenied("GPU environment update ended " + state)
+        if now() >= deadline:
+            raise SessionDenied(f"T4 workload profile not ready after {limit_s} s (state {state})")
+        sleep(every_s)
+
+
 def ensure_profile(sub):
     env = az(["containerapp", "env", "show", "-g", GROUP, "-n", ENVIRONMENT, "--subscription", sub])
     profiles = env["properties"].get("workloadProfiles") or []
     if not any(p.get("workloadProfileType") == PROFILE_TYPE for p in profiles):
         log("adding serverless T4 workload profile (no idle cost)")
-        az(["containerapp", "env", "workload-profile", "add", "-g", GROUP, "-n", ENVIRONMENT,
-            "--workload-profile-name", PROFILE_NAME, "--workload-profile-type", PROFILE_TYPE,
-            "--subscription", sub], parse=False, quiet_error=False)
-        env = az(["containerapp", "env", "show", "-g", GROUP, "-n", ENVIRONMENT, "--subscription", sub])
+        # Adding a profile is a long-running environment update that can take
+        # well over 5 minutes (run 47409244051 timed out the blocking CLI call
+        # at 300 s). The ARM operation keeps going when the CLI is stopped, so
+        # give the call a short time, then poll the environment.
+        try:
+            az(["containerapp", "env", "workload-profile", "add", "-g", GROUP, "-n", ENVIRONMENT,
+                "--workload-profile-name", PROFILE_NAME, "--workload-profile-type", PROFILE_TYPE,
+                "--subscription", sub], parse=False, quiet_error=False, timeout=120)
+        except subprocess.TimeoutExpired:
+            log("profile add call is still running; polling the environment")
+        env = wait_for_profile(sub)
     names = [p.get("name") for p in env["properties"]["workloadProfiles"]
              if p.get("workloadProfileType") == PROFILE_TYPE]
     if names != [PROFILE_NAME]:
