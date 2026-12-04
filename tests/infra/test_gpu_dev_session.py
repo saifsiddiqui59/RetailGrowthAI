@@ -109,8 +109,17 @@ class GpuDevSession(unittest.TestCase):
         self.assertIn("id-token: write", release)
         self.assertEqual(text.count("if: always()") >= 2, True)
         # Outputs leave the runner only encrypted (public repository).
-        self.assertIn("openssl pkeyutl -encrypt", text)
+        self.assertIn("gpu_session_package.sh", text)
         self.assertNotRegex(text, r"upload-artifact[\s\S]{0,200}runner\.temp \}\}/out\b")
+
+    def test_packaging_encrypts_and_fetch_never_starts_gpu(self):
+        pkg = (ROOT / "scripts/ops/gpu_session_package.sh").read_text(encoding="utf-8")
+        self.assertIn("openssl pkeyutl -encrypt", pkg)
+        self.assertIn("apt-get update", pkg)
+        fetch = (ROOT / ".github/workflows/retail-dev-gpu-session-fetch.yml").read_text(encoding="utf-8")
+        self.assertIn("gpu_session_package.sh", fetch)
+        self.assertNotRegex(fetch, r"gpu_run_guard|gpu_dev_session_run|containerapp|workload-profile")
+        self.assertNotRegex(fetch, r"upload-artifact[\s\S]{0,200}runner\.temp \}\}/out\b")
 
 
 if __name__ == "__main__":

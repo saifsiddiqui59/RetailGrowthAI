@@ -109,49 +109,16 @@ jobs:
           echo "SESSION_EXIT=$code" >> "$GITHUB_ENV"
           exit 0
 
-      - name: Encode the motion clip and summarize quality (CPU, after GPU release)
+      - name: Encode the motion clip, summarize and encrypt (CPU, after GPU release)
         if: always()
         run: |
           set -euo pipefail
           out="$RUNNER_TEMP/out/${SESSION_ID:-none}"
           mkdir -p "$out"
           cp "$RUNNER_TEMP/out/session.json" "$out/" 2>/dev/null || true
-          if ls "$out"/f5-frames/frame_*.png >/dev/null 2>&1; then
-            sudo apt-get install -y -qq ffmpeg >/dev/null
-            ffmpeg -loglevel error -framerate 24 -i "$out/f5-frames/frame_%03d.png" \
-              -c:v libx264 -pix_fmt yuv420p -crf 18 "$out/f5-motion.mp4"
-          fi
-          python3 - "$out" >> "$GITHUB_STEP_SUMMARY" <<'PY'
-          import json, sys
-          from pathlib import Path
-          out = Path(sys.argv[1])
-          print("### DEV GPU session")
-          s = out / "session.json"
-          if s.exists():
-              d = json.loads(s.read_text())
-              for e in d.get("executions", []):
-                  print(f"- {e['mode']}: {e['status']}, ~{e['estimated_usd']} USD")
-              print(f"- estimated total: {d.get('estimated_total_usd')} USD")
-          for mode in ("f3", "f5"):
-              r = out / f"{mode}-receipt.json"
-              if r.exists():
-                  d = json.loads(r.read_text())
-                  print(f"- {mode} ok={d.get('ok')} steps={d.get('steps')} error={str(d.get('error'))[:200]}")
-          PY
-          echo "OUT_DIR=$out" >> "$GITHUB_ENV"
-
-      - name: Encrypt outputs to the operator key (repository is public)
-        if: always()
-        run: |
-          set -euo pipefail
-          tar -C "$(dirname "$OUT_DIR")" -czf "$RUNNER_TEMP/out.tgz" "$(basename "$OUT_DIR")"
-          openssl rand -out "$RUNNER_TEMP/k.bin" 32
-          openssl enc -aes-256-cbc -pbkdf2 -salt -in "$RUNNER_TEMP/out.tgz" -out "$RUNNER_TEMP/outputs.tgz.enc" -pass "file:$RUNNER_TEMP/k.bin"
-          openssl pkeyutl -encrypt -pubin -inkey "$RUNNER_TEMP/recipient.pem" \
-            -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 \
-            -in "$RUNNER_TEMP/k.bin" -out "$RUNNER_TEMP/outputs.key.enc"
-          rm -f "$RUNNER_TEMP/k.bin" "$RUNNER_TEMP/out.tgz"
-          mkdir -p "$RUNNER_TEMP/enc" && mv "$RUNNER_TEMP"/outputs.* "$RUNNER_TEMP/enc/"
+          # Outputs leave the runner only encrypted (openssl pkeyutl -encrypt
+          # in the script); this repository is public.
+          bash scripts/ops/gpu_session_package.sh "$out" "$RUNNER_TEMP/recipient.pem" "$RUNNER_TEMP/enc" >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
         if: always()
