@@ -1,0 +1,176 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Button } from '../../components/ui/button.jsx'
+import { Card } from '../../components/ui/card.jsx'
+import {
+  AD_REEL_LINE_MAX, AD_REEL_STEPS, adReelError, adReelStatusText, cleanAdLine, createAdReelApi, stepIndex,
+} from './ad-reel-api.mjs'
+
+const env = import.meta.env || {}
+export const AD_REEL_ENABLED = env.VITE_AD_REEL_ENABLED === 'true'
+const POLL_MS = 20000
+
+// One click: one uploaded cloth photo + one line -> a ~30 s vertical ad reel
+// with an AI script, voice, captions and music, rendered on CPU. The full
+// credit price is shown and reserved before anything runs; unfinished steps
+// are refunded if the reel fails.
+export default function AdReel({ client, shopId, images = [], thumbs = {}, canCreate = true }) {
+  const uploads = useMemo(() => images.filter(image => image.source === 'UPLOAD' &&
+    ['image/png', 'image/jpeg', 'image/webp'].includes(image.mime_type)), [images])
+  const [picked, setPicked] = useState('')
+  const [line, setLine] = useState('')
+  const [voice, setVoice] = useState('female')
+  const [quote, setQuote] = useState(null)
+  const [rows, setRows] = useState([])
+  const [error, setError] = useState('')
+  const [sending, setSending] = useState(false)
+  const [video, setVideo] = useState('')
+  const shopRef = useRef(shopId)
+
+  const api = useMemo(() => {
+    if (!AD_REEL_ENABLED) return null
+    try {
+      return createAdReelApi({ origin: env.VITE_SUPABASE_URL, publishableKey: env.VITE_SUPABASE_PUBLISHABLE_KEY,
+        tokenProvider: () => client.getAccessToken() })
+    } catch { return null }
+  }, [client])
+
+  const latest = rows[0] || null
+  const open = latest && (latest.status === 'QUEUED' || latest.status === 'RUNNING')
+
+  useEffect(() => {
+    shopRef.current = shopId
+    setRows([]); setPicked(''); setVideo(''); setError(''); setQuote(null)
+    if (!api || !shopId) return
+    let cancelled = false
+    if (canCreate) api.quote(shopId).then(q => { if (!cancelled) setQuote(q) }).catch(() => { /* price unavailable */ })
+    return () => { cancelled = true }
+  }, [api, shopId, canCreate])
+
+  useEffect(() => {
+    if (!api || !shopId) return
+    let cancelled = false
+    let timer = null
+    async function load() {
+      try {
+        const next = await api.list(shopId, 5)
+        if (cancelled || shopRef.current !== shopId) return
+        setRows(next)
+        if (next[0] && ['QUEUED', 'RUNNING'].includes(next[0].status)) timer = setTimeout(load, POLL_MS)
+        else if (next[0]?.status === 'SUCCEEDED') {
+          api.videoLink(shopId, next[0].output_asset_id).then(url => { if (!cancelled) setVideo(url) }).catch(() => {})
+        }
+      } catch (cause) {
+        if (!cancelled) setError(cause?.message || 'Ad reel status could not be loaded.')
+      }
+    }
+    load()
+    return () => { cancelled = true; if (timer) clearTimeout(timer) }
+  }, [api, shopId, open])
+
+  async function start() {
+    if (!api || sending || open) return
+    setSending(true); setError(''); setVideo('')
+    try {
+      await api.request(shopId, picked, line, voice)
+      const next = await api.list(shopId, 5)
+      if (shopRef.current === shopId) setRows(next)
+      setLine('')
+      api.quote(shopId).then(setQuote).catch(() => {})
+    } catch (cause) {
+      setError(adReelError(cause))
+    } finally {
+      setSending(false)
+    }
+  }
+
+  async function download(row) {
+    setError('')
+    try {
+      window.location.assign(await api.videoLink(shopId, row.output_asset_id, true))
+    } catch (cause) {
+      setError(cause?.message || 'The ad reel download was denied.')
+    }
+  }
+
+  if (!AD_REEL_ENABLED) return null
+  const clean = cleanAdLine(line)
+  const enough = !quote || quote.enough
+  const canStart = Boolean(api && shopId && canCreate && picked && clean.length >= 3 && !open && !sending && enough)
+  const at = latest ? stepIndex(latest.step) : -1
+  const script = latest?.script && Array.isArray(latest.script.lines) ? latest.script : null
+
+  return <Card className="panel rg-ad-reel" aria-label="Make my ad reel">
+    <h2>Make my ad reel</h2>
+    <p className="rg-subtle">Pick one photo of your clothing and write one line. We improve your prompt, write the script,
+      record a voice-over, add captions and music, and make a 30-second vertical reel. About 10 to 15 minutes.</p>
+    {canCreate && !open && <>
+      {uploads.length === 0
+        ? <p role="status">Upload a photo you own in the Media library first.</p>
+        : <ul className="rg-quick-reel-images" aria-label="Photo for the ad">
+          {uploads.map((image, index) => <li key={image.id}>
+            <label>
+              <input type="radio" name="rg-ad-reel-photo" checked={picked === image.id}
+                onChange={() => setPicked(image.id)} disabled={sending} />
+              {thumbs[image.id] && <img src={thumbs[image.id]} alt="" />}
+              Photo {index + 1}
+            </label>
+          </li>)}
+        </ul>}
+      <label className="rg-field">What should the ad say?
+        <input type="text" maxLength={AD_REEL_LINE_MAX} value={line} disabled={sending}
+          placeholder="New festive silk sarees, perfect for Diwali, visit our MG Road store"
+          onChange={event => setLine(event.target.value)} />
+      </label>
+      <fieldset className="rg-field rg-ad-reel-voice">
+        <legend>Voice</legend>
+        <label><input type="radio" name="rg-ad-reel-voice" checked={voice === 'female'} onChange={() => setVoice('female')} disabled={sending} /> Female</label>
+        <label><input type="radio" name="rg-ad-reel-voice" checked={voice === 'male'} onChange={() => setVoice('male')} disabled={sending} /> Male</label>
+      </fieldset>
+      {quote && <div className="rg-ad-reel-quote" aria-label="Ad reel price">
+        {quote.metered
+          ? <>
+            <p><strong>{quote.total} credits</strong> in total{quote.balance != null && <> (you have {quote.balance})</>}. Credits for steps that do not finish come back automatically.</p>
+            <ul>{quote.steps.map(s => <li key={s.operation}>{s.label}: {s.credits} credits</li>)}</ul>
+            {!quote.enough && <p role="alert">Not enough credits left for an ad reel this period.</p>}
+          </>
+          : <p className="rg-subtle">Included in your trial. Up to 5 ad reels per day.</p>}
+      </div>}
+      <div className="rg-guided-actions">
+        <Button type="button" onClick={start} disabled={!canStart}>Make my ad reel</Button>
+      </div>
+    </>}
+    {latest && <div role="status" className="rg-ad-reel-status">
+      <p>{adReelStatusText(latest)}</p>
+      {latest.status !== 'FAILED' && <ol className="rg-quick-reel-steps">
+        {AD_REEL_STEPS.slice(1).map((item, i) => {
+          const index = i + 1
+          const done = latest.status === 'SUCCEEDED' || index < at
+          return <li key={item.id} className={done ? 'is-done' : index === at ? 'is-current' : ''}>
+            <span aria-hidden="true">{done ? '✓' : index}</span>{item.label}
+          </li>
+        })}
+      </ol>}
+      {script && <details>
+        <summary>Script</summary>
+        {script.hook && <p><strong>{script.hook}</strong></p>}
+        <ol>{script.lines.map((l, i) => <li key={i}>{l.say}</li>)}</ol>
+        {script.cta && <p>{script.cta}</p>}
+      </details>}
+      {latest.status === 'SUCCEEDED' && <>
+        {video && <video className="rg-ad-reel-video" src={video} controls playsInline preload="metadata" />}
+        <div className="rg-guided-actions">
+          <Button type="button" onClick={() => download(latest)}>Download MP4</Button>
+        </div>
+        {Number.isInteger(latest.credits_charged) && latest.credits_charged > 0 &&
+          <p className="rg-subtle">Used {latest.credits_charged} credits.</p>}
+      </>}
+    </div>}
+    {rows.slice(1).some(row => row.status === 'SUCCEEDED') && <details>
+      <summary>Earlier ad reels</summary>
+      <ul>{rows.slice(1).filter(row => row.status === 'SUCCEEDED').map(row => <li key={row.id}>
+        {new Date(row.created_at).toLocaleString()} <Button type="button" variant="outline" onClick={() => download(row)}>Download</Button>
+      </li>)}</ul>
+    </details>}
+    {error && <p role="alert" className="rg-quick-reel-error">{error}</p>}
+  </Card>
+}

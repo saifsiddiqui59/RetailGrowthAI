@@ -1,0 +1,84 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { adReelError, adReelStatusText, cleanAdLine, createAdReelApi, quoteSummary, stepIndex } from '../../frontend/src/features/reel/ad-reel-api.mjs'
+
+const ORIGIN = 'https://jeearzffnjbvghwjjjrf.supabase.co'
+const SHOP = '9c000000-0000-4000-8000-000000000001'
+const ASSET = '9c200000-0000-4000-8000-000000000001'
+const REQ = '9c300000-0000-4000-8000-000000000001'
+const QUOTE = { metered: true, total: 39, balance: 100, steps: [
+  { step: 'SCRIPT', operation: 'prompt', label: 'Improve your prompt', credits: 2 },
+  { step: 'SCRIPT', operation: 'campaign_copy', label: 'Write the script and shot list', credits: 2 },
+  { step: 'VOICE', operation: 'voiceover', label: 'Voice the script', credits: 5 },
+  { step: 'RENDER', operation: 'feature4_cpu_render', label: 'Captions, music and video render', credits: 30 }] }
+
+function fake(responses) {
+  const calls = []
+  const fetchImpl = async (url, init) => {
+    calls.push({ url, init })
+    const r = responses.shift()
+    return { ok: r.status < 300, status: r.status, text: async () => JSON.stringify(r.body), json: async () => r.body }
+  }
+  return { calls, api: createAdReelApi({ origin: ORIGIN, publishableKey: 'sb_publishable_x', tokenProvider: async () => 'jwt', fetchImpl }) }
+}
+
+test('quote shows every step and whether the balance covers it', async () => {
+  const { calls, api } = fake([{ status: 200, body: QUOTE }, { status: 200, body: { ...QUOTE, balance: 10 } }])
+  const q = await api.quote(SHOP)
+  assert.equal(calls[0].url, ORIGIN + '/rest/v1/rpc/ad_reel_quote')
+  assert.equal(q.total, 39); assert.equal(q.steps.length, 4); assert.equal(q.enough, true)
+  assert.equal((await api.quote(SHOP)).enough, false)
+  assert.equal(quoteSummary({ ...QUOTE, steps: [{ label: 'x', credits: 'free' }] }), null)
+  assert.equal(quoteSummary({ metered: false, total: 39, steps: QUOTE.steps }).enough, true)
+})
+
+test('queues with the user JWT, a cleaned line and a voice choice', async () => {
+  const { calls, api } = fake([{ status: 200, body: REQ }])
+  assert.equal(await api.request(SHOP, ASSET, '  silk\n saree sale  ', 'male'), REQ)
+  assert.equal(calls[0].url, ORIGIN + '/rest/v1/rpc/ad_reel_request')
+  assert.equal(calls[0].init.headers.Authorization, 'Bearer jwt')
+  assert.deepEqual(JSON.parse(calls[0].init.body), { p_shop: SHOP, p_source_asset: ASSET, p_line: 'silk saree sale', p_voice: 'male' })
+  await assert.rejects(api.request(SHOP, ASSET, 'x'))
+  await assert.rejects(api.request(SHOP, ASSET, 'silk saree', 'robot'))
+  await assert.rejects(api.request('nope', ASSET, 'silk saree'))
+})
+
+test('list rejects malformed rows', async () => {
+  const ok = { id: REQ, status: 'SUCCEEDED', step: 'DONE', output_asset_id: ASSET }
+  const { api } = fake([{ status: 200, body: [ok] }, { status: 200, body: [{ ...ok, output_asset_id: null }] },
+    { status: 200, body: [{ ...ok, step: 'DANCE' }] }])
+  assert.equal((await api.list(SHOP))[0].id, REQ)
+  await assert.rejects(api.list(SHOP))
+  await assert.rejects(api.list(SHOP))
+})
+
+test('video link only from the gateway, only an MP4 under the shop renders path', async () => {
+  const good = { url: ORIGIN + '/storage/v1/object/sign/retailgrowth-media/' + SHOP + '/renders/' + REQ + '.mp4?token=t', mime_type: 'video/mp4' }
+  const { calls, api } = fake([{ status: 200, body: good }, { status: 200, body: good },
+    { status: 200, body: { ...good, url: ORIGIN + '/storage/v1/object/sign/retailgrowth-media/other/renders/x.mp4?token=t' } },
+    { status: 200, body: { ...good, mime_type: 'image/png' } }, { status: 403, body: { error: 'UNAUTHORIZED' } }])
+  assert.equal(new URL(await api.videoLink(SHOP, ASSET)).searchParams.get('download'), null)
+  assert.equal(new URL(await api.videoLink(SHOP, ASSET, true)).searchParams.get('download'), 'ad-reel.mp4')
+  assert.match(calls[0].url, /\/functions\/v1\/private-media\?shop_id=.+&asset_id=.+&mode=sign$/)
+  for (let i = 0; i < 3; i++) await assert.rejects(api.videoLink(SHOP, ASSET))
+})
+
+test('messages and steps', () => {
+  assert.equal(cleanAdLine('a\u0000b   c'), 'a b c')
+  assert.match(adReelError(new Error('CREDITS_EXHAUSTED')), /Not enough credits/)
+  assert.match(adReelError(new Error('an ad reel is already being made')), /already being made/)
+  assert.match(adReelError(new Error('daily ad reel limit reached')), /5 ad reels today/)
+  assert.match(adReelStatusText({ status: 'QUEUED', queue_position: 2 }), /2 in line/)
+  assert.match(adReelStatusText({ status: 'FAILED' }), /returned/)
+  assert.equal(stepIndex('VOICE'), 2)
+})
+
+test('card is behind its build switch, never holds worker secrets, and is mounted on Create a reel', () => {
+  const src = readFileSync(new URL('../../frontend/src/features/reel/AdReel.jsx', import.meta.url), 'utf8')
+  assert.match(src, /VITE_AD_REEL_ENABLED === 'true'/)
+  assert.match(src, /if \(!AD_REEL_ENABLED\) return null/)
+  assert.doesNotMatch(src, /service_role|SERVICE_KEY|FOUNDRY/)
+  const page = readFileSync(new URL('../../frontend/src/features/reel/QuickReel.jsx', import.meta.url), 'utf8')
+  assert.match(page, /<AdReel client=\{client\} shopId=\{shopId\} images=\{images\} thumbs=\{thumbs\} \/>/)
+})

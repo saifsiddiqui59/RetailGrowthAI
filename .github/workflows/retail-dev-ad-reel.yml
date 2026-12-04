@@ -1,0 +1,226 @@
+name: RetailGrowthAI DEV ad reels (Make my ad reel, CPU only)
+
+# Owner decision 2026-12-04: one-click "Make my ad reel". The website queues a
+# request through public.ad_reel_request (OWNER/EDITOR, own uploaded photo,
+# credits reserved up front, capped in the database). This workflow:
+#   1. poll  - cheap Supabase read of the queue;
+#   2. reel  - claims ONE request and makes the reel on this CPU runner:
+#              script (GPT-4.1 mini on the existing DEV Foundry deployment,
+#              key read from the Y1 app settings and masked), voice (OmniVoice,
+#              VoiceStudio's default engine, CPU; CC-BY-NC weights are for the
+#              pilot only), original generated music, captions and render.
+#              Each finished step is charged; a failure refunds the rest.
+#              The MP4 goes only to <shop>/renders/<request>.mp4, served by
+#              the private-media gateway to current shop members.
+# No GPU, no Azure compute is started. GitHub-hosted runners are free for
+# this public repository, so the only paid part is the script call.
+# Nothing about the retailer (photo, line, script) is printed or uploaded as
+# an artifact: these logs are public.
+#
+# On pull requests only the synthetic probe runs (no secrets, no tenant data):
+# it measures CPU voice and render time and keeps the synthetic sample reel.
+on:
+  schedule:
+    - cron: "2-59/5 * * * *"
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/retail-dev-ad-reel.yml'
+      - 'scripts/ops/ad_reel_make.py'
+      - 'scripts/ops/ad_reel_queue.py'
+      - 'scripts/ops/ad_reel_requirements.txt'
+      - 'tests/infra/test_ad_reel_make.py'
+
+permissions:
+  contents: read
+
+env:
+  RGAI_SUPABASE_URL: https://jeearzffnjbvghwjjjrf.supabase.co
+  OMNIVOICE_REPO: k2-fsa/OmniVoice
+
+jobs:
+  probe:
+    name: Synthetic ad reel probe (CPU voice + render timing)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install CPU voice + render dependencies (pinned)
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+          pip install -q --index-url https://download.pytorch.org/whl/cpu torch==2.8.0 torchaudio==2.8.0
+          pip install -q -r scripts/ops/ad_reel_requirements.txt
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: omnivoice-hf-v1
+      - name: Offline unit checks
+        run: python3 -m unittest discover -s tests/infra -p 'test_ad_reel_*.py'
+      - name: Real CPU voice + render on a synthetic photo and script
+        run: |
+          set -euo pipefail
+          /usr/bin/time -v python3 scripts/ops/ad_reel_make.py probe --real-voice --out-dir "$RUNNER_TEMP/probe" 2> "$RUNNER_TEMP/time.txt" | tee "$RUNNER_TEMP/probe.json"
+          grep -E "Maximum resident|Elapsed" "$RUNNER_TEMP/time.txt"
+          ffprobe -v error -show_entries stream=codec_name,width,height,r_frame_rate,duration -of compact "$RUNNER_TEMP/probe/reel.mp4"
+          echo "### Synthetic ad reel probe" >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/probe.json" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: synthetic-ad-reel-probe
+          path: ${{ runner.temp }}/probe/reel.mp4
+          retention-days: 7
+
+  poll:
+    name: Any ad reel waiting?
+    if: github.event_name != 'pull_request' && github.repository == 'saifsiddiqui59/RetailGrowthAI' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: dev
+    outputs:
+      pending: ${{ steps.q.outputs.pending }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            scripts/ops/f5_gpu_reel_queue.py
+            scripts/ops/ad_reel_queue.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - id: q
+        env:
+          RGAI_SUPABASE_SERVICE_KEY: ${{ secrets.RETAIL_SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          set -euo pipefail
+          n="$(python3 scripts/ops/ad_reel_queue.py pending)"
+          [[ "$n" =~ ^[0-9]+$ ]]
+          echo "Queued ad reels: $n" >> "$GITHUB_STEP_SUMMARY"
+          echo "pending=$n" >> "$GITHUB_OUTPUT"
+
+  reel:
+    name: Make one ad reel on CPU
+    needs: poll
+    if: needs.poll.outputs.pending != '0' && needs.poll.outputs.pending != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    environment: dev
+    concurrency:
+      group: retailgrowth-dev-ad-reel
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      RGAI_SUPABASE_SERVICE_KEY: ${{ secrets.RETAIL_SUPABASE_SERVICE_ROLE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Claim one request
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/adreel" && chmod 700 "$RUNNER_TEMP/adreel"
+          echo "W=$RUNNER_TEMP/adreel" >> "$GITHUB_ENV"
+          pip install -q pillow==11.3.0
+          python3 scripts/ops/ad_reel_queue.py claim --out "$RUNNER_TEMP/adreel/claim.json" | tee "$RUNNER_TEMP/claim-summary.json"
+          if python3 -c "import json,sys; sys.exit(0 if json.load(open(sys.argv[1]))['claimed'] else 1)" "$RUNNER_TEMP/claim-summary.json"; then
+            echo "CLAIMED=1" >> "$GITHUB_ENV"
+            echo "STARTED=$(date +%s)" >> "$GITHUB_ENV"
+            python3 scripts/ops/ad_reel_queue.py source --claim "$RUNNER_TEMP/adreel/claim.json" --out "$RUNNER_TEMP/adreel/photo.png"
+          else
+            echo "Nothing claimed: $(cat "$RUNNER_TEMP/claim-summary.json")" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Authenticate existing Azure DEV OIDC credentials (to read the Foundry setting)
+        if: env.CLAIMED == '1'
+        uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Step 1 - enhance the prompt, write the script and shot list
+        if: env.CLAIMED == '1'
+        env:
+          SUB: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+        run: |
+          set -euo pipefail
+          echo "FAIL_CODE=SCRIPT_FAILED" >> "$GITHUB_ENV"
+          test "$(az account show --query id -o tsv)" = "$SUB"
+          app=rgai-dev-y1-p0249-d4e5ddbd
+          az functionapp config appsettings list -n "$app" -g rg-retailgrowth-dev -o json > "$RUNNER_TEMP/s.json"
+          get() { python3 -c "import json,sys; print(next((x['value'] for x in json.load(open(sys.argv[1])) if x['name']==sys.argv[2]), ''))" "$RUNNER_TEMP/s.json" "$1"; }
+          key="$(get RETAIL_FOUNDRY_API_KEY)"; echo "::add-mask::$key"
+          endpoint="$(get RETAIL_FOUNDRY_ENDPOINT)"; deployment="$(get RETAIL_FOUNDRY_DEPLOYMENT)"
+          rm -f "$RUNNER_TEMP/s.json"
+          az logout >/dev/null 2>&1 || true
+          # Owner rule: report INR at today's USD rate, never below 95.
+          rate="$(curl -fsS --max-time 10 'https://api.frankfurter.app/latest?from=USD&to=INR' | python3 -c "import json,sys; print(json.load(sys.stdin)['rates']['INR'])" 2>/dev/null || echo 95)"
+          echo "USD_INR=$rate" >> "$GITHUB_ENV"
+          RGAI_FOUNDRY_ENDPOINT="$endpoint" RGAI_FOUNDRY_DEPLOYMENT="$deployment" RGAI_FOUNDRY_API_KEY="$key" \
+            python3 scripts/ops/ad_reel_make.py script --photo "$W/photo.png" --claim "$W/claim.json" --out "$W/script.json" | tee "$RUNNER_TEMP/llm.json"
+          echo "LLM_USD=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['usd'])" "$RUNNER_TEMP/llm.json")" >> "$GITHUB_ENV"
+          python3 scripts/ops/ad_reel_queue.py progress --claim "$W/claim.json" --step VOICE --charge prompt --charge campaign_copy --script "$W/script.json"
+
+      - name: Install CPU voice + render dependencies (pinned)
+        if: env.CLAIMED == '1'
+        run: |
+          set -euo pipefail
+          echo "FAIL_CODE=VOICE_FAILED" >> "$GITHUB_ENV"
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+          pip install -q --index-url https://download.pytorch.org/whl/cpu torch==2.8.0 torchaudio==2.8.0
+          pip install -q -r scripts/ops/ad_reel_requirements.txt
+      - uses: actions/cache@v4
+        if: env.CLAIMED == '1'
+        with:
+          path: ~/.cache/huggingface
+          key: omnivoice-hf-v1
+
+      - name: Step 2 - voice the script (OmniVoice, VoiceStudio default engine, CPU)
+        if: env.CLAIMED == '1'
+        run: |
+          set -euo pipefail
+          python3 scripts/ops/ad_reel_make.py voice --script "$W/script.json" --claim "$W/claim.json" --out-dir "$W/voice"
+          python3 scripts/ops/ad_reel_queue.py progress --claim "$W/claim.json" --step MUSIC --charge voiceover
+
+      - name: Step 3 - music, captions and render
+        if: env.CLAIMED == '1'
+        run: |
+          set -euo pipefail
+          echo "FAIL_CODE=RENDER_FAILED" >> "$GITHUB_ENV"
+          python3 scripts/ops/ad_reel_make.py music --script "$W/script.json" --voice-dir "$W/voice" --out-dir "$W/voice"
+          python3 scripts/ops/ad_reel_queue.py progress --claim "$W/claim.json" --step RENDER
+          python3 scripts/ops/ad_reel_make.py render --photo "$W/photo.png" --script "$W/script.json" --voice-dir "$W/voice" --claim "$W/claim.json" --out "$W/reel.mp4"
+          ffprobe -v error -show_entries stream=codec_name,width,height,r_frame_rate,duration -of compact "$W/reel.mp4"
+          python3 scripts/ops/ad_reel_queue.py upload --claim "$W/claim.json" --mp4 "$W/reel.mp4"
+          echo "UPLOADED=1" >> "$GITHUB_ENV"
+
+      - name: Finish (charge or refund) and report cost in INR
+        if: always() && env.CLAIMED == '1'
+        run: |
+          set -euo pipefail
+          cost="$(python3 -c "import sys; print(round(float(sys.argv[1] or 0)*max(float(sys.argv[2] or 95),95),2))" "${LLM_USD:-0}" "${USD_INR:-95}")"
+          mins=$(( ( $(date +%s) - ${STARTED:-$(date +%s)} ) / 60 ))
+          {
+            echo "### Ad reel"
+            echo "- cost to us: INR $cost (script call; CPU runner free for this public repo; USD/INR ${USD_INR:-95}, floor 95)"
+            echo "- runner minutes: $mins"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "${UPLOADED:-0}" = 1 ]; then
+            python3 scripts/ops/ad_reel_queue.py finish --claim "$W/claim.json" --ok --inr "$cost" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            python3 scripts/ops/ad_reel_queue.py finish --claim "$W/claim.json" --error "${FAIL_CODE:-SCRIPT_FAILED}" --inr "$cost" | tee -a "$GITHUB_STEP_SUMMARY"
+            rm -rf "$W"
+            exit 1
+          fi
+          rm -rf "$W"

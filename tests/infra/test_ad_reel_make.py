@@ -1,0 +1,117 @@
+"""Offline checks for the one-click ad reel maker and its queue client (no network, no model)."""
+from pathlib import Path
+import importlib.util
+import json
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts/ops"))
+import ad_reel_make as mk  # noqa: E402
+import ad_reel_queue as q  # noqa: E402
+
+HAS_NUMPY = importlib.util.find_spec("numpy") is not None
+SHOP, REQ, LEASE = ("9c000000-0000-4000-8000-000000000001", "9c300000-0000-4000-8000-000000000001",
+                    "9c400000-0000-4000-8000-000000000001")
+
+
+def claim(**kw):
+    c = {"claimed": True, "shop_id": SHOP, "request_id": REQ, "lease_token": LEASE,
+         "line": "Festive silk saree sale", "voice": "female", "shop_name": "Shop",
+         "source_object_path": SHOP + "/uploads/9c200000-0000-4000-8000-000000000001.png",
+         "output_object_path": SHOP + "/renders/" + REQ + ".mp4"}
+    c.update(kw)
+    return c
+
+
+class ScriptTests(unittest.TestCase):
+    def test_validate_cleans_and_bounds(self):
+        s = mk.validate_script({**mk.PROBE_SCRIPT, "hook": "<b>Hi</b>\n" + "x" * 80,
+                                "music_mood": "loud", "lines": [{"say": "Hello there friend", "caption": "", "shot": "spin"}] * 4})
+        self.assertNotIn("<", s["hook"])
+        self.assertLessEqual(len(s["hook"]), 36)
+        self.assertEqual(s["music_mood"], "upbeat")
+        self.assertTrue(all(x["shot"] in mk.SHOTS and x["caption"] for x in s["lines"]))
+
+    def test_validate_rejects_bad_shapes(self):
+        for bad in ({}, {"lines": []}, {"lines": [{"say": "a"}] * 3}, {"lines": [{"say": "word " * 30}] * 8}):
+            with self.assertRaises(mk.MakeError):
+                mk.validate_script(bad)
+
+    def test_script_call_sends_photo_and_line_only_and_prices_tokens(self):
+        from PIL import Image
+        seen = {}
+
+        def transport(url, headers, body):
+            seen.update(url=url, headers=headers, body=json.loads(body))
+            return {"choices": [{"message": {"content": json.dumps(mk.PROBE_SCRIPT)}}],
+                    "usage": {"prompt_tokens": 1000, "completion_tokens": 500}}
+        with tempfile.TemporaryDirectory() as d:
+            Image.new("RGB", (800, 1200), (120, 0, 0)).save(d + "/p.png")
+            usage = mk.write_script(d + "/p.png", "Festive sale\x00", d + "/s.json",
+                                    endpoint="https://rgai.openai.azure.com", deployment="gpt-4.1-mini",
+                                    api_key="k" * 20, transport=transport)
+            script = json.loads(Path(d + "/s.json").read_text())
+        self.assertEqual(seen["url"], "https://rgai.openai.azure.com/openai/v1/chat/completions")
+        self.assertEqual(seen["headers"]["api-key"], "k" * 20)
+        user = seen["body"]["messages"][1]["content"]
+        self.assertEqual(json.loads(user[0]["text"]), {"retailer_line": "Festive sale"})
+        self.assertTrue(user[1]["image_url"]["url"].startswith("data:image/jpeg;base64,"))
+        self.assertIn("Never invent prices", seen["body"]["messages"][0]["content"])
+        self.assertAlmostEqual(usage["usd"], 0.0012)
+        self.assertEqual(len(script["lines"]), 5)
+
+    def test_untrusted_endpoint_refused(self):
+        for ep in ("http://x.openai.azure.com", "https://evil.example.com", "https://a.openai.azure.com/x"):
+            with self.assertRaises(mk.MakeError):
+                mk.write_script("p", "l", "o", endpoint=ep, deployment="d", api_key="k" * 20)
+
+    def test_inr_uses_95_floor(self):
+        self.assertEqual(mk.inr(0.01, 84), 0.95)
+        self.assertEqual(mk.inr(0.01, 100), 1.0)
+
+
+class TimelineTests(unittest.TestCase):
+    def test_reel_is_about_thirty_seconds_and_ordered(self):
+        meta = {"rate": 24000, "lines": [{"seconds": 4.5}] * 5 + [{"seconds": 1.6}]}
+        plan = mk.timeline(mk.PROBE_SCRIPT, meta)
+        segs = plan["segments"]
+        self.assertTrue(all(a["end"] <= b["start"] for a, b in zip(segs, segs[1:])))
+        self.assertTrue(28 <= plan["total"] <= 35)
+
+    def test_too_long_voice_fails(self):
+        with self.assertRaises(mk.MakeError):
+            mk.timeline(mk.PROBE_SCRIPT, {"rate": 24000, "lines": [{"seconds": 9}] * 6})
+
+    @unittest.skipUnless(HAS_NUMPY, "numpy not installed")
+    def test_music_is_generated_locally(self):
+        with tempfile.TemporaryDirectory() as d:
+            mk.make_music("festive", 6, d + "/m.wav")
+            data, rate = mk.read_wav(d + "/m.wav")
+        self.assertEqual(rate, mk.SR)
+        self.assertGreater(float(abs(data).max()), 0.3)
+
+
+class QueueClaimTests(unittest.TestCase):
+    def test_claim_validation_pins_paths(self):
+        q.validate_claim(claim())
+        for bad in (claim(output_object_path=SHOP + "/renders/" + LEASE + ".mp4"),
+                    claim(source_object_path="9c000000-0000-4000-8000-000000000002/uploads/x.png"),
+                    claim(voice="robot"), claim(line="x"), claim(lease_token="nope")):
+            with self.assertRaises(q.QueueError):
+                q.validate_claim(bad)
+
+    def test_workflow_never_prints_or_uploads_tenant_data(self):
+        text = (ROOT / ".github/workflows/retail-dev-ad-reel.yml").read_text()
+        reel = text.split("  reel:\n", 1)[1]
+        self.assertNotIn("upload-artifact", reel)
+        self.assertIn("::add-mask::$key", reel)
+        self.assertIn("if: always() && env.CLAIMED == '1'", reel)
+        self.assertNotIn("gpu", reel.lower().replace("no gpu", ""))
+        probe = text.split("  probe:\n", 1)[1].split("  poll:\n", 1)[0]
+        self.assertNotIn("secrets.", probe)
+
+
+if __name__ == "__main__":
+    unittest.main()

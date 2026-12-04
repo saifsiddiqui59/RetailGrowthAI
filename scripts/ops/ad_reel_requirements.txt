@@ -1,0 +1,6 @@
+# CPU-only ad reel maker (retail-dev-ad-reel.yml). torch/torchaudio 2.8.0 CPU
+# wheels are installed first from the PyTorch CPU index.
+omnivoice==0.2.1
+pillow==11.3.0
+numpy>=1.26,<2.3
+soundfile==0.13.1
