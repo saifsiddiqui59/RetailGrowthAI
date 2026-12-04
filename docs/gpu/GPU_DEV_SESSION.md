@@ -10,7 +10,7 @@ Workflow `retail-dev-gpu-session-once.yml` (manual dispatch on `main`, confirm
 
 1. Reads the official Azure retail price for serverless T4 (GPU + 8 vCPU + 56 GiB)
    and refuses if 900 s would cost more than $2.50 per execution.
-2. `gpu_run_guard.py run --limit-minutes 45 -- gpu_dev_session_run.py ...`
+2. `gpu_run_guard.py run --limit-minutes 60 -- gpu_dev_session_run.py ...`
    (teardown always runs after the session).
 3. `gpu_dev_session_run.py` checks the cost budget, adds the serverless
    `Consumption-GPU-NC8as-T4` profile (`gpu-t4`, no idle cost) to

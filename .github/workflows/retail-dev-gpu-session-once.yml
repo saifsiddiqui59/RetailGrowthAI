@@ -36,7 +36,7 @@ jobs:
     name: One guarded GPU session (F3 then F5)
     if: github.repository == 'saifsiddiqui59/RetailGrowthAI' && github.ref == 'refs/heads/main' && inputs.confirm == 'YES-RGAI-DEV-ONE-GPU-SESSION'
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 80
     environment: dev
     permissions:
       contents: read
@@ -100,7 +100,7 @@ jobs:
           session="$(python3 -c 'import uuid; print(uuid.uuid4())')"
           echo "SESSION_ID=$session" >> "$GITHUB_ENV"
           set +e
-          python3 scripts/ops/gpu_run_guard.py run --subscription "$SUB" --limit-minutes 45 -- \
+          python3 scripts/ops/gpu_run_guard.py run --subscription "$SUB" --limit-minutes 60 -- \
             python3 scripts/ops/gpu_dev_session_run.py --subscription "$SUB" --image "$IMAGE" \
               --session "$session" --shop "$SHOP_A" --rate-usd-per-second "$GPU_RATE" \
               --out "$RUNNER_TEMP/out"
