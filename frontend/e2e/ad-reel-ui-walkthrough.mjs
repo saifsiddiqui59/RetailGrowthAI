@@ -117,10 +117,12 @@ async function main() {
 
   stage = 'press-button'
   await card.getByRole('button', { name: 'Make my ad reel' }).click()
-  await expect(card.getByRole('status').filter({ hasText: /Waiting to start|Making your ad reel|ready/ }).first())
+  await expect(card.getByRole('status').filter({ hasText: /Waiting to start|Making your ad reel/ }).first())
     .toBeVisible({ timeout: 60000 })
   if (requestedAsset !== asset) throw new Error('picked-photo-mismatch')
   step('press_make_my_ad_reel', 'clicked Make my ad reel')
+  // The previous reel's Download button must be gone before waiting for the new one.
+  await expect(card.getByRole('button', { name: 'Download MP4' })).toHaveCount(0, { timeout: 60000 })
 
   stage = 'wait'
   const started = Date.now()
