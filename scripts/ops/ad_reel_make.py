@@ -61,7 +61,7 @@ def inr(usd, rate=None):
 SYSTEM = (
     "You are a creative director for short vertical video ads for Indian small clothing shops. "
     "You get ONE product photo and the retailer's one-line request. Return ONLY a JSON object with: "
-    "enhanced_prompt (string, <= 500 chars: the retailer's request rewritten as a clear creative brief), "
+    "enhanced_prompt (string, <= 240 chars: the retailer's request rewritten as a clear creative brief), "
     "product (string, <= 80 chars: what the garment in the photo is, e.g. 'maroon silk saree with gold zari border'), "
     "hook (string, <= 32 chars: on-screen opening title), "
     "lines (array of 5 to 6 objects, each {say, caption, shot}: say = one spoken sentence of 8 to 14 words "
@@ -121,7 +121,44 @@ def validate_script(raw):
     return script
 
 
-def write_script(photo, line, out, *, endpoint, deployment, api_key, transport=None):
+class RateLimited(Exception):
+    """HTTP 429/503 from the model endpoint; retry_after in seconds (0 = unknown)."""
+
+    def __init__(self, code, retry_after=0.0):
+        super().__init__(code)
+        self.code = code
+        self.retry_after = retry_after
+
+
+# The DEV GPT-4.1 mini deployment is Standard capacity 1 (about 1,000 tokens a
+# minute). Azure counts prompt tokens + max_tokens against that budget before
+# answering, so the request must stay well under 1,000: ~450 prompt tokens
+# (system rules, line, low-detail photo = 85) + 480 output tokens (a 60-75
+# word script as JSON needs ~320).
+LLM_MAX_TOKENS = 480
+LLM_TRIES = 4
+LLM_WAIT_CAP = 65.0
+
+
+def _urllib_transport(url, headers, body):
+    from urllib.request import Request, urlopen
+    from urllib.error import HTTPError, URLError
+    try:
+        with urlopen(Request(url, body, headers=headers, method="POST"), timeout=90) as r:
+            return json.loads(r.read(300_000))
+    except HTTPError as exc:
+        if exc.code in (429, 503):
+            try:
+                wait = float(exc.headers.get("retry-after") or 0)
+            except (TypeError, ValueError):
+                wait = 0.0
+            raise RateLimited(exc.code, wait) from None
+        raise MakeError("LLM_HTTP_" + str(exc.code)) from None
+    except (URLError, TimeoutError, ValueError):
+        raise MakeError("LLM_UNAVAILABLE") from None
+
+
+def write_script(photo, line, out, *, endpoint, deployment, api_key, transport=None, sleep=time.sleep):
     if not re.fullmatch(r"https://[a-z0-9-]+\.(openai\.azure\.com|services\.ai\.azure\.com|cognitiveservices\.azure\.com)/?", endpoint or ""):
         raise MakeError("LLM_NOT_CONFIGURED")
     if not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}", deployment or "") or len(api_key or "") < 8:
@@ -137,22 +174,24 @@ def write_script(photo, line, out, *, endpoint, deployment, api_key, transport=N
         ],
         "response_format": {"type": "json_object"},
         "temperature": 0.8,
-        "max_tokens": 900,
+        "max_tokens": LLM_MAX_TOKENS,
     }).encode()
     url = endpoint.rstrip("/") + "/openai/v1/chat/completions"
     headers = {"api-key": api_key, "Content-Type": "application/json"}
-    if transport is None:
-        from urllib.request import Request, urlopen
-        from urllib.error import HTTPError, URLError
+    transport = transport or _urllib_transport
+    for attempt in range(LLM_TRIES):
         try:
-            with urlopen(Request(url, body, headers=headers, method="POST"), timeout=90) as r:
-                data = json.loads(r.read(300_000))
-        except HTTPError as exc:
-            raise MakeError("LLM_HTTP_" + str(exc.code)) from None
-        except (URLError, TimeoutError, ValueError):
-            raise MakeError("LLM_UNAVAILABLE") from None
-    else:
-        data = transport(url, headers, body)
+            data = transport(url, headers, body)
+            break
+        except RateLimited as exc:
+            if attempt == LLM_TRIES - 1:
+                raise MakeError("LLM_HTTP_" + str(exc.code)) from None
+            # Honour Retry-After; otherwise back off 20 s, 40 s, 60 s (the
+            # token budget refills over a minute).
+            wait = exc.retry_after if exc.retry_after > 0 else 20.0 * (attempt + 1)
+            print(f"model busy (HTTP {exc.code}); retry {attempt + 2}/{LLM_TRIES} in {min(wait, LLM_WAIT_CAP):.0f} s",
+                  file=sys.stderr)
+            sleep(min(wait, LLM_WAIT_CAP))
     try:
         content = data["choices"][0]["message"]["content"]
         usage = data.get("usage") or {}
