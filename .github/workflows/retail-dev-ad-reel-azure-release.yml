@@ -195,7 +195,7 @@ jobs:
           az containerapp job show -g "$RG" -n "$JOB" --query "{state:properties.provisioningState,trigger:properties.configuration.triggerType}" -o json
           az containerapp job execution list -g "$RG" -n "$JOB" \
             --query "[0:10].{name:name,status:properties.status,start:properties.startTime,end:properties.endTime}" -o table || true
-          timeout 60s az containerapp job logs show -g "$RG" -n "$JOB" --type system --tail 60 --format text 2>&1 \
+          timeout 90s az containerapp job logs show -g "$RG" -n "$JOB" --container ad-reel-worker --type system --tail 100 --format text 2>&1 \
             | grep -viE 'password|postgres(ql)?://|sb_secret|token|sig=|key' | cut -c1-300 || true
       - name: Sign out from Azure
         if: always()
