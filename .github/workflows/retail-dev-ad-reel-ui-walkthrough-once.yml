@@ -48,4 +48,7 @@ jobs:
           RGAI_DEV_SERVICE_KEY: ${{ secrets.RETAIL_SUPABASE_SERVICE_ROLE_KEY }}
           RGAI_DEV_PUBLISHABLE_KEY: sb_publishable_tEqNinZfiLzrAyF4E1pAeQ_vZRvJYjq
           RGAI_REUSABLE_FIXTURES_CONFIRM: OWNER-AUTHORIZED-REUSABLE-DEV-F4-FIXTURES
-        run: python3 -u tests/e2e/ad_reel_ui_walkthrough_once.py | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 -u tests/e2e/ad_reel_ui_walkthrough_once.py | tee -a "$GITHUB_STEP_SUMMARY"
