@@ -1,0 +1,85 @@
+name: RetailGrowthAI DEV raise GPT-4.1 mini rate limit (owner approved, pay-per-token)
+# One-shot, manual. Raises ONLY the rate limit (tokens per minute) of the
+# existing DEV GPT-4.1 mini deployment that Y1 points at. Standard deployments
+# are billed per token used, so a higher limit has no idle cost; it only stops
+# HTTP 429 on requests bigger than ~1,000 tokens (ad reel script with a photo).
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type YES-RGAI-DEV-FOUNDRY-CAPACITY
+        required: true
+      capacity:
+        description: New capacity in thousands of tokens per minute (2-20)
+        required: true
+        default: '10'
+permissions:
+  contents: read
+concurrency:
+  group: retailgrowthai-dev-foundry-provision
+  cancel-in-progress: false
+jobs:
+  raise:
+    if: github.ref == 'refs/heads/main' && github.repository == 'saifsiddiqui59/RetailGrowthAI' && inputs.confirm == 'YES-RGAI-DEV-FOUNDRY-CAPACITY'
+    environment: dev
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      RG: rg-retailgrowth-dev
+      Y1_APP: rgai-dev-y1-p0249-d4e5ddbd
+      CAPACITY: ${{ inputs.capacity }}
+    steps:
+      - name: Validate input
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$CAPACITY" =~ ^[0-9]+$ ]] && [ "$CAPACITY" -ge 2 ] && [ "$CAPACITY" -le 20 ] || { echo "capacity must be 2-20"; exit 2; }
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Find the deployment Y1 uses (names only, no key)
+        shell: bash
+        run: |
+          set -euo pipefail
+          get() { az functionapp config appsettings list -g "$RG" -n "$Y1_APP" --query "[?name=='$1'].value | [0]" -o tsv; }
+          endpoint="$(get RETAIL_FOUNDRY_ENDPOINT)"; deployment="$(get RETAIL_FOUNDRY_DEPLOYMENT)"
+          host="${endpoint#https://}"; host="${host%%/*}"; account="${host%%.*}"
+          [[ "$account" =~ ^rgai-[a-z0-9-]+$ ]] || { echo "unexpected Foundry account name"; exit 3; }
+          [[ "$deployment" =~ ^[A-Za-z0-9_.-]{1,64}$ ]] || { echo "unexpected deployment name"; exit 3; }
+          az cognitiveservices account show -g "$RG" -n "$account" --query name -o tsv >/dev/null
+          echo "ACCOUNT=$account" >> "$GITHUB_ENV"; echo "DEPLOYMENT=$deployment" >> "$GITHUB_ENV"
+          echo "Foundry account=$account deployment=$deployment (in $RG)"
+      - name: Show current limit, raise it, read it back
+        shell: bash
+        run: |
+          set -euo pipefail
+          show() { az cognitiveservices account deployment show -g "$RG" -n "$ACCOUNT" --deployment-name "$DEPLOYMENT" -o json; }
+          show > "$RUNNER_TEMP/before.json"
+          python3 - "$RUNNER_TEMP/before.json" > "$RUNNER_TEMP/model.env" <<'PY'
+          import json,sys
+          d=json.load(open(sys.argv[1])); m=d['properties']['model']; s=d['sku']
+          assert m['name']=='gpt-4.1-mini' and s['name']=='Standard', 'not a pay-per-token GPT-4.1 mini deployment'
+          print(f"BEFORE_CAPACITY={s.get('capacity')}"); print(f"MODEL_VERSION={m['version']}")
+          PY
+          cat "$RUNNER_TEMP/model.env"; source "$RUNNER_TEMP/model.env"
+          if [ "$BEFORE_CAPACITY" != "$CAPACITY" ]; then
+            az cognitiveservices account deployment create -g "$RG" -n "$ACCOUNT" \
+              --deployment-name "$DEPLOYMENT" --model-name gpt-4.1-mini \
+              --model-version "$MODEL_VERSION" --model-format OpenAI \
+              --sku-name Standard --sku-capacity "$CAPACITY" -o none
+          fi
+          show > "$RUNNER_TEMP/after.json"
+          python3 - "$RUNNER_TEMP/after.json" "$CAPACITY" <<'PY'
+          import json,sys
+          d=json.load(open(sys.argv[1])); s=d['sku']
+          assert s['name']=='Standard' and s.get('capacity')==int(sys.argv[2]), s
+          print(f"PASS GPT-4.1 mini Standard (pay-per-token) capacity {s['capacity']} = {s['capacity']}K tokens/min")
+          PY
+      - name: Sign out from Azure
+        if: always()
+        run: az logout >/dev/null 2>&1 || true

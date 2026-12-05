@@ -149,6 +149,12 @@ def _urllib_transport(url, headers, body):
     except HTTPError as exc:
         if exc.code in (429, 503):
             try:
+                # Azure's error text says which limit was hit; it holds no key or tenant data.
+                err = json.loads(exc.read(4000) or b"{}").get("error") or {}
+                print("model says: " + clean(f"{err.get('code', '')}: {err.get('message', '')}", 240), file=sys.stderr)
+            except (ValueError, AttributeError, OSError):
+                pass
+            try:
                 wait = float(exc.headers.get("retry-after") or 0)
             except (TypeError, ValueError):
                 wait = 0.0
