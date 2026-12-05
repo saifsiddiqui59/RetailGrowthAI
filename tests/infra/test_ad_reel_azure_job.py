@@ -55,6 +55,16 @@ class AdReelAzureJobTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.make(RGAI_FOUNDRY_ENDPOINT="https://evil.example.com")
 
+    def test_keda_connection_survives_unescaped_password(self):
+        conn = job.keda_connection("postgresql://postgres.ref:pa:s@w'd@aws-0-x.pooler.supabase.com:6543/postgres")
+        self.assertIn("host='aws-0-x.pooler.supabase.com'", conn)
+        self.assertIn("password='pa:s@w\\'d'", conn)
+        self.assertIn("sslmode=require", conn)
+        with self.assertRaises(ValueError):
+            job.keda_connection("postgresql://u:p@evil.example.com:5432/postgres")
+        secret = next(s for s in self.make()["properties"]["configuration"]["secrets"] if s["name"] == "reel-queue-db")
+        self.assertTrue(secret["value"].startswith("host="))
+
     def test_verify_flags_drift(self):
         b = self.make()
         b["name"] = job.JOB

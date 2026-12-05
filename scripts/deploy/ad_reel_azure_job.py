@@ -69,6 +69,30 @@ def environment_identity(cae):
     return rid, cae.get("location")
 
 
+def keda_connection(url):
+    """libpq key=value string for the KEDA postgresql scaler.
+
+    The stored DB URL may hold an un-escaped password (':' or '@' inside it),
+    which URL parsers split wrongly. Take the host part after the LAST '@'
+    and the user before the FIRST ':' so any password survives, then quote
+    every value for libpq. Never printed.
+    """
+    from urllib.parse import unquote
+    m = re.fullmatch(r"postgres(?:ql)?://([^:@/]+):(.*)@([A-Za-z0-9.-]+)(?::([0-9]{2,5}))?/([A-Za-z0-9_]+)(?:\?.*)?",
+                     url or "", re.S)
+    require(m is not None, "DB_URL_FORM")
+    user, password, host, port, db = m.groups()
+    if re.search(r"%[0-9A-Fa-f]{2}", password):
+        password = unquote(password)
+    user = unquote(user)
+    require(host.endswith(".supabase.com") or host.endswith(".supabase.co"), "DB_HOST")
+
+    def q(v):
+        return "'" + v.replace("\\", "\\\\").replace("'", "\\'") + "'"
+    return " ".join([f"host={q(host)}", f"port={q(port or '5432')}", f"user={q(user)}",
+                     f"password={q(password)}", f"dbname={q(db)}", "sslmode=require"])
+
+
 def body(cae, image, run, sha, env):
     require(IMAGE.fullmatch(image) is not None, "IMAGE_NOT_PINNED")
     require(re.fullmatch(r"[1-9][0-9]{0,19}", run or "") is not None, "RUN_ID")
@@ -80,6 +104,9 @@ def body(cae, image, run, sha, env):
     require(re.match(r"postgres(ql)?://", env.get("RETAIL_SUPABASE_DB_URL", "")) is not None, "DB_URL_FORM")
     env_id, location = environment_identity(cae)
     secrets = [{"name": n, "value": _secret(env, v)} for n, v in SECRET_ENV.items()]
+    for s_ in secrets:
+        if s_["name"] == "reel-queue-db":
+            s_["value"] = keda_connection(s_["value"])
     container_env = [
         {"name": "RGAI_SUPABASE_URL", "value": SUPABASE},
         {"name": "RGAI_SUPABASE_SERVICE_KEY", "secretRef": "supabase-service"},
