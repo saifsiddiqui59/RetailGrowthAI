@@ -17,6 +17,21 @@ export const AD_REEL_STEPS = Object.freeze([
 export const AD_REEL_LINE_MIN = 3
 export const AD_REEL_LINE_MAX = 300
 
+const AD_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+const AD_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp'])
+// Any licence the upload form offers. The ad reel is made only for this shop
+// from its own upload; the server re-checks shop and source.
+const AD_LICENSES = new Set(['owned', 'cc0', 'royalty_free', 'commercial'])
+
+// Photos the ad reel can start from: this shop's own uploads (not generated
+// posters) in PNG/JPEG/WebP, newest first as listed.
+export function eligibleAdReelImages(assets, shopId) {
+  if (!Array.isArray(assets) || typeof shopId !== 'string' || !AD_UUID.test(shopId)) return []
+  return assets.filter(item => item && item.shop_id === shopId && typeof item.id === 'string' &&
+    AD_UUID.test(item.id) && item.source === 'UPLOAD' && AD_IMAGE_TYPES.has(item.mime_type) &&
+    AD_LICENSES.has(item.license_name))
+}
+
 export function cleanAdLine(text) {
   return String(text || '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim()
 }

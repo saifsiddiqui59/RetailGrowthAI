@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { adReelError, adReelStatusText, cleanAdLine, createAdReelApi, quoteSummary, stepIndex } from '../../frontend/src/features/reel/ad-reel-api.mjs'
+import { adReelError, adReelStatusText, cleanAdLine, createAdReelApi, eligibleAdReelImages, quoteSummary, stepIndex } from '../../frontend/src/features/reel/ad-reel-api.mjs'
 
 const ORIGIN = 'https://jeearzffnjbvghwjjjrf.supabase.co'
 const SHOP = '9c000000-0000-4000-8000-000000000001'
@@ -80,5 +80,20 @@ test('card is behind its build switch, never holds worker secrets, and is mounte
   assert.match(src, /if \(!AD_REEL_ENABLED\) return null/)
   assert.doesNotMatch(src, /service_role|SERVICE_KEY|FOUNDRY/)
   const page = readFileSync(new URL('../../frontend/src/features/reel/QuickReel.jsx', import.meta.url), 'utf8')
-  assert.match(page, /<AdReel client=\{client\} shopId=\{shopId\} images=\{images\} thumbs=\{thumbs\} \/>/)
+  assert.match(page, /<AdReel client=\{client\} shopId=\{shopId\} images=\{adImages\} thumbs=\{thumbs\} \/>/)
+})
+
+test('ad reel offers every licensed upload of this shop, not posters or other shops', () => {
+  const mk = (id, extra) => ({ id, shop_id: SHOP, source: 'UPLOAD', mime_type: 'image/jpeg', license_name: 'owned', ...extra })
+  const a = '9c200000-0000-4000-8000-00000000000a'
+  const list = [
+    mk(ASSET), mk(a, { license_name: 'cc0' }),
+    mk('9c200000-0000-4000-8000-00000000000b', { source: 'GENERATED' }),
+    mk('9c200000-0000-4000-8000-00000000000c', { shop_id: '9c000000-0000-4000-8000-000000000002' }),
+    mk('9c200000-0000-4000-8000-00000000000d', { mime_type: 'video/mp4' }),
+    mk('9c200000-0000-4000-8000-00000000000e', { license_name: 'unknown' }),
+  ]
+  assert.deepEqual(eligibleAdReelImages(list, SHOP).map(x => x.id), [ASSET, a])
+  assert.deepEqual(eligibleAdReelImages(list, 'nope'), [])
+  assert.deepEqual(eligibleAdReelImages(null, SHOP), [])
 })
