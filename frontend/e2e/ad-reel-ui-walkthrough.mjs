@@ -27,7 +27,7 @@ const step = (name, how = 'clicked') => console.log(`AD_REEL_UI_STEP ${name}=${h
 
 async function main() {
   if (env.RGAI_AD_REEL_UI_CONFIRM !== 'YES-RGAI-DEV-AD-REEL-UI' || !UUID.test(SHOP) ||
-      !EMAIL.endsWith('@example.invalid') || PASSWORD.length < 24 || !LICENSE_URL.startsWith('https://') ||
+      !/@(retailgrowth\.test|example\.invalid)$/.test(EMAIL) || PASSWORD.length < 24 || !LICENSE_URL.startsWith('https://') ||
       LINE.length < 10 || !OUT.endsWith('.mp4')) throw new Error('guard')
   const photo = readFileSync(PHOTO)
   if (photo[0] !== 0xff || photo[1] !== 0xd8) throw new Error('photo')

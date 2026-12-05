@@ -656,7 +656,9 @@ def quality_check(mp4, script, plan, ffmpeg="ffmpeg", ffprobe="ffprobe", asr=Tru
              and not any(abs(i - c) <= int(0.6 * FPS) for c in cuts) and i > int(2.6 * FPS)]
     frozen = int(sum(1 for d in diffs if d < 0.02))
     out.update({"motion_median": round(med, 3), "motion_p99": round(float(np.percentile(diffs, 99)), 2) if len(diffs) else 0,
-                "unexpected_jumps": len(jumps), "frozen_frames": frozen})
+                "unexpected_jumps": len(jumps), "frozen_frames": frozen,
+                # Where they are (seconds), so a defect can be traced to a shot.
+                "jump_seconds": sorted({round(i / FPS, 1) for i in jumps})[:12]})
     # Audio: loudness and music level with and without the voice.
     pcm = subprocess.run([ffmpeg, "-loglevel", "error", "-i", str(mp4), "-ac", "1", "-ar", "16000", "-f", "s16le", "-"],
                          capture_output=True, check=True).stdout
