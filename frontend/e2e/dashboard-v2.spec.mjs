@@ -130,10 +130,10 @@ test('mobile Overview uses existing UI primitives and only refreshes metrics on 
   await page.setViewportSize({ width: 320, height: 740 })
   const calls = await signedIn(page)
   await page.goto('/')
-  await expect(page.getByRole('heading', { name: 'Campaign workspace' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'What would you like to make today?' })).toBeVisible()
   const metrics = page.getByRole('region', { name: 'Live business metrics' })
   await expect(metrics.locator('[data-slot="card"]')).toHaveCount(4)
-  await expect(page.getByRole('link', { name: 'Open campaign studio' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Make an ad reel' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Refresh business metrics' })).toBeEnabled()
   await expect.poll(() => page.evaluate(() =>
     document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
@@ -513,7 +513,7 @@ test('rapid workspace navigation reuses principal-scoped shop list without extra
     body:'[]'
   }))
   await page.goto('/')
-  await expect(page.getByRole('heading',{name:'Campaign workspace'})).toBeVisible()
+  await expect(page.getByRole('heading',{name:'What would you like to make today?'})).toBeVisible()
   await expect.poll(()=>calls.filter(path=>path==='/rest/v1/shops').length).toBe(1)
   await page.getByRole('navigation',{name:'Main navigation'}).getByRole('link',{name:'Media library'}).click()
   await expect(page.getByRole('heading',{name:'Media library'})).toBeVisible()

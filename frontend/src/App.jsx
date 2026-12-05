@@ -35,22 +35,23 @@ const QuickReel = lazy(() => import('./features/reel/QuickReel.jsx'))
 // is 'true'; until then /social is not routed and no social page is loaded.
 const socialPublishingEnabled = import.meta.env?.VITE_PART2_SOCIAL_ENABLED === 'true'
 
+// Plain shop-owner labels, grouped by what the owner wants to do.
 const links = [
-  { to: '/', label: 'Overview', icon: '▦', end: true, group: 'WORKSPACE', feature: 'f1' },
-  { to: '/guided', label: 'Guided campaign', icon: '➜' },
-  { to: '/reel', label: 'Create a reel', icon: '▶', feature: 'f4' },
-  { to: '/campaigns', label: 'Campaigns', icon: '▤', feature: 'f3' },
-  { to: '/trends', label: 'Trend Intelligence', icon: '◉', group: 'CREATE', feature: 'f2' },
-  { to: '/creative-studio', label: 'Creative Studio', icon: '✧', feature: 'f4' },
+  { to: '/', label: 'Home', icon: '▦', end: true, group: 'START HERE', feature: 'f1' },
+  { to: '/reel', label: 'Make an ad reel', icon: '▶', feature: 'f4' },
+  { to: '/guided', label: 'Plan a week of posts', icon: '➜' },
+  { to: '/campaigns', label: 'Campaigns', icon: '▤', group: 'MY WORK', feature: 'f3' },
   { to: '/media-library', label: 'Media library', icon: '▧' },
-  { to: '/calendar', label: 'Campaign calendar', icon: '▦', group: 'PUBLISH', feature: 'f6' },
+  { to: '/calendar', label: 'Campaign calendar', icon: '▦', feature: 'f6' },
+  { to: '/trends', label: 'Post ideas & trends', icon: '◉', group: 'MORE TOOLS', feature: 'f2' },
+  { to: '/creative-studio', label: 'Creative Studio', icon: '✧', feature: 'f4' },
   { to: '/connections', label: 'Social accounts', icon: '◎' },
   { to: '/publishing', label: 'Publishing history', icon: '◷' },
   ...(socialPublishingEnabled ? [{ to: '/social', label: 'Social publishing', icon: '◴' }] : []),
-  { to: '/testing-chat', label: 'Testing Chat', icon: '⌘', group: 'QUALITY LAB' },
-  { to: '/subscription', label: 'Subscription', icon: '◈', group: 'ACCOUNT', feature: 'f1' },
+  { to: '/subscription', label: 'Plan & credits', icon: '◈', group: 'ACCOUNT', feature: 'f1' },
   { to: '/notifications', label: 'My inbox', icon: '◇' },
   { to: '/settings', label: 'Settings', icon: '⚙' },
+  { to: '/testing-chat', label: 'Testing Chat', icon: '⌘', group: 'FOR TESTERS' },
 ]
 
 // Route -> feature workspace scope used only for visual accents (no behaviour).
@@ -201,14 +202,15 @@ function AppShell() {
           <div className="topbar-context">
             <button type="button" className="mobile-nav-toggle" aria-label="Toggle navigation"
               aria-expanded={mobileOpen} onClick={() => setMobileOpen(!mobileOpen)}>☰</button>
-            <div><span className="topbar-kicker">RETAILGROWTHAI / DEV</span><strong>{title}</strong></div>
+            <div><span className="topbar-kicker">RETAILGROWTHAI</span><strong>{title}</strong></div>
           </div>
           <div className="topbar-right">
             <button className="rg-theme-button" type="button" onClick={() => setTheme(value => value === 'dark' ? 'light' : 'dark')}
               aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
               aria-pressed={theme === 'dark'}><span aria-hidden="true">{theme === 'dark' ? '☀' : '☾'}</span><span className="rg-theme-copy">{theme === 'dark' ? 'Light' : 'Dark'}</span></button>
-            <span className="environment">{import.meta.env?.VITE_CAMPAIGN_API_BASE_URL && import.meta.env?.VITE_SUPABASE_PUBLISHABLE_KEY
-              ? 'API configured' : configured && user ? 'Supabase only' : 'Demo / setup'}</span>
+            {/* Connection details only matter when setup is incomplete. */}
+            {!(import.meta.env?.VITE_CAMPAIGN_API_BASE_URL && import.meta.env?.VITE_SUPABASE_PUBLISHABLE_KEY) &&
+              <span className="environment">{configured && user ? 'Supabase only' : 'Demo / setup'}</span>}
             <AccountMenu />
           </div>
         </header>

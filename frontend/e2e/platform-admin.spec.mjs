@@ -246,7 +246,7 @@ test('shop owner lands on own workspace rather than global SaaS metrics', async 
   await loginAs(page, 'OWNER')
   await page.goto('/')
   await expect(page).toHaveURL(/\/$/)
-  await expect(page.getByRole('heading', { name: 'Campaign workspace' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'What would you like to make today?' })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Platform overview metrics' })).toHaveCount(0)
   await expect(page.getByRole('navigation', { name: 'Main navigation' })
     .getByRole('link', { name: 'Platform Control' })).toHaveCount(0)

@@ -35,17 +35,18 @@ export default function DashboardOverview() {
   const pending = (shopsQuery.isPending && shopsQuery.isFetching) || metricsQuery.isFetching
   const error = shopsQuery.isError
     ? 'Unable to load your businesses. Refresh and try again.'
-    : metricsQuery.isError ? 'Live dashboard metrics could not be loaded. No totals are estimated.' : ''
+    : metricsQuery.isError ? 'We could not load your numbers just now. Nothing is guessed in their place.' : ''
 
+  // Plain shop-owner words; the numbers are the same verified counts.
   const cards = live ? [
-    { title: 'Campaigns created', value: stats.campaigns, hint: 'All recorded statuses' },
-    { title: 'Draft campaigns', value: stats.drafts, hint: 'Awaiting review' },
-    { title: 'Reels completed', value: stats.reelsReady, hint: 'Render jobs succeeded' },
-    { title: 'Renders processing', value: stats.rendersProcessing, hint: 'Queued or running' },
+    { title: 'Campaigns', value: stats.campaigns, hint: 'All campaigns you have made' },
+    { title: 'Drafts to review', value: stats.drafts, hint: 'Waiting for your OK' },
+    { title: 'Reels ready', value: stats.reelsReady, hint: 'Finished videos' },
+    { title: 'Reels being made', value: stats.rendersProcessing, hint: 'In the queue or rendering' },
   ] : [
-    { title: 'Mock campaign days', value: sampleCampaign.days.length, hint: 'Example data, not your business' },
-    { title: 'Sample channels', value: 2, hint: 'LinkedIn & Instagram mock' },
-    { title: 'Sample reel target', value: '30s', hint: 'Illustrative storyboard only' },
+    { title: 'Sample campaign days', value: sampleCampaign.days.length, hint: 'Example only, not your shop' },
+    { title: 'Sample channels', value: 2, hint: 'Instagram & LinkedIn example' },
+    { title: 'Sample reel length', value: '30s', hint: 'Example only' },
   ]
 
   const env = import.meta.env || {}
@@ -55,38 +56,56 @@ export default function DashboardOverview() {
   // Status reflects build-time switches only; each workspace still enforces
   // its own authorization and backend gates when opened.
   const spaces = [
-    { code: 'F1', key: 'f1', name: 'Dashboard & credits', to: '/subscription', desc: 'Plan limits, usage this period and AI credit reservations.', status: 'Available' },
-    { code: 'F2', key: 'f2', name: 'Creative Director', to: '/trends', desc: 'Write the brief, improve the prompt and generate reviewed drafts.', status: 'Available' },
-    { code: 'F3', key: 'f3', name: 'Poster Studio', to: '/campaigns', desc: 'Design posters for each campaign day with your approved photos.', status: 'Available' },
-    { code: 'F4', key: 'f4', name: 'Video Studio', to: '/creative-studio', desc: 'Storyboard, preview monitor and multi-track Reel timeline.', status: on('VITE_FEATURE4_CPU_RENDER_ENABLED') ? 'Available' : 'Preview only' },
-    { code: 'F5', key: 'f5', name: 'AI Motion', to: '/creative-studio', desc: 'Short motion clips from approved shots. Not switched on yet.', status: 'Coming soon' },
-    { code: 'F6', key: 'f6', name: 'Social Publishing', to: '/calendar', desc: 'Month view and agenda for every reviewed draft day.', status: on('VITE_PART2_SOCIAL_ENABLED') ? 'Available' : 'Planning only' },
-    { code: 'F7', key: 'f7', name: 'Intelligent Editing', to: '/creative-studio', desc: 'Captions, pause trims and approved edit history for spoken video.', status: on('VITE_FEATURE7_PRIVATE_REVIEW_ENABLED') ? 'Available' : 'Not enabled' },
+    { key: 'f2', name: 'Post ideas & captions', to: '/trends', desc: 'Get trending ideas and ready-to-post captions for your shop.', status: 'ready' },
+    { key: 'f3', name: 'Posters', to: '/campaigns', desc: 'Turn your product photos into posters for each day of a campaign.', status: 'ready' },
+    { key: 'f4', name: 'Video studio', to: '/creative-studio', desc: 'Edit your reel scene by scene before you download it.', status: on('VITE_FEATURE4_CPU_RENDER_ENABLED') ? 'ready' : 'preview' },
+    { key: 'f7', name: 'Auto-edit my video', to: '/creative-studio', desc: 'Add captions and cut the pauses out of a video you recorded.', status: on('VITE_FEATURE7_PRIVATE_REVIEW_ENABLED') ? 'ready' : 'off' },
+    { key: 'f6', name: 'Posting calendar', to: '/calendar', desc: 'See which post goes out on which day.', status: on('VITE_PART2_SOCIAL_ENABLED') ? 'ready' : 'plan' },
+    { key: 'f1', name: 'Plan & credits', to: '/subscription', desc: 'See your plan, credits left and what each step costs.', status: 'ready' },
+    { key: 'f5', name: 'AI motion', to: '/creative-studio', desc: 'Moving clips made from your photos. Not switched on yet.', status: 'soon' },
+  ]
+  const STATUS = {
+    ready: ['Ready', 'available'], preview: ['Preview', 'preview-only'], off: ['Off', 'not-enabled'],
+    plan: ['Plan only', 'planning-only'], soon: ['Coming soon', 'coming-soon'],
+  }
+  // Three jobs a shop owner comes for, each going to an existing page.
+  const starts = [
+    { key: 'f4', to: '/reel', title: 'Make an ad reel', desc: 'One product photo and one line about your offer. We make a 30-second reel.', cta: 'Start a reel', glyph: '▶' },
+    { key: 'f2', to: '/guided', title: 'Plan a week of posts', desc: 'Answer a few questions and get posts, posters and a reel step by step.', cta: 'Start planning', glyph: '➜' },
+    { key: 'f3', to: '/campaigns', title: 'Design posters', desc: 'Make offer posters for your shop with your own photos.', cta: 'Open posters', glyph: '✧' },
   ]
 
   return (
-    <div className="overview rg-home">
+    <div className="overview rg-home rg-home-simple">
       <section className="page-heading rg-terminal-home rg-home-hero" aria-labelledby="rg-home-title">
         <div className="rg-home-hero-copy">
           <div className="eyebrow">{live && shopName ? shopName.toUpperCase() + ' · ' : ''}{today.toUpperCase()}</div>
-          <h1 id="rg-home-title">Campaign workspace</h1>
+          <h1 id="rg-home-title">What would you like to make today?</h1>
           <p className="lead">{live
-            ? 'Your business campaign and render activity, securely counted from your RetailGrowthAI DEV workspace.'
-            : 'Create, review and render marketing campaigns. Sign in to see real business metrics.'}</p>
-          <div className="rg-home-actions">
-            <Button asChild className="primary-action rg-overview-primary"><Link to="/campaigns">Open campaign studio <span aria-hidden="true">→</span></Link></Button>
-            <Button asChild variant="outline"><Link to="/guided">Guided campaign</Link></Button>
-          </div>
+            ? 'Pick one below. Each one walks you through it and shows the credit cost before anything starts.'
+            : 'Make reels, posters and posts for your shop. Sign in to start with your own photos.'}</p>
         </div>
         <div className="dashboard-filter-row rg-home-controls">
-          <Badge className={'data-mode ' + (live ? 'is-live' : 'is-demo')}>{live ? 'LIVE · Tenant-secured' : 'DEMO · Sample data'}</Badge>
+          <Badge className={'data-mode ' + (live ? 'is-live' : 'is-demo')}>{live ? 'Your shop' : 'Demo · sample data'}</Badge>
           {live && shops.length > 0 && <label>Business
             <select aria-label="Dashboard business" value={shopId} onChange={(event) => selectShop(event.target.value)}>
               {shops.map((shop) => <option key={shop.id} value={shop.id}>{shop.name}</option>)}
             </select></label>}
           {live && shopId && <Button size="sm" variant="outline" disabled={pending}
-            aria-label="Refresh business metrics" onClick={() => metricsQuery.refetch()}>{pending ? 'Refreshing…' : 'Refresh metrics'}</Button>}
+            aria-label="Refresh business metrics" onClick={() => metricsQuery.refetch()}>{pending ? 'Refreshing…' : 'Refresh numbers'}</Button>}
         </div>
+      </section>
+      <section className="rg-home-start" aria-label="Start something new">
+        <ul>
+          {starts.map(item => <li key={item.to}>
+            <Link to={item.to} className={'rg-start-card rg-space-' + item.key}>
+              <span className="rg-start-glyph" aria-hidden="true">{item.glyph}</span>
+              <strong>{item.title}</strong>
+              <span className="rg-start-desc">{item.desc}</span>
+              <span className="rg-start-cta" aria-hidden="true">{item.cta} →</span>
+            </Link>
+          </li>)}
+        </ul>
       </section>
       {error && <p role="alert" className="notice-error">{error} <Button size="sm" variant="outline" onClick={() => {
         if (shopsQuery.isError) shopsQuery.refetch()
@@ -94,6 +113,7 @@ export default function DashboardOverview() {
       }}>Retry</Button></p>}
       {!authLoading && live && !shopsQuery.isPending && !shops.length && !error && <p role="status">No accessible businesses yet. <Link to="/account">Create a business in Account.</Link></p>}
       {pending && <p role="status" className="rg-visually-hidden">Loading verified business metrics…</p>}
+      <div className="rg-home-section-head"><h2>Your shop at a glance</h2></div>
       <section className="metrics rg-home-metrics" aria-label={live ? 'Live business metrics' : 'Illustrative metrics'}>
         {cards.map((item) => <Card className="metric rg-overview-metric" key={item.title}>
           <span>{item.title}</span>
@@ -101,53 +121,43 @@ export default function DashboardOverview() {
           <small>{item.hint}</small>
         </Card>)}
       </section>
+      <div className="dashboard-section-grid rg-overview-actions">
+        <Card className="panel rg-overview-action-card">
+          <div className="eyebrow">NEW HERE?</div><h2>Get started in 3 steps</h2>
+          <ol className="rg-home-steps">
+            <li><span aria-hidden="true">01</span><span>Add your shop details. <Link className="text-link" to="/account">Shop profile →</Link></span></li>
+            <li><span aria-hidden="true">02</span><span>Upload a few product photos. <Link className="text-link" to="/media-library">Photos →</Link></span></li>
+            <li><span aria-hidden="true">03</span><span>Make your first ad reel. <Link className="text-link" to="/reel">Start a reel →</Link></span></li>
+          </ol>
+        </Card>
+        <Card className="panel rg-overview-action-card">
+          <div className="eyebrow">CREDITS</div><h2>Plan &amp; credits</h2>
+          <p>Every step shows its credit cost before it starts. If something fails on our side, the credit comes back.</p>
+          <Link className="text-link" to="/subscription">See plan &amp; credits →</Link>
+        </Card>
+      </div>
+      {live && !error && !pending && <Card className="panel rg-chart-panel" aria-label="Verified business analytics">
+        <div className="eyebrow">YOUR ACTIVITY</div><h2>Campaigns and reels</h2>
+        <VerifiedMetricsChart title="Your business records" labels={['Campaigns', 'Drafts', 'Completed Reels', 'Processing']}
+          values={[stats.campaigns, stats.drafts, stats.reelsReady, stats.rendersProcessing]} />
+      </Card>}
       <section className="rg-home-spaces" aria-labelledby="rg-home-spaces-title">
-        <div className="rg-home-section-head"><h2 id="rg-home-spaces-title">Creative workspaces</h2>
-          <p>Status follows the features switched on for this website. Each workspace still checks your permissions.</p></div>
+        <div className="rg-home-section-head"><h2 id="rg-home-spaces-title">All tools</h2></div>
         <ul>
-          {spaces.map(space => <li key={space.code}>
+          {spaces.map(space => <li key={space.key}>
             <Link to={space.to} className={'rg-space-tile rg-space-' + space.key}>
-              <span className="rg-space-art" aria-hidden="true"><span className="rg-space-code">{space.code}</span><span className="rg-space-motif" /></span>
               <span className="rg-space-body">
                 <span className="rg-space-top"><strong>{space.name}</strong>
-                  <span className={'rg-space-status is-' + space.status.toLowerCase().replace(/\s+/g, '-')}>{space.status}</span></span>
+                  <span className={'rg-space-status is-' + STATUS[space.status][1]}>{STATUS[space.status][0]}</span></span>
                 <span className="rg-space-desc">{space.desc}</span>
               </span>
             </Link>
           </li>)}
         </ul>
       </section>
-      <div className="rg-analytics-workbench">
-      {live && !error && !pending && <Card className="panel rg-chart-panel" aria-label="Verified business analytics">
-        <div className="eyebrow">VERIFIED ACTIVITY</div><h2>Campaign and render records</h2>
-        <VerifiedMetricsChart title="Your business records" labels={['Campaigns', 'Drafts', 'Completed Reels', 'Processing']}
-          values={[stats.campaigns, stats.drafts, stats.reelsReady, stats.rendersProcessing]} />
-      </Card>}
-      <div className="dashboard-section-grid rg-overview-actions">
-        <Card className="panel rg-overview-action-card">
-          <div className="eyebrow">YOUR WORKFLOW</div><h2>From idea to campaign</h2>
-          <ol className="rg-home-steps">
-            <li><span aria-hidden="true">01</span>Add your business and approved images.</li>
-            <li><span aria-hidden="true">02</span>Generate and edit your campaign.</li>
-            <li><span aria-hidden="true">03</span>Render a private vertical video and download it.</li>
-          </ol>
-          <Link className="text-link" to="/campaigns">Create or review campaigns →</Link>
-          <p><Link className="text-link" to="/creative-studio">Explore Creative Studio →</Link></p>
-        </Card>
-        <Card className="panel rg-overview-action-card">
-          <div className="eyebrow">SUBSCRIPTION</div><h2>Track your usage</h2>
-          <p>Review your server-managed trial, reserved campaign and render allowances, and expiry dates. Paid checkout is not available yet.</p>
-          <Link className="text-link" to="/subscription">View plan &amp; usage →</Link>
-          <p><Link className="text-link" to="/calendar">Campaign calendar →</Link></p>
-        </Card>
-      </div>
-      </div>
-      <Card className="panel dashboard-analytics-note">
-        <div className="eyebrow">ANALYTICS SCOPE</div><h2>What the metrics show</h2>
-        <p>{live
-          ? 'Counts come from your own shop-scoped, RLS-protected campaigns and render jobs. No estimated impressions, follower growth, published posts or revenue are shown.'
-          : 'The sample figures above are only local fixture data. They are not usage, spend, published post counts, follower counts or customer engagement.'} Social reach and engagement metrics require approved platform connections in Part 2.</p>
-      </Card>
+      <p className="rg-home-footnote">{live
+        ? 'Numbers come only from your own shop. We never show made-up reach, followers or sales.'
+        : 'The numbers above are sample data, not a real shop.'}</p>
     </div>
   )
 }

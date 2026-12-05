@@ -85,7 +85,7 @@ test('320px mobile authenticated Trends navigation and saved content review fit 
   await setup(page)
   await page.goto('/trends')
   await page.getByRole('button',{name:'Toggle navigation'}).click()
-  await page.getByRole('navigation',{name:'Main navigation'}).getByRole('link',{name:'Trend Intelligence'}).click()
+  await page.getByRole('navigation',{name:'Main navigation'}).getByRole('link',{name:'Post ideas & trends'}).click()
   await expect(page.getByRole('heading',{name:'Saved drafts for review'})).toBeVisible()
   await expect.poll(()=>page.evaluate(()=>
     document.documentElement.scrollWidth <= document.documentElement.clientWidth+1)).toBe(true)

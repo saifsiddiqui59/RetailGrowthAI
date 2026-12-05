@@ -53,14 +53,14 @@ test('top-right account route, collapsible sidebar, and new subscription link wo
   await page.goto('/')
   await expect(page.getByRole('button', { name: 'Open account menu' })).toBeVisible()
   await expect(page.getByRole('navigation', { name: 'Main navigation' })
-    .getByRole('link', { name: 'Subscription' })).toBeVisible()
+    .getByRole('link', { name: 'Plan & credits' })).toBeVisible()
   await page.getByRole('button', { name: 'Collapse sidebar' }).click()
   await expect(page.getByRole('button', { name: 'Expand sidebar' })).toBeVisible()
   await expect(page.locator('.retail-shell')).toHaveClass(/sidebar-collapsed/)
   await page.reload()
   await expect(page.locator('.retail-shell')).toHaveClass(/sidebar-collapsed/)
   await page.getByRole('button', { name: 'Expand sidebar' }).click()
-  await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Subscription' }).click()
+  await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Plan & credits' }).click()
   await expect(page).toHaveURL(/\/subscription$/)
   await expect(page.getByRole('heading', { name: 'Subscription & plans' })).toBeVisible()
   await expect(page.getByText('No paid upgrades, payment checkout', { exact: false })).toBeVisible()
@@ -71,7 +71,7 @@ test('owner sees true RLS HEAD metrics, top-right account menu and quota status'
   await page.goto('/')
   await expect(page.getByRole('button', { name: 'Open account menu' })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Live business metrics' })
-    .getByText('Campaigns created')).toBeVisible()
+    .getByText('Campaigns', { exact: true })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Live business metrics' })
     .getByText('1', { exact: true }).first()).toBeVisible()
   const counts = requests.filter(r => r.method === 'HEAD')
@@ -90,7 +90,7 @@ test('owner sees true RLS HEAD metrics, top-right account menu and quota status'
 test('viewer subscription usage is inaccessible and unavailable metrics are never invented', async ({ page }) => {
   const requests = await mockUser(page, { viewer: true, failMetric: true })
   await page.goto('/')
-  await expect(page.getByRole('alert')).toContainText('No totals are estimated')
+  await expect(page.getByRole('alert')).toContainText('Nothing is guessed')
   await page.goto('/subscription')
   await expect(page.getByText('Only the business OWNER can view plan')).toBeVisible()
   expect(requests.some(r => r.path === '/rest/v1/shop_subscriptions')).toBe(false)
@@ -106,7 +106,7 @@ test('mobile business workspace has a usable drawer and subscription navigation'
   await expect(page.getByRole('region', { name: 'Live business metrics' })).toBeVisible()
   await page.getByRole('button', { name: 'Toggle navigation' }).click()
   const navigation = page.getByRole('navigation', { name: 'Main navigation' })
-  const subscription = navigation.getByRole('link', { name: 'Subscription' })
+  const subscription = navigation.getByRole('link', { name: 'Plan & credits' })
   // Mobile navigation has expanded sections: a 390x844 drawer scrolls.
   // Verify the link can actually be scrolled into view and activated,
   // instead of assuming every nav section fits on screen at once.
