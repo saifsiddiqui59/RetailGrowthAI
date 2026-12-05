@@ -15,6 +15,7 @@ import {
   isId, progressKey, quickReelError, readProgress, stepPosition, todayIn,
 } from './quick-reel-model.mjs'
 import PremiumMotionReel from './PremiumMotionReel.jsx'
+import AdReel from './AdReel.jsx'
 import './quick-reel.css'
 
 const env = import.meta.env || {}
@@ -243,6 +244,8 @@ export default function QuickReel() {
       </select>
     </label>}
     {configured && user && shopsQuery.isSuccess && !shops.length && <p role="status">No business yet. <Link to="/account">Create a business first.</Link></p>}
+
+    {configured && user && shopId && <AdReel client={client} shopId={shopId} images={images} thumbs={thumbs} />}
 
     {ENABLED && shopId && !progress && <Card className="panel">
       <h2>1. Pick your images</h2>

@@ -1,0 +1,52 @@
+name: "RetailGrowthAI DEV ad reel walk-through (synthetic shop A, CPU only)"
+# DEV ONLY, manual. As the retained synthetic owner of Synthetic Boutique A:
+# upload a CC0 test clothing photo like the Media library, read the price,
+# press "Make my ad reel", wait for retail-dev-ad-reel.yml to make it, fetch
+# the MP4 through the private-media gateway and check it; Synthetic Boutique B
+# must be denied. No GPU, no new Azure resource, no real retailer.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type YES-RGAI-DEV-AD-REEL-WALKTHROUGH
+        required: true
+        type: string
+        default: "NO"
+      reuse_asset_id:
+        description: Optional. Use this already uploaded shop A photo instead of uploading the test photo
+        required: false
+        type: string
+        default: ""
+permissions:
+  contents: read
+concurrency:
+  group: rgai-dev-live-canary
+  cancel-in-progress: false
+jobs:
+  walkthrough:
+    if: >-
+      github.repository == 'saifsiddiqui59/RetailGrowthAI' &&
+      github.ref == 'refs/heads/main' &&
+      inputs.confirm == 'YES-RGAI-DEV-AD-REEL-WALKTHROUGH'
+    environment: dev
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    env:
+      PYTHONPATH: ai-agents/src:tests/e2e
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install ffmpeg + Pillow
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+          pip install -q pillow==11.3.0
+      - name: Make one ad reel through the app's own calls
+        env:
+          RGAI_AD_REEL_WALKTHROUGH_CONFIRM: ${{ inputs.confirm }}
+          RGAI_PILOT_SHOP_ID: ${{ vars.RETAIL_CREDIT_PILOT_SHOP_ID }}
+          RGAI_DEV_SERVICE_KEY: ${{ secrets.RETAIL_SUPABASE_SERVICE_ROLE_KEY }}
+          RGAI_DEV_PUBLISHABLE_KEY: sb_publishable_tEqNinZfiLzrAyF4E1pAeQ_vZRvJYjq
+          RGAI_REUSABLE_FIXTURES_CONFIRM: OWNER-AUTHORIZED-REUSABLE-DEV-F4-FIXTURES
+          RGAI_REUSE_ASSET_ID: ${{ inputs.reuse_asset_id }}
+        run: python3 -u tests/e2e/ad_reel_dev_walkthrough_once.py | tee -a "$GITHUB_STEP_SUMMARY"

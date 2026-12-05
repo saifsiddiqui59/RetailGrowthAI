@@ -1,0 +1,216 @@
+"""Protected, exact-main DEV release of the one-click "Make my ad reel" queue.
+
+Default is an offline plan only. ``--inspect`` reads fixed catalog facts in a
+read-only transaction; ``--apply`` runs the exact reviewed candidate inside
+one transaction with a history guard, ACL checks and a migration-ledger row.
+The candidate adds the private request table, two private helpers and eight
+RPCs: the browser may quote, queue (OWNER/EDITOR, own uploaded photo, capped,
+credits reserved up front) and list; only the service role may poll, claim,
+report progress, finish and read the cost report. It starts nothing: the
+reel is made by retail-dev-ad-reel.yml on a CPU runner.
+Normally dispatched by the automatic DEV release (dev_auto_release.py).
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT / "scripts/ops") not in sys.path:
+    sys.path.insert(0, str(ROOT / "scripts/ops"))
+
+CANDIDATE = "supabase/candidates/ad_reel_20261204.sql"
+VERSION = "20261204220000"
+NAME = "ad_reel_release_bundle"
+CONFIRM = "YES-AD-REEL-DEV-APPLY"
+LEDGER_ROW = "20261202180000|feature5_gpu_reel_release_bundle"
+HEX = re.compile(r"[a-f0-9]{64}")
+ROW = re.compile(r"[0-9]{14}\|[a-z0-9_]+")
+HISTORY = "select version||'|'||name from supabase_migrations.schema_migrations order by version;"
+BROWSER = ("public.ad_reel_quote(uuid)", "public.ad_reel_request(uuid,uuid,text,text)",
+           "public.ad_reels(uuid,integer)")
+WORKER = ("public.ad_reel_pending()", "public.ad_reel_claim()",
+          "public.ad_reel_progress(uuid,uuid,text,text[],jsonb)",
+          "public.ad_reel_finish(uuid,uuid,boolean,numeric,text)", "public.ad_reel_report(integer)")
+TABLE = "retail_private.ad_reels"
+ASSETS = "public.media_assets"
+CREDIT = ("retail_private.credit_reserve(uuid,uuid,text,uuid,integer)",
+          "retail_private.credit_finish(uuid,text,uuid,boolean)")
+BROWSER_GRANTS = tuple("grant execute on function " + f + " to authenticated;" for f in BROWSER)
+
+
+def require(ok, msg):
+    if not ok:
+        raise ValueError(msg)
+
+
+def quote(value):
+    return "'" + value.replace("'", "''") + "'"
+
+
+def array(values):
+    return "array[" + ",".join(map(quote, values)) + "]::text[]"
+
+
+def digest(value):
+    return hashlib.sha256(value.encode()).hexdigest()
+
+
+def build_bundle():
+    path = ROOT / CANDIDATE
+    require(path.is_file() and not path.is_symlink(), "Reviewed ad reel candidate missing")
+    sql = path.read_text(encoding="utf-8")
+    require(sql.count("\nbegin;\n") == 1 and sql.endswith("\ncommit;\n")
+            and len(sql.encode()) < 40_000, "Expected one exact atomic ad reel candidate")
+    lowered = sql.lower()
+    grants = [x.strip() for x in lowered.splitlines() if x.strip().startswith("grant ")]
+    require("drop " not in lowered and "alter table public." not in lowered
+            and "create or replace" not in lowered and "delete from " not in lowered
+            and "to anon" not in lowered and "update public." not in lowered
+            and "update retail_private.credit" not in lowered
+            and "insert into retail_private.credit" not in lowered
+            and lowered.count("create table ") == 1
+            and "create table retail_private.ad_reels (" in lowered
+            and lowered.count(" to authenticated;") == 3
+            and all(g.endswith(" to service_role;") or g in BROWSER_GRANTS for g in grants)
+            and all(g in grants for g in BROWSER_GRANTS)
+            and lowered.count("insert into public.") == 1
+            and "insert into public.media_assets(" in lowered
+            and ">= 5 then" in lowered and ">= 60 then" in lowered
+            and lowered.count("security definer") == 9
+            and lowered.count("set search_path to ''") == 10,
+            "Ad reel candidate must only add the capped, credit-reserving reel queue")
+    return sql, {"candidate": CANDIDATE, "bundle_sha256": digest(sql),
+                 "migration_version": VERSION, "migration_name": NAME}
+
+
+def parse_history(raw):
+    rows = raw.strip().splitlines()
+    require(0 < len(rows) <= 250 and all(ROW.fullmatch(x) for x in rows)
+            and rows == sorted(rows) and len({x[:14] for x in rows}) == len(rows),
+            "Unrecognized DEV history")
+    return rows
+
+
+def release_sql(sql, rows, identity):
+    require(sql.count("\nbegin;\n") == 1 and sql.endswith("\ncommit;\n"),
+            "Expected exact atomic bundle")
+    guard = f"""
+set local lock_timeout='10s';
+set local statement_timeout='60s';
+lock table supabase_migrations.schema_migrations in share row exclusive mode;
+do $adr_history$
+begin
+ if (select array_agg(version||'|'||name order by version) from supabase_migrations.schema_migrations)
+     is distinct from {array(rows)} then raise exception 'Reviewed history changed'; end if;
+ if exists(select 1 from supabase_migrations.schema_migrations where version='{VERSION}' or name='{NAME}')
+ then raise exception 'Ad reel already recorded'; end if;
+ if to_regclass('{ASSETS}') is null or to_regclass('{TABLE}') is not null
+    or to_regprocedure('retail_private.has_role(uuid,text[])') is null
+    or to_regprocedure('{CREDIT[0]}') is null or to_regprocedure('{CREDIT[1]}') is null
+    or to_regclass('retail_private.credit_reservations') is null
+ then raise exception 'Ad reel prerequisite absent'; end if;
+end $adr_history$;
+"""
+    browser_ok = " or ".join(
+        f"has_function_privilege('anon','{f}','EXECUTE') or not has_function_privilege('authenticated','{f}','EXECUTE')"
+        for f in BROWSER)
+    worker_ok = " or ".join(
+        f"has_function_privilege('anon','{f}','EXECUTE') or has_function_privilege('authenticated','{f}','EXECUTE')"
+        f" or not has_function_privilege('service_role','{f}','EXECUTE')" for f in WORKER)
+    post = f"""
+do $adr_acl$
+begin
+ if {browser_ok} or {worker_ok}
+    or has_table_privilege('authenticated','{TABLE}','SELECT')
+    or has_table_privilege('anon','{TABLE}','SELECT')
+    or has_table_privilege('service_role','{TABLE}','SELECT')
+    or has_function_privilege('authenticated','retail_private.ad_reel_refund_open(uuid,uuid)','EXECUTE')
+    or has_function_privilege('service_role','retail_private.ad_reel_refund_open(uuid,uuid)','EXECUTE')
+ then raise exception 'Ad reel ACL mismatch'; end if;
+end $adr_acl$;
+"""
+    body = sql.split("\nbegin;\n", 1)[1].removesuffix("\ncommit;\n")
+    ledger = ("insert into supabase_migrations.schema_migrations(version,name,statements) values ("
+              + quote(VERSION) + "," + quote(NAME) + "," + array([body]) + ");")
+    return (sql.replace("\nbegin;\n", "\nbegin;\n" + guard, 1).removesuffix("\ncommit;\n")
+            + "\n" + post + "\n" + ledger + "\ncommit;\nselect "
+            + quote("ADR_COMMITTED:" + identity) + ";\n")
+
+
+def psql(env, sql):
+    import dev_db_connection
+    proc = subprocess.run(["psql", "-X", "-qAt", "-w", "-v", "ON_ERROR_STOP=1", "-f", "-"],
+                          input=dev_db_connection.session_sql(env) + sql, text=True,
+                          env=env, capture_output=True, timeout=180)
+    if proc.returncode:
+        print("DEV_DB_FAILURE_CATEGORY=" + dev_db_connection.failure_category(proc.stderr), flush=True)
+        raise RuntimeError("Protected DEV SQL denied or uncertain; inspect audit before any retry")
+    return proc.stdout
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser()
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--apply", action="store_true")
+    mode.add_argument("--inspect", action="store_true")
+    args = p.parse_args(argv)
+    sql, plan = build_bundle()
+    identity = plan["bundle_sha256"]
+    if not args.apply and not args.inspect:
+        print(json.dumps(plan, sort_keys=True))
+        return
+    e = os.environ
+    require(e.get("GITHUB_REPOSITORY") == "saifsiddiqui59/RetailGrowthAI"
+            and e.get("GITHUB_REF") == "refs/heads/main"
+            and e.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
+            and e.get("ADR_CONFIRM") == ("verify" if args.inspect else CONFIRM)
+            and re.fullmatch("[a-f0-9]{40}", e.get("ADR_MAIN_SHA", ""))
+            and e["ADR_MAIN_SHA"] == e.get("GITHUB_SHA"),
+            "Protected exact-main DEV workflow required")
+    if args.apply:
+        require(e.get("ADR_BUNDLE_SHA") == identity
+                and HEX.fullmatch(e.get("ADR_HISTORY_SHA", ""))
+                and re.fullmatch("[A-Za-z0-9_.:/-]{8,200}", e.get("ADR_BACKUP_REF", "")),
+                "Reviewed bundle, history and verified backup required")
+    import dev_db_connection
+    env = dev_db_connection.pg_environment(e.get("RETAIL_SUPABASE_DB_URL", ""))
+    rows = parse_history(psql(env, HISTORY))
+    history_sha = digest("\n".join(rows) + "\n")
+    base = psql(env, f"""begin read only;
+select json_build_object(
+ 'assets',to_regclass('{ASSETS}') is not null,
+ 'has_role',to_regprocedure('retail_private.has_role(uuid,text[])') is not null,
+ 'credit',to_regprocedure('{CREDIT[0]}') is not null and to_regprocedure('{CREDIT[1]}') is not null,
+ 'ad_reels',to_regclass('{TABLE}') is not null);
+commit;""").strip()
+    catalog = json.loads(base)
+    if args.inspect:
+        print(json.dumps({"main_sha": e["ADR_MAIN_SHA"], "bundle_sha256": identity,
+                          "history_sha256": history_sha, "migration_count": len(rows),
+                          "release_recorded": VERSION + "|" + NAME in rows, "catalog": catalog,
+                          "hosted_mutated": False}, sort_keys=True))
+        return
+    require(history_sha == e["ADR_HISTORY_SHA"], "Reviewed DEV history changed")
+    require(LEDGER_ROW in rows and catalog["assets"] and catalog["has_role"] and catalog["credit"]
+            and not catalog["ad_reels"]
+            and not any(r[:14] == VERSION for r in rows),
+            "Ad reel prerequisite absent or already released")
+    result = psql(env, release_sql(sql, rows, identity))
+    require("ADR_COMMITTED:" + identity in result, "Uncertain commit acknowledgement; do not replay")
+    require(VERSION + "|" + NAME in parse_history(psql(env, HISTORY)),
+            "Unconfirmed migration ledger; do not replay")
+    print("DEV ad reel queue committed; ACL and ledger verified")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ValueError, RuntimeError, OSError, subprocess.TimeoutExpired):
+        raise SystemExit("Ad reel protected release blocked or uncertain; reconcile before retry") from None

@@ -14,3 +14,7 @@
 .rg-quick-reel-error { color: #b42318; }
 [data-rg-theme="dark"] .rg-quick-reel-steps span { background: rgba(255,255,255,.08); }
 [data-rg-theme="dark"] .rg-quick-reel-error { color: #fda29b; }
+
+.rg-ad-reel-voice { display: flex; gap: 1rem; align-items: center; border: 0; padding: 0; }
+.rg-ad-reel-quote ul { margin: 0.25rem 0 0.5rem 1.25rem; }
+.rg-ad-reel-video { width: 100%; max-width: 320px; aspect-ratio: 9 / 16; border-radius: 12px; background: #000; display: block; margin: 0.5rem 0; }

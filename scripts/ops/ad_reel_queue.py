@@ -1,0 +1,182 @@
+#!/usr/bin/env python3
+"""Supabase side of the one-click "Make my ad reel" queue (service role, DEV only).
+
+Used by .github/workflows/retail-dev-ad-reel.yml. Never starts or touches
+Azure compute. Subcommands:
+
+  pending                          print the number of QUEUED requests
+  claim --out F                    claim the oldest request (file written 0600)
+  source --claim F --out P         download the retailer's photo as a clean PNG
+                                   (EXIF-rotated, metadata dropped, <= 1600 px)
+  progress --claim F --step S [--charge OP ...] [--script J]
+                                   charge finished steps, show progress/script
+  upload --claim F --mp4 P         upload the MP4 to its fixed private path
+  finish --claim F (--ok | --error CODE) --inr X
+  report [--limit N]               recent reels with cost in INR (no tenant data)
+
+Env: RGAI_SUPABASE_URL (https://<ref>.supabase.co), RGAI_SUPABASE_SERVICE_KEY.
+The key is never printed. Nothing about the retailer (photo, line, script) is
+printed either: the workflow logs of this public repository are public.
+"""
+from __future__ import annotations
+
+import argparse
+import io
+import json
+import os
+from pathlib import Path
+import re
+import sys
+from urllib.parse import quote
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from f5_gpu_reel_queue import BUCKET, UUID, QueueError, config, http, rpc  # noqa: E402
+
+MAX_SOURCE = 25 << 20
+MAX_MP4 = 200 << 20
+MAX_SIDE = 1600
+STEPS = ("SCRIPT", "VOICE", "MUSIC", "RENDER")
+CHARGES = ("prompt", "campaign_copy", "voiceover", "feature4_cpu_render")
+
+
+def validate_claim(c):
+    if not isinstance(c, dict) or c.get("claimed") is not True:
+        raise QueueError("Not a claim")
+    shop, req = c.get("shop_id", ""), c.get("request_id", "")
+    if not (re.fullmatch(UUID, shop) and re.fullmatch(UUID, req) and re.fullmatch(UUID, c.get("lease_token", ""))):
+        raise QueueError("Claim ids invalid")
+    src = c.get("source_object_path", "")
+    if not re.fullmatch(shop + r"/uploads/" + UUID + r"\.(png|jpg|jpeg|webp)", src, re.I):
+        raise QueueError("Source path outside the shop's uploads")
+    if c.get("output_object_path") != f"{shop}/renders/{req}.mp4":
+        raise QueueError("Output path not the fixed reel path")
+    if not isinstance(c.get("line"), str) or not 3 <= len(c["line"]) <= 300:
+        raise QueueError("Line invalid")
+    if c.get("voice") not in ("female", "male"):
+        raise QueueError("Voice invalid")
+    if not isinstance(c.get("shop_name", ""), str) or len(c.get("shop_name", "")) > 80:
+        raise QueueError("Shop name invalid")
+    return c
+
+
+def load_claim(path):
+    return validate_claim(json.loads(Path(path).read_text()))
+
+
+def write_private(path, data):
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as fh:
+        json.dump(data, fh)
+
+
+def normalise(data):
+    from PIL import Image, ImageOps
+    with Image.open(io.BytesIO(data)) as im:
+        im.verify()
+    with Image.open(io.BytesIO(data)) as im:
+        if im.width * im.height > 40_000_000:
+            raise QueueError("Source image too large")
+        rgb = ImageOps.exif_transpose(im).convert("RGB")
+        rgb.thumbnail((MAX_SIDE, MAX_SIDE), Image.LANCZOS)
+        buf = io.BytesIO()
+        rgb.save(buf, "PNG")  # no metadata carried over
+        return buf.getvalue()
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser()
+    sub = p.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("pending")
+    c = sub.add_parser("claim")
+    c.add_argument("--out", required=True, type=Path)
+    s = sub.add_parser("source")
+    s.add_argument("--claim", required=True)
+    s.add_argument("--out", required=True, type=Path)
+    g = sub.add_parser("progress")
+    g.add_argument("--claim", required=True)
+    g.add_argument("--step", required=True, choices=STEPS)
+    g.add_argument("--charge", action="append", default=[], choices=CHARGES)
+    g.add_argument("--script", type=Path)
+    u = sub.add_parser("upload")
+    u.add_argument("--claim", required=True)
+    u.add_argument("--mp4", required=True, type=Path)
+    f = sub.add_parser("finish")
+    f.add_argument("--claim", required=True)
+    f.add_argument("--inr", required=True)
+    m = f.add_mutually_exclusive_group(required=True)
+    m.add_argument("--ok", action="store_true")
+    m.add_argument("--error")
+    r = sub.add_parser("report")
+    r.add_argument("--limit", type=int, default=10)
+    a = p.parse_args(argv)
+    cfg = config()
+
+    if a.cmd == "pending":
+        n = rpc("ad_reel_pending", {}, cfg)
+        if not isinstance(n, int) or n < 0:
+            raise QueueError("Unexpected pending count")
+        print(n)
+        return 0
+    if a.cmd == "claim":
+        res = rpc("ad_reel_claim", {}, cfg)
+        if not isinstance(res, dict):
+            raise QueueError("Unexpected claim response")
+        if res.get("claimed") is not True:
+            print(json.dumps({"claimed": False, "reason": str(res.get("reason"))[:40]}))
+            return 0
+        validate_claim(res)
+        write_private(a.out, res)
+        print(json.dumps({"claimed": True, "request": res["request_id"][:8]}))
+        return 0
+    if a.cmd == "report":
+        rows = rpc("ad_reel_report", {"p_limit": max(1, min(a.limit, 100))}, cfg)
+        for row in rows or []:
+            print(json.dumps({k: row.get(k) for k in ("status", "step", "error_code", "credits_quoted",
+                                                     "cost_inr", "created_at", "finished_at")}))
+        return 0
+    claim = load_claim(a.claim)
+    origin, key = cfg
+    if a.cmd == "source":
+        path = "/".join(quote(x) for x in claim["source_object_path"].split("/"))
+        data = http("GET", f"{origin}/storage/v1/object/{BUCKET}/{path}", key, limit=MAX_SOURCE, timeout=120)
+        a.out.write_bytes(normalise(data))
+        os.chmod(a.out, 0o600)
+        print(json.dumps({"source_png_bytes": a.out.stat().st_size}))
+        return 0
+    if a.cmd == "progress":
+        script = None
+        if a.script:
+            script = json.loads(a.script.read_text())
+            if not isinstance(script, dict) or len(json.dumps(script)) > 12000:
+                raise QueueError("Script too large")
+        res = rpc("ad_reel_progress", {"p_request": claim["request_id"], "p_lease": claim["lease_token"],
+                                       "p_step": a.step, "p_charge": a.charge, "p_script": script}, cfg)
+        print(json.dumps(res))
+        return 0
+    if a.cmd == "upload":
+        data = a.mp4.read_bytes()
+        if not 10_000 < len(data) <= MAX_MP4 or data[4:8] != b"ftyp":
+            raise QueueError("Not a plausible MP4")
+        path = "/".join(quote(x) for x in claim["output_object_path"].split("/"))
+        http("POST", f"{origin}/storage/v1/object/{BUCKET}/{path}", key, data,
+             {"Content-Type": "video/mp4", "x-upsert": "false", "Cache-Control": "no-store"}, timeout=300)
+        print(json.dumps({"uploaded_bytes": len(data)}))
+        return 0
+    if a.cmd == "finish":
+        if a.error is not None and not re.fullmatch(r"[A-Z0-9_]{3,64}", a.error):
+            raise QueueError("Bad error code")
+        inr = min(max(float(a.inr), 0.0), 500.0)
+        res = rpc("ad_reel_finish", {
+            "p_request": claim["request_id"], "p_lease": claim["lease_token"], "p_ok": bool(a.ok),
+            "p_cost_inr": round(inr, 2), "p_error_code": a.error}, cfg)
+        print(json.dumps(res))
+        return 0
+    return 2
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except QueueError as exc:
+        print("AD_REEL_QUEUE_ERROR: " + str(exc), file=sys.stderr)
+        sys.exit(3)
