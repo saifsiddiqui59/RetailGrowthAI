@@ -26,3 +26,12 @@ vertical ad reel, credits shown up front and charged per step.
   Music is generated from scratch by `scripts/ops/ad_reel_make.py`.
 - Not yet: Pexels stock clips (no Pexels API key exists), GPU motion shots
   (F5, ~INR 7 per second), cloned owner voice, face try-on.
+- Photos: any of the shop's own uploads (owned, CC0, royalty-free or
+  commercial licence) can start an ad reel; generated posters cannot.
+- DEV checks: `retail-dev-ad-reel-walkthrough-once.yml` (the page's API calls,
+  plus shop B denial) and `retail-dev-ad-reel-ui-walkthrough-once.yml` (a real
+  browser clicks through the live website; the scheduled worker makes the reel).
+- First live reel 2026-12-05: 30.0 s, 1080x1920, ~11 min from button to
+  download, 39 credits, INR 0.07 model cost. The DEV GPT-4.1 mini deployment
+  was raised from 1K to 10K tokens/min (pay-per-token, no idle cost) because one
+  script request did not fit in 1K.

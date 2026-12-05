@@ -408,6 +408,12 @@ def wrap(draw, text, fnt, width):
     return lines
 
 
+# Largest camera travel across a whole shot's 0..1 range, as a fraction of the
+# output frame (1080 px wide, 1920 px tall).
+MAX_TRAVEL_X = 0.5
+MAX_TRAVEL_Y = 0.5
+
+
 class Renderer:
     def __init__(self, photo):
         from PIL import Image, ImageFilter, ImageEnhance
@@ -455,8 +461,14 @@ class Renderer:
             img, base = self.cover, self.cover_scale
             # Crop window in source-image coordinates (float, sub-pixel).
             cw, ch = W * base / zoom, H * base / zoom
-            x0 = max(0.0, img.width - cw) * dx - max(0.0, cw - img.width) / 2
-            y0 = max(0.0, img.height - ch) * dy - max(0.0, ch - img.height) / 2
+            # A wide photo cropped to 9:16 has a huge travel range; moving
+            # across all of it in ~3 s is a whip pan. Cap the travel (in
+            # output pixels) so every move stays a gentle, even glide.
+            k = base / zoom  # source pixels per output pixel
+            tx = min(max(0.0, img.width - cw), MAX_TRAVEL_X * W * k)
+            ty = min(max(0.0, img.height - ch), MAX_TRAVEL_Y * H * k)
+            x0 = (img.width - cw) / 2 + tx * (dx - 0.5)
+            y0 = (img.height - ch) / 2 + ty * (dy - 0.5)
             return img.transform((W, H), Image.AFFINE, (cw / W, 0, x0, 0, ch / H, y0), resample=Image.BICUBIC)
         frame = self.bg.copy()
         fw, fh = self.fg_size[0] * zoom, self.fg_size[1] * zoom
@@ -549,14 +561,18 @@ def subtitle(d, text, seg, t, words_at):
     f = font(46)
     lines = wrap(d, text, f, W - 160)[:3]
     y = int(H * 0.84)
+    # Soft dark band + outlined letters keep subtitles readable on busy,
+    # bright fabric photos.
+    widest = max(d.textlength(ln, font=f) for ln in lines)
+    draw_pill(d, ((W - widest) / 2 - 28, y - 14, (W + widest) / 2 + 28, y + 60 * len(lines) + 4),
+              (0, 0, 0, 120), radius=22)
     idx = 0
     for ln in lines:
         lw = ln.split()
         x = (W - d.textlength(ln, font=f)) / 2
         for w_ in lw:
-            col = (255, 214, 102, 255) if idx == current else (255, 255, 255, 235)
-            d.text((x + 2, y + 2), w_, font=f, fill=(0, 0, 0, 170))
-            d.text((x, y), w_, font=f, fill=col)
+            col = (255, 214, 102, 255) if idx == current else (255, 255, 255, 245)
+            d.text((x, y), w_, font=f, fill=col, stroke_width=3, stroke_fill=(0, 0, 0, 200))
             x += d.textlength(w_ + " ", font=f)
             idx += 1
         y += 60

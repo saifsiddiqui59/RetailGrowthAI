@@ -16,6 +16,7 @@ import {
 } from './quick-reel-model.mjs'
 import PremiumMotionReel from './PremiumMotionReel.jsx'
 import AdReel from './AdReel.jsx'
+import { eligibleAdReelImages } from './ad-reel-api.mjs'
 import './quick-reel.css'
 
 const env = import.meta.env || {}
@@ -79,6 +80,8 @@ export default function QuickReel() {
   }, [client])
   const ready = Boolean(ENABLED && api && cpuApi && configured && user && shopId)
   const images = useMemo(() => eligibleReelImages(assets, shopId).slice(0, 24), [assets, shopId])
+  // The ad reel also accepts CC0 / royalty-free / commercially licensed uploads.
+  const adImages = useMemo(() => eligibleAdReelImages(assets, shopId).slice(0, 24), [assets, shopId])
   const [thumbs, setThumbs] = useState({})
 
   // Small previews through the private-media gateway (rechecks session and
@@ -87,7 +90,9 @@ export default function QuickReel() {
     let cancelled = false
     const made = []
     setThumbs({})
-    for (const image of images.filter(item => item.source === 'UPLOAD')) {
+    const uploads = [...images, ...adImages].filter((item, i, all) => item.source === 'UPLOAD' &&
+      all.findIndex(other => other.id === item.id) === i)
+    for (const image of uploads) {
       client.downloadPrivateImage(shopId, image.id).then(({ blob }) => {
         if (cancelled) return
         const url = URL.createObjectURL(blob)
@@ -96,7 +101,7 @@ export default function QuickReel() {
       }).catch(() => { /* label-only fallback */ })
     }
     return () => { cancelled = true; made.forEach(url => URL.revokeObjectURL(url)) }
-  }, [client, shopId, images])
+  }, [client, shopId, images, adImages])
 
   // Shop switch: drop everything from the previous business, load its saved progress.
   useEffect(() => {
@@ -245,7 +250,7 @@ export default function QuickReel() {
     </label>}
     {configured && user && shopsQuery.isSuccess && !shops.length && <p role="status">No business yet. <Link to="/account">Create a business first.</Link></p>}
 
-    {configured && user && shopId && <AdReel client={client} shopId={shopId} images={images} thumbs={thumbs} />}
+    {configured && user && shopId && <AdReel client={client} shopId={shopId} images={adImages} thumbs={thumbs} />}
 
     {ENABLED && shopId && !progress && <Card className="panel">
       <h2>1. Pick your images</h2>

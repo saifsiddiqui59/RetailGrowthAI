@@ -99,6 +99,20 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual(str(ctx.exception), "LLM_HTTP_429")
         self.assertEqual(waits, [65.0, 65.0, 65.0])
 
+    @unittest.skipUnless(HAS_PIL and HAS_NUMPY, "Pillow/numpy not installed")
+    def test_wide_photo_moves_stay_gentle(self):
+        # A wide photo cropped to 9:16 used to whip-pan across its whole width.
+        import numpy as np
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as d:
+            grad = np.tile(np.linspace(0, 255, 1600, dtype=np.float32), (1067, 1)).astype(np.uint8)
+            Image.fromarray(np.stack([grad] * 3, axis=-1)).save(d + "/wide.png")
+            r = mk.Renderer(d + "/wide.png")
+            for shot in ("texture", "zoom_detail", "pan_up", "pan_down"):
+                a = np.asarray(r.shot_frame(shot, 0.5).convert("L"), dtype=np.float32)
+                b = np.asarray(r.shot_frame(shot, 0.5 + 1 / 96).convert("L"), dtype=np.float32)
+                self.assertLess(float(np.abs(a - b).mean()), 0.5, shot)
+
     def test_untrusted_endpoint_refused(self):
         for ep in ("http://x.openai.azure.com", "https://evil.example.com", "https://a.openai.azure.com/x"):
             with self.assertRaises(mk.MakeError):

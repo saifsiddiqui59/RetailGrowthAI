@@ -1,0 +1,51 @@
+name: "RetailGrowthAI DEV ad reel in a real browser (synthetic shop A, CPU only)"
+# DEV ONLY, manual. A real browser signs in to the live DEV website as the
+# retained synthetic owner of Synthetic Boutique A and makes one ad reel by
+# clicking through the app: Media library upload -> Create a reel -> Make my
+# ad reel -> wait for the normal scheduled worker -> play -> Download MP4.
+# No GPU, no new Azure resource, no real retailer. Logs show step names only.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type YES-RGAI-DEV-AD-REEL-UI
+        required: true
+        type: string
+        default: "NO"
+permissions:
+  contents: read
+concurrency:
+  group: rgai-dev-live-canary
+  cancel-in-progress: false
+jobs:
+  browser:
+    if: >-
+      github.repository == 'saifsiddiqui59/RetailGrowthAI' &&
+      github.ref == 'refs/heads/main' &&
+      inputs.confirm == 'YES-RGAI-DEV-AD-REEL-UI'
+    environment: dev
+    runs-on: ubuntu-24.04
+    timeout-minutes: 80
+    env:
+      PYTHONPATH: ai-agents/src:tests/e2e
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install browser, ffmpeg + Pillow
+        run: |
+          npm --prefix frontend/e2e install --no-audit --no-fund
+          ./frontend/e2e/node_modules/.bin/playwright install --with-deps chromium
+          sudo apt-get install -y -qq ffmpeg >/dev/null
+          pip install -q pillow==11.3.0
+      - name: Make one ad reel by clicking through the live website
+        env:
+          RGAI_AD_REEL_UI_CONFIRM: ${{ inputs.confirm }}
+          RGAI_PILOT_SHOP_ID: ${{ vars.RETAIL_CREDIT_PILOT_SHOP_ID }}
+          RGAI_DEV_SERVICE_KEY: ${{ secrets.RETAIL_SUPABASE_SERVICE_ROLE_KEY }}
+          RGAI_DEV_PUBLISHABLE_KEY: sb_publishable_tEqNinZfiLzrAyF4E1pAeQ_vZRvJYjq
+          RGAI_REUSABLE_FIXTURES_CONFIRM: OWNER-AUTHORIZED-REUSABLE-DEV-F4-FIXTURES
+        run: python3 -u tests/e2e/ad_reel_ui_walkthrough_once.py | tee -a "$GITHUB_STEP_SUMMARY"
