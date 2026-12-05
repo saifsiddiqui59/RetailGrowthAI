@@ -28,10 +28,10 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: deploy (build + deploy) or status (executions, system log, optional one manual start)
+        description: deploy (build + deploy) or status (connection shape, executions, system log)
         type: choice
         default: deploy
-        options: [deploy, status, status-and-start]
+        options: [deploy, status]
 permissions:
   contents: read
 concurrency:
@@ -188,20 +188,6 @@ jobs:
           az containerapp job execution list -g "$RG" -n "$JOB" \
             --query "[0:10].{name:name,status:properties.status,start:properties.startTime,end:properties.endTime}" -o table || true
           timeout 60s az containerapp job logs show -g "$RG" -n "$JOB" --type system --tail 60 --format text 2>&1 \
-            | grep -viE 'password|postgres(ql)?://|sb_secret|token|sig=|key' | cut -c1-300 || true
-      - name: Start one execution by hand and follow it
-        if: inputs.mode == 'status-and-start'
-        run: |
-          set -uo pipefail
-          az containerapp job start -g "$RG" -n "$JOB" -o none
-          for i in $(seq 1 60); do
-            st="$(az containerapp job execution list -g "$RG" -n "$JOB" --query "[0].properties.status" -o tsv 2>/dev/null)"
-            echo "t+$((i*30))s execution=$st"
-            case "$st" in Succeeded|Failed|Stopped|Degraded) break;; esac
-            sleep 30
-          done
-          ex="$(az containerapp job execution list -g "$RG" -n "$JOB" --query "[0].name" -o tsv)"
-          timeout 60s az containerapp job logs show -g "$RG" -n "$JOB" --execution "$ex" --container ad-reel-worker --tail 80 --format text 2>&1 \
             | grep -viE 'password|postgres(ql)?://|sb_secret|token|sig=|key' | cut -c1-300 || true
       - name: Sign out from Azure
         if: always()
