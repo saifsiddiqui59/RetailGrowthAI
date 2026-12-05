@@ -5,7 +5,11 @@ import { verifyRetailerInbox } from '../features/dashboard/retailer-inbox-model.
 const STORAGE_KEY = 'retailgrowthai-auth-v1'
 const ALLOWED_TABLES = new Set(['shops', 'shop_memberships', 'business_profiles', 'media_assets', 'shop_subscriptions'])
 
-const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+// Ids we generate in the browser are v4. Ids we read back (shops, assets,
+// requests) may be any RFC 4122 version: retained DEV fixture shops use
+// deterministic v5 ids, and the server checks every id anyway.
+const NEW_UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const IMAGE_TYPES = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp' }
 const LICENSES = new Set(['owned', 'cc0', 'royalty_free', 'commercial'])
 
@@ -198,7 +202,7 @@ export function createRetailClient({
     }
     const user = await getUser()
     const id = uuidFactory()
-    if (!UUID_V4.test(id)) throw new Error('Unable to generate a valid business ID')
+    if (!NEW_UUID_V4.test(id)) throw new Error('Unable to generate a valid business ID')
     // The OWNER membership is created by an AFTER INSERT trigger. Returning
     // the new row in this same INSERT would require an RLS SELECT before the
     // membership exists, causing SQLSTATE 42501. Insert with minimal output,
@@ -477,7 +481,7 @@ export function createRetailClient({
     }
     await verifyImageBytes(file)
     const newId = uuidFactory()
-    if (!UUID_V4.test(newId)) throw new Error('Invalid generated upload ID')
+    if (!NEW_UUID_V4.test(newId)) throw new Error('Invalid generated upload ID')
     const objectPath = shopId + '/uploads/' + newId + IMAGE_TYPES[file.type]
     const token = await accessToken()
     const response = await fetchImpl(origin + '/storage/v1/object/retailgrowth-media/' + objectPath, {
