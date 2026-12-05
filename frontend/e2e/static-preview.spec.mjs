@@ -8,7 +8,7 @@ test('single site / starts with login form, not a tenant or root dashboard', asy
   await expect(page.getByRole('heading', { name: 'Sign in to continue' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible()
   await expect(page.getByRole('navigation', { name: 'Main navigation' })).toHaveCount(0)
-  await expect(page.getByRole('heading', { name: 'Campaign workspace' })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'What would you like to make today?' })).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Platform Control' })).toHaveCount(0)
 })
 

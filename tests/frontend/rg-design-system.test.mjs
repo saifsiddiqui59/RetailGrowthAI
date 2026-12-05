@@ -38,6 +38,13 @@ test('home workspace tiles only link to existing routes', () => {
   const home = source('features/dashboard/DashboardOverview.jsx')
   const app = source('App.jsx')
   const targets = [...home.matchAll(/to: '([^']+)'/g)].map(m => m[1])
-  assert.equal(targets.length, 7)
+  // 3 "start here" cards + 7 tool tiles.
+  assert.equal(targets.length, 10)
   for (const to of targets) assert.ok(app.includes(`path="${to}"`), to)
+})
+
+test('home speaks plain shop-owner language, not internal feature codes', () => {
+  const home = source('features/dashboard/DashboardOverview.jsx')
+  assert.doesNotMatch(home, /code: 'F\d'|Tenant-secured|RLS-protected|server-managed/)
+  for (const to of ['/reel', '/guided', '/campaigns']) assert.match(home, new RegExp(`key: 'f\\d', to: '${to}'`))
 })
