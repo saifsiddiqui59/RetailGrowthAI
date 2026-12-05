@@ -44,6 +44,21 @@ async function main() {
     }
   })
 
+  // Status codes only, so an upload problem can be traced without content.
+  page.on('response', res => {
+    const u = res.url()
+    if (res.request().method() === 'POST' && (u.startsWith(SUPABASE + '/storage/v1/object/retailgrowth-media/') ||
+        u === SUPABASE + '/rest/v1/rpc/register_uploaded_image')) {
+      console.log('AD_REEL_UI_HTTP ' + (u.includes('/storage/') ? 'storage_upload' : 'register_image') + '=' + res.status())
+    }
+  })
+
+  page.on('requestfailed', req => {
+    if (req.url().startsWith(SUPABASE + '/storage/') || req.url().startsWith(SUPABASE + '/rest/v1/rpc/register')) {
+      console.log('AD_REEL_UI_HTTP_FAILED ' + req.method() + ' ' + String(req.failure()?.errorText || '').slice(0, 60))
+    }
+  })
+
   stage = 'sign-in'
   await page.goto(HOST + '/', { waitUntil: 'domcontentloaded' })
   await page.getByLabel('Email', { exact: true }).fill(EMAIL)
@@ -62,15 +77,24 @@ async function main() {
   await page.locator('#rg-license-url').fill(LICENSE_URL)
   await page.locator('#rg-media-evidence').fill('CC0 test photo from the WordPress Photo Directory (DEV ad reel browser test).')
   await page.getByRole('checkbox', { name: /I confirm I have commercial rights/ }).check()
+  const form = page.getByRole('form', { name: 'Upload private campaign image' })
   const registered = page.waitForResponse(r => r.url() === SUPABASE + '/rest/v1/rpc/register_uploaded_image' &&
-    r.request().method() === 'POST', { timeout: 90000 })
-  await page.getByRole('button', { name: 'Upload image' }).click()
-  const reg = await registered
-  if (reg.status() !== 200) throw new Error('register')
+    r.request().method() === 'POST', { timeout: 90000 }).catch(() => null)
+  await form.getByRole('button', { name: 'Upload image' }).click()
+  // Whichever comes first: the registration answer or an error on the form.
+  const alert = form.getByRole('alert')
+  const shown = await Promise.race([registered, alert.waitFor({ timeout: 90000 }).then(() => 'alert').catch(() => null)])
+  if (shown === 'alert' || !shown) {
+    const text = ((await alert.textContent().catch(() => '')) || 'no answer and no message').trim()
+    console.log('AD_REEL_UI_UPLOAD_PROBLEM=' + JSON.stringify(text.slice(0, 160)))
+    throw new Error('upload')
+  }
+  const reg = shown
+  if (reg.status() !== 200) throw new Error('register-' + reg.status())
   const body = await reg.json()
   const asset = typeof body === 'string' ? body : body?.id
   if (!UUID.test(asset || '')) throw new Error('asset')
-  await expect(page.getByText(/Image stored privately and registered/)).toBeVisible({ timeout: 30000 })
+  await expect(form.getByText(/Image stored privately and registered/)).toBeVisible({ timeout: 30000 })
   step('upload_photo', 'Media library > Upload an image, chose file, CC0 + link, ticked rights, clicked Upload image')
   console.log('AD_REEL_UI_ASSET=' + asset.slice(0, 8))
 
