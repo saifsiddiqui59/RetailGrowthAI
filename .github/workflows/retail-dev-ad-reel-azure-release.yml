@@ -1,0 +1,147 @@
+name: "RetailGrowthAI DEV ad reel Azure job release (event-driven, CPU only)"
+# Owner decision 2026-12-05 21:04 UTC: a pressed "Make my ad reel" must start
+# within about two minutes. Builds the ad reel worker image (weights baked in,
+# self-tested with a real-voice synthetic reel), pushes it to GHCR and deploys
+# ONE event-driven Container Apps job in the EXISTING CPU environment: KEDA
+# counts QUEUED ad reels every 30 s; nothing runs or bills while there are none.
+# No GPU, no new environment, no ingress. Runs on merge of these files to main.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/retail-dev-ad-reel-azure-release.yml'
+      - 'infra/azure/ad-reel-worker/**'
+      - 'scripts/deploy/ad_reel_azure_job.py'
+      - 'scripts/ops/ad_reel_job.py'
+      - 'tests/infra/test_ad_reel_azure_job.py'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/retail-dev-ad-reel-azure-release.yml'
+      - 'infra/azure/ad-reel-worker/**'
+      - 'scripts/deploy/ad_reel_azure_job.py'
+      - 'scripts/ops/ad_reel_job.py'
+      - 'scripts/ops/ad_reel_make.py'
+      - 'scripts/ops/ad_reel_queue.py'
+      - 'scripts/ops/f5_gpu_reel_queue.py'
+      - 'scripts/ops/ad_reel_requirements.txt'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('rgai-ad-reel-azure-offline-{0}', github.event.pull_request.number) || 'rgai-ad-reel-azure-release' }}
+  cancel-in-progress: false
+env:
+  RG: rg-retailgrowth-dev
+  Y1_APP: rgai-dev-y1-p0249-d4e5ddbd
+  CPU_ENV: rgai-dev-p0249-cpu-env
+  JOB: rgai-dev-ad-reel-worker
+  PACKAGE: ghcr.io/saifsiddiqui59/retailgrowthai-ad-reel-worker
+jobs:
+  offline:
+    name: Ad reel Azure job offline guards
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s tests/infra -p test_ad_reel_azure_job.py -v
+
+  build:
+    needs: offline
+    if: github.repository == 'saifsiddiqui59/RetailGrowthAI' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.push.outputs.image }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build the worker image (bakes weights, self-tests a real-voice reel)
+        run: docker build --file infra/azure/ad-reel-worker/Dockerfile --build-arg SOURCE_SHA="$GITHUB_SHA" --tag rgai-adreel:local .
+      - name: Push to GHCR and record the immutable digest
+        id: push
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="$PACKAGE:${GITHUB_SHA}-${GITHUB_RUN_ID}"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker tag rgai-adreel:local "$tag"
+          docker push "$tag" >/dev/null
+          ref="$(docker image inspect "$tag" --format '{{range .RepoDigests}}{{println .}}{{end}}' | grep "^$PACKAGE@sha256:" | head -1)"
+          [[ "$ref" =~ ^ghcr\.io/saifsiddiqui59/retailgrowthai-ad-reel-worker@sha256:[a-f0-9]{64}$ ]]
+          docker logout ghcr.io
+          echo "image=$ref" >> "$GITHUB_OUTPUT"
+          echo "AD_REEL_WORKER_IMAGE=$ref" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    needs: [offline, build]
+    if: github.repository == 'saifsiddiqui59/RetailGrowthAI' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    environment: dev
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      id-token: write
+      contents: read
+    env:
+      IMAGE: ${{ needs.build.outputs.image }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Read the Foundry setting from Y1 (values masked)
+        run: |
+          set -euo pipefail
+          test "$(az account show --query id -o tsv)" = "${{ secrets.AZURE_SUBSCRIPTION_ID }}"
+          az functionapp config appsettings list -g "$RG" -n "$Y1_APP" -o json > "$RUNNER_TEMP/y1.json"
+          python3 - "$RUNNER_TEMP/y1.json" <<'PY'
+          import json, os, sys
+          s = {r["name"]: r.get("value") or "" for r in json.load(open(sys.argv[1]))}
+          with open(os.environ["GITHUB_ENV"], "a") as env:
+              for src, dst in (("RETAIL_FOUNDRY_API_KEY", "RGAI_FOUNDRY_API_KEY"),
+                               ("RETAIL_FOUNDRY_ENDPOINT", "RGAI_FOUNDRY_ENDPOINT"),
+                               ("RETAIL_FOUNDRY_DEPLOYMENT", "RGAI_FOUNDRY_DEPLOYMENT")):
+                  assert s.get(src), "Y1_SETTING_MISSING " + src
+                  if src.endswith("KEY"):
+                      print("::add-mask::" + s[src])
+                  env.write(f"{dst}<<RGAI_EOF\n{s[src]}\nRGAI_EOF\n")
+          PY
+          rm -f "$RUNNER_TEMP/y1.json"
+      - name: Deploy the event-driven job and verify it
+        env:
+          RETAIL_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.RETAIL_SUPABASE_SERVICE_ROLE_KEY }}
+          RETAIL_SUPABASE_DB_URL: ${{ secrets.RETAIL_SUPABASE_DB_URL }}
+          RGAI_GHCR_TOKEN: ${{ secrets.RGAI_GHCR_TOKEN }}
+        run: |
+          set -euo pipefail
+          az extension add --name containerapp --upgrade --only-show-errors -y
+          az containerapp env show -g "$RG" -n "$CPU_ENV" -o json > "$RUNNER_TEMP/cae.json"
+          python3 scripts/deploy/ad_reel_azure_job.py body --env-json "$RUNNER_TEMP/cae.json" \
+            --image "$IMAGE" --run "$GITHUB_RUN_ID" --sha "$GITHUB_SHA" > "$RUNNER_TEMP/job.json"
+          sub="$(az account show --query id -o tsv)"
+          url="https://management.azure.com/subscriptions/$sub/resourceGroups/$RG/providers/Microsoft.App/jobs/$JOB?api-version=2025-01-01"
+          az rest --method put --url "$url" --body "@$RUNNER_TEMP/job.json" -o none
+          rm -f "$RUNNER_TEMP/job.json"
+          for i in $(seq 1 40); do
+            az rest --method get --url "$url" -o json > "$RUNNER_TEMP/live.json"
+            state="$(jq -r .properties.provisioningState "$RUNNER_TEMP/live.json")"
+            [ "$state" = Succeeded ] && break
+            [ "$state" = Failed ] && { echo "::error::job provisioning failed"; exit 1; }
+            sleep 15
+          done
+          python3 scripts/deploy/ad_reel_azure_job.py verify --job-json "$RUNNER_TEMP/live.json" --image "$IMAGE" | tee -a "$GITHUB_STEP_SUMMARY"
+          rm -f "$RUNNER_TEMP/live.json"
+      - name: Sign out from Azure
+        if: always()
+        run: az logout >/dev/null 2>&1 || true
