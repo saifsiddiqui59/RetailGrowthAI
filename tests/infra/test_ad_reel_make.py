@@ -64,6 +64,41 @@ class ScriptTests(unittest.TestCase):
         self.assertAlmostEqual(usage["usd"], 0.0012)
         self.assertEqual(len(script["lines"]), 5)
 
+    @unittest.skipUnless(HAS_PIL, "Pillow not installed")
+    def test_script_call_retries_rate_limit_then_succeeds(self):
+        from PIL import Image
+        calls, waits = [], []
+
+        def transport(url, headers, body):
+            calls.append(json.loads(body))
+            if len(calls) < 3:
+                raise mk.RateLimited(429, 7 if len(calls) == 1 else 0)
+            return {"choices": [{"message": {"content": json.dumps(mk.PROBE_SCRIPT)}}], "usage": {}}
+        with tempfile.TemporaryDirectory() as d:
+            Image.new("RGB", (64, 64)).save(d + "/p.png")
+            mk.write_script(d + "/p.png", "Sale", d + "/s.json", endpoint="https://rgai.openai.azure.com",
+                            deployment="d", api_key="k" * 20, transport=transport, sleep=waits.append)
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(waits, [7, 40.0])
+        # Prompt + max_tokens must fit the 1,000 tokens/minute DEV deployment.
+        self.assertLessEqual(calls[0]["max_tokens"], 500)
+        self.assertLess(len(calls[0]["messages"][0]["content"]) / 4 + 85 + 60 + calls[0]["max_tokens"], 1000)
+
+    @unittest.skipUnless(HAS_PIL, "Pillow not installed")
+    def test_script_call_gives_up_after_bounded_retries(self):
+        from PIL import Image
+        waits = []
+
+        def transport(url, headers, body):
+            raise mk.RateLimited(429, 600)
+        with tempfile.TemporaryDirectory() as d:
+            Image.new("RGB", (64, 64)).save(d + "/p.png")
+            with self.assertRaises(mk.MakeError) as ctx:
+                mk.write_script(d + "/p.png", "Sale", d + "/s.json", endpoint="https://rgai.openai.azure.com",
+                                deployment="d", api_key="k" * 20, transport=transport, sleep=waits.append)
+        self.assertEqual(str(ctx.exception), "LLM_HTTP_429")
+        self.assertEqual(waits, [65.0, 65.0, 65.0])
+
     def test_untrusted_endpoint_refused(self):
         for ep in ("http://x.openai.azure.com", "https://evil.example.com", "https://a.openai.azure.com/x"):
             with self.assertRaises(mk.MakeError):
