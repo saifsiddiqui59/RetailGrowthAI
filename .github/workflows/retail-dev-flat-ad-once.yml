@@ -1,0 +1,173 @@
+name: RetailGrowthAI DEV flat sales ad - voice and assembly (CPU only, no GPU)
+
+# Owner request 2026-12-06: a 60 s flat sales ad with the owner's consented
+# My model as the lip-synced presenter. GPU parts run in
+# retail-dev-gpu-session-once.yml (mode presenter, then mode lipsync). This
+# workflow does the CPU parts, never touching any GPU:
+#   voice    - reads the six lines of scripts/ops/flat_ad_spec.json with
+#              OmniVoice (VoiceStudio default, pilot-only licence) and stores
+#              seg01..seg06.wav in the private container under voice/<ticket>/;
+#   assemble - downloads the room photos (presenter session), the lip-synced
+#              clips (lipsync session) and seg05/06.wav, builds the 1080x1920
+#              ad and stores it as <lipsync session>/flat-ad.mp4 (private).
+#              The ad is also printed encrypted to the operator's key.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Type YES-RGAI-DEV-FLAT-AD"
+        required: true
+        type: string
+      step:
+        type: choice
+        options: [voice, assemble]
+        required: true
+      presenter_session:
+        description: "assemble: session UUID of the presenter run (room-*.png)"
+        required: false
+        type: string
+        default: ""
+      lipsync_session:
+        description: "assemble: session UUID of the lip-sync run (seg01..04.mp4)"
+        required: false
+        type: string
+        default: ""
+      voice_ticket:
+        description: "assemble: voice ticket UUID from the voice step"
+        required: false
+        type: string
+        default: ""
+      recipient_pubkey_b64:
+        description: "assemble: base64 RSA public key PEM; the ad is printed encrypted to it"
+        required: false
+        type: string
+        default: ""
+permissions:
+  contents: read
+concurrency:
+  group: rgai-dev-flat-ad
+  cancel-in-progress: false
+env:
+  ACCOUNT: rgaimodelseastus26
+  CONTAINER: gpu-session-outputs
+jobs:
+  cpu:
+    if: github.repository == 'saifsiddiqui59/RetailGrowthAI' && github.ref == 'refs/heads/main' && inputs.confirm == 'YES-RGAI-DEV-FLAT-AD'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: dev
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Validate inputs
+        env:
+          STEP: ${{ inputs.step }}
+          P: ${{ inputs.presenter_session }}
+          L: ${{ inputs.lipsync_session }}
+          V: ${{ inputs.voice_ticket }}
+          PUBKEY: ${{ inputs.recipient_pubkey_b64 }}
+        run: |
+          set -euo pipefail
+          if [ "$STEP" = assemble ]; then
+            for u in "$P" "$L" "$V"; do
+              [[ "$u" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]]
+            done
+            echo "$PUBKEY" | base64 -d > "$RUNNER_TEMP/recipient.pem"
+            openssl pkey -pubin -in "$RUNNER_TEMP/recipient.pem" -noout
+          fi
+      - name: Install CPU voice + render dependencies (pinned)
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+          pip install -q --index-url https://download.pytorch.org/whl/cpu torch==2.8.0 torchaudio==2.8.0
+          pip install -q -r scripts/ops/ad_reel_requirements.txt
+      - uses: actions/cache@v4
+        if: inputs.step == 'voice'
+        with:
+          path: ~/.cache/huggingface
+          key: omnivoice-hf-v1
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Voice the six lines (OmniVoice on CPU) and store them privately
+        if: inputs.step == 'voice'
+        env:
+          SUB: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+        run: |
+          set -euo pipefail
+          ticket="$(python3 -c 'import uuid; print(uuid.uuid4())')"
+          out="$RUNNER_TEMP/voice"; mkdir -p "$out"
+          python3 - "$out" <<'PY'
+          import json, sys
+          from pathlib import Path
+          sys.path.insert(0, "scripts/ops")
+          from ad_reel_make import load_synth, write_wav
+          spec = json.loads(Path("scripts/ops/flat_ad_spec.json").read_text())
+          lines = spec["lines"]
+          assert len(lines) == 6 and all(5 <= len(x) <= 400 for x in lines)
+          synth = load_synth(spec.get("voice", "male"))
+          audios, rate = synth(lines)
+          rows = []
+          for i, a in enumerate(audios, 1):
+              p = Path(sys.argv[1]) / ("seg%02d.wav" % i)
+              write_wav(p, a, rate)
+              rows.append({"file": p.name, "seconds": round(len(a) / rate, 2)})
+          print(json.dumps(rows, indent=2))
+          print("presenter seconds (seg01-04):", round(sum(r["seconds"] for r in rows[:4]), 1),
+                "| total voice:", round(sum(r["seconds"] for r in rows), 1))
+          PY
+          key="$(az storage account keys list -g rg-retailgrowth-dev -n "$ACCOUNT" --subscription "$SUB" --query '[0].value' -o tsv)"
+          echo "::add-mask::$key"
+          AZURE_STORAGE_KEY="$key" az storage blob upload-batch --account-name "$ACCOUNT" -d "$CONTAINER" \
+            --destination-path "voice/$ticket" -s "$out" --pattern 'seg*.wav' --auth-mode key --overwrite --only-show-errors -o none
+          echo "VOICE_TICKET=$ticket"
+          echo "Voice ticket: \`$ticket\`" >> "$GITHUB_STEP_SUMMARY"
+      - name: Assemble the 60 s ad and store it privately
+        if: inputs.step == 'assemble'
+        env:
+          SUB: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          P: ${{ inputs.presenter_session }}
+          L: ${{ inputs.lipsync_session }}
+          V: ${{ inputs.voice_ticket }}
+        run: |
+          set -euo pipefail
+          key="$(az storage account keys list -g rg-retailgrowth-dev -n "$ACCOUNT" --subscription "$SUB" --query '[0].value' -o tsv)"
+          echo "::add-mask::$key"
+          export AZURE_STORAGE_KEY="$key"
+          umask 077
+          src="$RUNNER_TEMP/ad-in"; mkdir -p "$src"
+          get() { az storage blob download --account-name "$ACCOUNT" -c "$CONTAINER" -n "$1" -f "$2" --auth-mode key --only-show-errors -o none; }
+          for r in hall bedroom kitchen; do get "$P/room-$r.png" "$src/room-$r.png"; done
+          for i in 01 02 03 04; do get "$L/seg$i.mp4" "$src/seg$i.mp4"; done
+          for i in 05 06; do get "voice/$V/seg$i.wav" "$src/seg$i.wav"; done
+          python3 scripts/ops/flat_ad_assemble.py --in "$src" --spec scripts/ops/flat_ad_spec.json --out "$RUNNER_TEMP/flat-ad.mp4"
+          ffprobe -v error -show_entries stream=codec_name,width,height,duration -of compact "$RUNNER_TEMP/flat-ad.mp4"
+          az storage blob upload --account-name "$ACCOUNT" -c "$CONTAINER" -n "$L/flat-ad.mp4" -f "$RUNNER_TEMP/flat-ad.mp4" \
+            --auth-mode key --overwrite --only-show-errors -o none
+          az storage blob upload --account-name "$ACCOUNT" -c "$CONTAINER" -n "ad-reels/flat-ad-$L.mp4" -f "$RUNNER_TEMP/flat-ad.mp4" \
+            --auth-mode key --overwrite --only-show-errors -o none
+          echo "Stored privately: $CONTAINER/$L/flat-ad.mp4 and $CONTAINER/ad-reels/flat-ad-$L.mp4" | tee -a "$GITHUB_STEP_SUMMARY"
+          rm -rf "$src"
+      - name: The ad for the operator, encrypted, in the log (assemble only)
+        if: inputs.step == 'assemble'
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d)"
+          openssl rand -out "$work/k.bin" 32
+          openssl enc -aes-256-cbc -pbkdf2 -salt -in "$RUNNER_TEMP/flat-ad.mp4" -out "$work/v.enc" -pass "file:$work/k.bin"
+          openssl pkeyutl -encrypt -pubin -inkey "$RUNNER_TEMP/recipient.pem" -pkeyopt rsa_padding_mode:oaep \
+            -pkeyopt rsa_oaep_md:sha256 -in "$work/k.bin" -out "$work/k.enc"
+          echo "FLAT_AD_KEY_B64=$(base64 -w0 "$work/k.enc")"
+          echo "FLAT_AD_BEGIN"
+          base64 -w 76 "$work/v.enc"
+          echo "FLAT_AD_END"
+          rm -rf "$work" "$RUNNER_TEMP/flat-ad.mp4"

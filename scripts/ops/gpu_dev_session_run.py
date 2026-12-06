@@ -47,13 +47,21 @@ MODEL_BINDING = "rgai-models-readonly"
 OUT_ACCOUNT = "rgaimodelseastus26"
 OUT_CONTAINER = "gpu-session-outputs"
 IMAGE = re.compile(r"^ghcr\.io/saifsiddiqui59/retailgrowthai-feature3-comfyui@sha256:[0-9a-f]{64}$")
+# Lip-sync (LatentSync 1.5, owner request 2026-12-06) has its own image.
+LIPSYNC_IMAGE = re.compile(r"^ghcr\.io/saifsiddiqui59/retailgrowthai-lipsync@sha256:[0-9a-f]{64}$")
+LIPSYNC_FILE = re.compile(r"^(manifest\.json|seg[0-9]{2}\.(png|jpg|jpeg|mp4|wav))$")
+LIPSYNC_MAX_FILES = 17
 GHCR_USER = "saifsiddiqui59"
 TIMEOUT_S = 900
 MAX_CAP_USD = Decimal("2.50")
 JOBS = {"f3": ("rgai-dev-f3-flux-t4", "feature3"), "f5": ("rgai-dev-f5-wan-t4", "feature5"),
         # Owner's consented self try-on (2026-12-06) reuses the F3 FLUX job.
-        "self_tryon": ("rgai-dev-f3-flux-t4", "feature3")}
-MODE_SETS = {"f3,f5": ("f3", "f5"), "self_tryon": ("self_tryon",)}
+        "self_tryon": ("rgai-dev-f3-flux-t4", "feature3"),
+        "presenter": ("rgai-dev-f3-flux-t4", "feature3"),
+        "lipsync": ("rgai-dev-lipsync-t4", "feature5")}
+MODE_SETS = {"f3,f5": ("f3", "f5"), "self_tryon": ("self_tryon",), "presenter": ("presenter",), "lipsync": ("lipsync",)}
+PRESENTER_FILES = ("bedroom.jpg", "hall.jpg", "kitchen.jpg", "outfit.jpg", "person.jpg")
+COMMANDS = {"lipsync": "/opt/retailgrowthai/lipsync/lipsync_session.py"}
 SELF_TRYON_FILES = ("person.jpg", "face.jpg", "garment.jpg")
 TERMINAL = {"succeeded", "failed", "stopped", "cancelled", "canceled", "degraded"}
 API = "2025-01-01"
@@ -100,7 +108,7 @@ def job_body(*, sub, mode, image, session, shop, location, env_id, extra_env=())
                     "name": name,
                     "image": image,
                     "command": ["/usr/bin/timeout", "--signal=TERM", "--kill-after=15s", "870s",
-                                "python", "/opt/retailgrowthai/poster-engine/gpu_dev_session.py"],
+                                "python", COMMANDS.get(mode, "/opt/retailgrowthai/poster-engine/gpu_dev_session.py")],
                     "env": [{"name": "RGAI_SESSION_MODE", "value": mode},
                             {"name": "RGAI_SESSION_ID", "value": session},
                             {"name": "RGAI_SHOP_ID", "value": shop},
@@ -235,12 +243,23 @@ def billed_seconds(ex):
         return float(ex.get("observed_seconds") or TIMEOUT_S)
 
 
-def upload_inputs(session, folder):
-    """Self try-on inputs go to <session>/inputs/ of the private container
+def check_input_names(mode, names):
+    if mode == "lipsync":
+        if ("manifest.json" not in names or len(names) > LIPSYNC_MAX_FILES
+                or not all(LIPSYNC_FILE.fullmatch(n) for n in names)):
+            raise SessionDenied("Lip-sync inputs must be manifest.json plus segNN.(png|jpg|mp4|wav)")
+    elif mode == "presenter":
+        if names != sorted(PRESENTER_FILES):
+            raise SessionDenied("Presenter inputs must be exactly " + ", ".join(PRESENTER_FILES))
+    elif names != sorted(SELF_TRYON_FILES):
+        raise SessionDenied("Self try-on inputs must be exactly " + ", ".join(SELF_TRYON_FILES))
+
+
+def upload_inputs(session, folder, mode="self_tryon"):
+    """Private inputs go to <session>/inputs/ of the private container
     (read by the job through its SAS) and are deleted after the run."""
     names = sorted(p.name for p in Path(folder).iterdir())
-    if names != sorted(SELF_TRYON_FILES):
-        raise SessionDenied("Self try-on inputs must be exactly " + ", ".join(SELF_TRYON_FILES))
+    check_input_names(mode, names)
     for name in names:
         az(["storage", "blob", "upload", "--account-name", OUT_ACCOUNT, "--container-name", OUT_CONTAINER,
             "--name", f"{session}/inputs/{name}", "--file", str(Path(folder) / name),
@@ -268,13 +287,15 @@ def main(argv=None):
     a = p.parse_args(argv)
     if os.environ.get("RETAIL_GPU_RUN_GUARD_ACTIVE") != "1":
         raise SystemExit("Refused: run only inside gpu_run_guard.py run (teardown guaranteed)")
-    if not IMAGE.fullmatch(a.image):
-        raise SystemExit("Refused: only the digest-pinned private ComfyUI GHCR image")
+    modes = MODE_SETS[a.modes]
+    if not (LIPSYNC_IMAGE if modes == ("lipsync",) else IMAGE).fullmatch(a.image):
+        raise SystemExit("Refused: only the digest-pinned private GHCR image for this mode")
     if not os.environ.get("RGAI_GHCR_TOKEN"):
         raise SystemExit("Refused: GHCR pull token absent")
-    modes = MODE_SETS[a.modes]
-    if ("self_tryon" in modes) != bool(a.inputs_dir and a.garment_b64):
-        raise SystemExit("Refused: self_tryon needs --inputs-dir and --garment-b64 (and only it)")
+    if ("self_tryon" in modes) != bool(a.garment_b64):
+        raise SystemExit("Refused: self_tryon needs --garment-b64 (and only it)")
+    if (modes in (("self_tryon",), ("presenter",), ("lipsync",))) != bool(a.inputs_dir):
+        raise SystemExit("Refused: self_tryon, presenter and lipsync need --inputs-dir (and only they)")
     worst = check_cost(a.rate_usd_per_second, a.max_usd_per_execution)
     import feature3_flux_gpu as f3
     f3._require_cost_budget(a.subscription, subprocess.run)
@@ -289,7 +310,7 @@ def main(argv=None):
     extra = (("RGAI_SELF_TRYON_GARMENT_B64", a.garment_b64),) if a.garment_b64 else ()
     try:
         if a.inputs_dir:
-            upload_inputs(a.session, a.inputs_dir)
+            upload_inputs(a.session, a.inputs_dir, modes[0])
         for mode in modes:
             name = JOBS[mode][0]
             put_job(a.subscription, job_body(sub=a.subscription, mode=mode, image=a.image,

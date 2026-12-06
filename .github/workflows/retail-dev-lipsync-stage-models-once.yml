@@ -1,0 +1,58 @@
+name: RetailGrowthAI DEV stage lip-sync weights (LatentSync 1.5, no GPU)
+
+# Owner request 2026-12-06: lip-sync presenter on the existing T4 (no GPU
+# upgrade). Streams LatentSync 1.5 + sd-vae-ft-mse + MediaPipe face model into
+# lipsync/ of the shared read-only model share, checksum-verified. Never
+# starts, allocates or configures any GPU.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Type YES-RGAI-DEV-LIPSYNC-STAGE"
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: rgai-dev-feature35-model-stage
+  cancel-in-progress: false
+jobs:
+  stage:
+    if: github.repository == 'saifsiddiqui59/RetailGrowthAI' && github.ref == 'refs/heads/main' && inputs.confirm == 'YES-RGAI-DEV-LIPSYNC-STAGE'
+    runs-on: ubuntu-24.04
+    environment: dev
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      RG: rg-retailgrowth-dev
+      ACCOUNT: rgaimodelseastus26
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Verify DEV subscription
+        env:
+          AZ_SUB: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+        run: test "$(az account show --query id -o tsv)" = "$AZ_SUB"
+      - name: Install CPU-only streaming packages
+        run: python3 -m pip install --disable-pip-version-check 'azure-storage-file-share>=12.18,<13' 'huggingface_hub>=0.32,<2' 'requests>=2.31,<3'
+      - name: Stream and verify lip-sync weights
+        env:
+          RETAIL_LIPSYNC_ALLOW_STAGE: 'YES'
+        run: |
+          set -euo pipefail
+          umask 077
+          export AZURE_STORAGE_ACCOUNT_KEY="$(az storage account keys list -g "$RG" -n "$ACCOUNT" --query '[0].value' -o tsv)"
+          echo "::add-mask::$AZURE_STORAGE_ACCOUNT_KEY"
+          python3 scripts/ops/stage_lipsync_models_to_azure_files.py
+          unset AZURE_STORAGE_ACCOUNT_KEY
+      - name: Logout Azure
+        if: always()
+        run: az logout >/dev/null 2>&1 || true

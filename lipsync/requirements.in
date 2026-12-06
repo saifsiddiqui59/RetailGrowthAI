@@ -1,0 +1,21 @@
+# LatentSync 1.5 inference only (no training, no InsightFace, no Gradio).
+# Installed on top of the digest-pinned PyTorch 2.8 CUDA 12.8 base, whose
+# torch/torchvision/torchaudio stay as they are (constraints in the build).
+diffusers==0.32.2
+transformers==4.48.0
+huggingface-hub==0.30.2
+accelerate==1.2.1
+einops==0.8.1
+omegaconf==2.3.0
+decord==0.6.0
+mediapipe==1.3.0
+librosa==0.10.2.post1
+soundfile==0.13.1
+ffmpeg-python==0.2.0
+imageio==2.37.0
+imageio-ffmpeg==0.6.0
+kornia==0.8.0
+DeepCache==0.1.1
+scipy
+matplotlib
+tqdm

@@ -307,6 +307,85 @@ def run_f3(comfy, job_seed, shop_id, up, receipt):
     _ = poster
 
 
+# Owner request 2026-12-06: a 60 s flat sales ad with the owner's consented
+# My model as the presenter, wearing the outfit from their mirror photo, in
+# each room of the flat. Image 1 = the room (kept as the base), image 2 = the
+# owner's portrait (face), image 3 = the outfit photo. Presenter stills are
+# then lip-synced by the lip-sync image (LatentSync), so the face is front-on,
+# mouth relaxed, and big enough in frame.
+PRESENTER_INPUTS = {"person": "inputs/person.jpg", "outfit": "inputs/outfit.jpg",
+                    "hall": "inputs/hall.jpg", "bedroom": "inputs/bedroom.jpg",
+                    "kitchen": "inputs/kitchen.jpg"}
+PRESENTER_KEEP = ("His face, red glasses, hairstyle, moustache and beard, skin tone and build must "
+                  "match image 2 exactly; it must clearly be the same real person. He wears exactly "
+                  "the outfit of image 3: a dark navy long-sleeve button shirt tucked in, khaki "
+                  "chinos, brown leather belt, tan leather shoes. Keep the room, its furniture, "
+                  "colours and lighting exactly as in image 1. He looks straight into the camera "
+                  "with a warm, confident expression, lips relaxed and gently closed. Natural, "
+                  "anatomically correct hands with five fingers. Photorealistic, natural light, "
+                  "no text, no logos, no watermark.")
+PRESENTER_VARIANTS = (
+    ("presenter-hall-1", "hall",
+     "Image 1 is a living room of a flat for sale. Image 2 is a real photo of a man. Image 3 "
+     "shows his outfit. Add this same man to image 1 as a friendly real-estate presenter "
+     "standing in the middle of the room in front of the sofas, medium shot from the knees "
+     "up, facing the camera; his right hand is raised open-palm toward the room, his left "
+     "arm relaxed at his side. "),
+    ("presenter-hall-2", "hall",
+     "Image 1 is a living room of a flat for sale. Image 2 is a real photo of a man. Image 3 "
+     "shows his outfit. Add this same man to image 1 as a real-estate presenter, close medium "
+     "shot from the waist up, centred, facing the camera, room softly visible behind him; "
+     "both arms relaxed at his sides, hands out of frame. "),
+    ("presenter-bedroom", "bedroom",
+     "Image 1 is a bedroom of a flat for sale. Image 2 is a real photo of a man. Image 3 shows "
+     "his outfit. Add this same man to image 1 as a real-estate presenter standing beside the "
+     "bed, medium shot from the waist up, facing the camera; his left hand gestures open-palm "
+     "toward the bed, his right arm relaxed at his side. "),
+    ("presenter-kitchen", "kitchen",
+     "Image 1 is a modular kitchen of a flat for sale. Image 2 is a real photo of a man. Image "
+     "3 shows his outfit. Add this same man to image 1 as a real-estate presenter standing in "
+     "the kitchen aisle, medium shot from the waist up, facing the camera; his right hand "
+     "rests lightly on the black granite counter, his left arm relaxed at his side. "),
+)
+
+
+def run_presenter(comfy, job_seed, up, receipt):
+    from PIL import Image, ImageOps
+    for role, blob in PRESENTER_INPUTS.items():
+        data = up.get(blob, limit=8 * 1024 * 1024)
+        target = comfy.folder / "input" / (role + ".png")
+        target.write_bytes(data)
+        with Image.open(target) as im:
+            im.verify()
+        with Image.open(target) as im:
+            ImageOps.exif_transpose(im).convert("RGB").save(target, "PNG")
+        if role in ("hall", "bedroom", "kitchen"):
+            # The CPU ad assembly uses the room photos for the room tour.
+            up.put("room-" + role + ".png", target.read_bytes(), "image/png")
+    receipt["presenter_inputs"] = sorted(PRESENTER_INPUTS)
+    done = 0
+    for i, (name, room, head) in enumerate(PRESENTER_VARIANTS):
+        graph = build_self_tryon_graph(head + PRESENTER_KEEP, [room + ".png", "person.png", "outfit.png"],
+                                       seed=job_seed + i, width=768, height=1024)
+        for node in graph.values():
+            if node["class_type"] == "SaveImage":
+                node["inputs"]["filename_prefix"] = "rgai-presenter"
+        try:
+            files, seconds = comfy.run(graph, "13")
+        except SessionError as exc:
+            receipt["outputs"][name] = {"error": str(exc)[:500]}
+            continue
+        data = files[0].read_bytes()
+        up.put(name + ".png", data, "image/png")
+        receipt["outputs"][name] = {"capability": "presenter", "room": room, "seconds": seconds,
+                                    "sha256": sha256(data).hexdigest(), "bytes": len(data),
+                                    "quality": _image_quality(files[0])}
+        receipt["steps"].append(name)
+        done += 1
+    if not done:
+        raise SessionError("No presenter image was produced")
+
+
 def self_tryon_garment(env):
     import base64
     raw = env.get(SELF_TRYON_GARMENT_B64_ENV)
@@ -443,8 +522,8 @@ def run_f5(comfy, job_seed, up, receipt):
 
 def main():
     mode = os.environ.get("RGAI_SESSION_MODE")
-    if mode not in ("f3", "f5", "self_tryon"):
-        raise SystemExit("RGAI_SESSION_MODE must be f3, f5 or self_tryon")
+    if mode not in ("f3", "f5", "self_tryon", "presenter"):
+        raise SystemExit("RGAI_SESSION_MODE must be f3, f5, self_tryon or presenter")
     session = _uuid(os.environ.get("RGAI_SESSION_ID"), "RGAI_SESSION_ID")
     shop = _uuid(os.environ.get("RGAI_SHOP_ID"), "RGAI_SHOP_ID")
     up = Uploader(os.environ.get("RGAI_OUT_SAS"), session)
@@ -472,6 +551,8 @@ def main():
                 run_f3(comfy, seed, shop, up, receipt)
             elif mode == "self_tryon":
                 run_self_tryon(comfy, seed, up, receipt)
+            elif mode == "presenter":
+                run_presenter(comfy, seed, up, receipt)
             else:
                 run_f5(comfy, seed, up, receipt)
             receipt["ok"] = True
