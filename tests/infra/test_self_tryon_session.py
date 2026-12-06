@@ -46,7 +46,9 @@ class SelfTryOn(unittest.TestCase):
 
     def test_model_files_match_the_reviewed_worker(self):
         src = (ROOT / "poster-engine/gpu_worker_v2.py").read_text(encoding="utf-8")
-        self.assertIn("COMFY_MODELS = " + repr(self.g.COMFY_MODELS), src)
+        import ast, re
+        line = re.search(r"^COMFY_MODELS = (\(.*\))$", src, re.M).group(1)
+        self.assertEqual(ast.literal_eval(line), self.g.COMFY_MODELS)
 
     def test_garment_text_is_validated(self):
         enc = base64.b64encode(b"navy polo with orange buttons").decode()
