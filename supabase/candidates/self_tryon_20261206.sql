@@ -58,7 +58,7 @@ as $fn$
 declare
   v_id uuid;
   v_model uuid;
-  v_text text := btrim(regexp_replace(coalesce(p_garment_text, ''), '[[:cntrl:]]+', ' ', 'g'));
+  v_text text := btrim(regexp_replace(coalesce(p_garment_text, ''), '[[:space:][:cntrl:]]+', ' ', 'g'));
 begin
   if (select auth.uid()) is null or p_shop is null or p_garment_asset is null
      or not retail_private.has_role(p_shop, array['OWNER']) then
