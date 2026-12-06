@@ -224,6 +224,32 @@ class LongReelTests(V1Writer, unittest.TestCase):
         self.assertIn("len(paths) > 19", src)
 
 
+class LongReelBlobTests(unittest.TestCase):
+    def test_long_reel_upload_goes_in_blocks_to_the_fixed_path_only(self):
+        sent = []
+        sas = "https://rgaireelsabc.blob.core.windows.net/ad-reels?sv=2022-11-02&sp=cw&sig=abc"
+        with tempfile.TemporaryDirectory() as d:
+            mp4 = Path(d) / "reel.mp4"
+            mp4.write_bytes(b"\x00\x00\x00\x18ftypisom" + b"x" * (q.BLOCK + 50_000))
+            out = q.put_long_reel(claim(), mp4, sas, send=lambda m, u, b, h: sent.append((m, u, len(b), h)))
+            self.assertEqual(out["blocks"], 2)
+            path = "https://rgaireelsabc.blob.core.windows.net/ad-reels/" + SHOP + "/renders/" + REQ + ".mp4?"
+            self.assertTrue(all(u.startswith(path) for _, u, _, _ in sent))
+            self.assertIn("comp=blocklist", sent[-1][1])
+            self.assertEqual(sent[-1][3]["x-ms-blob-content-type"], "video/mp4")
+            for bad in ("", "https://evil.example/ad-reels?sig=x", "http://rgaireelsabc.blob.core.windows.net/ad-reels?sig=x"):
+                with self.assertRaises(q.QueueError):
+                    q.put_long_reel(claim(), mp4, bad, send=lambda *a: None)
+            mp4.write_bytes(b"not an mp4" * 2000)
+            with self.assertRaises(q.QueueError):
+                q.put_long_reel(claim(), mp4, sas, send=lambda *a: None)
+
+    def test_job_stores_only_reels_over_one_minute_in_blob(self):
+        job = (ROOT / "scripts/ops/ad_reel_job.py").read_text()
+        self.assertIn("if parts > 2:", job)
+        self.assertIn('["--blob"] if blob else []', job)
+
+
 @unittest.skipUnless(HAS_PIL, "Pillow not installed")
 class DirectorV2Tests(unittest.TestCase):
     """Default path: the v2 Creative Director plans the reel; a failure falls

@@ -155,6 +155,17 @@ class AdReelAzureJobTests(unittest.TestCase):
         self.assertIn("actions-dispatch", {s["name"] for s in b["properties"]["configuration"]["secrets"]})
         self.assertNotIn("github_pat_", json.dumps(b["properties"]["template"]))
 
+    def test_long_reel_storage_sas_is_an_optional_secret_and_the_hard_stop_is_four_hours(self):
+        self.assertEqual(job.REPLICA_TIMEOUT, 4 * 3600)
+        plain = job.body(CAE, IMAGE, "123", "b" * 40, SECRETS)
+        self.assertNotIn("reels-sas-url", {s["name"] for s in plain["properties"]["configuration"]["secrets"]})
+        url = "https://rgaireelsabc.blob.core.windows.net/ad-reels?sv=2022-11-02&sp=cw&sig=" + "x" * 20
+        b = job.body(CAE, IMAGE, "123", "b" * 40, {**SECRETS, "RGAI_REELS_SAS_URL": url})
+        self.assertIn("reels-sas-url", {s["name"] for s in b["properties"]["configuration"]["secrets"]})
+        self.assertNotIn("sig=", json.dumps(b["properties"]["template"]))
+        with self.assertRaises(ValueError):
+            job.body(CAE, IMAGE, "123", "b" * 40, {**SECRETS, "RGAI_REELS_SAS_URL": "https://evil.example/x?y=1"})
+
     def test_verify_flags_drift(self):
         b = self.make()
         b["name"] = job.JOB

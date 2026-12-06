@@ -66,7 +66,7 @@ export default function AdReel({ client, shopId, images = [], thumbs = {}, canCr
         setRows(next)
         if (next[0] && ['QUEUED', 'RUNNING'].includes(next[0].status)) timer = setTimeout(load, POLL_MS)
         else if (next[0]?.status === 'SUCCEEDED') {
-          api.videoLink(shopId, next[0].output_asset_id).then(url => { if (!cancelled) setVideo(url) }).catch(() => {})
+          api.reelLink(shopId, next[0]).then(url => { if (!cancelled) setVideo(url) }).catch(() => {})
         }
       } catch (cause) {
         if (!cancelled) setError(cause?.message || 'Ad reel status could not be loaded.')
@@ -95,7 +95,7 @@ export default function AdReel({ client, shopId, images = [], thumbs = {}, canCr
   async function download(row) {
     setError('')
     try {
-      window.location.assign(await api.videoLink(shopId, row.output_asset_id, true))
+      window.location.assign(await api.reelLink(shopId, row, true))
     } catch (cause) {
       setError(cause?.message || 'The ad reel download was denied.')
     }

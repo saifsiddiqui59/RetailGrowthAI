@@ -31,6 +31,7 @@ on:
       - 'scripts/ops/ad_reel_queue.py'
       - 'scripts/ops/f5_gpu_reel_queue.py'
       - 'scripts/ops/ad_reel_requirements.txt'
+      - 'supabase/functions/ad-reel-link/**'
       - 'scripts/ops/creative_director_v2.py'
       - 'ai-agents/src/ai_agents/feature2_creative_plan_v2.py'
   workflow_dispatch:
@@ -152,6 +153,55 @@ jobs:
           { echo "RGAI_AD_REEL_QUEUE_SAS<<RGAI_EOF"; echo "$sas"; echo "RGAI_EOF"; } >> "$GITHUB_ENV"
           echo "RGAI_AD_REEL_QUEUE_URL=https://$account.queue.core.windows.net/$QUEUE" >> "$GITHUB_ENV"
           echo "AD_REEL_WAKE_QUEUE=ready (SAS valid until $expiry)" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: supabase/setup-cli@v3
+        with:
+          version: '2.84.2'
+      # Owner decision 2026-12-06: reels over 1 minute are stored in Azure Blob.
+      # A private, reels-only storage account (no public access, HTTPS, TLS 1.2):
+      # the worker gets a create/write-only container SAS; the ad-reel-link
+      # function gets the account key to sign 30-minute, single-blob read links
+      # after its own session + membership checks. Nothing is printed.
+      - name: Long reel storage (Azure Blob) and its link function (values masked)
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.RETAIL_SUPABASE_ACCESS_TOKEN }}
+          PROJECT_REF: jeearzffnjbvghwjjjrf
+          APP_ORIGIN: https://purple-dune-06b5da200.2.azurestaticapps.net
+          REELS_CONTAINER: ad-reels
+        run: |
+          set -euo pipefail
+          test -n "$SUPABASE_ACCESS_TOKEN"
+          sub="$(az account show --query id -o tsv)"
+          acct="rgaireels$(printf '%s' "$sub" | sha256sum | cut -c1-10)"
+          loc="$(az group show -n "$RG" --query location -o tsv)"
+          if ! az storage account show -g "$RG" -n "$acct" --only-show-errors -o none 2>/dev/null; then
+            az storage account create -g "$RG" -n "$acct" -l "$loc" --sku Standard_LRS --kind StorageV2 \
+              --access-tier Hot --https-only true --min-tls-version TLS1_2 --allow-blob-public-access false \
+              --allow-shared-key-access true --tags app=RetailGrowthAI environment=dev feature=ad-reel-long \
+              --only-show-errors -o none
+          fi
+          test "$(az storage account show -g "$RG" -n "$acct" --query allowBlobPublicAccess -o tsv)" = false
+          key="$(az storage account keys list -g "$RG" -n "$acct" --query '[0].value' -o tsv)"
+          echo "::add-mask::$key"
+          AZURE_STORAGE_KEY="$key" az storage container create --account-name "$acct" -n "$REELS_CONTAINER" \
+            --public-access off --only-show-errors -o none
+          expiry="$(date -u -d '+180 days' +%Y-%m-%dT%H:%MZ)"
+          sas="$(AZURE_STORAGE_KEY="$key" az storage container generate-sas --account-name "$acct" -n "$REELS_CONTAINER" \
+                 --permissions cw --expiry "$expiry" --https-only --only-show-errors -o tsv)"
+          echo "::add-mask::$sas"
+          { echo "RGAI_REELS_SAS_URL<<RGAI_EOF"; echo "https://$acct.blob.core.windows.net/$REELS_CONTAINER?$sas"; echo "RGAI_EOF"; } >> "$GITHUB_ENV"
+          supabase secrets set --project-ref "$PROJECT_REF" "RGAI_REELS_ACCOUNT=$acct" "RGAI_REELS_KEY=$key" \
+            "RGAI_REELS_CONTAINER=$REELS_CONTAINER" "RGAI_ALLOWED_ORIGINS=$APP_ORIGIN" >/dev/null
+          supabase functions deploy ad-reel-link --project-ref "$PROJECT_REF" --no-verify-jwt --use-api >/dev/null
+          fn="https://$PROJECT_REF.supabase.co/functions/v1/ad-reel-link"
+          shop=11111111-1111-4111-8111-111111111111; reel=22222222-2222-4222-8222-222222222222
+          for i in 1 2 3 4 5 6; do
+            code=$(curl -sS -o /dev/null -w '%{http_code}' "$fn?shop_id=$shop&reel_id=$reel" || true)
+            [ "$code" = 401 ] && break
+            sleep 10
+          done
+          test "$code" = 401
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "$fn?shop_id=x&reel_id=$reel" -H 'Authorization: Bearer x.y.z')" = 400
+          echo "LONG_REEL_STORAGE=ready (private container, worker SAS until $expiry; link function denies unauthenticated and malformed requests)" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Deploy the worker and the 2-minute timer, verify both
         env:
           RETAIL_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.RETAIL_SUPABASE_SERVICE_ROLE_KEY }}

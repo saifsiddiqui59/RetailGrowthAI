@@ -62,7 +62,7 @@ def long_reel(claim, work, photos, parts, allowed, started):
     """A 1-15 minute reel as 30-second parts: a script per part (each knows
     what earlier parts said), one voice model for all parts, one music bed,
     parts joined into one MP4. Same steps, credits and checks as a 30 s reel.
-    Returns the script cost in USD; raises LongReelFailed with the step."""
+    Returns (script cost in USD, stored in Azure Blob); raises LongReelFailed."""
     pdir, mp4, shown, clip = work / "parts", work / "reel.mp4", work / "shown.json", work / "motion.mp4"
     step, llm = "SCRIPT_FAILED", 0.0
     try:
@@ -109,8 +109,14 @@ def long_reel(claim, work, photos, parts, allowed, started):
             run(QUEUE + ["motion-settle", "--claim", str(claim), "--used" if extra else "--unused"])
         print("self-check: " + run(MAKE + ["parts-qa", "--mp4", str(mp4), "--dir", str(pdir)], capture=True).strip(),
               flush=True)
+        # Over 1 minute: too big for the media bucket (50 MB a file), so the
+        # private reels container in Azure Blob (owner decision 2026-12-06).
+        if parts > 2:
+            print("stored: " + run(QUEUE + ["upload-blob", "--claim", str(claim), "--mp4", str(mp4)],
+                                   capture=True).strip(), flush=True)
+            return llm, True
         run(QUEUE + ["upload", "--claim", str(claim), "--mp4", str(mp4)])
-        return llm
+        return llm, False
     except (subprocess.CalledProcessError, ValueError, KeyError) as exc:
         raise LongReelFailed(step, llm, type(exc).__name__) from None
 
@@ -128,7 +134,7 @@ def main():
         return 0
     started = time.time()
     per_second = float(os.environ.get("RGAI_COMPUTE_USD_PER_SECOND") or COMPUTE_USD_PER_SECOND)
-    rate, llm, fail, uploaded = INR_FLOOR, 0.0, "SCRIPT_FAILED", False
+    rate, llm, fail, uploaded, blob = INR_FLOOR, 0.0, "SCRIPT_FAILED", False, False
     try:
         run(QUEUE + ["source", "--claim", str(claim), "--out", str(photo)])
         rate = usd_inr()
@@ -146,7 +152,7 @@ def main():
         if int(parts.get("parts") or 1) > 1:
             meta = json.loads((work / "parts.json").read_text())
             photos = [str(photo)] + [str(work / n) for n in meta["photos"]]
-            llm = long_reel(claim, work, photos, int(meta["parts"]), allowed, started)
+            llm, blob = long_reel(claim, work, photos, int(meta["parts"]), allowed, started)
             uploaded = True
             return 0
         usage = json.loads(run(MAKE + ["script", "--photo", str(photo), "--claim", str(claim), "--out", str(script),
@@ -209,7 +215,7 @@ def main():
         cost = cost_inr(llm, seconds, rate, per_second)
         print("cost to us: INR %.2f (script USD %.6f + %d s compute, USD/INR %.2f, floor 95)"
               % (cost, llm, seconds, rate), flush=True)
-        args = ["--ok"] if uploaded else ["--error", fail]
+        args = (["--ok"] + (["--blob"] if blob else [])) if uploaded else ["--error", fail]
         run(QUEUE + ["finish", "--claim", str(claim), *args, "--inr", str(cost)])
         for p in sorted(work.rglob("*"), reverse=True):
             p.unlink() if p.is_file() else p.rmdir()

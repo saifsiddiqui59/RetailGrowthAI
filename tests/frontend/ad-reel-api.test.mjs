@@ -60,9 +60,9 @@ test('AI motion shot: quoted separately, queued through the motion RPC only when
   assert.match(card, /only charged if the shot is used/)
 })
 
-test('list rejects malformed rows', async () => {
+test('list rejects malformed rows (a finished long reel has no media asset)', async () => {
   const ok = { id: REQ, status: 'SUCCEEDED', step: 'DONE', output_asset_id: ASSET }
-  const { api } = fake([{ status: 200, body: [ok] }, { status: 200, body: [{ ...ok, output_asset_id: null }] },
+  const { api } = fake([{ status: 200, body: [ok] }, { status: 200, body: [{ ...ok, output_asset_id: 'nope' }] },
     { status: 200, body: [{ ...ok, step: 'DANCE' }] }])
   assert.equal((await api.list(SHOP))[0].id, REQ)
   await assert.rejects(api.list(SHOP))
@@ -114,7 +114,7 @@ test('ad reel offers every licensed upload of this shop, not posters or other sh
   assert.deepEqual(eligibleAdReelImages(null, SHOP), [])
 })
 
-test('reel lengths: 30 s to 15 min, priced per 30-second part, longer than 1 minute refused for now', async () => {
+test('reel lengths: 30 s to 15 min, priced per 30-second part', async () => {
   assert.deepEqual(AD_REEL_LENGTHS.map(x => x.seconds), [30, 60, 180, 300, 600, 900])
   const one = lengthQuote(quoteSummary(QUOTE), 60)
   assert.equal(one.total, 2 + 2 * (2 + 5 + 30)); assert.equal(one.parts, 2); assert.equal(one.enough, true)
@@ -123,7 +123,7 @@ test('reel lengths: 30 s to 15 min, priced per 30-second part, longer than 1 min
   assert.equal(lengthQuote(quoteSummary(QUOTE), 45), null)
   assert.equal(suggestedPhotos(30), 2); assert.equal(suggestedPhotos(60), 3); assert.equal(suggestedPhotos(900), 20)
   const B = '9c200000-0000-4000-8000-000000000002'
-  const { calls, api } = fake([{ status: 200, body: REQ }, { status: 200, body: REQ }])
+  const { calls, api } = fake([{ status: 200, body: REQ }, { status: 200, body: REQ }, { status: 200, body: REQ }])
   assert.equal(await api.request(SHOP, [ASSET, B], 'silk saree sale', 'female', false, 60), REQ)
   assert.equal(calls[0].url, ORIGIN + '/rest/v1/rpc/ad_reel_request_length')
   assert.deepEqual(JSON.parse(calls[0].init.body), { p_shop: SHOP, p_photos: [ASSET, B], p_line: 'silk saree sale',
@@ -131,13 +131,27 @@ test('reel lengths: 30 s to 15 min, priced per 30-second part, longer than 1 min
   // A 30 s reel from one photo keeps the original RPCs.
   assert.equal(await api.request(SHOP, [ASSET], 'silk saree sale', 'female', false, 30), REQ)
   assert.equal(calls[1].url, ORIGIN + '/rest/v1/rpc/ad_reel_request')
-  await assert.rejects(api.request(SHOP, [ASSET], 'silk saree sale', 'female', false, 300), /coming soon/)
   await assert.rejects(api.request(SHOP, [ASSET, ASSET], 'silk saree sale', 'female', false, 60))
   await assert.rejects(api.request(SHOP, [], 'silk saree sale', 'female', false, 60))
   await assert.rejects(api.request(SHOP, [ASSET], 'silk saree sale', 'female', false, 45))
   assert.equal(calls.length, 2)
+  assert.equal(await api.request(SHOP, [ASSET], 'silk saree sale', 'female', false, 900), REQ)
   assert.match(adReelError(new Error('reels longer than 1 minute are coming soon')), /coming soon/)
   const card = readFileSync(new URL('../../frontend/src/features/reel/AdReel.jsx', import.meta.url), 'utf8')
   assert.match(card, /Reel length/)
-  assert.match(card, /coming soon/)
+})
+
+test('a long reel plays and downloads through ad-reel-link, pinned to its own blob', async () => {
+  const LONG = { id: REQ, status: 'SUCCEEDED', step: 'DONE', output_asset_id: null }
+  const blob = 'https://rgaireelsabc.blob.core.windows.net/ad-reels/' + SHOP + '/renders/' + REQ + '.mp4?sv=x&sig=y'
+  const { calls, api } = fake([{ status: 200, body: { url: blob, mime_type: 'video/mp4' } },
+    { status: 200, body: { url: blob.replace(REQ + '.mp4', '9c300000-0000-4000-8000-000000000009.mp4'), mime_type: 'video/mp4' } },
+    { status: 200, body: { url: 'https://evil.example/ad-reels/' + SHOP + '/renders/' + REQ + '.mp4', mime_type: 'video/mp4' } }])
+  assert.equal(await api.reelLink(SHOP, LONG, true), blob)
+  assert.equal(calls[0].url, ORIGIN + '/functions/v1/ad-reel-link?shop_id=' + SHOP + '&reel_id=' + REQ + '&download=1')
+  assert.equal(calls[0].init.headers.Authorization, 'Bearer jwt')
+  await assert.rejects(api.reelLink(SHOP, LONG))
+  await assert.rejects(api.reelLink(SHOP, LONG))
+  const card = readFileSync(new URL('../../frontend/src/features/reel/AdReel.jsx', import.meta.url), 'utf8')
+  assert.match(card, /api\.reelLink\(shopId, row, true\)/)
 })
