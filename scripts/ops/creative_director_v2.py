@@ -1,0 +1,344 @@
+#!/usr/bin/env python3
+"""Creative Director v2: plan a reel like an ad agency (model calls live here;
+the plan contract is ai-agents/src/ai_agents/feature2_creative_plan_v2.py).
+
+  plan     photo(s) + retailer line -> v2 plan (brief, shoot, 8-12 shot
+           storyboard, per-shot CPU/GPU routing, Wan prompts, INR cost) in
+           three model passes: director draft, senior review, then (only if
+           GPU shots remain) a prompt check of every GPU prompt against the
+           photo. Any failed pass keeps the last valid plan; a GPU prompt
+           that was not checked is dropped to its CPU fallback.
+  quality  rendered shot frames + product photo -> keep / redo once / swap
+           per GPU shot (model review + CPU colour-drift guard).
+  report   plan JSON files -> HTML page + Markdown table (test photos only:
+           it prints the plan, so never run it on a retailer's request)
+  sample   offline example plans (no model, no network) as JSON + HTML so the
+           owner can see what the planner produces.
+
+Uses the existing DEV GPT-4.1 mini deployment and transport from
+ad_reel_make.py (RGAI_FOUNDRY_ENDPOINT / _DEPLOYMENT / _API_KEY). Logs hold
+only counts, sizes and costs, never the retailer's text or photo.
+"""
+from __future__ import annotations
+
+import argparse
+import html
+import json
+import os
+from pathlib import Path
+import sys
+import time
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(ROOT / "ai-agents" / "src"))
+
+from ai_agents import feature2_creative_plan_v2 as v2  # noqa: E402
+
+LLM_IN_USD, LLM_OUT_USD = 0.40, 1.60  # GPT-4.1 mini per 1M tokens
+
+
+def _llm():
+    import ad_reel_make as arm  # heavy deps (PIL) only when a model call is made
+    return arm
+
+
+def _call(arm, system, user_parts, *, transport=None, sleep=time.sleep, max_tokens=2200):
+    """One JSON chat call; returns (obj, prompt_tokens, completion_tokens)."""
+    endpoint = os.environ.get("RGAI_FOUNDRY_ENDPOINT", "")
+    deployment = os.environ.get("RGAI_FOUNDRY_DEPLOYMENT", "")
+    key = os.environ.get("RGAI_FOUNDRY_API_KEY", "")
+    if not endpoint or not deployment or len(key) < 8:
+        raise arm.MakeError("LLM_NOT_CONFIGURED")
+    old = arm.LLM_MAX_TOKENS
+    arm.LLM_MAX_TOKENS = max_tokens  # a 12-shot plan needs more room than a 6-line script
+    try:
+        data = arm._chat(endpoint, deployment, key,
+                         [{"role": "system", "content": system}, {"role": "user", "content": user_parts}],
+                         transport or arm._urllib_transport, sleep)
+    finally:
+        arm.LLM_MAX_TOKENS = old
+    try:
+        obj = json.loads(data["choices"][0]["message"]["content"])
+    except (KeyError, IndexError, TypeError, ValueError):
+        raise arm.MakeError("PLAN_INVALID") from None
+    usage = data.get("usage") or {}
+    return obj, int(usage.get("prompt_tokens") or 0), int(usage.get("completion_tokens") or 0)
+
+
+def make_plan(photos, line, *, retailer, options, source=None, transport=None, sleep=time.sleep):
+    """Director draft -> senior review -> prompt check. Returns (plan, usage)."""
+    arm = _llm()
+    images = [{"type": "image_url", "image_url": {"url": arm.photo_data_url(p), "detail": "high"}}
+              for p in photos[:3]]
+    ask = {"type": "text", "text": json.dumps({"retailer_line": v2.clean(line, 300),
+                                               "photos": len(photos)}, ensure_ascii=False)}
+    length = (options or {}).get("length_seconds", 30)
+    system = v2.director_system(length)
+    usage = {"calls": 0, "prompt_tokens": 0, "completion_tokens": 0, "passes": []}
+
+    def spend(pin, pout, name):
+        usage["calls"] += 1
+        usage["prompt_tokens"] += pin
+        usage["completion_tokens"] += pout
+        usage["passes"].append(name)
+
+    plan = None
+    try:
+        raw, pin, pout = _call(arm, system, [ask, *images], transport=transport, sleep=sleep)
+        spend(pin, pout, "director")
+        plan = v2.build_plan(raw, retailer=retailer, options=options, source=source)
+    except (arm.MakeError, v2.CreativePlanV2Error) as exc:
+        usage["passes"].append("director failed: " + str(exc)[:60])
+    if plan is not None:
+        try:
+            draft = {"type": "text", "text": json.dumps({"retailer_line": v2.clean(line, 300), "draft": raw},
+                                                        ensure_ascii=False)}
+            better, pin, pout = _call(arm, v2.DIRECTOR_REVIEW + " Format rules: " + system, [draft, *images],
+                                      transport=transport, sleep=sleep)
+            spend(pin, pout, "senior review")
+            plan = v2.build_plan(better, retailer=retailer, options=options, source=source)
+        except (arm.MakeError, v2.CreativePlanV2Error) as exc:
+            usage["passes"].append("review skipped: " + str(exc)[:60])
+    if plan is None:
+        # No model: an honest template plan from the line alone (no garment facts).
+        plan = v2.build_plan(v2.draft_raw(product=v2.clean(line, 60) or "outfit", line=line),
+                             retailer=retailer, options=options, source=source)
+        usage["passes"].append("template fallback")
+    gpu = [s for s in plan["storyboard"]["shots"] if s["gpu"]]
+    if gpu:
+        prompts = [{"shot_id": s["shot_id"], "seconds": s["seconds"],
+                    "prompt": s["gpu"].get("wan_prompt") or s["gpu"]["image_prompt"]} for s in gpu]
+        try:
+            checks, pin, pout = _call(arm, v2.PROMPT_CHECK,
+                                      [{"type": "text", "text": json.dumps({"garment": plan["garment"],
+                                                                            "prompts": prompts})}, *images[:1]],
+                                      transport=transport, sleep=sleep)
+            spend(pin, pout, "gpu prompt check")
+        except arm.MakeError as exc:
+            checks = {"checks": []}
+            usage["passes"].append("prompt check failed: " + str(exc)[:60])
+        plan = v2.apply_prompt_review(plan, checks)
+    usd = (usage["prompt_tokens"] * LLM_IN_USD + usage["completion_tokens"] * LLM_OUT_USD) / 1e6
+    usage["inr"] = v2.inr(usd, plan["options"]["inr_per_usd"])
+    return plan, usage
+
+
+def quality(plan, photo, frames, *, transport=None, sleep=time.sleep, attempts=None):
+    """frames: {shot_id: [frame image paths]} from the rendered GPU shots."""
+    arm = _llm()
+    drift = {}
+    base = v2.mean_centre_rgb(photo)
+    for sid, paths in frames.items():
+        drift[sid] = max(v2.colour_drift(base, v2.mean_centre_rgb(p)) for p in paths)
+    parts = [{"type": "text", "text": json.dumps({"shots": sorted(frames)})},
+             {"type": "image_url", "image_url": {"url": arm.photo_data_url(photo), "detail": "high"}}]
+    for sid in sorted(frames):
+        for p in frames[sid][:2]:
+            parts.append({"type": "text", "text": "frame of " + sid})
+            parts.append({"type": "image_url", "image_url": {"url": arm.photo_data_url(p), "detail": "low"}})
+    try:
+        verdicts, _, _ = _call(arm, v2.QUALITY_REVIEW, parts, transport=transport, sleep=sleep, max_tokens=900)
+    except arm.MakeError:
+        verdicts = {"verdicts": []}  # unreviewed GPU shots are swapped, never shipped blind
+    return v2.apply_quality_review(plan, verdicts, attempts=attempts, drift=drift)
+
+
+# ---------------------------------------------------------------- samples
+
+SAMPLES = (
+    {"name": "Diwali silk saree (GPU allowed, own model saved, stock key present)",
+     "product": "maroon silk saree", "line": "Diwali collection, new arrivals in store",
+     "garment": {"type": "saree", "colour": "deep maroon", "fabric": "silk", "work": "gold zari buttis",
+                 "border": "broad gold zari temple border", "silhouette": "draped"},
+     "options": {"allow_gpu": True, "stock_available": True, "self_model": {"available": True, "fits": "any"}}},
+    {"name": "Wedding lehenga (GPU allowed, no saved model, no stock key)",
+     "product": "red bridal lehenga", "line": "Bridal lehenga for the wedding season",
+     "garment": {"type": "lehenga", "colour": "red", "fabric": "velvet", "work": "heavy gold zardozi",
+                 "border": "scalloped gold border", "silhouette": "flared"},
+     "options": {"allow_gpu": True, "stock_available": False}},
+    {"name": "Cotton kurta, CPU only (GPU not ticked)",
+     "product": "white cotton kurta", "line": "Everyday cotton kurta, comfortable for office",
+     "garment": {"type": "kurta", "colour": "white", "fabric": "cotton", "work": "chikankari embroidery",
+                 "border": "", "silhouette": "straight"},
+     "options": {"allow_gpu": False}},
+)
+
+
+def samples():
+    out = []
+    for s in SAMPLES:
+        raw = v2.draft_raw(product=s["product"], line=s["line"], garment=s["garment"])
+        plan = v2.build_plan(raw, retailer={"business_name": "Sample Boutique", "city": "Nagpur"},
+                             options=s["options"], source={"retailer_line": s["line"]})
+        checks = {"checks": [{"shot_id": x["shot_id"], "ok": True} for x in plan["storyboard"]["shots"] if x["gpu"]]}
+        plan = v2.apply_prompt_review(plan, checks)
+        out.append({"name": s["name"], "line": s["line"], "plan": plan})
+    return out
+
+
+def html_report(items):
+    e = html.escape
+    parts = ["<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
+             "<title>Creative Director v2 samples</title>",
+             "<style>:root{color-scheme:light dark}:root[data-theme=light]{color-scheme:light}"
+             ":root[data-theme=dark]{color-scheme:dark}*{box-sizing:border-box}"
+             "body{font:15px/1.45 system-ui,sans-serif;max-width:1100px;margin:24px auto;padding:0 16px;"
+             "background:light-dark(#fff,#151517);color:light-dark(#1d1d1f,#ececef);overflow-x:clip}"
+             ".scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;margin:8px 0 20px}"
+             "td,th{border:1px solid light-dark(#ddd,#3a3a40);padding:6px 8px;vertical-align:top;text-align:left}"
+             "th{background:light-dark(#f5f5f7,#222227)}.gpu{color:light-dark(#a3361d,#ff8a6a);font-weight:600}"
+             ".cpu{color:light-dark(#1d6a3a,#6fd39a);font-weight:600}.note{color:light-dark(#666,#a0a0a8);font-size:13px}"
+             "pre{white-space:pre-wrap;background:light-dark(#f7f7f9,#1f1f24);padding:8px;border-radius:6px;"
+             "font-size:13px}</style>"
+             "</head><body><h1>Creative Director v2: sample plans</h1>"
+             "<p>Offline samples made by the planner's template path (no model call). In the app the director "
+             "model reads the real photo and fills these fields; the routing, prompts and costs are computed "
+             "the same way.</p>"]
+    for it in items:
+        p = it["plan"]
+        b, sh = p["brief"], p["shoot"]
+        parts.append(f"<h2>{e(it['name'])}</h2><p><b>Retailer line:</b> {e(it['line'])}</p>")
+        parts.append("<h3>Brief</h3><table>" + "".join(
+            f"<tr><th>{e(k)}</th><td>{e(str(v))}</td></tr>" for k, v in (
+                ("Product", b["product"]), ("Audience", b["audience"]), ("Ad style", b["ad_style"]),
+                ("Hook", b["hook"]), ("Key message", b["key_message"]), ("Occasion", b["occasion"]),
+                ("Mood / music", f"{b['mood']}, {b['music']['bpm']} bpm")))
+            + "</table>")
+        parts.append("<h3>The shoot</h3><table>" + "".join(
+            f"<tr><th>{e(k)}</th><td>{e(str(v))}</td></tr>" for k, v in (
+                ("Model", sh["model"]["label"] + " (" + sh["model"]["why"] + ")"),
+                ("Location", sh["name"] + ": " + sh["set"]), ("Light", sh["light"]), ("Grade", sh["grade"]),
+                ("Continuity", sh["continuity"])))
+            + "</table>")
+        parts.append("<h3>Storyboard</h3><div class='scroll'><table><tr><th>Time</th><th>Shot</th><th>Camera / transition</th>"
+                     "<th>How it is made</th><th>Voice</th><th>On screen</th></tr>")
+        for s in p["storyboard"]["shots"]:
+            src = s["source"]
+            note = src["limited"] or "; ".join(src["downgraded_because"])
+            cls = "gpu" if src["runs_on"] == "GPU" else "cpu"
+            parts.append(
+                f"<tr><td>{s['start_seconds']:g}-{s['start_seconds'] + s['seconds']:g} s</td>"
+                f"<td>{e(s['framing_label'])}<br><span class='note'>beat: {e(s['music_beat'])}</span></td>"
+                f"<td>{e(s['camera'])}<br><span class='note'>in: {e(s['transition_in'])}</span></td>"
+                f"<td><span class='{cls}'>{src['runs_on']}</span> {e(src['label'])}"
+                + (f"<br><span class='note'>{e(note)}</span>" if note else "") + "</td>"
+                f"<td>{e(s['voice_line'])}</td><td>{e(s['on_screen_text'])}</td></tr>")
+        parts.append("</table></div>")
+        gpu = [s for s in p["storyboard"]["shots"] if s["gpu"]]
+        if gpu:
+            parts.append("<h3>GPU prompts (checked before any GPU spend)</h3>")
+            for s in gpu:
+                g = s["gpu"]
+                parts.append(f"<p><b>{s['shot_id']} {e(s['framing_label'])}</b></p>")
+                if "wan_prompt" in g:
+                    parts.append(f"<pre>Wan video ({g['generate_seconds']:g} s): {e(g['wan_prompt'])}</pre>")
+                parts.append(f"<pre>Image: {e(g['image_prompt'])}\nAvoid: {e(', '.join(g['negative']))}</pre>")
+            gs = p["gpu_session"]
+            parts.append(f"<p>All GPU work in one warm session: {len(gs['jobs'])} jobs, about "
+                         f"{gs['est_seconds']} s of the {gs['session_max_seconds']} s limit.</p>")
+        c = p["cost"]
+        parts.append("<h3>Cost before running (INR)</h3><table>" + "".join(
+            f"<tr><td>{e(x['item'])}</td><td>{x['runs_on']}</td><td>&#8377;{x['inr']:.2f}</td></tr>"
+            for x in c["lines"]) + f"<tr><th colspan=2>Total</th><th>&#8377;{c['total_inr']:.2f}</th></tr></table>")
+        if p["limits"]:
+            parts.append("<p class='note'>Honest limits: " + e(" ".join(p["limits"])) + "</p>")
+    parts.append("</body></html>")
+    return "".join(parts)
+
+
+def markdown(items):
+    out = []
+    for it in items:
+        p = it["plan"]
+        b, sh = p["brief"], p["shoot"]
+        out.append(f"### {it['name']}")
+        out.append(f"Garment: {json.dumps(p['garment'], ensure_ascii=False)}")
+        out.append(f"Brief: {b['ad_style']} | hook '{b['hook']}' | {b['audience']} | {b['occasion']} | "
+                   f"{b['mood']} {b['music']['bpm']} bpm | CTA '{b['cta']}'")
+        out.append(f"Shoot: {sh['model']['label']} | {sh['name']} | {sh['light']} | {sh['grade']}")
+        out.append("| Time | Shot | Camera | How | Voice | Text |")
+        out.append("|---|---|---|---|---|---|")
+        for r, s in zip(v2.preview_rows(p), p["storyboard"]["shots"]):
+            how = f"{r['runs_on']} {r['how']}" + (f" ({r['note']})" if r["note"] else "")
+            out.append(f"| {r['time']} | {r['shot']} | {s['camera']}, {s['transition_in']} | {how} | "
+                       f"{r['says']} | {r['text']} |")
+        for s in p["storyboard"]["shots"]:
+            if s["gpu"]:
+                out.append(f"- {s['shot_id']} GPU prompt ({s['gpu']['prompt_review']['state']}): "
+                           + (s["gpu"].get("wan_prompt") or s["gpu"]["image_prompt"]))
+        out.append(f"Cost: " + "; ".join(f"{x['item']} INR {x['inr']:.2f}" for x in p["cost"]["lines"])
+                   + f"; total INR {p['cost']['total_inr']:.2f}")
+        if p["limits"]:
+            out.append("Limits: " + " ".join(p["limits"]))
+        out.append("")
+    return "\n".join(out)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    pl = sub.add_parser("plan")
+    pl.add_argument("--photo", action="append", required=True)
+    pl.add_argument("--claim", required=True, help="JSON with line, shop_name, city, allow_gpu, length_seconds")
+    pl.add_argument("--out", required=True)
+    pl.add_argument("--self-model", choices=("none", "any", "menswear", "womenswear", "unknown"), default="none")
+    q = sub.add_parser("quality")
+    q.add_argument("--plan", required=True)
+    q.add_argument("--photo", required=True)
+    q.add_argument("--frames", required=True, help="JSON {shot_id: [frame paths]}")
+    q.add_argument("--attempts", help="JSON {shot_id: redos done}")
+    q.add_argument("--out", required=True)
+    rp = sub.add_parser("report")
+    rp.add_argument("--plan", action="append", required=True)
+    rp.add_argument("--name", action="append", required=True)
+    rp.add_argument("--line", default="")
+    rp.add_argument("--html", required=True)
+    sm = sub.add_parser("sample")
+    sm.add_argument("--out-dir", required=True)
+    a = ap.parse_args(argv)
+
+    if a.cmd == "plan":
+        claim = json.loads(Path(a.claim).read_text())
+        stock = bool(os.environ.get("PEXELS_API_KEY")) and \
+            os.environ.get("RETAIL_FEATURE2_PEXELS_ENABLED", "").lower() == "true"
+        options = {"allow_gpu": claim.get("allow_gpu") is True, "stock_available": stock,
+                   "length_seconds": claim.get("length_seconds", 30), "photos": len(a.photo),
+                   "self_model": {"available": a.self_model != "none",
+                                  "fits": None if a.self_model in ("none", "unknown") else a.self_model}}
+        plan, usage = make_plan(a.photo, claim.get("line", ""),
+                                retailer={"business_name": claim.get("shop_name") or "Shop", "city": claim.get("city")},
+                                options=options)
+        Path(a.out).write_text(json.dumps(plan, ensure_ascii=False))
+        print(json.dumps({**{k: usage[k] for k in ("calls", "prompt_tokens", "completion_tokens", "inr", "passes")},
+                          "shots": len(plan["storyboard"]["shots"]),
+                          "sources": [s["source"]["kind"] for s in plan["storyboard"]["shots"]],
+                          "gpu_ready": v2.gpu_ready(plan) if plan["gpu_session"]["needed"] else None,
+                          "cost_total_inr": plan["cost"]["total_inr"]}))
+        return 0
+    if a.cmd == "quality":
+        plan = json.loads(Path(a.plan).read_text())
+        frames = json.loads(Path(a.frames).read_text())
+        attempts = json.loads(Path(a.attempts).read_text()) if a.attempts else None
+        new, actions = quality(plan, a.photo, frames, attempts=attempts)
+        Path(a.out).write_text(json.dumps(new, ensure_ascii=False))
+        print(json.dumps({"actions": actions}))
+        return 0
+    if a.cmd == "report":
+        items = [{"name": n, "line": a.line, "plan": v2.validate_plan(json.loads(Path(p).read_text()))}
+                 for p, n in zip(a.plan, a.name)]
+        Path(a.html).write_text(html_report(items))
+        print(markdown(items))
+        return 0
+    out = Path(a.out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    items = samples()
+    for i, it in enumerate(items, 1):
+        (out / f"sample{i}.json").write_text(json.dumps(it["plan"], indent=1, ensure_ascii=False))
+    (out / "samples.html").write_text(html_report(items))
+    print(json.dumps({"samples": len(items), "out": str(out)}))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

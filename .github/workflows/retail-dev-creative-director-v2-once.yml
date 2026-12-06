@@ -1,0 +1,98 @@
+name: RetailGrowthAI DEV Creative Director v2 sample (real model, test photo, no GPU)
+
+# Plans two sample reels with the REAL director model (existing DEV GPT-4.1
+# mini deployment, key read from the Y1 app settings and masked) on the CC0
+# test photo the ad reel walk-through uses (WordPress Photo Directory
+# 56669bb5cb), so the owner can judge the v2 planner's real output:
+#   1. GPU allowed (own model saved) - shows routing, Wan prompts, GPU cost;
+#   2. CPU only (GPU not ticked).
+# It only PLANS: no GPU, no render, no database, no retailer data. Cost is
+# about INR 1-2 of model calls. The plan is printed (test photo only) and the
+# HTML page is kept as a run artifact.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type YES-RGAI-DEV-DIRECTOR-V2-SAMPLE
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: retailgrowth-dev-director-v2-sample
+  cancel-in-progress: false
+
+jobs:
+  sample:
+    if: inputs.confirm == 'YES-RGAI-DEV-DIRECTOR-V2-SAMPLE'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: dev
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Fetch the CC0 test photo
+        run: |
+          set -euo pipefail
+          pip install -q pillow==11.3.0
+          mkdir -p "$RUNNER_TEMP/cd" && chmod 700 "$RUNNER_TEMP/cd"
+          curl -fsS --max-time 120 -A rgai-dev-director-v2 -o "$RUNNER_TEMP/cd/raw.jpg" \
+            'https://pd.w.org/2026/03/56669bb5cbcdf73a2.05869731.jpeg'
+          python3 - "$RUNNER_TEMP/cd/raw.jpg" "$RUNNER_TEMP/cd/photo.png" <<'PY'
+          import sys
+          from PIL import Image, ImageOps
+          with Image.open(sys.argv[1]) as im:
+              rgb = ImageOps.exif_transpose(im).convert("RGB")
+              rgb.thumbnail((1600, 1600))
+              rgb.save(sys.argv[2])
+          print("test photo", rgb.size)
+          PY
+          printf '%s' '{"line": "New festive collection: colourful traditional outfit with statement necklaces, perfect for Navratri. Visit our store this week.", "shop_name": "Sample Boutique", "city": "Nagpur", "allow_gpu": true}' > "$RUNNER_TEMP/cd/gpu.json"
+          printf '%s' '{"line": "New festive collection: colourful traditional outfit with statement necklaces, perfect for Navratri. Visit our store this week.", "shop_name": "Sample Boutique", "city": "Nagpur", "allow_gpu": false}' > "$RUNNER_TEMP/cd/cpu.json"
+      - name: Authenticate existing Azure DEV OIDC credentials (to read the Foundry setting)
+        uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Plan two sample reels with the real director model
+        env:
+          SUB: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+        run: |
+          set -euo pipefail
+          test "$(az account show --query id -o tsv)" = "$SUB"
+          W="$RUNNER_TEMP/cd"
+          app=rgai-dev-y1-p0249-d4e5ddbd
+          az functionapp config appsettings list -n "$app" -g rg-retailgrowth-dev -o json > "$W/s.json"
+          get() { python3 -c "import json,sys; print(next((x['value'] for x in json.load(open(sys.argv[1])) if x['name']==sys.argv[2]), ''))" "$W/s.json" "$1"; }
+          key="$(get RETAIL_FOUNDRY_API_KEY)"; echo "::add-mask::$key"
+          endpoint="$(get RETAIL_FOUNDRY_ENDPOINT)"; deployment="$(get RETAIL_FOUNDRY_DEPLOYMENT)"
+          rm -f "$W/s.json"
+          az logout >/dev/null 2>&1 || true
+          export RGAI_FOUNDRY_ENDPOINT="$endpoint" RGAI_FOUNDRY_DEPLOYMENT="$deployment" RGAI_FOUNDRY_API_KEY="$key"
+          python3 scripts/ops/creative_director_v2.py plan --photo "$W/photo.png" --claim "$W/gpu.json" \
+            --self-model any --out "$W/plan-gpu.json"
+          python3 scripts/ops/creative_director_v2.py plan --photo "$W/photo.png" --claim "$W/cpu.json" \
+            --out "$W/plan-cpu.json"
+          unset RGAI_FOUNDRY_API_KEY
+          python3 scripts/ops/creative_director_v2.py report --plan "$W/plan-gpu.json" --plan "$W/plan-cpu.json" \
+            --name "GPU allowed, own model saved" --name "CPU only" \
+            --line "New festive collection (Navratri), CC0 test photo" --html "$W/director-v2-samples.html" \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+          cp "$W/plan-gpu.json" "$W/plan-cpu.json" "$W/director-v2-samples.html" "$RUNNER_TEMP/"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: director-v2-samples
+          path: |
+            ${{ runner.temp }}/director-v2-samples.html
+            ${{ runner.temp }}/plan-gpu.json
+            ${{ runner.temp }}/plan-cpu.json
+          retention-days: 14
