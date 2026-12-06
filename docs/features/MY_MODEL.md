@@ -21,9 +21,19 @@ photos and tick "my own face" with consent.
   `self_model_revoke`, `self_model_set_default` (OWNER). Worker
   `self_model_refs(shop, model|null, use)` (service role only; null = the
   shop default; revoked models are never returned).
-- Not built yet: the GPU identity step (zero-shot PuLID-FLUX / InfiniteYou,
-  no training) that puts the saved face on try-on images. It reads the
-  references through `self_model_refs` and must run inside the guarded GPU
-  session (budget 900 INR/month).
+- Try-on on My model (owner 2026-12-06, "Build in-app try-on now"): on the
+  My model page the OWNER uploads one garment photo, describes it and taps
+  "Make try-on pictures". `self_tryon_request` (OWNER only, ACTIVE try_on
+  model, own shop upload; 1 open and 5 per day per shop) queues it;
+  `retail-dev-self-tryon.yml` (woken by the 2-minute ad reel timer, or its
+  schedule) claims one under the monthly cap (USD 3.00 / 30 runs), downloads
+  the model's photos and the garment, runs ONE FLUX.2 Klein T4 execution of
+  `rgai-dev-f3-flux-t4` in mode `self_tryon` inside `gpu_run_guard.py run`,
+  deletes the GPU inputs, uploads up to 5 PNGs to
+  `<shop>/posters/<request>/<id>.png` and registers them (`self_tryon_finish`);
+  the watchdog teardown and nothing-running read-back always follow. No face
+  model or training: the first face photo is the base image the edit keeps.
+  DB stage `self_tryon` v20261206080000; flag `VITE_SELF_TRYON_ENABLED`; GPU
+  image pin `infra/azure/feature3-comfyui/SELF_TRYON_GPU_IMAGE`.
 - Security negatives: `tests/security/self_model_negative.sql`
   (run by `retail-dev-self-model-release.yml` on a disposable Supabase).

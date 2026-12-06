@@ -8,6 +8,7 @@ import {
   SELF_MODEL_LABEL_MAX, SELF_MODEL_MAX_PHOTOS, SELF_MODEL_ROLES, SELF_MODEL_UPLOAD_NOTE,
   createSelfModelApi, selfModelError, selfModelProblem,
 } from './self-model-api.mjs'
+import TryOnMe from './TryOnMe.jsx'
 
 const env = import.meta.env || {}
 export const SELF_MODEL_ENABLED = env.VITE_SELF_MODEL_ENABLED === 'true'
@@ -170,5 +171,7 @@ export default function MyModel() {
       {problem && photos.length > 0 && <p className="rg-subtle">{problem}</p>}
     </Card>
       : shopId && <p role="status">Only the business owner can add their own model.</p>}
+
+    {isOwner && shopId && <TryOnMe client={client} shopId={shopId} hasModel={active.some(m => m.is_default)} />}
   </section>
 }
