@@ -42,6 +42,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import os
 import re
 
 SCHEMA = "retailgrowth.feature2.creative_plan.v2"
@@ -160,6 +161,10 @@ WAN_CLIP_MAX_S = 2.0             # one generated clip; the CPU slows/smooths it 
 MAX_AI_VIDEO_SECONDS = 4.0       # total generated Wan seconds per reel
 DEFAULT_MAX_GPU_INR = 60.0       # per reel unless the caller sets less/more
 LLM_INR_PER_CALL = 0.3           # GPT-4.1 mini, photo + plan, upper estimate
+try:  # a stronger director model costs more per call (set by the reel worker)
+    LLM_INR_PER_CALL = min(max(float(os.environ.get("RGAI_LLM_INR_PER_CALL", "")), 0.01), 50.0)
+except ValueError:
+    pass
 CPU_RENDER_INR = 2.5             # Azure job beyond the free grant, per 30 s
 INR_PER_USD_FLOOR = 95.0
 WAN_PROMPT_MAX = 900

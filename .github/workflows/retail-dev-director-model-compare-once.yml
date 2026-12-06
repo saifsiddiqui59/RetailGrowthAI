@@ -1,0 +1,191 @@
+name: RetailGrowthAI DEV Creative Director model comparison (GPT-4.1 mini vs GPT-5 family)
+
+# Owner 2026-12-06: replace the director model with a stronger one, compare
+# quality on the SAME inputs first and keep Azure cost low.
+#   1. lists which GPT-5 family models the EXISTING DEV Foundry account can
+#      deploy as Global Standard, our quota and the INR price per plan;
+#   2. creates a Global Standard deployment for each available candidate on
+#      that account (pay per token: no idle cost; small rate limit) and keeps
+#      it so the switch is one setting;
+#   3. plans the same two sample reels (CC0 test photo, GPU and CPU) with the
+#      current model and every candidate, and prints the plans side by side.
+# No GPU, no render, no database, no retailer data, no new account.
+# Model calls cost roughly INR 1-15 per candidate.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type YES-RGAI-DEV-DIRECTOR-MODEL-COMPARE
+        required: true
+      candidates:
+        description: Comma-separated GPT-5 family models to try
+        required: true
+        default: 'gpt-5.4-mini,gpt-5.2,gpt-5.5'
+      capacity:
+        description: Rate limit per candidate deployment, thousands of tokens per minute (10-100)
+        required: true
+        default: '50'
+      effort:
+        description: Reasoning effort for GPT-5 models (minimal, low, medium)
+        required: true
+        default: 'low'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: retailgrowthai-dev-foundry-provision
+  cancel-in-progress: false
+
+jobs:
+  compare:
+    if: github.ref == 'refs/heads/main' && github.repository == 'saifsiddiqui59/RetailGrowthAI' && inputs.confirm == 'YES-RGAI-DEV-DIRECTOR-MODEL-COMPARE'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: dev
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      RG: rg-retailgrowth-dev
+      Y1_APP: rgai-dev-y1-p0249-d4e5ddbd
+      CANDIDATES: ${{ inputs.candidates }}
+      CAPACITY: ${{ inputs.capacity }}
+      EFFORT: ${{ inputs.effort }}
+    steps:
+      - name: Validate input
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$CANDIDATES" =~ ^gpt-5(\.[0-9]+)?(-mini)?(,gpt-5(\.[0-9]+)?(-mini)?){0,3}$ ]] || { echo "candidates must be up to 4 gpt-5 family names"; exit 2; }
+          [[ "$CAPACITY" =~ ^[0-9]+$ ]] && [ "$CAPACITY" -ge 10 ] && [ "$CAPACITY" -le 100 ] || { echo "capacity must be 10-100"; exit 2; }
+          [[ "$EFFORT" =~ ^(minimal|low|medium)$ ]] || { echo "effort must be minimal, low or medium"; exit 2; }
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Fetch the CC0 test photo and the two sample requests
+        shell: bash
+        run: |
+          set -euo pipefail
+          pip install -q pillow==11.3.0
+          W="$RUNNER_TEMP/cd"; mkdir -p "$W" && chmod 700 "$W"
+          curl -fsS --max-time 120 -A rgai-dev-director-compare -o "$W/raw.jpg" \
+            'https://pd.w.org/2026/03/56669bb5cbcdf73a2.05869731.jpeg'
+          python3 - "$W/raw.jpg" "$W/photo.png" <<'PY'
+          import sys
+          from PIL import Image, ImageOps
+          with Image.open(sys.argv[1]) as im:
+              rgb = ImageOps.exif_transpose(im).convert("RGB")
+              rgb.thumbnail((1600, 1600))
+              rgb.save(sys.argv[2])
+          print("test photo", rgb.size)
+          PY
+          line='New festive collection: colourful traditional outfit with statement necklaces, perfect for Navratri. Visit our store this week.'
+          printf '{"line": "%s", "shop_name": "Sample Boutique", "city": "Nagpur", "allow_gpu": true}' "$line" > "$W/gpu.json"
+          printf '{"line": "%s", "shop_name": "Sample Boutique", "city": "Nagpur", "allow_gpu": false}' "$line" > "$W/cpu.json"
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Which models can this account deploy, quota and INR price
+        env:
+          SUB: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(az account show --query id -o tsv)" = "$SUB"
+          W="$RUNNER_TEMP/cd"
+          az functionapp config appsettings list -g "$RG" -n "$Y1_APP" -o json > "$W/s.json"
+          get() { python3 -c "import json,sys; print(next((x['value'] for x in json.load(open(sys.argv[1])) if x['name']==sys.argv[2]), ''))" "$W/s.json" "$1"; }
+          key="$(get RETAIL_FOUNDRY_API_KEY)"; echo "::add-mask::$key"
+          endpoint="$(get RETAIL_FOUNDRY_ENDPOINT)"; deployment="$(get RETAIL_FOUNDRY_DEPLOYMENT)"
+          rm -f "$W/s.json"
+          host="${endpoint#https://}"; host="${host%%/*}"; account="${host%%.*}"
+          [[ "$account" =~ ^rgai-[a-z0-9-]+$ ]] || { echo "unexpected Foundry account name"; exit 3; }
+          location="$(az cognitiveservices account show -g "$RG" -n "$account" --query location -o tsv)"
+          printf 'ACCOUNT=%s\nLOCATION=%s\nBASE_DEPLOYMENT=%s\nENDPOINT=%s\n' "$account" "$location" "$deployment" "$endpoint" >> "$GITHUB_ENV"
+          printf '%s' "$key" > "$W/key"; chmod 600 "$W/key"
+          echo "Foundry account=$account location=$location current director deployment=$deployment"
+          az cognitiveservices account list-models -g "$RG" -n "$account" -o json > "$W/models.json"
+          az cognitiveservices usage list -l "$location" -o json > "$W/usage.json"
+          rate="$(curl -fsS --max-time 20 https://open.er-api.com/v6/latest/USD | python3 -c 'import json,sys; print(json.load(sys.stdin)["rates"]["INR"])' || echo 0)"
+          echo "USD/INR today: $rate (owner floor 95)"
+          { echo "## Models this DEV Foundry account can deploy (Global Standard)"; echo
+            python3 scripts/ops/director_model_compare.py models --models "$W/models.json" --usage "$W/usage.json" \
+              --rate "$rate" --out "$W/catalog.json"; } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Create Global Standard deployments for available candidates (pay per token)
+        shell: bash
+        run: |
+          set -euo pipefail
+          W="$RUNNER_TEMP/cd"; : > "$W/ready.txt"
+          IFS=',' read -ra want <<< "$CANDIDATES"
+          for m in "${want[@]}"; do
+            ver="$(python3 -c "import json,sys; print(next((r['version'] for r in json.load(open(sys.argv[1]))['models'] if r['model']==sys.argv[2]), ''))" "$W/catalog.json" "$m")"
+            if [ -z "$ver" ]; then echo "SKIP $m: not offered as Global Standard on this account" | tee -a "$GITHUB_STEP_SUMMARY"; continue; fi
+            name="rgai-cd-${m//./-}"
+            if az cognitiveservices account deployment show -g "$RG" -n "$ACCOUNT" --deployment-name "$name" -o none 2>/dev/null; then
+              echo "$m already deployed as $name"
+            elif ! az cognitiveservices account deployment create -g "$RG" -n "$ACCOUNT" --deployment-name "$name" \
+                --model-name "$m" --model-version "$ver" --model-format OpenAI \
+                --sku-name GlobalStandard --sku-capacity "$CAPACITY" -o none 2> "$W/err.txt"; then
+              echo "SKIP $m: deployment refused: $(head -c 300 "$W/err.txt" | tr '\n' ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
+              continue
+            fi
+            echo "$m $name" >> "$W/ready.txt"
+            echo "READY $m $ver as $name (Global Standard, ${CAPACITY}K tokens/min, pay per token)" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+      - name: Sign out from Azure
+        if: always()
+        run: az logout >/dev/null 2>&1 || true
+      - name: Plan the same two sample reels with every model
+        shell: bash
+        run: |
+          set -euo pipefail
+          W="$RUNNER_TEMP/cd"
+          export RGAI_FOUNDRY_ENDPOINT="$ENDPOINT" RGAI_FOUNDRY_API_KEY="$(cat "$W/key")"
+          echo "::add-mask::$RGAI_FOUNDRY_API_KEY"
+          price() { python3 -c "import json,sys; r=next((r for r in json.load(open(sys.argv[1]))['models'] if r['model']==sys.argv[2]), {}); print(r.get('usd_in_per_1m') or '', r.get('usd_out_per_1m') or '')" "$W/catalog.json" "$1"; }
+          { echo "gpt-4.1-mini $BASE_DEPLOYMENT"; cat "$W/ready.txt"; } > "$W/runs.txt"
+          results=()
+          while read -r model dep; do
+            read -r pin pout <<< "$(price "$model")"
+            for s in gpu cpu; do
+              out="$W/plan-${dep}-${s}.json"; res="$W/res-${dep}-${s}.json"
+              extra=(); [ "$s" = gpu ] && extra=(--self-model any)
+              t0=$(date +%s)
+              if RGAI_FOUNDRY_DEPLOYMENT="$dep" RGAI_LLM_USD_IN="$pin" RGAI_LLM_USD_OUT="$pout" \
+                 RGAI_FOUNDRY_REASONING_EFFORT="$([ "$model" = gpt-4.1-mini ] && echo off || echo "$EFFORT")" \
+                 python3 scripts/ops/creative_director_v2.py plan --photo "$W/photo.png" --claim "$W/$s.json" \
+                   "${extra[@]}" --out "$out" > "$W/u.json" 2> "$W/e.txt"; then
+                python3 - "$W/u.json" "$res" "$model" "$s" "$(( $(date +%s) - t0 ))" <<'PY'
+          import json,sys
+          u=json.loads(open(sys.argv[1]).read().strip().splitlines()[-1])
+          u.update(model=sys.argv[3], sample=sys.argv[4], seconds=int(sys.argv[5]))
+          open(sys.argv[2],"w").write(json.dumps(u))
+          PY
+                results+=(--result "$res")
+                echo "::group::$model $s plan (test photo only)"
+                python3 scripts/ops/creative_director_v2.py report --plan "$out" --name "$model $s" \
+                  --line "Navratri test line" --html "$W/r-${dep}-${s}.html"
+                python3 -c "import json,sys; p=json.load(open(sys.argv[1])); print(json.dumps({k:p.get(k) for k in ('garment','brief','shoot','voiceover')}, ensure_ascii=False, indent=1))" "$out"
+                echo "::endgroup::"
+              else
+                echo "FAILED $model $s: $(tail -c 300 "$W/e.txt" | tr '\n' ' ')" | tee -a "$GITHUB_STEP_SUMMARY"
+              fi
+              sleep 5
+            done
+          done < "$W/runs.txt"
+          rm -f "$W/key"
+          { echo; echo "## Same inputs, every model"; echo
+            python3 scripts/ops/director_model_compare.py summary "${results[@]}"; } | tee -a "$GITHUB_STEP_SUMMARY"
+          mkdir -p "$RUNNER_TEMP/out"; cp "$W"/plan-*.json "$W"/r-*.html "$W/catalog.json" "$RUNNER_TEMP/out/" 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: director-model-compare
+          path: ${{ runner.temp }}/out/
+          retention-days: 14

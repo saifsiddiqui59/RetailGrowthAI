@@ -56,9 +56,36 @@ MAX_PARTS = max(LENGTHS) // PART_SECONDS
 # media bucket's 50 MB file limit (photo moves compress well).
 PART_CRF, PART_MAXRATE = 23, "4M"
 PART_PACE = 8.0  # seconds between model calls of a long reel (10K tokens/min budget)
-# GPT-4.1 mini list price per 1M tokens (USD). Costs are reported in INR at
-# the owner's rule: today's rate, but never below 95 INR per USD.
-LLM_IN_USD, LLM_OUT_USD = 0.40, 1.60
+# Director model list price per 1M tokens (USD); GPT-4.1 mini unless the
+# deployment's prices are given (RGAI_LLM_USD_IN / RGAI_LLM_USD_OUT). Costs are
+# reported in INR at the owner's rule: today's rate, but never below 95 INR per USD.
+
+
+def _env_price(name, default):
+    try:
+        v = float(os.environ.get(name, ""))
+    except ValueError:
+        return default
+    return v if 0 < v < 200 else default
+
+
+LLM_IN_USD = _env_price("RGAI_LLM_USD_IN", 0.40)
+LLM_OUT_USD = _env_price("RGAI_LLM_USD_OUT", 1.60)
+# GPT-5 family / o-series deployments are reasoning models: they take
+# max_completion_tokens (thinking + answer), no temperature, and a
+# reasoning_effort. Deployment names we create carry the model name.
+REASONING_EFFORTS = ("minimal", "none", "low", "medium", "high")
+_REASONING_NAME = re.compile(r"(?:^|[-_.])(?:gpt-?5|o[1-9])", re.I)
+
+
+def reasoning_effort(deployment):
+    """'' for a classic chat model, else the effort to ask for."""
+    want = os.environ.get("RGAI_FOUNDRY_REASONING_EFFORT", "").strip().lower()
+    if want in ("off", "classic"):
+        return ""
+    if want in REASONING_EFFORTS:
+        return want
+    return "low" if _REASONING_NAME.search(deployment or "") else ""
 INR_PER_USD_FLOOR = 95.0
 
 
@@ -240,7 +267,8 @@ def _urllib_transport(url, headers, body):
     from urllib.request import Request, urlopen
     from urllib.error import HTTPError, URLError
     try:
-        with urlopen(Request(url, body, headers=headers, method="POST"), timeout=90) as r:
+        timeout = 240 if b'"reasoning_effort"' in body else 90  # thinking models answer slower
+        with urlopen(Request(url, body, headers=headers, method="POST"), timeout=timeout) as r:
             return json.loads(r.read(300_000))
     except HTTPError as exc:
         if exc.code in (429, 503):
@@ -279,11 +307,19 @@ REVIEW = (
 )
 
 
+def chat_body(deployment, messages):
+    effort = reasoning_effort(deployment)
+    body = {"model": deployment, "messages": messages, "response_format": {"type": "json_object"}}
+    if effort:
+        # Thinking tokens count against the limit: leave room for them.
+        body.update({"max_completion_tokens": max(4 * LLM_MAX_TOKENS, 8000), "reasoning_effort": effort})
+    else:
+        body.update({"temperature": 0.7, "max_tokens": LLM_MAX_TOKENS})
+    return json.dumps(body).encode()
+
+
 def _chat(endpoint, deployment, api_key, messages, transport, sleep):
-    body = json.dumps({
-        "model": deployment, "messages": messages, "response_format": {"type": "json_object"},
-        "temperature": 0.7, "max_tokens": LLM_MAX_TOKENS,
-    }).encode()
+    body = chat_body(deployment, messages)
     url = endpoint.rstrip("/") + "/openai/v1/chat/completions"
     headers = {"api-key": api_key, "Content-Type": "application/json"}
     for attempt in range(LLM_TRIES):
