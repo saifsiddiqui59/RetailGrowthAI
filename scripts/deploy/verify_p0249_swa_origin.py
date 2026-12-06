@@ -26,6 +26,7 @@ ROUTES = (
     "/calendar",
     "/creative-studio",
     "/media-library",
+    "/my-model",
     "/connections",
     "/publishing",
     "/notifications",
