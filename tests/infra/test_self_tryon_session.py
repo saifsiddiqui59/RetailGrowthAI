@@ -65,6 +65,9 @@ class SelfTryOn(unittest.TestCase):
             self.assertTrue(set(roles) <= set(self.g.SELF_TRYON_INPUTS))
             self.assertEqual(roles[0], "person")
             self.assertIn("{garment}", head)
+            # Owner feedback 2026-12-06: every variant says where the hands are.
+            self.assertRegex(head, r"hand")
+        self.assertIn("no hand in front of", self.g.SELF_TRYON_KEEP)
 
     def test_runner_mode_needs_inputs_and_reuses_the_f3_job(self):
         self.assertEqual(s.JOBS["self_tryon"][0], s.JOBS["f3"][0])

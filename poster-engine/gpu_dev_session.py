@@ -64,23 +64,44 @@ F5_PROMPT = ("Slow cinematic push-in on the emerald silk kurta on the marble tab
 
 # Owner's consented self try-on (2026-12-06). {garment} is a short plain
 # description of the retailer's garment; the image references do the rest.
+# Owner feedback 2026-12-06 15:41 UTC: the hand was not appropriate (with the
+# chair removed, the free hand hung in front of the body). Every variant now
+# names where both hands are, and hands never rest in front of the body.
+SELF_TRYON_HANDS_STUDIO = ("Both arms hang relaxed straight down at his sides, each hand resting "
+                           "beside his outer thigh. ")
+SELF_TRYON_HANDS_POCKET = ("His right hand is in his right trouser side pocket; his left arm hangs "
+                           "relaxed straight down at his left side, hand beside his outer thigh. ")
 SELF_TRYON_KEEP = ("Keep his face, glasses, hairstyle, beard, skin tone and body exactly as in "
-                   "image 1; it must clearly be the same real person. Photorealistic, natural "
-                   "fabric folds, correct hands, no extra logos, no price tag, no text overlay.")
+                   "image 1; it must clearly be the same real person. Natural, anatomically "
+                   "correct hands with five fingers; no hand in front of his waist, belt or "
+                   "crotch. Photorealistic, natural fabric folds, the sleeve band text reads "
+                   "BALMAIN, no extra logos, no price tag, no text overlay.")
 SELF_TRYON_VARIANTS = (
     ("self-tryon-1", ("person", "garment"),
      "Image 1 is a real photo of a man. Image 2 is a garment: {garment}. Edit image 1 so he "
      "wears exactly this garment from image 2 instead of his blazer and t-shirt, untucked, "
-     "short sleeves. Keep his pose, watch, trousers and the background. "),
+     "short sleeves. Keep the background, the chair, his watch and trousers; his left forearm "
+     "rests on the top of the chair back and his right hand is in his trouser side pocket. "),
     ("self-tryon-2", ("person", "garment"),
-     "Image 1 is a real photo of a man. Image 2 is a garment: {garment}. Show the same man in "
-     "the same pose wearing exactly this garment from image 2, untucked, with dark jeans, "
-     "on a plain light grey studio background with soft even catalog light. "),
-    ("self-tryon-3", ("person", "face", "garment"),
+     "Image 1 is a real photo of a man. Image 2 is a garment: {garment}. Show the same man "
+     "standing straight, facing the camera, wearing exactly this garment from image 2, "
+     "untucked, with dark jeans, on a plain light grey studio background with soft even "
+     "catalog light. " + SELF_TRYON_HANDS_STUDIO),
+    ("self-tryon-3", ("person", "garment"),
+     "Image 1 is a real photo of a man. Image 2 is a garment: {garment}. Show the same man "
+     "standing relaxed, facing the camera, wearing exactly this garment from image 2, "
+     "untucked, with dark jeans, on a plain light grey studio background with soft even "
+     "catalog light. " + SELF_TRYON_HANDS_POCKET),
+    ("self-tryon-4", ("person", "garment"),
+     "Image 1 is a real photo of a man. Image 2 is a garment: {garment}. Show the same man "
+     "from the waist up, facing the camera, wearing exactly this garment from image 2, on a "
+     "plain light grey studio background with soft even catalog light; his arms hang "
+     "relaxed at his sides and his hands are out of frame. "),
+    ("self-tryon-5", ("person", "face", "garment"),
      "Images 1 and 2 are real photos of the same man. Image 3 is a garment: {garment}. Make "
      "a premium menswear catalog photo of this same man, standing relaxed and facing the "
-     "camera, waist up, wearing exactly this garment from image 3 with dark jeans, warm "
-     "boutique interior softly blurred behind him. "),
+     "camera, wearing exactly this garment from image 3 with dark jeans, warm boutique "
+     "interior softly blurred behind him. " + SELF_TRYON_HANDS_POCKET),
 )
 SELF_TRYON_INPUTS = {"person": "inputs/person.jpg", "face": "inputs/face.jpg",
                      "garment": "inputs/garment.jpg"}
