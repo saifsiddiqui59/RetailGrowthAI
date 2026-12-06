@@ -1,22 +1,26 @@
 #!/usr/bin/env python3
-"""DEV event-driven Azure Container Apps job for the ad reel worker (stdlib only).
+"""DEV Azure Container Apps jobs for the ad reel worker (stdlib only).
 
-Owner decision 2026-12-05: a pressed "Make my ad reel" must start within about
-two minutes (GitHub's scheduled worker fired once in 11 hours). The job runs in
-the EXISTING CPU environment ``rgai-dev-p0249-cpu-env``:
+Owner decisions: 2026-12-05 a pressed "Make my ad reel" must start within
+about two minutes; 2026-12-06 use a 2-minute timer (the KEDA postgresql
+trigger never fired). Both jobs run in the EXISTING CPU environment
+``rgai-dev-p0249-cpu-env`` (Consumption profile, no GPU, no ingress):
 
-* Event trigger, KEDA ``postgresql`` scaler: every 30 s KEDA counts QUEUED ad
-  reels; nothing runs (and nothing is billed) while the count is 0;
-* one reel per execution, at most 2 executions at once, no retries, hard
-  50 minute replica timeout; Consumption profile, 4 vCPU / 8 GiB, no GPU;
-* no ingress; secrets only by reference, never printed.
+* ``rgai-dev-ad-reel-tick``: Schedule trigger every 2 minutes, 0.25 vCPU /
+  0.5 GiB, same image, runs ``ad_reel_wake.py tick``: counts QUEUED reels and
+  puts one wake message per reel on the storage queue ``retail-ad-reel``;
+* ``rgai-dev-ad-reel-worker``: Event trigger, KEDA ``azure-queue`` scaler on
+  that queue (the same trigger type the CPU render worker uses), 4 vCPU /
+  8 GiB, one reel per execution, at most 2 at once, no retries, 50 min cap.
 
 Subcommands:
-  body   --env-json E --image I --run R --sha S   prints the ARM PUT body. Secret
-         VALUES come from the environment: RETAIL_SUPABASE_SERVICE_ROLE_KEY,
-         RETAIL_SUPABASE_DB_URL, RGAI_GHCR_TOKEN, RGAI_FOUNDRY_API_KEY; plus the
-         non-secret RGAI_FOUNDRY_ENDPOINT and RGAI_FOUNDRY_DEPLOYMENT.
-  verify --job-json J --image I                    checks a GET of the live job.
+  body   --kind worker|tick --env-json E --image I --run R --sha S
+         prints the ARM PUT body. Secret VALUES come from the environment:
+         RETAIL_SUPABASE_SERVICE_ROLE_KEY, RGAI_GHCR_TOKEN, RGAI_FOUNDRY_API_KEY
+         (worker), RETAIL_STORAGE (worker, KEDA only), RGAI_AD_REEL_QUEUE_SAS;
+         plus non-secret RGAI_FOUNDRY_ENDPOINT, RGAI_FOUNDRY_DEPLOYMENT,
+         RGAI_AD_REEL_QUEUE_URL.
+  verify --kind worker|tick --job-json J --image I   checks a GET of the live job.
 """
 from __future__ import annotations
 
@@ -27,6 +31,11 @@ import re
 import sys
 
 JOB = "rgai-dev-ad-reel-worker"
+TICK_JOB = "rgai-dev-ad-reel-tick"
+QUEUE_NAME = "retail-ad-reel"
+QUEUE_URL = re.compile(r"https://([a-z0-9]{3,24})\.queue\.core\.windows\.net/" + QUEUE_NAME)
+CRON = "*/2 * * * *"
+TICK_CPU, TICK_MEMORY, TICK_TIMEOUT = 0.25, "0.5Gi", 120
 ENV_NAME = "rgai-dev-p0249-cpu-env"
 RG = "rg-retailgrowth-dev"
 SUPABASE = "https://jeearzffnjbvghwjjjrf.supabase.co"
@@ -37,13 +46,14 @@ CPU, MEMORY = 4.0, "8Gi"
 REPLICA_TIMEOUT = 3000
 MAX_EXECUTIONS = 2
 POLLING = 30
-QUERY = "SELECT count(*) FROM retail_private.ad_reels WHERE status = 'QUEUED'"
 SECRET_ENV = {
     "supabase-service": "RETAIL_SUPABASE_SERVICE_ROLE_KEY",
-    "reel-queue-db": "RETAIL_SUPABASE_DB_URL",
     "ghcr-pull": "RGAI_GHCR_TOKEN",
+    "queue-sas": "RGAI_AD_REEL_QUEUE_SAS",
     "foundry-key": "RGAI_FOUNDRY_API_KEY",
+    "retail-storage": "RETAIL_STORAGE",
 }
+TICK_SECRETS = ("supabase-service", "ghcr-pull", "queue-sas")
 
 
 def require(ok, reason):
@@ -69,95 +79,111 @@ def environment_identity(cae):
     return rid, cae.get("location")
 
 
-def keda_connection(url):
-    """libpq key=value string for the KEDA postgresql scaler.
-
-    The stored DB URL may hold an un-escaped password (':' or '@' inside it),
-    which URL parsers split wrongly. Take the host part after the LAST '@'
-    and the user before the FIRST ':' so any password survives, then quote
-    every value for libpq. Never printed.
-    """
-    from urllib.parse import unquote
-    m = re.fullmatch(r"postgres(?:ql)?://([^:@/]+):(.*)@([A-Za-z0-9.-]+)(?::([0-9]{2,5}))?/([A-Za-z0-9_]+)(?:\?.*)?",
-                     url or "", re.S)
-    require(m is not None, "DB_URL_FORM")
-    user, password, host, port, db = m.groups()
-    if re.search(r"%[0-9A-Fa-f]{2}", password):
-        password = unquote(password)
-    user = unquote(user)
-    require(host.endswith(".supabase.com") or host.endswith(".supabase.co"), "DB_HOST")
-
-    def q(v):
-        return "'" + v.replace("\\", "\\\\").replace("'", "\\'") + "'"
-    return " ".join([f"host={q(host)}", f"port={q(port or '5432')}", f"user={q(user)}",
-                     f"password={q(password)}", f"dbname={q(db)}", "sslmode=require"])
+def queue_account(env):
+    m = QUEUE_URL.fullmatch((env.get("RGAI_AD_REEL_QUEUE_URL") or "").rstrip("/"))
+    require(m is not None, "QUEUE_URL")
+    return m.group(1)
 
 
-def body(cae, image, run, sha, env):
+def _common(cae, image, run, sha, env):
     require(IMAGE.fullmatch(image) is not None, "IMAGE_NOT_PINNED")
     require(re.fullmatch(r"[1-9][0-9]{0,19}", run or "") is not None, "RUN_ID")
     require(re.fullmatch(r"[0-9a-f]{40}", sha or "") is not None, "SOURCE_SHA")
+    require("sig=" in env.get("RGAI_AD_REEL_QUEUE_SAS", ""), "QUEUE_SAS_FORM")
+    queue_account(env)
+    return environment_identity(cae)
+
+
+def _shell(location, env_id, sha, run, feature, configuration, container):
+    return {
+        "location": location,
+        "tags": {"app": "RetailGrowthAI", "environment": "dev", "feature": feature,
+                 "sourceSha": sha, "releaseRun": run},
+        "properties": {"environmentId": env_id, "workloadProfileName": "Consumption",
+                       "configuration": configuration, "template": {"containers": [container]}},
+    }
+
+
+def body(cae, image, run, sha, env):
+    """The 4 vCPU worker, started by KEDA when a wake message waits."""
+    env_id, location = _common(cae, image, run, sha, env)
     endpoint = env.get("RGAI_FOUNDRY_ENDPOINT", "")
     deployment = env.get("RGAI_FOUNDRY_DEPLOYMENT", "")
     require(FOUNDRY.fullmatch(endpoint) is not None, "FOUNDRY_ENDPOINT")
     require(re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", deployment) is not None, "FOUNDRY_DEPLOYMENT")
-    require(re.match(r"postgres(ql)?://", env.get("RETAIL_SUPABASE_DB_URL", "")) is not None, "DB_URL_FORM")
-    env_id, location = environment_identity(cae)
+    require(re.search(r"AccountName=" + queue_account(env) + r"(;|$)", env.get("RETAIL_STORAGE", "")) is not None,
+            "STORAGE_ACCOUNT_MISMATCH")
     secrets = [{"name": n, "value": _secret(env, v)} for n, v in SECRET_ENV.items()]
-    for s_ in secrets:
-        if s_["name"] == "reel-queue-db":
-            s_["value"] = keda_connection(s_["value"])
     container_env = [
         {"name": "RGAI_SUPABASE_URL", "value": SUPABASE},
         {"name": "RGAI_SUPABASE_SERVICE_KEY", "secretRef": "supabase-service"},
         {"name": "RGAI_FOUNDRY_ENDPOINT", "value": endpoint},
         {"name": "RGAI_FOUNDRY_DEPLOYMENT", "value": deployment},
         {"name": "RGAI_FOUNDRY_API_KEY", "secretRef": "foundry-key"},
+        {"name": "RGAI_AD_REEL_QUEUE_URL", "value": env["RGAI_AD_REEL_QUEUE_URL"].rstrip("/")},
+        {"name": "RGAI_AD_REEL_QUEUE_SAS", "secretRef": "queue-sas"},
         {"name": "RGAI_AD_REEL_RELEASE_RUN_ID", "value": run},
     ]
-    return {
-        "location": location,
-        "tags": {"app": "RetailGrowthAI", "environment": "dev", "feature": "ad-reel-worker",
-                 "sourceSha": sha, "releaseRun": run},
-        "properties": {
-            "environmentId": env_id,
-            "workloadProfileName": "Consumption",
-            "configuration": {
-                "triggerType": "Event",
-                "replicaTimeout": REPLICA_TIMEOUT,
-                "replicaRetryLimit": 0,
-                "eventTriggerConfig": {
-                    "parallelism": 1,
-                    "replicaCompletionCount": 1,
-                    "scale": {
-                        "minExecutions": 0, "maxExecutions": MAX_EXECUTIONS, "pollingInterval": POLLING,
-                        "rules": [{
-                            "name": "queued-ad-reels", "type": "postgresql",
-                            "metadata": {"query": QUERY, "targetQueryValue": "1",
-                                         "activationTargetQueryValue": "0"},
-                            "auth": [{"secretRef": "reel-queue-db", "triggerParameter": "connection"}],
-                        }],
-                    },
-                },
-                "secrets": secrets,
-                "registries": [{"server": REGISTRY, "username": GHCR_USER, "passwordSecretRef": "ghcr-pull"}],
-            },
-            "template": {
-                "containers": [{"name": "ad-reel-worker", "image": image,
-                                "resources": {"cpu": CPU, "memory": MEMORY}, "env": container_env}],
+    configuration = {
+        "triggerType": "Event",
+        "replicaTimeout": REPLICA_TIMEOUT,
+        "replicaRetryLimit": 0,
+        "eventTriggerConfig": {
+            "parallelism": 1,
+            "replicaCompletionCount": 1,
+            "scale": {
+                "minExecutions": 0, "maxExecutions": MAX_EXECUTIONS, "pollingInterval": POLLING,
+                "rules": [{
+                    "name": "ad-reel-wake", "type": "azure-queue",
+                    "metadata": {"accountName": queue_account(env), "queueName": QUEUE_NAME, "queueLength": "1"},
+                    "auth": [{"secretRef": "retail-storage", "triggerParameter": "connection"}],
+                }],
             },
         },
+        "secrets": secrets,
+        "registries": [{"server": REGISTRY, "username": GHCR_USER, "passwordSecretRef": "ghcr-pull"}],
     }
+    container = {"name": "ad-reel-worker", "image": image,
+                 "resources": {"cpu": CPU, "memory": MEMORY}, "env": container_env}
+    return _shell(location, env_id, sha, run, "ad-reel-worker", configuration, container)
 
 
-def verify(job, image):
+def tick_body(cae, image, run, sha, env):
+    """The 0.25 vCPU timer: every 2 minutes, wake the worker if a reel waits."""
+    env_id, location = _common(cae, image, run, sha, env)
+    secrets = [{"name": n, "value": _secret(env, SECRET_ENV[n])} for n in TICK_SECRETS]
+    configuration = {
+        "triggerType": "Schedule",
+        "replicaTimeout": TICK_TIMEOUT,
+        "replicaRetryLimit": 0,
+        "scheduleTriggerConfig": {"cronExpression": CRON, "parallelism": 1, "replicaCompletionCount": 1},
+        "secrets": secrets,
+        "registries": [{"server": REGISTRY, "username": GHCR_USER, "passwordSecretRef": "ghcr-pull"}],
+    }
+    container = {
+        "name": "ad-reel-tick", "image": image,
+        "command": ["python", "/opt/rgai/scripts/ops/ad_reel_wake.py"], "args": ["tick"],
+        "resources": {"cpu": TICK_CPU, "memory": TICK_MEMORY},
+        "env": [{"name": "RGAI_SUPABASE_URL", "value": SUPABASE},
+                {"name": "RGAI_SUPABASE_SERVICE_KEY", "secretRef": "supabase-service"},
+                {"name": "RGAI_AD_REEL_QUEUE_URL", "value": env["RGAI_AD_REEL_QUEUE_URL"].rstrip("/")},
+                {"name": "RGAI_AD_REEL_QUEUE_SAS", "secretRef": "queue-sas"}],
+    }
+    return _shell(location, env_id, sha, run, "ad-reel-tick", configuration, container)
+
+
+def _secrets_by_reference(container, problems):
+    for e in container.get("env") or []:
+        if e.get("name", "").endswith(("_KEY", "_SAS")) and "value" in e:
+            problems.append("secret_not_by_reference " + e["name"])
+
+
+def verify(job, image, kind="worker"):
     problems = []
     props = job.get("properties") or {}
     cfg = props.get("configuration") or {}
-    ev = cfg.get("eventTriggerConfig") or {}
-    scale = ev.get("scale") or {}
     containers = (props.get("template") or {}).get("containers") or []
-    if job.get("name") != JOB:
+    if job.get("name") != (JOB if kind == "worker" else TICK_JOB):
         problems.append("name")
     if props.get("provisioningState") != "Succeeded":
         problems.append("provisioning")
@@ -165,25 +191,35 @@ def verify(job, image):
         problems.append("environment")
     if props.get("workloadProfileName") != "Consumption":
         problems.append("workload_profile")
-    if cfg.get("triggerType") != "Event":
-        problems.append("trigger")
-    if cfg.get("replicaRetryLimit") != 0 or not 0 < int(cfg.get("replicaTimeout") or 0) <= REPLICA_TIMEOUT:
+    timeout = REPLICA_TIMEOUT if kind == "worker" else TICK_TIMEOUT
+    if cfg.get("replicaRetryLimit") != 0 or not 0 < int(cfg.get("replicaTimeout") or 0) <= timeout:
         problems.append("limits")
-    if scale.get("maxExecutions") != MAX_EXECUTIONS or scale.get("minExecutions") != 0:
-        problems.append("executions")
-    rules = scale.get("rules") or []
-    if len(rules) != 1 or rules[0].get("type") != "postgresql" or (rules[0].get("metadata") or {}).get("query") != QUERY:
-        problems.append("scale_rule")
     if len(containers) != 1 or containers[0].get("image") != image:
         problems.append("image")
-    else:
-        res = containers[0].get("resources") or {}
+        return problems
+    res = containers[0].get("resources") or {}
+    _secrets_by_reference(containers[0], problems)
+    if kind == "worker":
+        scale = (cfg.get("eventTriggerConfig") or {}).get("scale") or {}
+        rules = scale.get("rules") or []
+        if cfg.get("triggerType") != "Event":
+            problems.append("trigger")
+        if scale.get("maxExecutions") != MAX_EXECUTIONS or scale.get("minExecutions") != 0:
+            problems.append("executions")
+        if (len(rules) != 1 or rules[0].get("type") != "azure-queue"
+                or (rules[0].get("metadata") or {}).get("queueName") != QUEUE_NAME):
+            problems.append("scale_rule")
         if float(res.get("cpu") or 0) != CPU:
             problems.append("cpu")
-        names = {e.get("name"): e for e in containers[0].get("env") or []}
-        for k in ("RGAI_SUPABASE_SERVICE_KEY", "RGAI_FOUNDRY_API_KEY"):
-            if "value" in (names.get(k) or {"value": None}):
-                problems.append("secret_not_by_reference " + k)
+    else:
+        if cfg.get("triggerType") != "Schedule":
+            problems.append("trigger")
+        if (cfg.get("scheduleTriggerConfig") or {}).get("cronExpression") != CRON:
+            problems.append("schedule")
+        if float(res.get("cpu") or 0) != TICK_CPU:
+            problems.append("cpu")
+        if containers[0].get("args") != ["tick"]:
+            problems.append("command")
     return problems
 
 
@@ -191,25 +227,31 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="cmd", required=True)
     b = sub.add_parser("body")
+    b.add_argument("--kind", choices=("worker", "tick"), required=True)
     b.add_argument("--env-json", required=True)
     b.add_argument("--image", required=True)
     b.add_argument("--run", required=True)
     b.add_argument("--sha", required=True)
     v = sub.add_parser("verify")
+    v.add_argument("--kind", choices=("worker", "tick"), required=True)
     v.add_argument("--job-json", required=True)
     v.add_argument("--image", required=True)
     a = parser.parse_args(argv)
     if a.cmd == "body":
         with open(a.env_json, encoding="utf-8") as f:
             cae = json.load(f)
-        json.dump(body(cae, a.image, a.run, a.sha, os.environ), sys.stdout)
+        make = body if a.kind == "worker" else tick_body
+        json.dump(make(cae, a.image, a.run, a.sha, os.environ), sys.stdout)
         return 0
     with open(a.job_json, encoding="utf-8") as f:
-        problems = verify(json.load(f), a.image)
+        problems = verify(json.load(f), a.image, a.kind)
     if problems:
-        print("AD_REEL_AZURE_JOB=UNVERIFIED " + ",".join(problems))
+        print("AD_REEL_AZURE_JOB=UNVERIFIED %s %s" % (a.kind, ",".join(problems)))
         return 1
-    print("AD_REEL_AZURE_JOB=VERIFIED event-driven, max %d executions, %s vCPU" % (MAX_EXECUTIONS, CPU))
+    if a.kind == "worker":
+        print("AD_REEL_AZURE_JOB=VERIFIED worker: queue-woken, max %d executions, %s vCPU" % (MAX_EXECUTIONS, CPU))
+    else:
+        print("AD_REEL_AZURE_JOB=VERIFIED tick: every 2 minutes, %s vCPU" % TICK_CPU)
     return 0
 
 

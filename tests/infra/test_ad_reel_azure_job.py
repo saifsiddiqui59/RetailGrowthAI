@@ -9,6 +9,7 @@ sys.path.insert(0, str(ROOT / "scripts/deploy"))
 sys.path.insert(0, str(ROOT / "scripts/ops"))
 import ad_reel_azure_job as job  # noqa: E402
 import ad_reel_job as runner  # noqa: E402
+import ad_reel_wake as wake  # noqa: E402
 
 ENV_ID = ("/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-retailgrowth-dev"
           "/providers/Microsoft.App/managedEnvironments/rgai-dev-p0249-cpu-env")
@@ -16,7 +17,9 @@ CAE = {"id": ENV_ID, "name": "rgai-dev-p0249-cpu-env", "location": "Central Indi
        "properties": {"workloadProfiles": [{"name": "Consumption"}]}}
 IMAGE = "ghcr.io/saifsiddiqui59/retailgrowthai-ad-reel-worker@sha256:" + "a" * 64
 SECRETS = {"RETAIL_SUPABASE_SERVICE_ROLE_KEY": "sb_secret_" + "x" * 30,
-           "RETAIL_SUPABASE_DB_URL": "postgresql://postgres.ref:pw@aws-0-x.pooler.supabase.com:6543/postgres",
+           "RETAIL_STORAGE": "DefaultEndpointsProtocol=https;AccountName=rgaid4e5ddbdf0d21d96;AccountKey=" + "z" * 40,
+           "RGAI_AD_REEL_QUEUE_URL": "https://rgaid4e5ddbdf0d21d96.queue.core.windows.net/retail-ad-reel",
+           "RGAI_AD_REEL_QUEUE_SAS": "sv=2021&sp=rap&se=2027&sig=" + "s" * 20,
            "RGAI_GHCR_TOKEN": "ghp_" + "y" * 30, "RGAI_FOUNDRY_API_KEY": "k" * 32,
            "RGAI_FOUNDRY_ENDPOINT": "https://rgai-dev-openai-d4e5ddbd.openai.azure.com/",
            "RGAI_FOUNDRY_DEPLOYMENT": "rgai-gpt-41-mini"}
@@ -26,24 +29,41 @@ class AdReelAzureJobTests(unittest.TestCase):
     def make(self, **over):
         return job.body(CAE, IMAGE, "123", "b" * 40, {**SECRETS, **over})
 
-    def test_event_driven_cpu_job_with_secrets_by_reference_only(self):
+    def test_worker_is_queue_woken_cpu_job_with_secrets_by_reference_only(self):
         b = self.make()
         text = json.dumps(b["properties"]["template"])
-        for secret in ("sb_secret_", "ghp_", "k" * 32, "pooler.supabase.com"):
+        for secret in ("sb_secret_", "ghp_", "k" * 32, "AccountKey", "sig="):
             self.assertNotIn(secret, text)
         cfg = b["properties"]["configuration"]
         self.assertEqual(cfg["triggerType"], "Event")
         self.assertEqual(cfg["replicaRetryLimit"], 0)
         rule = cfg["eventTriggerConfig"]["scale"]["rules"][0]
-        self.assertEqual(rule["type"], "postgresql")
-        self.assertIn("status = 'QUEUED'", rule["metadata"]["query"])
-        self.assertEqual(rule["auth"][0]["secretRef"], "reel-queue-db")
+        self.assertEqual(rule["type"], "azure-queue")
+        self.assertEqual(rule["metadata"], {"accountName": "rgaid4e5ddbdf0d21d96", "queueName": "retail-ad-reel",
+                                            "queueLength": "1"})
+        self.assertEqual(rule["auth"][0]["secretRef"], "retail-storage")
         self.assertEqual(b["properties"]["workloadProfileName"], "Consumption")
         self.assertNotIn("ingress", cfg)
         self.assertNotIn("gpu", json.dumps(b).lower())
         b["name"] = job.JOB
         b["properties"]["provisioningState"] = "Succeeded"
         self.assertEqual(job.verify(b, IMAGE), [])
+
+    def test_tick_is_small_two_minute_timer(self):
+        b = job.tick_body(CAE, IMAGE, "123", "b" * 40, SECRETS)
+        cfg = b["properties"]["configuration"]
+        self.assertEqual(cfg["triggerType"], "Schedule")
+        self.assertEqual(cfg["scheduleTriggerConfig"]["cronExpression"], "*/2 * * * *")
+        self.assertLessEqual(cfg["replicaTimeout"], 120)
+        c = b["properties"]["template"]["containers"][0]
+        self.assertEqual(c["resources"], {"cpu": 0.25, "memory": "0.5Gi"})
+        self.assertEqual(c["args"], ["tick"])
+        self.assertEqual({s["name"] for s in cfg["secrets"]}, {"supabase-service", "ghcr-pull", "queue-sas"})
+        self.assertNotIn("foundry", json.dumps(b).lower())
+        b["name"] = job.TICK_JOB
+        b["properties"]["provisioningState"] = "Succeeded"
+        self.assertEqual(job.verify(b, IMAGE, "tick"), [])
+        self.assertIn("name", job.verify(b, IMAGE, "worker"))
 
     def test_refuses_unpinned_image_foreign_env_and_missing_secret(self):
         with self.assertRaises(ValueError):
@@ -54,16 +74,49 @@ class AdReelAzureJobTests(unittest.TestCase):
             self.make(RGAI_FOUNDRY_API_KEY="")
         with self.assertRaises(ValueError):
             self.make(RGAI_FOUNDRY_ENDPOINT="https://evil.example.com")
-
-    def test_keda_connection_survives_unescaped_password(self):
-        conn = job.keda_connection("postgresql://postgres.ref:pa:s@w'd@aws-0-x.pooler.supabase.com:6543/postgres")
-        self.assertIn("host='aws-0-x.pooler.supabase.com'", conn)
-        self.assertIn("password='pa:s@w\\'d'", conn)
-        self.assertIn("sslmode=require", conn)
         with self.assertRaises(ValueError):
-            job.keda_connection("postgresql://u:p@evil.example.com:5432/postgres")
-        secret = next(s for s in self.make()["properties"]["configuration"]["secrets"] if s["name"] == "reel-queue-db")
-        self.assertTrue(secret["value"].startswith("host="))
+            self.make(RGAI_AD_REEL_QUEUE_URL="https://evil.example.com/retail-ad-reel")
+        with self.assertRaises(ValueError):
+            self.make(RETAIL_STORAGE="DefaultEndpointsProtocol=https;AccountName=other;AccountKey=" + "z" * 40)
+
+    def test_tick_adds_only_missing_wake_messages(self):
+        self.assertEqual(wake.to_add(0, 0), 0)
+        self.assertEqual(wake.to_add(1, 0), 1)
+        self.assertEqual(wake.to_add(1, 1), 0)
+        self.assertEqual(wake.to_add(5, 0), 2)
+        calls = []
+
+        class Resp:
+            def __init__(self, headers=None, body=b""):
+                self.status, self.headers, self.body = 200, headers or {}, body
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def read(self, n):
+                return self.body
+
+        def opener(req, timeout):
+            calls.append(req.get_method())
+            return Resp({"x-ms-approximate-messages-count": "0"})
+        env = {"RGAI_AD_REEL_QUEUE_URL": SECRETS["RGAI_AD_REEL_QUEUE_URL"],
+               "RGAI_AD_REEL_QUEUE_SAS": SECRETS["RGAI_AD_REEL_QUEUE_SAS"]}
+        self.assertEqual(wake.tick(env, opener, pending_fn=lambda: 1), 1)
+        self.assertEqual(calls, ["GET", "POST"])
+        calls.clear()
+        self.assertEqual(wake.tick(env, opener, pending_fn=lambda: 0), 0)
+        self.assertEqual(calls, [])
+
+        def take_opener(req, timeout):
+            calls.append(req.get_method())
+            xml = (b"<QueueMessagesList><QueueMessage><MessageId>m1</MessageId>"
+                   b"<PopReceipt>p/1+=</PopReceipt></QueueMessage></QueueMessagesList>")
+            return Resp(body=xml)
+        self.assertTrue(wake.take(wake.queue_config(env), take_opener))
+        self.assertEqual(calls[-2:], ["GET", "DELETE"])
 
     def test_verify_flags_drift(self):
         b = self.make()
@@ -73,6 +126,7 @@ class AdReelAzureJobTests(unittest.TestCase):
         b["properties"]["template"]["containers"][0]["env"].append({"name": "RGAI_FOUNDRY_API_KEY", "value": "x"})
         problems = job.verify(b, IMAGE)
         self.assertIn("limits", problems)
+        self.assertTrue(problems)
         self.assertTrue(any(p.startswith("secret_not_by_reference") for p in problems))
 
     def test_cost_in_inr_uses_95_floor_and_compute_time(self):
@@ -90,6 +144,7 @@ class AdReelAzureJobTests(unittest.TestCase):
         self.assertIn("HF_HUB_OFFLINE=1", text)
         self.assertIn("USER 10001", text)
         self.assertIn("ad_reel_job.py", text)
+        self.assertIn("ad_reel_wake.py", text)
 
 
 if __name__ == "__main__":

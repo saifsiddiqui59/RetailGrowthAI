@@ -3,7 +3,7 @@
 
 Same steps as .github/workflows/retail-dev-ad-reel.yml (claim -> script ->
 voice -> music/captions/render -> self-check -> upload -> finish), run as one
-process so the event-driven Azure job can start it within a minute of the
+process so the Azure job can start it within about two minutes of the
 retailer pressing "Make my ad reel". Credits are charged per finished step and
 refunded on failure exactly as before. Prints numbers and step names only.
 
@@ -24,6 +24,7 @@ from urllib.request import urlopen
 HERE = Path(__file__).resolve().parent
 QUEUE = [sys.executable, str(HERE / "ad_reel_queue.py")]
 MAKE = [sys.executable, str(HERE / "ad_reel_make.py")]
+WAKE = [sys.executable, str(HERE / "ad_reel_wake.py")]
 INR_FLOOR = 95.0
 # Consumption pricing for the job's 4 vCPU + 8 GiB (USD 0.000024 per vCPU-s,
 # 0.000003 per GiB-s); the monthly free grant is not subtracted here.
@@ -53,6 +54,8 @@ def main():
     os.chmod(work, 0o700)
     claim, photo, script, voice, mp4 = (work / "claim.json", work / "photo.png", work / "script.json",
                                         work / "voice", work / "reel.mp4")
+    if os.environ.get("RGAI_AD_REEL_QUEUE_URL"):
+        run(WAKE + ["take"])  # best effort: stops KEDA starting a 2nd worker for this reel
     summary = json.loads(run(QUEUE + ["claim", "--out", str(claim)], capture=True))
     print(json.dumps(summary), flush=True)
     if not summary.get("claimed"):
