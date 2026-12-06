@@ -130,5 +130,20 @@ class FacePoints(unittest.TestCase):
         self.assertEqual(tuple(nose), (150, 110))
 
 
+    def test_midshot_crop_is_3_by_4_around_the_face_and_inside_the_frame(self):
+        try:
+            import numpy as np
+            import face_points as fp
+        except ImportError as exc:  # pragma: no cover
+            self.skipTest(str(exc))
+        mesh = np.array([[370.0, 230.0], [430.0, 300.0]])  # a 60 px face in a 768x1024 still
+        x, y, w, h = fp.presenter_crop_box(mesh, 768, 1024)
+        self.assertAlmostEqual(h / w, 4 / 3, places=2)
+        self.assertTrue(0 <= x and x + w <= 768 and 0 <= y and y + h <= 1024)
+        self.assertTrue(x < 370 and x + w > 430 and y < 230)
+        x, y, w, h = fp.presenter_crop_box(np.array([[5.0, 5.0], [65.0, 75.0]]), 768, 1024)
+        self.assertEqual((x, y), (0, 0))
+
+
 if __name__ == "__main__":
     unittest.main()

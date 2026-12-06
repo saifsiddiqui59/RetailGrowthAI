@@ -50,16 +50,53 @@ class MediaPipeFaceDetector:
             min_face_detection_confidence=0.5)
         self._landmarker = vision.FaceLandmarker.create_from_options(options)
 
-    def __call__(self, frame, threshold=0.5):
+    def mesh(self, frame):
+        """(478, 2) pixel mesh of the main face, or None."""
         import mediapipe as mp
 
         frame = np.ascontiguousarray(frame)
         h, w = frame.shape[:2]
         result = self._landmarker.detect(mp.Image(image_format=mp.ImageFormat.SRGB, data=frame))
         if not result.face_landmarks:
+            return None
+        return np.array([[p.x * w, p.y * h] for p in result.face_landmarks[0]], dtype=np.float64)
+
+    def find_small_face(self, frame):
+        """Full-body shots: the face is too small for the short-range detector,
+        so look in overlapping tiles of the upper part of the frame."""
+        h, w = frame.shape[:2]
+        for frac in (0.5, 0.35):
+            size = int(min(w, h) * frac)
+            step = max(1, size // 3)
+            for y in range(0, max(1, int(h * 0.7) - size + 1), step):
+                for x in range(0, max(1, w - size + 1), step):
+                    m = self.mesh(frame[y:y + size, x:x + size])
+                    if m is not None:
+                        return m + np.array([x, y], dtype=np.float64)
+        return None
+
+    def __call__(self, frame, threshold=0.5):
+        frame = np.ascontiguousarray(frame)
+        h, w = frame.shape[:2]
+        mesh = self.mesh(frame)
+        if mesh is None:
             return None, None
-        mesh = np.array([[p.x * w, p.y * h] for p in result.face_landmarks[0]], dtype=np.float64)
         x1, y1, x2, y2 = box_from_mesh(mesh, w, h)
         if x2 - x1 < 50 or y2 - y1 < 50:
             return None, None
         return (x1, y1, x2, y2), points_to_106(mesh)
+
+
+def presenter_crop_box(mesh, width, height, *, face_widths=6.0, aspect=4 / 3, top=0.16):
+    """A 3:4 mid-shot crop around the face: about six face-widths wide, the
+    top of the face at ~16 % of the crop height, clamped inside the frame."""
+    fx1, fy1 = mesh.min(axis=0)
+    fx2, _ = mesh.max(axis=0)
+    fw = fx2 - fx1
+    cw = min(width, fw * face_widths)
+    ch = min(height, cw * aspect)
+    cw = ch / aspect
+    cx = (fx1 + fx2) / 2
+    x0 = int(round(min(max(0, cx - cw / 2), width - cw)))
+    y0 = int(round(min(max(0, fy1 - top * ch), height - ch)))
+    return x0, y0, int(round(cw)), int(round(ch))

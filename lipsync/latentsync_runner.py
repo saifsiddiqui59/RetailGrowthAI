@@ -52,6 +52,31 @@ def still_to_clip(image, out, seconds=2.0, ffmpeg="ffmpeg"):
     return out
 
 
+def prepare_still(image, out, detector, size=(768, 1024)):
+    """Full-body presenter stills have faces too small for the face model:
+    crop a 3:4 mid-shot around the face and upscale it. Returns the crop box
+    (or None when the face is already big enough)."""
+    import cv2
+    from face_points import presenter_crop_box
+
+    bgr = cv2.imread(str(image))
+    if bgr is None:
+        raise ValueError("Unreadable face image")
+    rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+    if detector(rgb)[0] is not None:
+        cv2.imwrite(str(out), bgr)
+        return None
+    mesh = detector.find_small_face(rgb)
+    if mesh is None:
+        raise RuntimeError("Face not detected in the presenter still")
+    x, y, w, h = presenter_crop_box(mesh, rgb.shape[1], rgb.shape[0])
+    crop = cv2.resize(bgr[y:y + h, x:x + w], size, interpolation=cv2.INTER_LANCZOS4)
+    cv2.imwrite(str(out), crop)
+    if detector(cv2.cvtColor(crop, cv2.COLOR_BGR2RGB))[0] is None:
+        raise RuntimeError("Face not detected after the mid-shot crop")
+    return [x, y, w, h]
+
+
 def build_pipeline(latentsync_root, weights_dir, device="cuda", fp16=True, deepcache=True):
     root = Path(latentsync_root).resolve()
     if str(root) not in sys.path:
@@ -122,7 +147,7 @@ def build_pipeline(latentsync_root, weights_dir, device="cuda", fp16=True, deepc
         helper = DeepCacheSDHelper(pipe=pipeline)
         helper.set_params(cache_interval=3, cache_branch_id=0)
         helper.enable()
-    pipeline._rgai = {"config": config, "dtype": dtype, "root": root}
+    pipeline._rgai = {"config": config, "dtype": dtype, "root": root, "detector": detector}
     return pipeline
 
 
@@ -140,7 +165,8 @@ def lipsync(pipeline, face, audio, out, *, steps=20, guidance=1.5, seed=1247):
     with tempfile.TemporaryDirectory(prefix="rgai-ls-") as tmp:
         tmp = Path(tmp)
         if face.suffix.lower() in IMAGE_SUFFIXES:
-            clip = still_to_clip(face, tmp / "still.mp4")
+            meta["last_crop"] = prepare_still(face, tmp / "still.png", meta["detector"])
+            clip = still_to_clip(tmp / "still.png", tmp / "still.mp4")
         elif face.suffix.lower() in VIDEO_SUFFIXES:
             clip = face
         else:
