@@ -50,7 +50,11 @@ IMAGE = re.compile(r"^ghcr\.io/saifsiddiqui59/retailgrowthai-feature3-comfyui@sh
 GHCR_USER = "saifsiddiqui59"
 TIMEOUT_S = 900
 MAX_CAP_USD = Decimal("2.50")
-JOBS = {"f3": ("rgai-dev-f3-flux-t4", "feature3"), "f5": ("rgai-dev-f5-wan-t4", "feature5")}
+JOBS = {"f3": ("rgai-dev-f3-flux-t4", "feature3"), "f5": ("rgai-dev-f5-wan-t4", "feature5"),
+        # Owner's consented self try-on (2026-12-06) reuses the F3 FLUX job.
+        "self_tryon": ("rgai-dev-f3-flux-t4", "feature3")}
+MODE_SETS = {"f3,f5": ("f3", "f5"), "self_tryon": ("self_tryon",)}
+SELF_TRYON_FILES = ("person.jpg", "face.jpg", "garment.jpg")
 TERMINAL = {"succeeded", "failed", "stopped", "cancelled", "canceled", "degraded"}
 API = "2025-01-01"
 
@@ -231,6 +235,24 @@ def billed_seconds(ex):
         return float(ex.get("observed_seconds") or TIMEOUT_S)
 
 
+def upload_inputs(session, folder):
+    """Self try-on inputs go to <session>/inputs/ of the private container
+    (read by the job through its SAS) and are deleted after the run."""
+    names = sorted(p.name for p in Path(folder).iterdir())
+    if names != sorted(SELF_TRYON_FILES):
+        raise SessionDenied("Self try-on inputs must be exactly " + ", ".join(SELF_TRYON_FILES))
+    for name in names:
+        az(["storage", "blob", "upload", "--account-name", OUT_ACCOUNT, "--container-name", OUT_CONTAINER,
+            "--name", f"{session}/inputs/{name}", "--file", str(Path(folder) / name),
+            "--overwrite", "true", "--auth-mode", "key"], parse=False)
+
+
+def delete_inputs(session):
+    subprocess.run(["az", "storage", "blob", "delete-batch", "--account-name", OUT_ACCOUNT,
+                    "--source", OUT_CONTAINER, "--pattern", session + "/inputs/*",
+                    "--auth-mode", "key", "--only-show-errors", "-o", "none"], timeout=300, check=False)
+
+
 def main(argv=None):
     p = argparse.ArgumentParser()
     p.add_argument("--subscription", required=True)
@@ -240,6 +262,9 @@ def main(argv=None):
     p.add_argument("--rate-usd-per-second", required=True)
     p.add_argument("--max-usd-per-execution", default="2.50")
     p.add_argument("--out", required=True, type=Path)
+    p.add_argument("--modes", default="f3,f5", choices=sorted(MODE_SETS))
+    p.add_argument("--inputs-dir", type=Path)
+    p.add_argument("--garment-b64", default="")
     a = p.parse_args(argv)
     if os.environ.get("RETAIL_GPU_RUN_GUARD_ACTIVE") != "1":
         raise SystemExit("Refused: run only inside gpu_run_guard.py run (teardown guaranteed)")
@@ -247,6 +272,9 @@ def main(argv=None):
         raise SystemExit("Refused: only the digest-pinned private ComfyUI GHCR image")
     if not os.environ.get("RGAI_GHCR_TOKEN"):
         raise SystemExit("Refused: GHCR pull token absent")
+    modes = MODE_SETS[a.modes]
+    if ("self_tryon" in modes) != bool(a.inputs_dir and a.garment_b64):
+        raise SystemExit("Refused: self_tryon needs --inputs-dir and --garment-b64 (and only it)")
     worst = check_cost(a.rate_usd_per_second, a.max_usd_per_execution)
     import feature3_flux_gpu as f3
     f3._require_cost_budget(a.subscription, subprocess.run)
@@ -258,12 +286,16 @@ def main(argv=None):
                "worst_case_usd_per_execution": str(worst), "executions": []}
     a.out.mkdir(parents=True, exist_ok=True)
     code = 0
+    extra = (("RGAI_SELF_TRYON_GARMENT_B64", a.garment_b64),) if a.garment_b64 else ()
     try:
-        for mode in ("f3", "f5"):
+        if a.inputs_dir:
+            upload_inputs(a.session, a.inputs_dir)
+        for mode in modes:
             name = JOBS[mode][0]
             put_job(a.subscription, job_body(sub=a.subscription, mode=mode, image=a.image,
                                              session=a.session, shop=a.shop,
-                                             location=env["location"], env_id=env["id"]), name)
+                                             location=env["location"], env_id=env["id"],
+                                             extra_env=extra), name)
             ex = run_execution(a.subscription, name)
             ex["estimated_usd"] = str(round(Decimal(a.rate_usd_per_second) * Decimal(billed_seconds(ex)), 4))
             summary["executions"].append({"mode": mode, **ex})
@@ -272,6 +304,8 @@ def main(argv=None):
                 code = 1
                 break
     finally:
+        if a.inputs_dir:
+            delete_inputs(a.session)
         subprocess.run(["az", "storage", "blob", "download-batch", "--account-name", OUT_ACCOUNT,
                         "--source", OUT_CONTAINER, "--pattern", a.session + "/*",
                         "--destination", str(a.out), "--auth-mode", "key", "--only-show-errors",

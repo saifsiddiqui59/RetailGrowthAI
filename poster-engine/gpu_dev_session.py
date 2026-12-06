@@ -9,6 +9,12 @@ Apps job execution. Two modes, each its own job and execution:
   specialist try-on model).
 * ``f5``: Feature 5 motion video on Wan 2.2 TI2V 5B, a short T4 preview clip
   animated from the F3 poster.
+* ``self_tryon``: the owner's own consented try-on (2026-12-06). FLUX.2 Klein
+  4B multi-reference edit: the owner's own photo is the base image (so the
+  face, hair and glasses come from a real photo, not a generated identity),
+  the retailer's garment photo is a second reference. Inputs are read from
+  ``<session>/inputs/`` of the private output container; no face model,
+  training or extra weights.
 
 ComfyUI runs on loopback only, with no custom nodes and offline flags. All
 outputs plus a receipt and the ComfyUI log are uploaded to ONE private blob
@@ -54,6 +60,34 @@ F3_GARMENT = ("Flat lay product photo of a single emerald green silk kurta with 
 F5_PROMPT = ("Slow cinematic push-in on the emerald silk kurta on the marble table, gentle "
              "light shimmer on the gold embroidery, a few marigold petals drifting down, "
              "steady camera, premium retail advert")
+
+
+# Owner's consented self try-on (2026-12-06). {garment} is a short plain
+# description of the retailer's garment; the image references do the rest.
+SELF_TRYON_KEEP = ("Keep his face, glasses, hairstyle, beard, skin tone and body exactly as in "
+                   "image 1; it must clearly be the same real person. Photorealistic, natural "
+                   "fabric folds, correct hands, no extra logos, no price tag, no text overlay.")
+SELF_TRYON_VARIANTS = (
+    ("self-tryon-1", ("person", "garment"),
+     "Image 1 is a real photo of a man. Image 2 is a garment: {garment}. Edit image 1 so he "
+     "wears exactly this garment from image 2 instead of his blazer and t-shirt, untucked, "
+     "short sleeves. Keep his pose, watch, trousers and the background. "),
+    ("self-tryon-2", ("person", "garment"),
+     "Image 1 is a real photo of a man. Image 2 is a garment: {garment}. Show the same man in "
+     "the same pose wearing exactly this garment from image 2, untucked, with dark jeans, "
+     "on a plain light grey studio background with soft even catalog light. "),
+    ("self-tryon-3", ("person", "face", "garment"),
+     "Images 1 and 2 are real photos of the same man. Image 3 is a garment: {garment}. Make "
+     "a premium menswear catalog photo of this same man, standing relaxed and facing the "
+     "camera, waist up, wearing exactly this garment from image 3 with dark jeans, warm "
+     "boutique interior softly blurred behind him. "),
+)
+SELF_TRYON_INPUTS = {"person": "inputs/person.jpg", "face": "inputs/face.jpg",
+                     "garment": "inputs/garment.jpg"}
+SELF_TRYON_GARMENT_B64_ENV = "RGAI_SELF_TRYON_GARMENT_B64"
+# Same reviewed files as gpu_worker_v2.COMFY_MODELS (a test keeps them equal;
+# importing gpu_worker_v2 here would pull Pillow into CPU-only test jobs).
+COMFY_MODELS = ("flux-2-klein-4b.safetensors", "qwen_3_4b.safetensors", "flux2-vae.safetensors")
 
 
 class SessionError(RuntimeError):
@@ -252,6 +286,92 @@ def run_f3(comfy, job_seed, shop_id, up, receipt):
     _ = poster
 
 
+def self_tryon_garment(env):
+    import base64
+    raw = env.get(SELF_TRYON_GARMENT_B64_ENV)
+    if not raw:
+        raise SessionError("Garment description missing")
+    try:
+        text = base64.b64decode(raw, validate=True).decode("utf-8").strip()
+    except (ValueError, UnicodeDecodeError) as exc:
+        raise SessionError("Invalid garment description") from exc
+    if not 3 <= len(text) <= 400 or any(ord(ch) < 32 for ch in text):
+        raise SessionError("Invalid garment description")
+    return text
+
+
+def build_self_tryon_graph(prompt, refs, *, seed, width=768, height=1024):
+    """FLUX.2 Klein 4B edit with 2-3 chained reference latents.
+
+    The first reference is the base photo; every reference is attached to
+    both the positive and the (zeroed) negative conditioning, as in the
+    pinned official edit template and build_comfy_garment_preview_graph.
+    """
+    if (not 2 <= len(refs) <= 3 or width not in (512, 768, 1024) or height not in (512, 768, 1024)
+            or not prompt.strip()):
+        raise SessionError("Unsupported self try-on graph")
+
+    def node(kind, **inputs):
+        return {"class_type": kind, "inputs": inputs}
+    g = {
+        "1": node("UNETLoader", unet_name=COMFY_MODELS[0], weight_dtype="default"),
+        "2": node("CLIPLoader", clip_name=COMFY_MODELS[1], type="flux2", device="default"),
+        "3": node("VAELoader", vae_name=COMFY_MODELS[2]),
+        "4": node("CLIPTextEncode", clip=["2", 0], text=prompt.strip()),
+        "5": node("ConditioningZeroOut", conditioning=["4", 0]),
+        "6": node("RandomNoise", noise_seed=int(seed) % (2 ** 31)),
+        "7": node("KSamplerSelect", sampler_name="euler"),
+        "8": node("Flux2Scheduler", steps=4, width=width, height=height),
+        "9": node("EmptyFlux2LatentImage", width=width, height=height, batch_size=1),
+        "12": node("VAEDecode", samples=["11", 0], vae=["3", 0]),
+        "13": node("SaveImage", images=["12", 0], filename_prefix="rgai-self-tryon"),
+    }
+    pos, neg = ["4", 0], ["5", 0]
+    for i, name in enumerate(refs):
+        base = 20 + 4 * i
+        g[str(base)] = node("LoadImage", image=name)
+        g[str(base + 1)] = node("VAEEncode", pixels=[str(base), 0], vae=["3", 0])
+        g[str(base + 2)] = node("ReferenceLatent", conditioning=pos, latent=[str(base + 1), 0])
+        g[str(base + 3)] = node("ReferenceLatent", conditioning=neg, latent=[str(base + 1), 0])
+        pos, neg = [str(base + 2), 0], [str(base + 3), 0]
+    g["10"] = node("CFGGuider", model=["1", 0], positive=pos, negative=neg, cfg=1.0)
+    g["11"] = node("SamplerCustomAdvanced", noise=["6", 0], guider=["10", 0],
+                   sampler=["7", 0], sigmas=["8", 0], latent_image=["9", 0])
+    return g
+
+
+def run_self_tryon(comfy, job_seed, up, receipt):
+    from PIL import Image
+    garment = self_tryon_garment(os.environ)
+    for role, blob in SELF_TRYON_INPUTS.items():
+        data = up.get(blob, limit=8 * 1024 * 1024)
+        target = comfy.folder / "input" / (role + ".png")
+        target.write_bytes(data)
+        with Image.open(target) as im:
+            im.verify()
+        with Image.open(target) as im:
+            im.convert("RGB").save(target, "PNG")
+    receipt["self_tryon_inputs"] = sorted(SELF_TRYON_INPUTS)
+    done = 0
+    for i, (name, roles, head) in enumerate(SELF_TRYON_VARIANTS):
+        prompt = head.format(garment=garment) + SELF_TRYON_KEEP
+        graph = build_self_tryon_graph(prompt, [r + ".png" for r in roles], seed=job_seed + i)
+        try:
+            files, seconds = comfy.run(graph, "13")
+        except SessionError as exc:
+            receipt["outputs"][name] = {"error": str(exc)[:500]}
+            continue
+        data = files[0].read_bytes()
+        up.put(name + ".png", data, "image/png")
+        receipt["outputs"][name] = {"capability": "self_tryon", "refs": list(roles),
+                                    "seconds": seconds, "sha256": sha256(data).hexdigest(),
+                                    "bytes": len(data), "quality": _image_quality(files[0])}
+        receipt["steps"].append(name)
+        done += 1
+    if not done:
+        raise SessionError("No self try-on image was produced")
+
+
 def f5_inputs(env):
     """Start image name and motion prompt. Defaults are the one-pass session's
     (the F3 poster and F5_PROMPT); the /reel GPU path passes a retailer image
@@ -302,8 +422,8 @@ def run_f5(comfy, job_seed, up, receipt):
 
 def main():
     mode = os.environ.get("RGAI_SESSION_MODE")
-    if mode not in ("f3", "f5"):
-        raise SystemExit("RGAI_SESSION_MODE must be f3 or f5")
+    if mode not in ("f3", "f5", "self_tryon"):
+        raise SystemExit("RGAI_SESSION_MODE must be f3, f5 or self_tryon")
     session = _uuid(os.environ.get("RGAI_SESSION_ID"), "RGAI_SESSION_ID")
     shop = _uuid(os.environ.get("RGAI_SHOP_ID"), "RGAI_SHOP_ID")
     up = Uploader(os.environ.get("RGAI_OUT_SAS"), session)
@@ -322,13 +442,15 @@ def main():
             from feature5_motion.shared_model_mount import check_mounted_files
             check_mounted_files(MOUNT)
             receipt["model_mount_sizes_verified"] = True
-            feature = "feature3" if mode == "f3" else "feature5"
+            feature = "feature5" if mode == "f5" else "feature3"
             boot = time.monotonic()
             comfy = Comfy(folder, feature, log)
             receipt["comfy_startup_seconds"] = round(time.monotonic() - boot, 2)
             receipt["comfy_devices"] = comfy.devices
             if mode == "f3":
                 run_f3(comfy, seed, shop, up, receipt)
+            elif mode == "self_tryon":
+                run_self_tryon(comfy, seed, up, receipt)
             else:
                 run_f5(comfy, seed, up, receipt)
             receipt["ok"] = True

@@ -1,0 +1,108 @@
+name: RetailGrowthAI DEV stage private GPU session inputs (no GPU)
+
+# Owner request 2026-12-06: "Give virtual try on my model" with the owner's own
+# consented photos. The operator sandbox cannot reach Azure or Supabase
+# storage, and this repository is public, so private inputs (the owner's
+# photos, a garment photo) reach the GPU session encrypted:
+#   keygen - makes an RSA key for one ticket. The private key stays in the
+#            private blob container; only the public key is printed.
+#   chunk  - stores one base64 chunk of the RSA-OAEP + AES-256 encrypted input
+#            bundle. Ciphertext only ever appears in inputs and logs.
+# retail-dev-gpu-session-once.yml (mode self_tryon) decrypts the bundle,
+# checks its SHA-256 and deletes the key and chunks when it ends.
+# This workflow never starts, allocates or configures any GPU.
+on:
+  workflow_dispatch:
+    inputs:
+      step:
+        type: choice
+        options: [keygen, chunk]
+        required: true
+      ticket:
+        description: "Canonical UUID chosen by the operator for this input bundle"
+        required: true
+        type: string
+      index:
+        description: "chunk only: 0-based chunk number"
+        required: false
+        type: string
+        default: "0"
+      data:
+        description: "chunk only: base64 ciphertext chunk (at most 60000 characters)"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: retailgrowth-dev-gpu-inputs-${{ inputs.ticket }}
+  cancel-in-progress: false
+
+jobs:
+  stage:
+    name: Stage encrypted input (${{ inputs.step }})
+    if: github.repository == 'saifsiddiqui59/RetailGrowthAI' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: dev
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      ACCOUNT: rgaimodelseastus26
+      CONTAINER: gpu-session-outputs
+    steps:
+      - name: Validate inputs
+        env:
+          STEP: ${{ inputs.step }}
+          TICKET: ${{ inputs.ticket }}
+          INDEX: ${{ inputs.index }}
+          DATA: ${{ inputs.data }}
+        run: |
+          set -euo pipefail
+          [[ "$TICKET" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]]
+          if [ "$STEP" = chunk ]; then
+            [[ "$INDEX" =~ ^[0-9]{1,2}$ ]]
+            [ "${#DATA}" -le 60000 ] && [ "${#DATA}" -gt 0 ]
+            printf '%s' "$DATA" | base64 -d > "$RUNNER_TEMP/chunk.bin"
+          fi
+
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Store key or chunk in the private container
+        env:
+          SUB: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          STEP: ${{ inputs.step }}
+          TICKET: ${{ inputs.ticket }}
+          INDEX: ${{ inputs.index }}
+        run: |
+          set -euo pipefail
+          key="$(az storage account keys list -g rg-retailgrowth-dev -n "$ACCOUNT" --subscription "$SUB" --query '[0].value' -o tsv)"
+          echo "::add-mask::$key"
+          export AZURE_STORAGE_KEY="$key"
+          prefix="staged-inputs/$TICKET"
+          if [ "$STEP" = keygen ]; then
+            if az storage blob exists --account-name "$ACCOUNT" -c "$CONTAINER" -n "$prefix/key.pem" \
+                 --auth-mode key --query exists -o tsv | grep -qx true; then
+              echo "Ticket already has a key; choose a new ticket" >&2; exit 1
+            fi
+            umask 077
+            openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out "$RUNNER_TEMP/key.pem" 2>/dev/null
+            az storage blob upload --account-name "$ACCOUNT" -c "$CONTAINER" -n "$prefix/key.pem" \
+              -f "$RUNNER_TEMP/key.pem" --auth-mode key --only-show-errors -o none
+            pub="$(openssl pkey -in "$RUNNER_TEMP/key.pem" -pubout | base64 -w0)"
+            shred -u "$RUNNER_TEMP/key.pem"
+            echo "STAGE_PUBKEY_B64=$pub"
+            echo "Public key for ticket $TICKET is in the job log (STAGE_PUBKEY_B64)." >> "$GITHUB_STEP_SUMMARY"
+          else
+            az storage blob upload --account-name "$ACCOUNT" -c "$CONTAINER" \
+              -n "$prefix/chunk-$(printf '%02d' "$INDEX")" -f "$RUNNER_TEMP/chunk.bin" \
+              --overwrite true --auth-mode key --only-show-errors -o none
+            echo "Stored chunk $INDEX ($(stat -c %s "$RUNNER_TEMP/chunk.bin") bytes) for ticket $TICKET" >> "$GITHUB_STEP_SUMMARY"
+          fi

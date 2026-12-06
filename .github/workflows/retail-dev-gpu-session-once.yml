@@ -23,6 +23,26 @@ on:
         description: "Base64 of an RSA public key PEM; outputs are encrypted to it"
         required: true
         type: string
+      mode:
+        description: "f3,f5 = posters + motion; self_tryon = owner's consented try-on (inputs staged by retail-dev-gpu-inputs-stage.yml)"
+        type: choice
+        default: "f3,f5"
+        options: ["f3,f5", self_tryon]
+      inputs_ticket:
+        description: "self_tryon only: staged input ticket (UUID)"
+        required: false
+        type: string
+        default: ""
+      inputs_sha256:
+        description: "self_tryon only: SHA-256 of the decrypted input bundle"
+        required: false
+        type: string
+        default: ""
+      garment_text:
+        description: "self_tryon only: short plain description of the garment"
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -88,10 +108,45 @@ jobs:
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
+      - name: Decrypt staged self try-on inputs (self_tryon only)
+        if: inputs.mode == 'self_tryon'
+        env:
+          SUB: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          TICKET: ${{ inputs.inputs_ticket }}
+          WANT_SHA: ${{ inputs.inputs_sha256 }}
+          GARMENT: ${{ inputs.garment_text }}
+        run: |
+          set -euo pipefail
+          [[ "$TICKET" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]]
+          [[ "$WANT_SHA" =~ ^[0-9a-f]{64}$ ]]
+          [ "${#GARMENT}" -ge 3 ] && [ "${#GARMENT}" -le 400 ]
+          key="$(az storage account keys list -g rg-retailgrowth-dev -n rgaimodelseastus26 --subscription "$SUB" --query '[0].value' -o tsv)"
+          echo "::add-mask::$key"
+          export AZURE_STORAGE_KEY="$key"
+          umask 077
+          st="$RUNNER_TEMP/staged"; mkdir -p "$st" "$RUNNER_TEMP/self-inputs"
+          az storage blob download-batch --account-name rgaimodelseastus26 -s gpu-session-outputs \
+            --pattern "staged-inputs/$TICKET/*" -d "$st" --auth-mode key --only-show-errors -o none
+          d="$st/staged-inputs/$TICKET"
+          cat "$d"/chunk-* > "$RUNNER_TEMP/bundle.bin"
+          head -c 384 "$RUNNER_TEMP/bundle.bin" > "$RUNNER_TEMP/k.enc"
+          tail -c +385 "$RUNNER_TEMP/bundle.bin" > "$RUNNER_TEMP/b.enc"
+          openssl pkeyutl -decrypt -inkey "$d/key.pem" -pkeyopt rsa_padding_mode:oaep \
+            -pkeyopt rsa_oaep_md:sha256 -in "$RUNNER_TEMP/k.enc" -out "$RUNNER_TEMP/k.bin"
+          openssl enc -d -aes-256-cbc -pbkdf2 -in "$RUNNER_TEMP/b.enc" -out "$RUNNER_TEMP/bundle.tgz" -pass "file:$RUNNER_TEMP/k.bin"
+          echo "$WANT_SHA  $RUNNER_TEMP/bundle.tgz" | sha256sum -c - >/dev/null
+          test "$(tar -tzf "$RUNNER_TEMP/bundle.tgz" | sort | tr '\n' ' ')" = "face.jpg garment.jpg person.jpg "
+          tar -xzf "$RUNNER_TEMP/bundle.tgz" -C "$RUNNER_TEMP/self-inputs" --no-same-owner --no-same-permissions
+          shred -u "$RUNNER_TEMP/k.bin" "$RUNNER_TEMP/bundle.tgz"
+          rm -rf "$st" "$RUNNER_TEMP/bundle.bin" "$RUNNER_TEMP/k.enc" "$RUNNER_TEMP/b.enc"
+          echo "GARMENT_B64=$(printf '%s' "$GARMENT" | base64 -w0)" >> "$GITHUB_ENV"
+          echo "Self try-on inputs decrypted and verified (3 files)."
+
       - name: Run F3 then F5 inside the always-teardown wrapper
         env:
           SUB: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
           IMAGE: ${{ inputs.image }}
+          MODE: ${{ inputs.mode }}
           RGAI_GHCR_TOKEN: ${{ secrets.RGAI_GHCR_TOKEN }}
         run: |
           set -euo pipefail
@@ -100,10 +155,14 @@ jobs:
           session="$(python3 -c 'import uuid; print(uuid.uuid4())')"
           echo "SESSION_ID=$session" >> "$GITHUB_ENV"
           set +e
+          extra=()
+          if [ "$MODE" = self_tryon ]; then
+            extra=(--inputs-dir "$RUNNER_TEMP/self-inputs" --garment-b64 "$GARMENT_B64")
+          fi
           python3 scripts/ops/gpu_run_guard.py run --subscription "$SUB" --limit-minutes 60 -- \
             python3 scripts/ops/gpu_dev_session_run.py --subscription "$SUB" --image "$IMAGE" \
               --session "$session" --shop "$SHOP_A" --rate-usd-per-second "$GPU_RATE" \
-              --out "$RUNNER_TEMP/out"
+              --out "$RUNNER_TEMP/out" --modes "$MODE" "${extra[@]}"
           code=$?
           set -e
           echo "SESSION_EXIT=$code" >> "$GITHUB_ENV"
@@ -119,6 +178,51 @@ jobs:
           # Outputs leave the runner only encrypted (openssl pkeyutl -encrypt
           # in the script); this repository is public.
           bash scripts/ops/gpu_session_package.sh "$out" "$RUNNER_TEMP/recipient.pem" "$RUNNER_TEMP/enc" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Self try-on images for the operator, encrypted, in the log (self_tryon only)
+        if: always() && inputs.mode == 'self_tryon'
+        env:
+          TICKET: ${{ inputs.inputs_ticket }}
+          SUB: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+        run: |
+          set -euo pipefail
+          rm -rf "$RUNNER_TEMP/self-inputs"
+          # The staged key and chunks are single-use: delete them now.
+          key="$(az storage account keys list -g rg-retailgrowth-dev -n rgaimodelseastus26 --subscription "$SUB" --query '[0].value' -o tsv)"
+          echo "::add-mask::$key"
+          AZURE_STORAGE_KEY="$key" az storage blob delete-batch --account-name rgaimodelseastus26 \
+            -s gpu-session-outputs --pattern "staged-inputs/$TICKET/*" --auth-mode key --only-show-errors -o none || true
+          out="$RUNNER_TEMP/out/${SESSION_ID:-none}"
+          view="$RUNNER_TEMP/view/self-tryon"; mkdir -p "$view"
+          python3 - "$out" "$view" <<'PY'
+          import json, shutil, sys
+          from pathlib import Path
+          src, dst = Path(sys.argv[1]), Path(sys.argv[2])
+          for p in sorted(src.glob("self-tryon-*.png")):
+              shutil.copy(p, dst / p.name)
+          r = src / "self_tryon-receipt.json"
+          if r.exists():
+              d = json.loads(r.read_text())
+              keep = {k: d.get(k) for k in ("ok", "steps", "error", "execution_seconds", "comfy_startup_seconds")}
+              keep["outputs"] = {k: {x: v.get(x) for x in ("seconds", "quality", "error", "refs")}
+                                 for k, v in (d.get("outputs") or {}).items()}
+              (dst / "receipt.json").write_text(json.dumps(keep, indent=2))
+              print(json.dumps(keep, indent=2))
+          s = src / "session.json"
+          if s.exists():
+              (dst / "session.json").write_text(s.read_text())
+          PY
+          work="$(mktemp -d)"
+          tar -C "$RUNNER_TEMP/view" -czf "$work/v.tgz" self-tryon
+          openssl rand -out "$work/k.bin" 32
+          openssl enc -aes-256-cbc -pbkdf2 -salt -in "$work/v.tgz" -out "$work/v.enc" -pass "file:$work/k.bin"
+          openssl pkeyutl -encrypt -pubin -inkey "$RUNNER_TEMP/recipient.pem" -pkeyopt rsa_padding_mode:oaep \
+            -pkeyopt rsa_oaep_md:sha256 -in "$work/k.bin" -out "$work/k.enc"
+          echo "SELF_TRYON_KEY_B64=$(base64 -w0 "$work/k.enc")"
+          echo "SELF_TRYON_BEGIN"
+          base64 -w 76 "$work/v.enc"
+          echo "SELF_TRYON_END"
+          rm -rf "$work" "$RUNNER_TEMP/view"
 
       - uses: actions/upload-artifact@v4
         if: always()
