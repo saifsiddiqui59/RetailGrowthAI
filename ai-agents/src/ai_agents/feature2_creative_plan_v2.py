@@ -85,6 +85,63 @@ MOODS = ("upbeat", "calm", "festive", "elegant")
 AD_STYLES = ("festive storytelling", "luxury editorial", "everyday lifestyle",
              "bold product showcase", "bridal cinematic")
 
+# Built-in reel style library. The director picks ONE per reel (and says
+# why); the CPU reel maker renders it (scripts/ops/ad_reel_make.py
+# RENDER_STYLES: transitions, cut pace, colour grade, captions, letterbox).
+# pace = shot seconds the style prefers; it is a preference: if the reel
+# cannot be filled within it, the normal 1.5-4 s range is used.
+STYLES = {
+    "festive_glow": {"name": "Festive glow", "ad_style": "festive storytelling", "mood": "festive",
+                     "bpm": (100, 120), "pace": (2.5, 3.5), "transitions": ("crossfade", "match cut", "cut"),
+                     "use_for": "Diwali, Navratri, Eid, wedding guests, any festival or celebration wear"},
+    "luxury_editorial": {"name": "Luxury editorial", "ad_style": "luxury editorial", "mood": "elegant",
+                         "bpm": (80, 96), "pace": (3.0, 4.0), "transitions": ("crossfade", "dip to white"),
+                         "use_for": "premium silk, designer or high-price pieces; few words, slow, calm"},
+    "bridal_cinematic": {"name": "Bridal cinematic", "ad_style": "bridal cinematic", "mood": "elegant",
+                         "bpm": (76, 92), "pace": (3.0, 4.0), "transitions": ("crossfade", "dip to white",
+                                                                              "match cut"),
+                         "use_for": "bridal lehenga, wedding saree, sherwani; emotional, film-like, letterbox"},
+    "everyday_clean": {"name": "Clean everyday", "ad_style": "everyday lifestyle", "mood": "upbeat",
+                       "bpm": (104, 116), "pace": (2.0, 3.0), "transitions": ("cut", "crossfade"),
+                       "use_for": "daily wear, office, cotton, basics; bright, simple, friendly"},
+    "bold_sale": {"name": "Bold showcase", "ad_style": "bold product showcase", "mood": "upbeat",
+                  "bpm": (116, 128), "pace": (2.0, 3.0), "transitions": ("cut", "whip"),
+                  "use_for": "new arrivals, a verified offer, many colours; loud, fast, big text"},
+    "street_trend": {"name": "Street / trendy", "ad_style": "everyday lifestyle", "mood": "upbeat",
+                     "bpm": (118, 130), "pace": (2.0, 3.0), "transitions": ("cut", "whip"),
+                     "use_for": "young fashion, denim, tees, sneakers, polos; quick cuts like a creator video"},
+    "kids_playful": {"name": "Kids playful", "ad_style": "everyday lifestyle", "mood": "upbeat",
+                     "bpm": (110, 124), "pace": (2.0, 3.0), "transitions": ("cut", "crossfade"),
+                     "use_for": "kidswear, school, birthdays; bright colours, bouncy, cheerful"},
+}
+_KIDS_WORDS = ("kid", "kids", "child", "children", "baby", "boys", "girls", "school", "birthday", "toddler")
+_STREET_WORDS = ("denim", "jeans", "tee", "t-shirt", "tshirt", "sneaker", "hoodie", "polo", "streetwear", "cargo")
+_BRIDAL_WORDS = ("bridal", "bride", "groom", "sherwani", "wedding lehenga", "wedding saree")
+
+
+def pick_style(asked, *, ad_style="", mood="", location="", text=""):
+    """The director's style if it is in the library, else the best fit."""
+    if asked in STYLES:
+        return asked
+    if _has(text, _KIDS_WORDS):
+        return "kids_playful"
+    if _has(text, _BRIDAL_WORDS) or location == "mandap" or ad_style == "bridal cinematic":
+        return "bridal_cinematic"
+    if location == "festive_home" or mood == "festive" or ad_style == "festive storytelling":
+        return "festive_glow"
+    if ad_style == "luxury editorial" or mood == "elegant":
+        return "luxury_editorial"
+    if ad_style == "bold product showcase":
+        return "bold_sale"
+    if _has(text, _STREET_WORDS):
+        return "street_trend"
+    return "everyday_clean"
+
+
+def style_guide():
+    return "; ".join(f"{k} ({v['use_for']})" for k, v in STYLES.items())
+
+
 # How each framing is shown by the CPU reel maker (scripts/ops/ad_reel_make.py
 # SHOTS) when it ends up as a photo move.
 PHOTO_MOVE = {
@@ -351,7 +408,9 @@ DIRECTOR_SYSTEM = (
     "never guess what is not visible;\n"
     "brief {{audience, ad_style (one of " + ", ".join(AD_STYLES) + "), hook (<= 32 chars on-screen opener that "
     "names the product), key_message (<= 90 chars), occasion (from the retailer's words, else best fit), "
-    "mood (one of " + ", ".join(MOODS) + "), music_bpm (70-130), cta (<= 40 chars)}};\n"
+    "mood (one of " + ", ".join(MOODS) + "), music_bpm (70-130), cta (<= 40 chars), style (the reel's "
+    "look, ONE key from this library: " + style_guide() + "), style_why (<= 90 chars: why this look suits "
+    "this product, occasion and audience)}};\n"
     "shoot {{location (one of " + ", ".join(LOCATIONS) + "), model {{age_band ('20-28', '28-38', '38-50' or "
     "'50+'), look (<= 80 chars: styling, hair, jewellery that suits the garment), pose_direction (<= 80 "
     "chars)}}}};\n"
@@ -469,24 +528,38 @@ def draft_raw(*, product, line="", garment=None, length_seconds=30, occasion="")
     }
 
 
-def _fit_seconds(shots, length):
-    """Scale shot lengths (1.5-4 s each, 0.5 s steps) so they sum to length."""
+def _fit_seconds(shots, length, lo=MIN_SHOT_S, hi=MAX_SHOT_S):
+    """Scale shot lengths (lo-hi s each, default 1.5-4, 0.5 s steps) so they sum to length."""
     total = sum(s["seconds"] for s in shots)
     for s in shots:
-        s["seconds"] = min(MAX_SHOT_S, max(MIN_SHOT_S, round(s["seconds"] * length / total * 2) / 2))
+        s["seconds"] = min(hi, max(lo, round(s["seconds"] * length / total * 2) / 2))
     diff = round((length - sum(s["seconds"] for s in shots)) * 2)
     i = 0
     guard = 0
     while diff and guard < 200:
         s = shots[i % len(shots)]
         step = 0.5 if diff > 0 else -0.5
-        if MIN_SHOT_S <= s["seconds"] + step <= MAX_SHOT_S:
+        if lo <= s["seconds"] + step <= hi:
             s["seconds"] += step
             diff -= 1 if diff > 0 else -1
         i += 1
         guard += 1
     if diff:
-        raise CreativePlanV2Error("Shots cannot fill the reel length within 1.5-4 s each")
+        raise CreativePlanV2Error(f"Shots cannot fill the reel length within {lo}-{hi} s each")
+
+
+def _fit_style(shots, length, style):
+    """The style's pace when the reel can be filled with it, else 1.5-4 s."""
+    lo, hi = STYLES[style]["pace"]
+    before = [s["seconds"] for s in shots]
+    try:
+        _fit_seconds(shots, length, lo, hi)
+        return True
+    except CreativePlanV2Error:
+        for s, sec in zip(shots, before):
+            s["seconds"] = sec
+        _fit_seconds(shots, length)
+        return False
 
 
 # ------------------------------------------------------------------ routing
@@ -709,13 +782,22 @@ def build_plan(raw, *, retailer, options=None, source=None):
     s_raw = raw.get("shoot") if type(raw.get("shoot")) is dict else {}
     location = s_raw.get("location") if s_raw.get("location") in LOCATIONS else \
         detect_location(b.get("occasion", ""), product)
-    mood = _pick(b.get("mood"), MOODS, "upbeat")
+    ad_style = _pick(b.get("ad_style"), AD_STYLES, "everyday lifestyle")
+    style = pick_style(b.get("style"), ad_style=ad_style, mood=b.get("mood") or "", location=location,
+                       text=" ".join(str(x) for x in (product, b.get("occasion"), b.get("audience"),
+                                                       g_raw.get("type")) if x))
+    st = STYLES[style]
+    mood = _pick(b.get("mood"), MOODS, st["mood"])
     bpm = b.get("music_bpm") if type(b.get("music_bpm")) is int and 70 <= b.get("music_bpm") <= 130 else \
         {"upbeat": 112, "festive": 104, "calm": 84, "elegant": 92}[mood]
+    bpm = min(st["bpm"][1], max(st["bpm"][0], bpm))
     brief = {
         "product": product,
         "audience": clean(b.get("audience"), 120) or "Local shoppers",
-        "ad_style": _pick(b.get("ad_style"), AD_STYLES, "everyday lifestyle"),
+        "ad_style": ad_style,
+        "style": {"key": style, "name": st["name"], "chosen_by": "director" if b.get("style") == style else "rules",
+                  "why": clean(b.get("style_why"), 90) if b.get("style") == style else
+                  clean("Best fit for " + st["use_for"].split(";")[0], 90)},
         "hook": no_claims(clean(b.get("hook"), 32), ctx["verified_offer"]) or clean(product, 32),
         "key_message": no_claims(clean(b.get("key_message"), 90), ctx["verified_offer"]) or clean(product, 90),
         "occasion": clean(b.get("occasion"), 40) or "everyday",
@@ -744,7 +826,8 @@ def build_plan(raw, *, retailer, options=None, source=None):
             "framing": _pick(item.get("framing"), FRAMINGS, "mid"),
             "seconds": min(MAX_SHOT_S, max(MIN_SHOT_S, round(sec * 2) / 2)),
             "camera": _pick(item.get("camera"), CAMERAS, "slow push-in"),
-            "transition": "cut" if i == 0 else _pick(item.get("transition"), TRANSITIONS, "cut"),
+            "transition": "cut" if i == 0 else _pick(item.get("transition"), st["transitions"],
+                                                     st["transitions"][0]),
             "beat": _pick(item.get("beat"), BEATS, "build"),
             "want": _pick(item.get("want"), SOURCES, "photo_move"),
             "say": no_claims(clean(item.get("say"), 140), ctx["verified_offer"]),
@@ -760,7 +843,7 @@ def build_plan(raw, *, retailer, options=None, source=None):
     shots[-1]["want"] = "poster_card"
     shots[-1]["poster_title"] = shots[-1]["poster_title"] or brief["cta"]
     shots[-1]["say"] = shots[-1]["say"] or brief["cta"]
-    _fit_seconds(shots, opts["length_seconds"])
+    brief["style"]["pace_kept"] = _fit_style(shots, opts["length_seconds"], style)
     _trim_words(shots, opts["length_seconds"])
     posters = 0
     for s in shots[:-1]:
@@ -1050,6 +1133,9 @@ def validate_plan(plan):
             raise CreativePlanV2Error("Voice line too long for its shot")
     if abs(t - opts["length_seconds"]) > 0.01:
         raise CreativePlanV2Error("Shots must add up to the reel length")
+    style = plan["brief"].get("style")
+    if style is not None and (type(style) is not dict or style.get("key") not in STYLES):
+        raise CreativePlanV2Error("Unknown reel style")
     if shots[-1]["framing"] != "end_card" or shots[-1]["source"]["kind"] != "poster_card":
         raise CreativePlanV2Error("Reel must end on the end card")
     gs = plan["gpu_session"]
@@ -1256,7 +1342,8 @@ def to_ad_reel_script(plan, *, bridge=None):
     return {"enhanced_prompt": clean(f"{b['ad_style']} reel for {b['product']}: {b['key_message']}", 600),
             "product": clean(b["product"], 100), "hook": b["hook"] or "New in store", "lines": lines[:8],
             "cta": clean(bridge or shots[-1]["voice_line"] or b["cta"], 44), "music_mood": b["mood"],
-            "creative_plan_sha256": plan["plan_sha256"], "director": "v2"}
+            "creative_plan_sha256": plan["plan_sha256"], "director": "v2",
+            "style": (b.get("style") or {}).get("key", "classic")}
 
 
 def to_feature3_jobs(plan):

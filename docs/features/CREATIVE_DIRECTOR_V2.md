@@ -97,3 +97,25 @@ reel and the GPU workers.
 - Stock video needs a Pexels key (free) on the server; until then it degrades.
 - The GPU identity step for My model (PuLID-FLUX / InfiniteYou) is not built;
   the plan already carries `model_ref` for it.
+
+## Reel style library (2026-12-06)
+
+The director picks one built-in look per reel (`brief.style`: key, name, why, chosen_by
+director|rules, pace_kept). Library: `feature2_creative_plan_v2.STYLES` (when to use, shot
+pace, allowed transitions, music mood/tempo). The CPU reel maker renders it from
+`ad_reel_make.RENDER_STYLES`: transition length (0 = hard cut), longest hold before an extra
+cut, colour grade (lookup tables), caption look, letterbox. Unknown/missing style = rules pick
+(kids, bridal, festive, luxury, bold, street, everyday); scripts without a style keep the
+original "classic" look. All CPU, no extra cost.
+
+| Style | For | Pace | Transitions | Look |
+|---|---|---|---|---|
+| festive_glow | festivals, celebration wear | 2.5-3.5 s | crossfade 0.45 s | warm gold grade, maroon/gold captions |
+| luxury_editorial | premium silk, designer | 3-4 s | slow crossfade 0.7 s | muted grade, text-only captions |
+| bridal_cinematic | bridal, wedding | 3-4 s | crossfade 0.8 s | soft warm grade, letterbox |
+| everyday_clean | daily wear, cotton | 2-3 s | short crossfade | natural grade, white pill captions |
+| bold_sale | new arrivals, verified offer | 2-3 s, cuts every 2 s | hard cut | punchy saturation, big red captions |
+| street_trend | denim, tees, polos | 2-3 s, cuts every 1.8 s | hard cut | contrast, black/lime captions |
+| kids_playful | kidswear, birthdays | 2-3 s, cuts every 2.4 s | quick crossfade | bright, blue/yellow captions |
+
+Phone photos are now rotated by their EXIF tag before planning and rendering.

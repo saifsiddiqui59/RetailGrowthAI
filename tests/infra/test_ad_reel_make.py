@@ -159,6 +159,42 @@ class ScriptTests(V1Writer, unittest.TestCase):
                 b = np.asarray(r.shot_frame(shot, 0.5 + 1 / 96).convert("L"), dtype=np.float32)
                 self.assertLess(float(np.abs(a - b).mean()), 0.5, shot)
 
+    @unittest.skipUnless(HAS_PIL, "Pillow not installed")
+    def test_phone_photo_rotation_is_honoured(self):
+        from PIL import Image
+        with tempfile.TemporaryDirectory() as d:
+            im = Image.new("RGB", (1600, 900), (200, 30, 30))
+            exif = im.getexif()
+            exif[274] = 6  # stored sideways, shown upright by phones
+            im.save(d + "/p.jpg", exif=exif)
+            r = mk.Renderer(d + "/p.jpg")
+            self.assertEqual(r.shot_frame("full", 0.0).size, (mk.W, mk.H))
+            import base64, io
+            data = base64.b64decode(mk.photo_data_url(d + "/p.jpg").split(",", 1)[1])
+            w, h = Image.open(io.BytesIO(data)).size
+            self.assertGreater(h, w)
+
+    @unittest.skipUnless(HAS_PIL, "Pillow not installed")
+    def test_styles_grade_the_picture(self):
+        from PIL import Image
+        img = Image.new("RGB", (mk.W, mk.H), (120, 90, 60))
+        for key, st in mk.RENDER_STYLES.items():
+            g = mk.grade_fn(st)
+            if key == "classic":
+                self.assertIsNone(g)
+            else:
+                self.assertEqual(g(img).size, img.size)
+
+    def test_fast_styles_cut_more_often(self):
+        fast = {**mk.PROBE_SCRIPT, "style": "street_trend"}
+        script = mk.validate_script(fast)
+        self.assertEqual(script["style"], "street_trend")
+        meta = {"lines": [{"seconds": 3.0} for _ in range(len(script["lines"]) + 1)]}
+        tl = mk.timeline(script, meta)
+        slow = mk.validate_script({**mk.PROBE_SCRIPT, "style": "luxury_editorial"})
+        self.assertGreater(len(mk.shot_bounds(script, tl)), len(mk.shot_bounds(slow, mk.timeline(slow, meta))))
+        self.assertNotIn("style", mk.validate_script({**mk.PROBE_SCRIPT, "style": "nope"}))
+
     def test_untrusted_endpoint_refused(self):
         for ep in ("http://x.openai.azure.com", "https://evil.example.com", "https://a.openai.azure.com/x"):
             with self.assertRaises(mk.MakeError):

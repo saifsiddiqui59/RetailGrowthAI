@@ -212,6 +212,8 @@ def html_report(items):
         parts.append("<h3>Brief</h3><table>" + "".join(
             f"<tr><th>{e(k)}</th><td>{e(str(v))}</td></tr>" for k, v in (
                 ("Product", b["product"]), ("Audience", b["audience"]), ("Ad style", b["ad_style"]),
+                ("Reel look", (b.get("style") or {}).get("name", "classic") + " (" +
+                 (b.get("style") or {}).get("chosen_by", "") + "): " + (b.get("style") or {}).get("why", "")),
                 ("Hook", b["hook"]), ("Key message", b["key_message"]), ("Occasion", b["occasion"]),
                 ("Mood / music", f"{b['mood']}, {b['music']['bpm']} bpm")))
             + "</table>")
@@ -273,6 +275,8 @@ def markdown(items):
         b, sh = p["brief"], p["shoot"]
         out.append(f"### {it['name']}")
         out.append(f"Garment: {json.dumps(p['garment'], ensure_ascii=False)}")
+        st = b.get("style") or {}
+        out.append(f"Look: {st.get('name', 'classic')} ({st.get('chosen_by', '')}) - {st.get('why', '')}")
         out.append(f"Brief: {b['ad_style']} | hook '{b['hook']}' | {b['audience']} | {b['occasion']} | "
                    f"{b['mood']} {b['music']['bpm']} bpm | CTA '{b['cta']}'")
         out.append(f"Shoot: {sh['model']['label']} | {sh['name']} | {sh['light']} | {sh['grade']}")
