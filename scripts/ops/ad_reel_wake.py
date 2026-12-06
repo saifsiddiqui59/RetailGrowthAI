@@ -41,6 +41,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 QUEUE_URL = re.compile(r"https://[a-z0-9]{3,24}\.queue\.core\.windows\.net/[a-z0-9-]{3,63}")
 MAX_ADD = 2  # the worker job runs at most 2 reels at once
 GITHUB_API = "https://api.github.com/repos/saifsiddiqui59/RetailGrowthAI/actions/workflows/retail-dev-f5-gpu-reel.yml"
+# Try-on on My model (owner 2026-12-06): same rule, its own guarded workflow.
+TRYON_API = "https://api.github.com/repos/saifsiddiqui59/RetailGrowthAI/actions/workflows/retail-dev-self-tryon.yml"
 
 
 class WakeError(RuntimeError):
@@ -128,13 +130,14 @@ def _github(method, url, token, body=None, opener=urlopen):
         raise WakeError("github %s unreachable" % method) from None
 
 
-def gpu_tick(env=os.environ, opener=urlopen, pending_fn=None):
-    """Start the guarded GPU workflow when a motion request waits. Returns
+def gpu_tick(env=os.environ, opener=urlopen, pending_fn=None, api=GITHUB_API,
+             pending_rpc="feature5_gpu_reel_pending"):
+    """Start the guarded GPU workflow when a request waits. Returns
     'idle', 'busy', 'started' or 'no-token'."""
     import json
     if pending_fn is None:
         from f5_gpu_reel_queue import config, rpc
-        n = rpc("feature5_gpu_reel_pending", {}, config(env))
+        n = rpc(pending_rpc, {}, config(env))
     else:
         n = pending_fn()
     if not isinstance(n, int) or n <= 0:
@@ -143,10 +146,10 @@ def gpu_tick(env=os.environ, opener=urlopen, pending_fn=None):
     if len(token) < 20:
         return "no-token"
     for status in ("queued", "in_progress", "waiting", "pending", "requested"):
-        _, data = _github("GET", f"{GITHUB_API}/runs?status={status}&per_page=1", token, opener=opener)
+        _, data = _github("GET", f"{api}/runs?status={status}&per_page=1", token, opener=opener)
         if (json.loads(data or b"{}").get("total_count") or 0) > 0:
             return "busy"
-    _github("POST", f"{GITHUB_API}/dispatches", token, json.dumps({"ref": "main"}).encode(), opener=opener)
+    _github("POST", f"{api}/dispatches", token, json.dumps({"ref": "main"}).encode(), opener=opener)
     return "started"
 
 
@@ -159,6 +162,10 @@ def main(argv=None):
             print("AD_REEL_TICK gpu=%s" % gpu_tick(), flush=True)
         except Exception as exc:  # noqa: BLE001 - the CPU wake above already happened
             print("AD_REEL_TICK gpu=error (%s)" % type(exc).__name__, flush=True)
+        try:
+            print("AD_REEL_TICK tryon=%s" % gpu_tick(api=TRYON_API, pending_rpc="self_tryon_pending"), flush=True)
+        except Exception as exc:  # noqa: BLE001 - never fails the tick
+            print("AD_REEL_TICK tryon=error (%s)" % type(exc).__name__, flush=True)
         return 0
     if cmd == "take":
         try:

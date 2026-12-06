@@ -1,0 +1,217 @@
+name: RetailGrowthAI DEV try-on on My model (GPU, one request per run, then deallocate)
+
+# Owner request 2026-12-06 ("Build in-app try-on now"): the shop owner picks an
+# uploaded garment photo on the My model page and gets pictures of their own
+# saved, consented model wearing it. The browser queues a request through
+# public.self_tryon_request (OWNER only, capped in the database). This workflow:
+#   1. poll   - cheap Supabase read of the queue (no Azure, no GPU);
+#   2. tryon  - only when a request waits: claims ONE under the monthly USD/run
+#               caps, downloads the model's photos and the garment, runs ONE
+#               FLUX.2 Klein T4 execution of the shared job rgai-dev-f3-flux-t4
+#               (mode self_tryon) inside scripts/ops/gpu_run_guard.py run
+#               (hard limit + teardown in finally), uploads the PNGs to
+#               <shop>/posters/<request>/ and registers them, served only
+#               through the private-media gateway;
+#   3. release-gpu - ALWAYS calls the watchdog in teardown mode;
+#   4. verify-nothing-billing - reads back that no GPU is running.
+# The owner's photos never leave the runner except into the private GPU input
+# folder, which is deleted after the run. The GPU image is pinned in
+# infra/azure/feature3-comfyui/SELF_TRYON_GPU_IMAGE ("unset" = nothing claimed).
+on:
+  schedule:
+    - cron: "7-59/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: retailgrowth-dev-gpu-session
+  cancel-in-progress: false
+
+env:
+  RGAI_SUPABASE_URL: https://jeearzffnjbvghwjjjrf.supabase.co
+
+jobs:
+  poll:
+    name: Any try-on waiting?
+    if: github.repository == 'saifsiddiqui59/RetailGrowthAI' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: dev
+    outputs:
+      pending: ${{ steps.q.outputs.pending }}
+      image: ${{ steps.q.outputs.image }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            scripts/ops/f5_gpu_reel_queue.py
+            scripts/ops/self_tryon_queue.py
+            infra/azure/feature3-comfyui/SELF_TRYON_GPU_IMAGE
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - id: q
+        env:
+          RGAI_SUPABASE_SERVICE_KEY: ${{ secrets.RETAIL_SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          set -euo pipefail
+          image="$(tr -d '[:space:]' < infra/azure/feature3-comfyui/SELF_TRYON_GPU_IMAGE)"
+          if [[ ! "$image" =~ ^ghcr\.io/saifsiddiqui59/retailgrowthai-feature3-comfyui@sha256:[0-9a-f]{64}$ ]]; then
+            echo "Try-on GPU image not pinned yet; requests stay queued" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "pending=0" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          n="$(python3 scripts/ops/self_tryon_queue.py pending)"
+          [[ "$n" =~ ^[0-9]+$ ]]
+          echo "Queued try-ons: $n" >> "$GITHUB_STEP_SUMMARY"
+          echo "pending=$n" >> "$GITHUB_OUTPUT"
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+
+  tryon:
+    name: One guarded GPU try-on (FLUX self_tryon only)
+    needs: poll
+    if: needs.poll.outputs.pending != '0' && needs.poll.outputs.pending != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: dev
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      RGAI_SUPABASE_SERVICE_KEY: ${{ secrets.RETAIL_SUPABASE_SERVICE_ROLE_KEY }}
+      IMAGE: ${{ needs.poll.outputs.image }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Read the current official serverless T4 price (public price list)
+        run: |
+          set -euo pipefail
+          pip install -q pillow==11.3.0
+          curl -fsS "https://prices.azure.com/api/retail/prices?currencyCode=USD&\$filter=serviceName%20eq%20'Azure%20Container%20Apps'%20and%20armRegionName%20eq%20'eastus'" \
+            -o "$RUNNER_TEMP/prices.json"
+          python3 - "$RUNNER_TEMP/prices.json" >> "$GITHUB_ENV" <<'PY'
+          import json, sys
+          sys.path.insert(0, ".")
+          from feature5_motion.azure_pricing import extract_rates
+          r = extract_rates(json.load(open(sys.argv[1])), region="eastus", gpu="T4")
+          rate = r.gpu_per_second_usd + 8 * r.cpu_per_second_usd + 56 * r.gib_per_second_usd
+          worst = rate * 900
+          if worst > 2.5:
+              raise SystemExit("PRICE_ABOVE_CAP")
+          print("GPU_RATE=" + str(rate))
+          print("WORST_USD=" + str(round(worst, 4)))
+          PY
+
+      - name: Claim one request under the database caps
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 scripts/ops/self_tryon_queue.py claim --worst-usd "$WORST_USD" --out "$RUNNER_TEMP/claim.json" | tee "$RUNNER_TEMP/claim-summary.json"
+          if python3 -c "import json,sys; sys.exit(0 if json.load(open(sys.argv[1]))['claimed'] else 1)" "$RUNNER_TEMP/claim-summary.json"; then
+            echo "CLAIMED=1" >> "$GITHUB_ENV"
+            python3 scripts/ops/self_tryon_queue.py inputs --claim "$RUNNER_TEMP/claim.json" --out "$RUNNER_TEMP/inputs"
+          else
+            echo "Nothing claimed: $(cat "$RUNNER_TEMP/claim-summary.json")" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Authenticate existing Azure DEV OIDC credentials
+        if: env.CLAIMED == '1'
+        uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Run the try-on inside the always-teardown wrapper
+        if: env.CLAIMED == '1'
+        env:
+          SUB: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          RGAI_GHCR_TOKEN: ${{ secrets.RGAI_GHCR_TOKEN }}
+        run: |
+          set -euo pipefail
+          echo "RUN_STARTED=1" >> "$GITHUB_ENV"
+          test "$(az account show --query id -o tsv)" = "$SUB"
+          az extension add --name containerapp --upgrade --only-show-errors -y >/dev/null
+          set +e
+          python3 scripts/ops/gpu_run_guard.py run --subscription "$SUB" --limit-minutes 30 -- \
+            python3 scripts/ops/self_tryon_run.py --subscription "$SUB" --image "$IMAGE" \
+              --claim "$RUNNER_TEMP/claim.json" --inputs "$RUNNER_TEMP/inputs" \
+              --rate-usd-per-second "$GPU_RATE" --out "$RUNNER_TEMP/out"
+          echo "RUN_EXIT=$?" >> "$GITHUB_ENV"
+          exit 0
+
+      - name: Store the pictures privately and finish the request
+        if: always() && env.CLAIMED == '1'
+        run: |
+          set -euo pipefail
+          rm -rf "$RUNNER_TEMP/inputs"
+          req="$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['request_id'])" "$RUNNER_TEMP/claim.json")"
+          usd="$(python3 - "$RUNNER_TEMP/out/tryon-run.json" "$WORST_USD" <<'PY'
+          import json, sys
+          try:
+              d = json.load(open(sys.argv[1]))
+              print(d["executions"][0]["estimated_usd"] if d.get("executions") else sys.argv[2])
+          except Exception:
+              print(sys.argv[2])
+          PY
+          )"
+          code=GPU_EXECUTION_FAILED
+          if [ "${RUN_STARTED:-0}" != 1 ]; then usd=0; code=SOURCE_UNAVAILABLE; fi
+          echo "Estimated GPU cost USD: $usd" >> "$GITHUB_STEP_SUMMARY"
+          if [ -f "$RUNNER_TEMP/out/$req/self_tryon-receipt.json" ]; then
+            python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print('- receipt ok:', d.get('ok'), 'steps:', d.get('steps'), 'error:', str(d.get('error'))[:300])" "$RUNNER_TEMP/out/$req/self_tryon-receipt.json" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ "${RUN_EXIT:-1}" = 0 ] && ls "$RUNNER_TEMP/out/$req"/self-tryon-*.png >/dev/null 2>&1 \
+             && python3 scripts/ops/self_tryon_queue.py upload --claim "$RUNNER_TEMP/claim.json" --dir "$RUNNER_TEMP/out/$req" --out "$RUNNER_TEMP/outputs.json"; then
+            python3 scripts/ops/self_tryon_queue.py finish --claim "$RUNNER_TEMP/claim.json" --ok --outputs "$RUNNER_TEMP/outputs.json" --usd "$usd" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            python3 scripts/ops/self_tryon_queue.py finish --claim "$RUNNER_TEMP/claim.json" --error "$code" --usd "$usd" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          rm -rf "$RUNNER_TEMP/out" "$RUNNER_TEMP/claim.json"
+
+  release-gpu:
+    name: Always stop and deallocate GPU
+    needs: tryon
+    if: always() && needs.tryon.result != 'skipped'
+    # The called sweep job logs in with OIDC, so the caller must grant it;
+    # without this GitHub refuses the whole run at startup.
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/retail-dev-gpu-watchdog.yml
+    with:
+      mode: teardown
+    secrets: inherit
+
+  verify-nothing-billing:
+    name: Read back that no GPU is running
+    needs: release-gpu
+    if: always() && needs.release-gpu.result != 'skipped'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: dev
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/ops/gpu_run_guard.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Dry-run sweep must find nothing GPU still running
+        env:
+          SUB: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+        run: |
+          set -euo pipefail
+          az extension add --name containerapp --upgrade --only-show-errors -y >/dev/null
+          python3 scripts/ops/gpu_run_guard.py teardown --subscription "$SUB" | tee "$RUNNER_TEMP/v.json"
+          python3 -c "import json,sys; r=json.load(open(sys.argv[1])); assert r['found']==0, r; print('VERIFIED: no GPU running')" "$RUNNER_TEMP/v.json"
