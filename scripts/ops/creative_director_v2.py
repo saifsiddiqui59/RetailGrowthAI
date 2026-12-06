@@ -35,7 +35,6 @@ sys.path.insert(0, str(ROOT / "ai-agents" / "src"))
 
 from ai_agents import feature2_creative_plan_v2 as v2  # noqa: E402
 
-LLM_IN_USD, LLM_OUT_USD = 0.40, 1.60  # GPT-4.1 mini per 1M tokens
 
 
 def _llm():
@@ -130,7 +129,7 @@ def make_plan(photos, line, *, retailer, options, source=None, transport=None, s
             checks = {"checks": []}
             usage["passes"].append("prompt check failed: " + str(exc)[:60])
         plan = v2.apply_prompt_review(plan, checks)
-    usd = (usage["prompt_tokens"] * LLM_IN_USD + usage["completion_tokens"] * LLM_OUT_USD) / 1e6
+    usd = (usage["prompt_tokens"] * arm.LLM_IN_USD + usage["completion_tokens"] * arm.LLM_OUT_USD) / 1e6
     usage["inr"] = v2.inr(usd, plan["options"]["inr_per_usd"])
     return plan, usage
 
