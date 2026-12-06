@@ -18,7 +18,7 @@ RUN set -eu; printf '%s' "$LATENTSYNC_REV" | grep -Eq '^[0-9a-f]{40}$'; \
     git checkout -q FETCH_HEAD; rm -rf .git assets
 COPY lipsync/requirements.in /opt/retailgrowthai/lipsync/requirements.in
 RUN set -eu; python -m pip freeze | grep -Ei '^(torch|torchvision|torchaudio|triton)==' > /tmp/constraints.txt; \
-    python -m pip install --no-cache-dir --only-binary=:all: -c /tmp/constraints.txt \
+    python -m pip install --no-cache-dir --prefer-binary -c /tmp/constraints.txt \
       -r /opt/retailgrowthai/lipsync/requirements.in; \
     python -m pip check || true; \
     python -m pip freeze > /opt/retailgrowthai/lipsync/pip-freeze.txt; \

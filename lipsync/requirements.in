@@ -1,4 +1,6 @@
 # LatentSync 1.5 inference only (no training, no InsightFace, no Gradio).
+# antlr4-python3-runtime 4.9.3 (omegaconf) is a pure-Python sdist, so the build
+# prefers wheels instead of requiring them.
 # Installed on top of the digest-pinned PyTorch 2.8 CUDA 12.8 base, whose
 # torch/torchvision/torchaudio stay as they are (constraints in the build).
 diffusers==0.32.2
