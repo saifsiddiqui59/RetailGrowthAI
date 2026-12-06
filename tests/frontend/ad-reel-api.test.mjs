@@ -44,6 +44,22 @@ test('queues with the user JWT, a cleaned line and a voice choice', async () => 
   await assert.rejects(api.request('nope', ASSET, 'silk saree'))
 })
 
+test('AI motion shot: quoted separately, queued through the motion RPC only when ticked', async () => {
+  const { calls, api } = fake([{ status: 200, body: { seconds: 2, credits: 30 } }, { status: 200, body: REQ },
+    { status: 200, body: { credits: 'free' } }])
+  assert.deepEqual(await api.motionQuote(SHOP), { credits: 30, seconds: 2 })
+  assert.equal(calls[0].url, ORIGIN + '/rest/v1/rpc/ad_reel_motion_quote')
+  assert.equal(await api.request(SHOP, ASSET, 'silk saree sale', 'female', true), REQ)
+  assert.equal(calls[1].url, ORIGIN + '/rest/v1/rpc/ad_reel_request_motion')
+  assert.deepEqual(JSON.parse(calls[1].init.body), { p_shop: SHOP, p_source_asset: ASSET, p_line: 'silk saree sale', p_voice: 'female' })
+  await assert.rejects(api.motionQuote(SHOP))
+  assert.match(adReelError(new Error('a premium motion reel is already in progress')), /AI motion shot is already being made/)
+  const card = readFileSync(new URL('../../frontend/src/features/reel/AdReel.jsx', import.meta.url), 'utf8')
+  assert.match(card, /Allow AI motion \(GPU\)/)
+  assert.match(card, /Shot plan/)
+  assert.match(card, /only charged if the shot is used/)
+})
+
 test('list rejects malformed rows', async () => {
   const ok = { id: REQ, status: 'SUCCEEDED', step: 'DONE', output_asset_id: ASSET }
   const { api } = fake([{ status: 200, body: [ok] }, { status: 200, body: [{ ...ok, output_asset_id: null }] },

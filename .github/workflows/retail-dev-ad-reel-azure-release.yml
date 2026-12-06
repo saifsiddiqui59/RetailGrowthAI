@@ -154,8 +154,11 @@ jobs:
         env:
           RETAIL_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.RETAIL_SUPABASE_SERVICE_ROLE_KEY }}
           RGAI_GHCR_TOKEN: ${{ secrets.RGAI_GHCR_TOKEN }}
+          RGAI_ACTIONS_DISPATCH_TOKEN: ${{ secrets.RGAI_ACTIONS_DISPATCH_TOKEN }}
         run: |
           set -euo pipefail
+          if [ -n "$RGAI_ACTIONS_DISPATCH_TOKEN" ]; then echo "GPU_AUTO_START=token present" | tee -a "$GITHUB_STEP_SUMMARY"
+          else echo "GPU_AUTO_START=no token (GPU waits for GitHub's schedule)" | tee -a "$GITHUB_STEP_SUMMARY"; fi
           az extension add --name containerapp --upgrade --only-show-errors -y
           az containerapp env show -g "$RG" -n "$CPU_ENV" -o json > "$RUNNER_TEMP/cae.json"
           sub="$(az account show --query id -o tsv)"

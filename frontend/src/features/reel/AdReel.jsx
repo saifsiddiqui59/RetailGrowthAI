@@ -13,6 +13,8 @@ const POLL_MS = 20000
 // with an AI script, voice, captions and music, rendered on CPU. The full
 // credit price is shown and reserved before anything runs; unfinished steps
 // are refunded if the reel fails.
+const SHOT_KIND = Object.freeze({ photo: 'Photo with camera move', poster: 'Poster card', ai_motion: 'AI motion', end_card: 'Call-to-action card' })
+
 export default function AdReel({ client, shopId, images = [], thumbs = {}, canCreate = true }) {
   const uploads = useMemo(() => images.filter(image => image.source === 'UPLOAD' &&
     ['image/png', 'image/jpeg', 'image/webp'].includes(image.mime_type)), [images])
@@ -20,6 +22,8 @@ export default function AdReel({ client, shopId, images = [], thumbs = {}, canCr
   const [line, setLine] = useState('')
   const [voice, setVoice] = useState('female')
   const [quote, setQuote] = useState(null)
+  const [motionQuote, setMotionQuote] = useState(null)
+  const [motion, setMotion] = useState(false)
   const [rows, setRows] = useState([])
   const [error, setError] = useState('')
   const [sending, setSending] = useState(false)
@@ -39,10 +43,12 @@ export default function AdReel({ client, shopId, images = [], thumbs = {}, canCr
 
   useEffect(() => {
     shopRef.current = shopId
-    setRows([]); setPicked(''); setVideo(''); setError(''); setQuote(null)
+    setRows([]); setPicked(''); setVideo(''); setError(''); setQuote(null); setMotionQuote(null); setMotion(false)
     if (!api || !shopId) return
     let cancelled = false
     if (canCreate) api.quote(shopId).then(q => { if (!cancelled) setQuote(q) }).catch(() => { /* price unavailable */ })
+    // The AI motion option only shows once its price can be read.
+    if (canCreate) api.motionQuote(shopId).then(q => { if (!cancelled) setMotionQuote(q) }).catch(() => {})
     return () => { cancelled = true }
   }, [api, shopId, canCreate])
 
@@ -71,7 +77,7 @@ export default function AdReel({ client, shopId, images = [], thumbs = {}, canCr
     if (!api || sending || open) return
     setSending(true); setError(''); setVideo('')
     try {
-      await api.request(shopId, picked, line, voice)
+      await api.request(shopId, picked, line, voice, motion && Boolean(motionQuote))
       const next = await api.list(shopId, 5)
       if (shopRef.current === shopId) setRows(next)
       setLine('')
@@ -94,7 +100,8 @@ export default function AdReel({ client, shopId, images = [], thumbs = {}, canCr
 
   if (!AD_REEL_ENABLED) return null
   const clean = cleanAdLine(line)
-  const enough = !quote || quote.enough
+  const extra = motion && motionQuote ? motionQuote.credits : 0
+  const enough = !quote || !quote.metered || quote.balance == null || quote.balance >= quote.total + extra
   const canStart = Boolean(api && shopId && canCreate && picked && clean.length >= 3 && !open && !sending && enough)
   const at = latest ? stepIndex(latest.step) : -1
   const script = latest?.script && Array.isArray(latest.script.lines) ? latest.script : null
@@ -126,12 +133,19 @@ export default function AdReel({ client, shopId, images = [], thumbs = {}, canCr
         <label><input type="radio" name="rg-ad-reel-voice" checked={voice === 'female'} onChange={() => setVoice('female')} disabled={sending} /> Female</label>
         <label><input type="radio" name="rg-ad-reel-voice" checked={voice === 'male'} onChange={() => setVoice('male')} disabled={sending} /> Male</label>
       </fieldset>
+      {motionQuote && <label className="rg-field rg-ad-reel-motion">
+        <input type="checkbox" checked={motion} disabled={sending} onChange={event => setMotion(event.target.checked)} />
+        {' '}Allow AI motion (GPU): the script writer may bring your photo to life for one moment that needs real movement.
+        {quote?.metered ? ' Up to +' + motionQuote.credits + ' credits, only charged if the shot is used.' : ''}
+        <span className="rg-subtle"> Can add about 15 minutes.</span>
+      </label>}
       {quote && <div className="rg-ad-reel-quote" aria-label="Ad reel price">
         {quote.metered
           ? <>
-            <p><strong>{quote.total} credits</strong> in total{quote.balance != null && <> (you have {quote.balance})</>}. Credits for steps that do not finish come back automatically.</p>
-            <ul>{quote.steps.map(s => <li key={s.operation}>{s.label}: {s.credits} credits</li>)}</ul>
-            {!quote.enough && <p role="alert">Not enough credits left for an ad reel this period.</p>}
+            <p><strong>{quote.total + extra} credits</strong> in total{quote.balance != null && <> (you have {quote.balance})</>}. Credits for steps that do not finish come back automatically.</p>
+            <ul>{quote.steps.map(s => <li key={s.operation}>{s.label}: {s.credits} credits</li>)}
+              {extra > 0 && <li>AI motion shot (GPU): {extra} credits</li>}</ul>
+            {!enough && <p role="alert">Not enough credits left for an ad reel this period.</p>}
           </>
           : <p className="rg-subtle">Included in your trial. Up to 5 ad reels per day.</p>}
       </div>}
@@ -155,6 +169,13 @@ export default function AdReel({ client, shopId, images = [], thumbs = {}, canCr
         {script.hook && <p><strong>{script.hook}</strong></p>}
         <ol>{script.lines.map((l, i) => <li key={i}>{l.say}</li>)}</ol>
         {script.cta && <p>{script.cta}</p>}
+        {Array.isArray(script.shot_plan) && script.shot_plan.length > 0 && <>
+          <p><strong>Shot plan</strong> (what each second shows, and where it is made)</p>
+          <ul className="rg-ad-reel-plan">{script.shot_plan.map((x, i) => <li key={i}>
+            {Number(x.from).toFixed(1)}–{Number(x.to).toFixed(1)} s: {SHOT_KIND[x.kind] || 'Photo'} ({x.runs_on === 'GPU' ? 'GPU' : 'CPU'})
+            {x.runs_on === 'GPU' && typeof x.gpu_prompt === 'string' && <div className="rg-subtle">GPU prompt: {x.gpu_prompt}</div>}
+          </li>)}</ul>
+        </>}
       </details>}
       {latest.status === 'SUCCEEDED' && <>
         {video && <video className="rg-ad-reel-video" src={video} controls playsInline preload="metadata" />}

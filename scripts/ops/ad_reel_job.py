@@ -29,6 +29,9 @@ INR_FLOOR = 95.0
 # Consumption pricing for the job's 4 vCPU + 8 GiB (USD 0.000024 per vCPU-s,
 # 0.000003 per GiB-s); the monthly free grant is not subtracted here.
 COMPUTE_USD_PER_SECOND = 4 * 0.000024 + 8 * 0.000003
+# Longest wait for the GPU motion clip, counted from the claim (cold GPU start
+# ~10 min + ~8 min run). The job's hard limit is 50 min.
+MOTION_WAIT = 30 * 60
 
 
 def run(cmd, *, capture=False):
@@ -66,10 +69,24 @@ def main():
     try:
         run(QUEUE + ["source", "--claim", str(claim), "--out", str(photo)])
         rate = usd_inr()
-        usage = json.loads(run(MAKE + ["script", "--photo", str(photo), "--claim", str(claim), "--out", str(script)],
-                               capture=True))
+        # The retailer's "Allow AI motion (GPU)" lets the plan use one GPU shot.
+        try:
+            allowed = run(QUEUE + ["motion-allowed", "--claim", str(claim)], capture=True).strip() == "1"
+        except subprocess.CalledProcessError:  # AI motion not released on this database yet
+            allowed = False
+        usage = json.loads(run(MAKE + ["script", "--photo", str(photo), "--claim", str(claim), "--out", str(script),
+                                       "--max-motion", "1" if allowed else "0"], capture=True))
         llm = float(usage.get("usd") or 0)
         print("step 1 script: " + json.dumps(usage), flush=True)
+        planned_motion = False
+        if allowed:  # queue the plan's GPU shot now, so the GPU works while CPU voices
+            try:
+                started_gpu = json.loads(run(QUEUE + ["motion-start", "--claim", str(claim), "--script",
+                                                      str(script)], capture=True))
+            except subprocess.CalledProcessError:
+                started_gpu = {"started": False, "reason": "START_FAILED"}
+            print("AI motion shot: " + json.dumps(started_gpu), flush=True)
+            planned_motion = bool(started_gpu.get("started"))
         run(QUEUE + ["progress", "--claim", str(claim), "--step", "VOICE", "--charge", "prompt",
                      "--charge", "campaign_copy", "--script", str(script)])
         fail = "VOICE_FAILED"
@@ -77,9 +94,32 @@ def main():
         run(QUEUE + ["progress", "--claim", str(claim), "--step", "MUSIC", "--charge", "voiceover"])
         fail = "RENDER_FAILED"
         run(MAKE + ["music", "--script", str(script), "--voice-dir", str(voice), "--out-dir", str(voice)])
-        run(QUEUE + ["progress", "--claim", str(claim), "--step", "RENDER"])
-        run(MAKE + ["render", "--photo", str(photo), "--script", str(script), "--voice-dir", str(voice),
-                    "--claim", str(claim), "--out", str(mp4)])
+        # AI motion shot (GPU, optional): wait for the clip at most until
+        # MOTION_WAIT after the claim, then render without it if it is late.
+        clip = work / "motion.mp4"
+        motion = {"motion": False, "clip": False}
+        if planned_motion:
+            motion = json.loads(run(QUEUE + ["motion", "--claim", str(claim), "--out", str(clip),
+                                             "--wait-until", str(started + MOTION_WAIT)], capture=True))
+            print("motion shot: " + json.dumps(motion), flush=True)
+        # Show the retailer the plan in seconds (what runs on CPU and GPU).
+        shown = json.loads(script.read_text())
+        shown["shot_plan"] = json.loads((voice / "plan.json").read_text()).get("shots", [])
+        (work / "shown.json").write_text(json.dumps(shown))
+        run(QUEUE + ["progress", "--claim", str(claim), "--step", "RENDER", "--script", str(work / "shown.json")])
+        extra = ["--motion", str(clip)] if motion.get("clip") else []
+        try:
+            run(MAKE + ["render", "--photo", str(photo), "--script", str(script), "--voice-dir", str(voice),
+                        "--claim", str(claim), "--out", str(mp4), *extra])
+        except subprocess.CalledProcessError:
+            if not extra:
+                raise
+            print("motion shot unusable, rendering without it", flush=True)
+            extra = []
+            run(MAKE + ["render", "--photo", str(photo), "--script", str(script), "--voice-dir", str(voice),
+                        "--claim", str(claim), "--out", str(mp4)])
+        if allowed:  # charge the GPU shot only if it is in the reel; else refund
+            run(QUEUE + ["motion-settle", "--claim", str(claim), "--used" if extra else "--unused"])
         print("self-check: " + run(MAKE + ["qa", "--mp4", str(mp4), "--script", str(script),
                                            "--voice-dir", str(voice)], capture=True).strip(), flush=True)
         run(QUEUE + ["upload", "--claim", str(claim), "--mp4", str(mp4)])

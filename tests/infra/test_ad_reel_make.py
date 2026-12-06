@@ -43,10 +43,12 @@ class ScriptTests(unittest.TestCase):
     @unittest.skipUnless(HAS_PIL, "Pillow not installed")
     def test_script_call_sends_photo_and_line_only_and_prices_tokens(self):
         from PIL import Image
-        seen = {}
+        seen, calls = {}, []
 
         def transport(url, headers, body):
-            seen.update(url=url, headers=headers, body=json.loads(body))
+            calls.append(json.loads(body))
+            if len(calls) == 1:
+                seen.update(url=url, headers=headers, body=json.loads(body))
             return {"choices": [{"message": {"content": json.dumps(mk.PROBE_SCRIPT)}}],
                     "usage": {"prompt_tokens": 1000, "completion_tokens": 500}}
         with tempfile.TemporaryDirectory() as d:
@@ -61,8 +63,40 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual(json.loads(user[0]["text"]), {"retailer_line": "Festive sale"})
         self.assertTrue(user[1]["image_url"]["url"].startswith("data:image/jpeg;base64,"))
         self.assertIn("Never invent prices", seen["body"]["messages"][0]["content"])
-        self.assertAlmostEqual(usage["usd"], 0.0012)
+        self.assertEqual(user[1]["image_url"]["detail"], "high")
+        # Second pass: a senior review of the draft with the same photo; tokens of both priced.
+        self.assertEqual(len(calls), 2)
+        self.assertIn("reviewing a junior's plan", calls[1]["messages"][0]["content"])
+        self.assertIn('"draft"', calls[1]["messages"][1]["content"][0]["text"])
+        self.assertTrue(usage["reviewed"])
+        self.assertAlmostEqual(usage["usd"], 0.0024)
         self.assertEqual(len(script["lines"]), 5)
+        # No GPU allowance: the planned ai_motion moment becomes a photo move; the poster stays.
+        self.assertEqual([x["kind"] for x in script["lines"]], ["photo", "photo", "poster", "photo", "photo"])
+
+    def test_wan_prompt_is_precise_and_guards_the_product(self):
+        p = mk.wan_prompt({"subject": "Maroon silk saree, gold border", "action": "pallu sways gently",
+                           "camera": "drone fly-through", "lighting": "warm light", "avoid": "colour shift"})
+        self.assertIn("Maroon silk saree, gold border; pallu sways gently; camera slow push-in", p)
+        self.assertIn("exactly as in the photo", p)
+        self.assertIn("Avoid colour shift.", p)
+        self.assertLessEqual(len(mk.wan_prompt({"subject": "x" * 500, "action": "y" * 500, "avoid": "z" * 500})), 300)
+        self.assertIn("fabric moves", mk.wan_prompt(None))
+        s = mk.validate_script(mk.PROBE_SCRIPT, max_motion=1)
+        self.assertIn("camera slow push-in", s["lines"][1]["motion"])
+
+    def test_plan_rules_cap_gpu_and_posters_and_keep_first_shot_full(self):
+        raw = json.loads(json.dumps(mk.PROBE_SCRIPT))
+        for ln in raw["lines"]:
+            ln.update(kind="ai_motion", motion="fabric flows", poster_title="T")
+        raw["lines"][0]["shot"] = "texture"
+        s = mk.validate_script(raw, max_motion=1)
+        kinds = [x["kind"] for x in s["lines"]]
+        self.assertEqual(kinds[0], "photo")
+        self.assertEqual(s["lines"][0]["shot"], "full")
+        self.assertEqual(kinds.count("ai_motion"), 1)
+        raw["lines"] = [dict(x, kind="poster") for x in raw["lines"]]
+        self.assertEqual([x["kind"] for x in mk.validate_script(raw)["lines"]].count("poster"), mk.MAX_POSTERS)
 
     @unittest.skipUnless(HAS_PIL, "Pillow not installed")
     def test_script_call_retries_rate_limit_then_succeeds(self):
@@ -78,11 +112,12 @@ class ScriptTests(unittest.TestCase):
             Image.new("RGB", (64, 64)).save(d + "/p.png")
             mk.write_script(d + "/p.png", "Sale", d + "/s.json", endpoint="https://rgai.openai.azure.com",
                             deployment="d", api_key="k" * 20, transport=transport, sleep=waits.append)
-        self.assertEqual(len(calls), 3)
+        self.assertEqual(len(calls), 4)  # draft after 2 retries, then the review
         self.assertEqual(waits, [7, 40.0])
-        # Prompt + max_tokens must fit the 1,000 tokens/minute DEV deployment.
-        self.assertLessEqual(calls[0]["max_tokens"], 500)
-        self.assertLess(len(calls[0]["messages"][0]["content"]) / 4 + 85 + 60 + calls[0]["max_tokens"], 1000)
+        # Both passes together must fit the 10,000 tokens/minute DEV deployment.
+        self.assertLessEqual(calls[0]["max_tokens"], 1000)
+        per_call = len(calls[0]["messages"][0]["content"]) / 4 + 1100 + calls[0]["max_tokens"]
+        self.assertLess(2 * per_call + len(calls[3]["messages"][0]["content"]) / 4, 10000)
 
     @unittest.skipUnless(HAS_PIL, "Pillow not installed")
     def test_script_call_gives_up_after_bounded_retries(self):
