@@ -148,6 +148,17 @@ class ModelOutputTests(unittest.TestCase):
         self.assertLessEqual(sum(1 for s in p["storyboard"]["shots"] if s["source"]["kind"] == "ai_video"), 2)
         self.assertNotIn("90%", json.dumps(p))  # unverified claims are dropped
 
+    def test_long_model_text_is_cut_at_word_boundaries(self):
+        self.assertEqual(v2.clean("Gold embroidery & coin necklaces", 28), "Gold embroidery & coin")
+        raw = self.raw()
+        raw["garment"]["colour"] = "maroon, blue and red velvet panels (maroon bodice, blue skirt, red dupatta) " * 2
+        raw["garment"]["work"] = "gold embroidery with statement coin necklaces " * 4
+        p = v2.build_plan(raw, retailer=RETAILER, options={"allow_gpu": True})
+        for value in p["garment"].values():
+            self.assertFalse(value.endswith(("(", "&", ",")))
+        for s in p["storyboard"]["shots"]:
+            self.assertNotIn("neckla ", (s["on_screen_text"] or "") + " ")
+
     def test_only_verified_offer_may_be_claimed(self):
         self.assertEqual(v2.no_claims("Flat 20% off this week"), "")
         self.assertEqual(v2.no_claims("Only Rs 999"), "")
