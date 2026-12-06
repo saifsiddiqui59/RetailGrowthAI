@@ -47,6 +47,60 @@ MOODS = ("upbeat", "calm", "festive", "elegant")
 # Shot kinds the script writer plans per spoken line: CPU photo move, CPU
 # poster card, or a GPU (Wan) AI motion shot where real movement is needed.
 KINDS = ("photo", "poster", "ai_motion")
+# Reel looks the Creative Director picks from (keys = feature2_creative_plan_v2.STYLES).
+# Each one changes what the viewer sees: transition length (0 = hard cut),
+# longest hold on one camera move before an extra cut, colour grade
+# (saturation, contrast, brightness, warmth), caption look, letterbox bars.
+# "classic" is the look every reel had before styles existed.
+_CLASSIC = {"xfade": 0.35, "max_hold": 0.0, "grade": None, "pill": (230, 57, 70), "cap_text": (255, 255, 255),
+            "cap_size": 64, "upper": True, "highlight": (255, 214, 102), "hook": (255, 255, 255),
+            "accent": (255, 214, 102), "letterbox": 0}
+RENDER_STYLES = {
+    "classic": _CLASSIC,
+    "festive_glow": {**_CLASSIC, "xfade": 0.45, "max_hold": 3.2, "grade": (1.12, 1.05, 1.02, 0.06),
+                     "pill": (150, 24, 48), "cap_text": (255, 236, 170), "highlight": (255, 200, 60),
+                     "hook": (255, 222, 130), "accent": (255, 200, 60)},
+    "luxury_editorial": {**_CLASSIC, "xfade": 0.7, "max_hold": 4.5, "grade": (0.86, 1.08, 0.98, 0.0),
+                         "pill": None, "cap_size": 52, "highlight": (232, 212, 172), "accent": (232, 212, 172)},
+    "bridal_cinematic": {**_CLASSIC, "xfade": 0.8, "max_hold": 4.5, "grade": (1.04, 0.95, 1.04, 0.05),
+                         "pill": None, "cap_text": (255, 242, 224), "cap_size": 56, "upper": False,
+                         "highlight": (255, 210, 180), "hook": (255, 236, 212), "accent": (255, 210, 180),
+                         "letterbox": 110},
+    "everyday_clean": {**_CLASSIC, "xfade": 0.3, "max_hold": 3.0, "grade": (1.02, 1.02, 1.03, 0.0),
+                       "pill": (255, 255, 255), "cap_text": (28, 28, 28), "cap_size": 60, "upper": False},
+    "bold_sale": {**_CLASSIC, "xfade": 0.0, "max_hold": 2.0, "grade": (1.2, 1.12, 1.0, 0.02),
+                  "cap_size": 70, "highlight": (255, 230, 0), "hook": (255, 230, 0), "accent": (255, 230, 0)},
+    "street_trend": {**_CLASSIC, "xfade": 0.0, "max_hold": 1.8, "grade": (1.08, 1.15, 0.98, -0.03),
+                     "pill": (0, 0, 0), "cap_size": 66, "highlight": (180, 255, 60), "hook": (180, 255, 60),
+                     "accent": (180, 255, 60)},
+    "kids_playful": {**_CLASSIC, "xfade": 0.25, "max_hold": 2.4, "grade": (1.22, 1.04, 1.06, 0.02),
+                     "pill": (64, 160, 255), "cap_size": 68, "upper": False, "highlight": (255, 220, 40),
+                     "hook": (255, 220, 40), "accent": (255, 120, 190)},
+}
+
+
+def render_style(script):
+    return RENDER_STYLES.get((script or {}).get("style"), _CLASSIC)
+
+
+def grade_fn(style):
+    """A fast per-frame colour grade (lookup tables + one saturation blend)."""
+    if not style.get("grade"):
+        return None
+    from PIL import Image
+    sat, contrast, bright, warm = style["grade"]
+
+    def lut(mult):
+        return [max(0, min(255, int(round((((v / 255 - 0.5) * contrast + 0.5) * bright * mult) * 255))))
+                for v in range(256)]
+    table = lut(1 + warm) + lut(1 + warm * 0.3) + lut(1 - warm)
+
+    def apply(img):
+        out = img.point(table)
+        if abs(sat - 1) > 0.01:
+            out = Image.blend(out.convert("L").convert("RGB"), out, sat)
+        return out
+    return apply
 MAX_POSTERS = 2
 MAX_MOTION = 1  # GPU shots per reel today (one Wan clip per GPU run)
 LENGTHS = (30, 60, 180, 300, 600, 900)  # seconds the retailer can choose
@@ -127,9 +181,9 @@ SYSTEM = (
 
 
 def photo_data_url(photo):
-    from PIL import Image
+    from PIL import Image, ImageOps
     with Image.open(photo) as im:
-        im = im.convert("RGB")
+        im = ImageOps.exif_transpose(im).convert("RGB")  # phone photos: honour the rotation tag
         im.thumbnail((1024, 1024), Image.LANCZOS)  # high detail: fabric, border and work
         buf = io.BytesIO()
         im.save(buf, "JPEG", quality=85)
@@ -238,6 +292,8 @@ def validate_script(raw, max_motion=0):
     }
     if raw.get("director") in ("v1", "v2"):
         script["director"] = raw["director"]
+    if raw.get("style") in RENDER_STYLES:
+        script["style"] = raw["style"]
     words = sum(len(x["say"].split()) for x in out_lines) + len(script["cta"].split())
     if words > 110:
         raise MakeError("SCRIPT_TOO_LONG")
@@ -650,8 +706,9 @@ MAX_TRAVEL_Y = 0.5
 
 class Renderer:
     def __init__(self, photo):
-        from PIL import Image, ImageFilter, ImageEnhance
-        src = Image.open(photo).convert("RGB")
+        from PIL import Image, ImageFilter, ImageEnhance, ImageOps
+        with Image.open(photo) as raw:
+            src = ImageOps.exif_transpose(raw).convert("RGB")  # phone photos are often stored sideways
         self.src = src
         # Background: cover-crop, heavy blur, darker.
         scale = max(W / src.width, H / src.height)
@@ -792,6 +849,14 @@ def shot_bounds(script, plan):
         step = (end - start) / len(moves)
         if len(moves) > 1 and step < 1.2:  # too short to read as a shot: keep one move
             moves, step = moves[:1], end - start
+        hold = render_style(script)["max_hold"]
+        if hold and step > hold and line.get("kind") != "ai_motion":
+            # Faster styles cut more often: add moves (never the same twice in a row).
+            n = min(6, int(math.ceil((end - start) / hold)))
+            while len(moves) < n:
+                moves.append(next(m for m in ("zoom_detail", "drift_right", "pan_up", "texture", "drift_left",
+                                              "pan_down") if m != moves[-1] and m not in moves[-2:]))
+            step = (end - start) / len(moves)
         for k, move in enumerate(moves):
             bounds.append((start + k * step, end if k == len(moves) - 1 else start + (k + 1) * step, move, i))
     bounds.append((segs[-1]["start"] - 0.15, total, "full", None))
@@ -821,6 +886,10 @@ def overlay(frame, script, plan, t, shop_name, words_at, end_style="cta", bar=No
     from PIL import ImageDraw
     d = ImageDraw.Draw(frame, "RGBA")
     total = plan["total"]
+    st = render_style(script)
+    if st["letterbox"]:
+        d.rectangle((0, 0, W, st["letterbox"]), fill=(0, 0, 0, 255))
+        d.rectangle((0, H - st["letterbox"], W, H), fill=(0, 0, 0, 255))
     # Hook title for the first 2.4 s.
     if t < 2.4:
         a = ease(t / 0.35) * ease((2.4 - t) / 0.3)
@@ -830,7 +899,7 @@ def overlay(frame, script, plan, t, shop_name, words_at, end_style="cta", bar=No
         for ln in lines:
             tw = d.textlength(ln, font=f)
             d.text(((W - tw) / 2 + 4, y + 4), ln, font=f, fill=(0, 0, 0, int(150 * a)))
-            d.text(((W - tw) / 2, y), ln, font=f, fill=(255, 255, 255, int(255 * a)))
+            d.text(((W - tw) / 2, y), ln, font=f, fill=(*st["hook"], int(255 * a)))
             y += 108
         if shop_name:
             f2 = font(40, bold=False)
@@ -840,29 +909,38 @@ def overlay(frame, script, plan, t, shop_name, words_at, end_style="cta", bar=No
     for i, seg in enumerate(segs[:-1]):
         line = script["lines"][i]
         if seg["start"] - 0.1 <= t <= seg["end"] + 0.25 and line.get("kind") == "poster":
-            subtitle(d, line["say"], seg, t, words_at)  # the card carries the title
+            subtitle(d, line["say"], seg, t, words_at, st["highlight"])  # the card carries the title
         elif seg["start"] - 0.1 <= t <= seg["end"] + 0.25:
             # Bold caption pill with pop-in.
             k = ease((t - seg["start"] + 0.1) / 0.25)
-            f = font(int(64 * (0.85 + 0.15 * k)))
-            cap = line["caption"].upper()
+            size = st["cap_size"]
+            f = font(int(size * (0.85 + 0.15 * k)))
+            cap = line["caption"].upper() if st["upper"] else line["caption"]
             lines = wrap(d, cap, f, W - 220)
-            hh = 80 * len(lines) + 30
+            step = int(size * 1.25)
+            hh = step * len(lines) + 30
             top = int(H * 0.60)
             widest = max(d.textlength(x, font=f) for x in lines)
-            draw_pill(d, ((W - widest) / 2 - 36, top, (W + widest) / 2 + 36, top + hh), (230, 57, 70, int(235 * k)))
+            if st["pill"]:
+                draw_pill(d, ((W - widest) / 2 - 36, top, (W + widest) / 2 + 36, top + hh),
+                          (*st["pill"], int(235 * k)))
             y = top + 18
             for ln in lines:
                 tw = d.textlength(ln, font=f)
-                d.text(((W - tw) / 2, y), ln, font=f, fill=(255, 255, 255, int(255 * k)))
-                y += 80
+                if not st["pill"]:  # text-only captions: shadow + thin outline stay readable on bright photos
+                    d.text(((W - tw) / 2 + 3, y + 3), ln, font=f, fill=(0, 0, 0, int(140 * k)))
+                    d.text(((W - tw) / 2, y), ln, font=f, fill=(*st["cap_text"], int(255 * k)),
+                           stroke_width=2, stroke_fill=(0, 0, 0, int(170 * k)))
+                else:
+                    d.text(((W - tw) / 2, y), ln, font=f, fill=(*st["cap_text"], int(255 * k)))
+                y += step
             # Word-by-word subtitle of what is being said.
-            subtitle(d, line["say"], seg, t, words_at)
+            subtitle(d, line["say"], seg, t, words_at, st["highlight"])
     # CTA end card (a part that is not the last ends on a bridge line instead).
     cta_seg = segs[-1]
     if end_style == "bridge":
         if t >= cta_seg["start"] - 0.1:
-            subtitle(d, script["cta"], cta_seg, t, words_at)
+            subtitle(d, script["cta"], cta_seg, t, words_at, st["highlight"])
     elif t >= cta_seg["start"] - 0.3:
         k = ease((t - cta_seg["start"] + 0.3) / 0.5)
         d.rectangle((0, int(H * 0.70), W, H), fill=(0, 0, 0, int(150 * k)))
@@ -871,7 +949,7 @@ def overlay(frame, script, plan, t, shop_name, words_at, end_style="cta", bar=No
         y = int(H * 0.74)
         for ln in lines:
             tw = d.textlength(ln, font=f)
-            d.text(((W - tw) / 2, y), ln, font=f, fill=(255, 214, 102, int(255 * k)))
+            d.text(((W - tw) / 2, y), ln, font=f, fill=(*st["accent"], int(255 * k)))
             y += 100
         if shop_name:
             f2 = font(52)
@@ -882,7 +960,7 @@ def overlay(frame, script, plan, t, shop_name, words_at, end_style="cta", bar=No
     d.rectangle((0, H - 10, int(W * min(1, (offset + t) / max(0.1, whole))), H), fill=(255, 255, 255, 120))
 
 
-def subtitle(d, text, seg, t, words_at):
+def subtitle(d, text, seg, t, words_at, highlight=(255, 214, 102)):
     words = text.split()
     if not words:
         return
@@ -907,7 +985,7 @@ def subtitle(d, text, seg, t, words_at):
         lw = ln.split()
         x = (W - d.textlength(ln, font=f)) / 2
         for w_ in lw:
-            col = (255, 214, 102, 255) if idx == current else (255, 255, 255, 245)
+            col = (*highlight, 255) if idx == current else (255, 255, 255, 245)
             d.text((x, y), w_, font=f, fill=col, stroke_width=3, stroke_fill=(0, 0, 0, 200))
             x += d.textlength(w_ + " ", font=f)
             idx += 1
@@ -937,7 +1015,9 @@ def render(photo, script, plan, voice_wav, music_wav, out, shop_name="", ffmpeg=
         if idx in cards:
             img.paste(cards[idx], (0, 0), cards[idx])
         return img
-    xfade = 0.35
+    st = render_style(script)
+    xfade = st["xfade"]
+    grade = grade_fn(st)
     cmd = [ffmpeg, "-loglevel", "error", "-y",
            "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
            "-i", str(voice_wav), "-i", str(music_wav),
@@ -959,10 +1039,12 @@ def render(photo, script, plan, voice_wav, music_wav, out, shop_name="", ffmpeg=
             cur = next((i for i, b in enumerate(bounds) if b[0] <= t < b[1]), len(bounds) - 1)
             s, e, shot, idx = bounds[cur]
             img = frame(shot, idx, t - s, (t - s) / max(0.1, e - s))
-            if cur + 1 < len(bounds) and t > bounds[cur + 1][0] - xfade:
+            if xfade > 0 and cur + 1 < len(bounds) and t > bounds[cur + 1][0] - xfade:
                 ns, ne, nshot, nidx = bounds[cur + 1]
                 nxt = frame(nshot, nidx, 0.0, 0.0)
                 img = Image.blend(img, nxt, ease((t - (ns - xfade)) / xfade))
+            if grade:
+                img = grade(img)
             overlay(img, script, plan, t, shop_name, None, end_style, bar)
             proc.stdin.write(img.tobytes())
     finally:

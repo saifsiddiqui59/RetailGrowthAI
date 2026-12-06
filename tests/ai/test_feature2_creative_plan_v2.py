@@ -189,8 +189,11 @@ class ModelOutputTests(unittest.TestCase):
         p = v2.build_plan(self.raw(), retailer=RETAILER, options={"allow_gpu": True})
         self.assertNotIn("<", json.dumps(p))
         self.assertNotIn("http", json.dumps(p))
-        self.assertEqual(p["brief"]["mood"], "upbeat")
-        self.assertEqual(p["brief"]["music"]["bpm"], 112)
+        # Junk mood/bpm fall back to the chosen style's music.
+        st = v2.STYLES[p["brief"]["style"]["key"]]
+        self.assertEqual(p["brief"]["mood"], st["mood"])
+        self.assertTrue(st["bpm"][0] <= p["brief"]["music"]["bpm"] <= st["bpm"][1])
+        self.assertEqual(p["brief"]["style"]["chosen_by"], "rules")
         for s in p["storyboard"]["shots"]:
             self.assertIn(s["framing"], v2.FRAMINGS)
             self.assertIn(s["camera"], v2.CAMERAS)
@@ -396,3 +399,41 @@ class DirectorCliTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StyleLibraryTests(unittest.TestCase):
+    def raw(self, style, **brief):
+        raw = v2.draft_raw(product="maroon silk saree", line="Diwali collection", garment=SAREE)
+        raw["brief"].update(style=style, style_why="Festive glow suits a Diwali saree", **brief)
+        return raw
+
+    def test_director_choice_is_kept_and_rendered(self):
+        p = v2.build_plan(self.raw("luxury_editorial"), retailer=RETAILER, options={})
+        self.assertEqual(p["brief"]["style"]["key"], "luxury_editorial")
+        self.assertEqual(p["brief"]["style"]["chosen_by"], "director")
+        lo, hi = v2.STYLES["luxury_editorial"]["pace"]
+        if p["brief"]["style"]["pace_kept"]:
+            for s in p["storyboard"]["shots"]:
+                self.assertTrue(lo <= s["seconds"] <= hi)
+        for s in p["storyboard"]["shots"][1:]:
+            self.assertIn(s["transition_in"], v2.STYLES["luxury_editorial"]["transitions"])
+        self.assertEqual(v2.to_ad_reel_script(p)["style"], "luxury_editorial")
+
+    def test_unknown_style_falls_back_by_rules(self):
+        p = v2.build_plan(self.raw("vaporwave"), retailer=RETAILER, options={})
+        self.assertIn(p["brief"]["style"]["key"], v2.STYLES)
+        self.assertEqual(p["brief"]["style"]["chosen_by"], "rules")
+        self.assertEqual(v2.pick_style("", text="kids birthday frock"), "kids_playful")
+        self.assertEqual(v2.pick_style("", text="navy polo shirt"), "street_trend")
+        self.assertEqual(v2.pick_style("", text="red bridal lehenga"), "bridal_cinematic")
+
+    def test_every_style_fills_a_30_s_reel(self):
+        for key in v2.STYLES:
+            p = v2.build_plan(self.raw(key), retailer=RETAILER, options={})
+            self.assertAlmostEqual(sum(s["seconds"] for s in p["storyboard"]["shots"]), 30.0)
+            v2.validate_plan(p)
+
+    def test_renderer_knows_every_style(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "ops"))
+        import ad_reel_make as arm
+        self.assertEqual(set(v2.STYLES), set(arm.RENDER_STYLES) - {"classic"})
