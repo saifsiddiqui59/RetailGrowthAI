@@ -16,7 +16,7 @@ on:
         required: true
         type: string
       image:
-        description: "ghcr.io/saifsiddiqui59/retailgrowthai-feature3-comfyui@sha256:..."
+        description: "ghcr.io/saifsiddiqui59/retailgrowthai-feature3-comfyui@sha256:... (lipsync: retailgrowthai-lipsync@sha256:...)"
         required: true
         type: string
       recipient_pubkey_b64:
@@ -24,10 +24,10 @@ on:
         required: true
         type: string
       mode:
-        description: "f3,f5 = posters + motion; self_tryon = owner's consented try-on (inputs staged by retail-dev-gpu-inputs-stage.yml)"
+        description: "f3,f5 = posters + motion; self_tryon / presenter = owner's consented model (inputs staged by retail-dev-gpu-inputs-stage.yml); lipsync = LatentSync on staged blobs"
         type: choice
         default: "f3,f5"
-        options: ["f3,f5", self_tryon]
+        options: ["f3,f5", self_tryon, presenter, lipsync]
       inputs_ticket:
         description: "self_tryon only: staged input ticket (UUID)"
         required: false
@@ -40,6 +40,11 @@ on:
         default: ""
       garment_text:
         description: "self_tryon only: short plain description of the garment"
+        required: false
+        type: string
+        default: ""
+      lipsync_spec:
+        description: 'lipsync only: JSON {"segments":[{"name":"seg01","face":"<session>/presenter-hall-1.png","audio":"voice/<ticket>/seg01.wav"}]}'
         required: false
         type: string
         default: ""
@@ -72,9 +77,14 @@ jobs:
         env:
           IMAGE: ${{ inputs.image }}
           PUBKEY: ${{ inputs.recipient_pubkey_b64 }}
+          MODE: ${{ inputs.mode }}
         run: |
           set -euo pipefail
-          [[ "$IMAGE" =~ ^ghcr\.io/saifsiddiqui59/retailgrowthai-feature3-comfyui@sha256:[0-9a-f]{64}$ ]]
+          if [ "$MODE" = lipsync ]; then
+            [[ "$IMAGE" =~ ^ghcr\.io/saifsiddiqui59/retailgrowthai-lipsync@sha256:[0-9a-f]{64}$ ]]
+          else
+            [[ "$IMAGE" =~ ^ghcr\.io/saifsiddiqui59/retailgrowthai-feature3-comfyui@sha256:[0-9a-f]{64}$ ]]
+          fi
           echo "$PUBKEY" | base64 -d > "$RUNNER_TEMP/recipient.pem"
           openssl pkey -pubin -in "$RUNNER_TEMP/recipient.pem" -noout
 
@@ -108,18 +118,24 @@ jobs:
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
-      - name: Decrypt staged self try-on inputs (self_tryon only)
-        if: inputs.mode == 'self_tryon'
+      - name: Decrypt staged private inputs (self_tryon / presenter only)
+        if: inputs.mode == 'self_tryon' || inputs.mode == 'presenter'
         env:
           SUB: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
           TICKET: ${{ inputs.inputs_ticket }}
           WANT_SHA: ${{ inputs.inputs_sha256 }}
           GARMENT: ${{ inputs.garment_text }}
+          MODE: ${{ inputs.mode }}
         run: |
           set -euo pipefail
           [[ "$TICKET" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]]
           [[ "$WANT_SHA" =~ ^[0-9a-f]{64}$ ]]
-          [ "${#GARMENT}" -ge 3 ] && [ "${#GARMENT}" -le 400 ]
+          if [ "$MODE" = self_tryon ]; then
+            [ "${#GARMENT}" -ge 3 ] && [ "${#GARMENT}" -le 400 ]
+            want_files="face.jpg garment.jpg person.jpg "
+          else
+            want_files="bedroom.jpg hall.jpg kitchen.jpg outfit.jpg person.jpg "
+          fi
           key="$(az storage account keys list -g rg-retailgrowth-dev -n rgaimodelseastus26 --subscription "$SUB" --query '[0].value' -o tsv)"
           echo "::add-mask::$key"
           export AZURE_STORAGE_KEY="$key"
@@ -135,12 +151,28 @@ jobs:
             -pkeyopt rsa_oaep_md:sha256 -in "$RUNNER_TEMP/k.enc" -out "$RUNNER_TEMP/k.bin"
           openssl enc -d -aes-256-cbc -pbkdf2 -in "$RUNNER_TEMP/b.enc" -out "$RUNNER_TEMP/bundle.tgz" -pass "file:$RUNNER_TEMP/k.bin"
           echo "$WANT_SHA  $RUNNER_TEMP/bundle.tgz" | sha256sum -c - >/dev/null
-          test "$(tar -tzf "$RUNNER_TEMP/bundle.tgz" | sort | tr '\n' ' ')" = "face.jpg garment.jpg person.jpg "
+          test "$(tar -tzf "$RUNNER_TEMP/bundle.tgz" | sort | tr '\n' ' ')" = "$want_files"
           tar -xzf "$RUNNER_TEMP/bundle.tgz" -C "$RUNNER_TEMP/self-inputs" --no-same-owner --no-same-permissions
           shred -u "$RUNNER_TEMP/k.bin" "$RUNNER_TEMP/bundle.tgz"
           rm -rf "$st" "$RUNNER_TEMP/bundle.bin" "$RUNNER_TEMP/k.enc" "$RUNNER_TEMP/b.enc"
-          echo "GARMENT_B64=$(printf '%s' "$GARMENT" | base64 -w0)" >> "$GITHUB_ENV"
-          echo "Self try-on inputs decrypted and verified (3 files)."
+          if [ "$MODE" = self_tryon ]; then
+            echo "GARMENT_B64=$(printf '%s' "$GARMENT" | base64 -w0)" >> "$GITHUB_ENV"
+          fi
+          echo "Private inputs decrypted and verified: $want_files"
+
+      - name: Gather lip-sync inputs from private blobs (lipsync only)
+        if: inputs.mode == 'lipsync'
+        env:
+          SUB: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          SPEC: ${{ inputs.lipsync_spec }}
+        run: |
+          set -euo pipefail
+          key="$(az storage account keys list -g rg-retailgrowth-dev -n rgaimodelseastus26 --subscription "$SUB" --query '[0].value' -o tsv)"
+          echo "::add-mask::$key"
+          export AZURE_STORAGE_KEY="$key"
+          umask 077
+          mkdir -p "$RUNNER_TEMP/self-inputs"
+          python3 scripts/ops/lipsync_inputs.py --spec "$SPEC" --out "$RUNNER_TEMP/self-inputs"
 
       - name: Run F3 then F5 inside the always-teardown wrapper
         env:
@@ -158,6 +190,8 @@ jobs:
           extra=()
           if [ "$MODE" = self_tryon ]; then
             extra=(--inputs-dir "$RUNNER_TEMP/self-inputs" --garment-b64 "$GARMENT_B64")
+          elif [ "$MODE" = presenter ] || [ "$MODE" = lipsync ]; then
+            extra=(--inputs-dir "$RUNNER_TEMP/self-inputs")
           fi
           python3 scripts/ops/gpu_run_guard.py run --subscription "$SUB" --limit-minutes 60 -- \
             python3 scripts/ops/gpu_dev_session_run.py --subscription "$SUB" --image "$IMAGE" \
@@ -179,11 +213,12 @@ jobs:
           # in the script); this repository is public.
           bash scripts/ops/gpu_session_package.sh "$out" "$RUNNER_TEMP/recipient.pem" "$RUNNER_TEMP/enc" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Self try-on images for the operator, encrypted, in the log (self_tryon only)
-        if: always() && inputs.mode == 'self_tryon'
+      - name: Outputs for the operator, encrypted, in the log (self_tryon / presenter / lipsync)
+        if: always() && (inputs.mode == 'self_tryon' || inputs.mode == 'presenter' || inputs.mode == 'lipsync')
         env:
-          TICKET: ${{ inputs.inputs_ticket }}
+          TICKET: ${{ inputs.inputs_ticket || '00000000-0000-0000-0000-000000000000' }}
           SUB: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          MODE: ${{ inputs.mode }}
         run: |
           set -euo pipefail
           rm -rf "$RUNNER_TEMP/self-inputs"
@@ -194,18 +229,23 @@ jobs:
             -s gpu-session-outputs --pattern "staged-inputs/$TICKET/*" --auth-mode key --only-show-errors -o none || true
           out="$RUNNER_TEMP/out/${SESSION_ID:-none}"
           view="$RUNNER_TEMP/view/self-tryon"; mkdir -p "$view"
-          python3 - "$out" "$view" <<'PY'
+          python3 - "$out" "$view" "$MODE" <<'PY'
           import json, shutil, sys
           from pathlib import Path
-          src, dst = Path(sys.argv[1]), Path(sys.argv[2])
-          for p in sorted(src.glob("self-tryon-*.png")):
+          src, dst, mode = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
+          pattern = {"self_tryon": "self-tryon-*.png", "presenter": "presenter-*.png", "lipsync": "seg*.mp4"}[mode]
+          for p in sorted(src.glob(pattern)):
               shutil.copy(p, dst / p.name)
-          r = src / "self_tryon-receipt.json"
+          r = src / (mode + "-receipt.json")
           if r.exists():
               d = json.loads(r.read_text())
-              keep = {k: d.get(k) for k in ("ok", "steps", "error", "execution_seconds", "comfy_startup_seconds")}
-              keep["outputs"] = {k: {x: v.get(x) for x in ("seconds", "quality", "error", "refs")}
+              keep = {k: d.get(k) for k in ("ok", "steps", "error", "execution_seconds", "comfy_startup_seconds",
+                                            "model_load_seconds", "gpu")}
+              keep["outputs"] = {k: {x: v.get(x) for x in ("seconds", "quality", "error", "refs", "room")}
                                  for k, v in (d.get("outputs") or {}).items()}
+              if mode == "lipsync":
+                  keep["segments"] = d.get("segments")
+                  keep["traceback"] = d.get("traceback")
               (dst / "receipt.json").write_text(json.dumps(keep, indent=2))
               print(json.dumps(keep, indent=2))
           s = src / "session.json"
@@ -276,7 +316,7 @@ jobs:
           set -euo pipefail
           az extension add --name containerapp --upgrade --only-show-errors -y >/dev/null
           python3 scripts/ops/gpu_run_guard.py teardown --subscription "$SUB" | tee "$RUNNER_TEMP/v.json"
-          for j in rgai-dev-f3-flux-t4 rgai-dev-f5-wan-t4; do
+          for j in rgai-dev-f3-flux-t4 rgai-dev-f5-wan-t4 rgai-dev-lipsync-t4; do
             az containerapp job execution list -g rg-retailgrowth-dev -n "$j" \
               --query "[].{name:name,status:properties.status,start:properties.startTime,end:properties.endTime}" -o table 2>/dev/null || true
           done

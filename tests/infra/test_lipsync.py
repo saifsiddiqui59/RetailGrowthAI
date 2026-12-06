@@ -1,0 +1,134 @@
+"""Lip-sync presenter for the flat sales ad (owner request 2026-12-06): offline checks."""
+import json
+from pathlib import Path
+import sys
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts/ops"))
+sys.path.insert(0, str(ROOT / "poster-engine"))
+sys.path.insert(0, str(ROOT / "lipsync"))
+sys.path.insert(0, str(ROOT))
+
+import gpu_dev_session_run as run  # noqa: E402
+import lipsync_inputs as li  # noqa: E402
+import lipsync_session as ls  # noqa: E402
+
+ONCE = ROOT / ".github/workflows/retail-dev-gpu-session-once.yml"
+U1 = "0a1b2c3d-1111-4222-8333-444455556666"
+U2 = "9f8e7d6c-1111-4222-8333-444455556666"
+
+
+class Spec(unittest.TestCase):
+    def good(self):
+        return {"segments": [{"name": "seg01", "face": U1 + "/presenter-hall-1.png",
+                              "audio": "voice/" + U2 + "/seg01.wav"}]}
+
+    def test_good_spec_makes_manifest(self):
+        segs = li.parse_spec(json.dumps(self.good()))
+        self.assertEqual(li.manifest(segs), {"segments": [
+            {"name": "seg01", "face": "seg01.png", "audio": "seg01.wav", "steps": 20}]})
+
+    def test_rejects_paths_outside_session_outputs(self):
+        for face in ("../x.png", U1 + "/inputs/person.jpg", "staged-inputs/" + U1 + "/key.pem",
+                     U1 + "/presenter-hall-1.png?x"):
+            spec = self.good()
+            spec["segments"][0]["face"] = face
+            with self.subTest(face=face), self.assertRaises(li.SpecError):
+                li.parse_spec(json.dumps(spec))
+        spec = self.good()
+        spec["segments"][0]["audio"] = U1 + "/seg01.wav"
+        with self.assertRaises(li.SpecError):
+            li.parse_spec(json.dumps(spec))
+
+    def test_rejects_duplicates_and_too_many(self):
+        spec = self.good()
+        spec["segments"].append(dict(spec["segments"][0]))
+        with self.assertRaises(li.SpecError):
+            li.parse_spec(json.dumps(spec))
+        spec = {"segments": [dict(self.good()["segments"][0], name="seg%02d" % i) for i in range(9)]}
+        with self.assertRaises(li.SpecError):
+            li.parse_spec(json.dumps(spec))
+
+
+class Session(unittest.TestCase):
+    def test_manifest_validation(self):
+        ok = {"segments": [{"name": "seg01", "face": "seg01.png", "audio": "seg01.wav"}]}
+        self.assertEqual(ls.parse_manifest(json.dumps(ok).encode())[0]["steps"], 20)
+        bad = {"segments": [{"name": "seg01", "face": "../seg01.png", "audio": "seg01.wav"}]}
+        with self.assertRaises(ls.SessionError):
+            ls.parse_manifest(json.dumps(bad).encode())
+
+    def test_time_budget(self):
+        self.assertTrue(ls.should_start(100, 8, None))
+        self.assertFalse(ls.should_start(700, 8, 20))
+        self.assertTrue(ls.should_start(300, 8, 20))
+
+
+class Runner(unittest.TestCase):
+    def test_lipsync_mode_uses_its_own_image_job_and_command(self):
+        self.assertEqual(run.MODE_SETS["lipsync"], ("lipsync",))
+        self.assertEqual(run.JOBS["lipsync"][0], "rgai-dev-lipsync-t4")
+        self.assertTrue(run.LIPSYNC_IMAGE.fullmatch("ghcr.io/saifsiddiqui59/retailgrowthai-lipsync@sha256:" + "a" * 64))
+        self.assertFalse(run.IMAGE.fullmatch("ghcr.io/saifsiddiqui59/retailgrowthai-lipsync@sha256:" + "a" * 64))
+        self.assertEqual(run.COMMANDS["lipsync"], "/opt/retailgrowthai/lipsync/lipsync_session.py")
+
+    def test_input_names(self):
+        run.check_input_names("lipsync", ["manifest.json", "seg01.png", "seg01.wav"])
+        run.check_input_names("presenter", sorted(run.PRESENTER_FILES))
+        for mode, names in (("lipsync", ["seg01.png"]), ("lipsync", ["manifest.json", "key.pem"]),
+                            ("presenter", ["person.jpg"]), ("self_tryon", ["manifest.json"])):
+            with self.subTest(mode=mode, names=names), self.assertRaises(run.SessionDenied):
+                run.check_input_names(mode, names)
+
+    def test_workflow_offers_modes_and_checks_lipsync_image(self):
+        text = ONCE.read_text()
+        self.assertIn('options: ["f3,f5", self_tryon, presenter, lipsync]', text)
+        self.assertIn("retailgrowthai-lipsync@sha256:[0-9a-f]{64}$", text)
+        self.assertIn("scripts/ops/lipsync_inputs.py", text)
+
+
+class Presenter(unittest.TestCase):
+    def setUp(self):
+        try:
+            import gpu_dev_session as g
+        except ImportError as exc:  # pragma: no cover
+            self.skipTest(str(exc))
+        self.g = g
+
+    def test_variants_use_room_face_outfit_and_name_hands(self):
+        rooms = {r for _, r, _ in self.g.PRESENTER_VARIANTS}
+        self.assertEqual(rooms, {"hall", "bedroom", "kitchen"})
+        for name, room, head in self.g.PRESENTER_VARIANTS:
+            self.assertTrue(name.startswith("presenter-"))
+            self.assertIn("hand", head)
+        self.assertIn("lips relaxed", self.g.PRESENTER_KEEP)
+        self.assertNotIn("logo", self.g.PRESENTER_KEEP.replace("no logos", ""))
+
+
+class FacePoints(unittest.TestCase):
+    def test_maps_brows_and_nose_into_latentsync_slots(self):
+        try:
+            import numpy as np
+            import face_points as fp
+        except ImportError as exc:  # pragma: no cover
+            self.skipTest(str(exc))
+        mesh = np.zeros((478, 2))
+        for i in fp.MP_BROW_IMAGE_LEFT:
+            mesh[i] = (100, 50)
+        for i in fp.MP_BROW_IMAGE_RIGHT:
+            mesh[i] = (200, 50)
+        for i in fp.MP_NOSE_CENTRE:
+            mesh[i] = (150, 110)
+        lmk = fp.points_to_106(mesh)
+        # Exactly the points LatentSync's ImageProcessor.affine_transform reads.
+        left = lmk[[43, 48, 49, 51, 50]].mean(0)
+        right = lmk[101:106].mean(0)
+        nose = lmk[[74, 77, 83, 86]].mean(0)
+        self.assertEqual(tuple(left), (100, 50))
+        self.assertEqual(tuple(right), (200, 50))
+        self.assertEqual(tuple(nose), (150, 110))
+
+
+if __name__ == "__main__":
+    unittest.main()
