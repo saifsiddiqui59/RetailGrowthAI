@@ -43,6 +43,8 @@ export function adReelError(cause) {
   if (/already being made/i.test(m)) return 'An ad reel is already being made for this business. Wait for it to finish.'
   if (/daily ad reel limit/i.test(m)) return 'You have made 5 ad reels today. Try again tomorrow.'
   if (/busy today/i.test(m)) return 'Ad reels are busy today. Try again tomorrow.'
+  if (/premium motion reel is already in progress/i.test(m)) return 'An AI motion shot is already being made for this business. Untick AI motion shot or wait for it to finish.'
+  if (/daily premium motion limit/i.test(m)) return 'You have made 3 AI motion shots today. Untick AI motion shot or try again tomorrow.'
   if (/uploaded photos/i.test(m)) return 'Choose one of your own uploaded photos.'
   if (/3 to 300 characters/i.test(m)) return 'Describe your ad in 3 to 300 characters.'
   if (/not allowed|permission|42501/i.test(m)) return 'Only an owner or editor of this business can make ad reels.'
@@ -57,7 +59,7 @@ export function adReelStatusText(row) {
   if (!row) return ''
   if (row.status === 'QUEUED') {
     return 'Waiting to start' + (Number.isInteger(row.queue_position) && row.queue_position > 1
-      ? ' (' + row.queue_position + ' in line)' : '') + '. It usually starts within 5 to 10 minutes.'
+      ? ' (' + row.queue_position + ' in line)' : '') + '. It usually starts within about 2 minutes.'
   }
   if (row.status === 'RUNNING') return 'Making your ad reel. This takes about 10 to 15 minutes. You can leave this page.'
   if (row.status === 'SUCCEEDED') return 'Your ad reel is ready.'
@@ -121,12 +123,19 @@ export function createAdReelApi({ origin, publishableKey, tokenProvider, fetchIm
     if (!q) throw new Error('The ad reel price could not be read')
     return q
   }
-  async function request(shopId, sourceAssetId, line, voice = 'female') {
+  // Extra credits for the optional GPU AI motion shot (about 2 s, opens the reel).
+  async function motionQuote(shopId) {
+    if (!UUID.test(shopId || '')) throw new Error('Invalid business')
+    const q = await rpc('ad_reel_motion_quote', { p_shop: shopId })
+    if (!q || !Number.isInteger(q.credits) || q.credits < 0) throw new Error('The AI motion price could not be read')
+    return { credits: q.credits, seconds: Number.isInteger(q.seconds) ? q.seconds : 2 }
+  }
+  async function request(shopId, sourceAssetId, line, voice = 'female', motion = false) {
     const text = cleanAdLine(line)
     if (!UUID.test(shopId || '') || !UUID.test(sourceAssetId || '')) throw new Error('choose one of your uploaded photos')
     if (text.length < AD_REEL_LINE_MIN || text.length > AD_REEL_LINE_MAX) throw new Error('describe your ad in 3 to 300 characters')
     if (!['female', 'male'].includes(voice)) throw new Error('choose a female or male voice')
-    const id = await rpc('ad_reel_request', { p_shop: shopId, p_source_asset: sourceAssetId, p_line: text, p_voice: voice })
+    const id = await rpc(motion === true ? 'ad_reel_request_motion' : 'ad_reel_request', { p_shop: shopId, p_source_asset: sourceAssetId, p_line: text, p_voice: voice })
     if (!UUID.test(id || '')) throw new Error('Ad reel request was not confirmed')
     return id
   }
@@ -149,5 +158,5 @@ export function createAdReelApi({ origin, publishableKey, tokenProvider, fetchIm
     if (download) u.searchParams.set('download', 'ad-reel.mp4')
     return u.toString()
   }
-  return Object.freeze({ quote, request, list, videoLink })
+  return Object.freeze({ quote, motionQuote, request, list, videoLink })
 }

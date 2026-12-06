@@ -118,6 +118,43 @@ class AdReelAzureJobTests(unittest.TestCase):
         self.assertTrue(wake.take(wake.queue_config(env), take_opener))
         self.assertEqual(calls[-2:], ["GET", "DELETE"])
 
+    def test_gpu_tick_dispatches_guarded_workflow_only_when_needed(self):
+        calls = []
+
+        class Resp:
+            def __init__(self, body=b"{}"):
+                self.status, self.body = 200, body
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def read(self, n):
+                return self.body
+
+        def idle_runs(req, timeout):
+            calls.append((req.get_method(), req.full_url))
+            return Resp(b'{"total_count": 0}')
+        env = {"RGAI_ACTIONS_DISPATCH_TOKEN": "github_pat_" + "x" * 30}
+        self.assertEqual(wake.gpu_tick(env, idle_runs, pending_fn=lambda: 0), "idle")
+        self.assertEqual(calls, [])
+        self.assertEqual(wake.gpu_tick({}, idle_runs, pending_fn=lambda: 1), "no-token")
+        self.assertEqual(wake.gpu_tick(env, idle_runs, pending_fn=lambda: 1), "started")
+        self.assertEqual(calls[-1][0], "POST")
+        self.assertTrue(calls[-1][1].endswith("/actions/workflows/retail-dev-f5-gpu-reel.yml/dispatches"))
+        calls.clear()
+
+        def busy(req, timeout):
+            calls.append((req.get_method(), req.full_url))
+            return Resp(b'{"total_count": 1}')
+        self.assertEqual(wake.gpu_tick(env, busy, pending_fn=lambda: 1), "busy")
+        self.assertNotIn("POST", [c[0] for c in calls])
+        b = job.tick_body(CAE, IMAGE, "123", "b" * 40, {**SECRETS, **env})
+        self.assertIn("actions-dispatch", {s["name"] for s in b["properties"]["configuration"]["secrets"]})
+        self.assertNotIn("github_pat_", json.dumps(b["properties"]["template"]))
+
     def test_verify_flags_drift(self):
         b = self.make()
         b["name"] = job.JOB

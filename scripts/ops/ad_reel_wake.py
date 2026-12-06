@@ -11,7 +11,15 @@ works in this environment for the CPU render worker. So:
   take   (worker, first thing): remove one wake message so KEDA does not start
          a second worker for the same reel. Never fails the reel.
 
+The timer also starts the GPU for AI motion shots (owner 2026-12-06): when a
+premium motion request waits and no run of the guarded GPU workflow
+retail-dev-f5-gpu-reel.yml is queued or running, it dispatches that workflow
+on main (fine-grained token, Actions only, this repository only). All GPU
+caps, the always-deallocate teardown and Azure's hard job limits stay inside
+that workflow; the timer never touches Azure GPU itself.
+
 Env: RGAI_SUPABASE_URL, RGAI_SUPABASE_SERVICE_KEY (tick only),
+RGAI_ACTIONS_DISPATCH_TOKEN (tick, optional: without it GPU waits for GitHub's schedule),
 RGAI_AD_REEL_QUEUE_URL (https://<account>.queue.core.windows.net/<queue>),
 RGAI_AD_REEL_QUEUE_SAS (queue SAS, permissions r/a/p). Nothing secret and no
 tenant data is printed: only counts.
@@ -32,6 +40,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 QUEUE_URL = re.compile(r"https://[a-z0-9]{3,24}\.queue\.core\.windows\.net/[a-z0-9-]{3,63}")
 MAX_ADD = 2  # the worker job runs at most 2 reels at once
+GITHUB_API = "https://api.github.com/repos/saifsiddiqui59/RetailGrowthAI/actions/workflows/retail-dev-f5-gpu-reel.yml"
 
 
 class WakeError(RuntimeError):
@@ -106,11 +115,50 @@ def tick(env=os.environ, opener=urlopen, pending_fn=None):
     return k
 
 
+def _github(method, url, token, body=None, opener=urlopen):
+    req = Request(url, data=body, method=method, headers={
+        "Authorization": "Bearer " + token, "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "rgai-ad-reel-tick"})
+    try:
+        with opener(req, timeout=20) as r:
+            return r.status, r.read(256 << 10)
+    except HTTPError as exc:
+        raise WakeError("github %s -> HTTP %d" % (method, exc.code)) from None
+    except URLError:
+        raise WakeError("github %s unreachable" % method) from None
+
+
+def gpu_tick(env=os.environ, opener=urlopen, pending_fn=None):
+    """Start the guarded GPU workflow when a motion request waits. Returns
+    'idle', 'busy', 'started' or 'no-token'."""
+    import json
+    if pending_fn is None:
+        from f5_gpu_reel_queue import config, rpc
+        n = rpc("feature5_gpu_reel_pending", {}, config(env))
+    else:
+        n = pending_fn()
+    if not isinstance(n, int) or n <= 0:
+        return "idle"
+    token = env.get("RGAI_ACTIONS_DISPATCH_TOKEN") or ""
+    if len(token) < 20:
+        return "no-token"
+    for status in ("queued", "in_progress", "waiting", "pending", "requested"):
+        _, data = _github("GET", f"{GITHUB_API}/runs?status={status}&per_page=1", token, opener=opener)
+        if (json.loads(data or b"{}").get("total_count") or 0) > 0:
+            return "busy"
+    _github("POST", f"{GITHUB_API}/dispatches", token, json.dumps({"ref": "main"}).encode(), opener=opener)
+    return "started"
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     cmd = argv[0] if argv else ""
     if cmd == "tick":
         tick()
+        try:
+            print("AD_REEL_TICK gpu=%s" % gpu_tick(), flush=True)
+        except Exception as exc:  # noqa: BLE001 - the CPU wake above already happened
+            print("AD_REEL_TICK gpu=error (%s)" % type(exc).__name__, flush=True)
         return 0
     if cmd == "take":
         try:

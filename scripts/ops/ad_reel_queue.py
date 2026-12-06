@@ -13,6 +13,11 @@ Azure compute. Subcommands:
   upload --claim F --mp4 P         upload the MP4 to its fixed private path
   finish --claim F (--ok | --error CODE) --inr X
   report [--limit N]               recent reels with cost in INR (no tenant data)
+  motion --claim F --wait-until T --out P
+                                   if the reel asked for an AI motion shot, wait
+                                   (until unix time T) for the GPU clip and save it
+  motion-settle --claim F (--used | --unused)
+                                   charge or refund the motion shot's credits
 
 Env: RGAI_SUPABASE_URL (https://<ref>.supabase.co), RGAI_SUPABASE_SERVICE_KEY.
 The key is never printed. Nothing about the retailer (photo, line, script) is
@@ -27,6 +32,7 @@ import os
 from pathlib import Path
 import re
 import sys
+import time
 from urllib.parse import quote
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -106,6 +112,15 @@ def main(argv=None):
     m = f.add_mutually_exclusive_group(required=True)
     m.add_argument("--ok", action="store_true")
     m.add_argument("--error")
+    mo = sub.add_parser("motion")
+    mo.add_argument("--claim", required=True)
+    mo.add_argument("--wait-until", required=True, type=float)
+    mo.add_argument("--out", required=True, type=Path)
+    ms = sub.add_parser("motion-settle")
+    ms.add_argument("--claim", required=True)
+    mu = ms.add_mutually_exclusive_group(required=True)
+    mu.add_argument("--used", action="store_true")
+    mu.add_argument("--unused", action="store_true")
     r = sub.add_parser("report")
     r.add_argument("--limit", type=int, default=10)
     a = p.parse_args(argv)
@@ -161,6 +176,29 @@ def main(argv=None):
         http("POST", f"{origin}/storage/v1/object/{BUCKET}/{path}", key, data,
              {"Content-Type": "video/mp4", "x-upsert": "false", "Cache-Control": "no-store"}, timeout=300)
         print(json.dumps({"uploaded_bytes": len(data)}))
+        return 0
+    if a.cmd == "motion":
+        args = {"p_request": claim["request_id"], "p_lease": claim["lease_token"]}
+        while True:
+            res = rpc("ad_reel_motion", args, cfg) or {}
+            status = res.get("status")
+            if not res.get("motion") or status in ("SUCCEEDED", "FAILED") or time.time() >= a.wait_until:
+                break
+            time.sleep(30)
+        out = {"motion": bool(res.get("motion")), "status": status, "clip": False}
+        path = res.get("object_path") or ""
+        if status == "SUCCEEDED" and re.fullmatch(claim["shop_id"] + r"/renders/" + UUID + r"\.mp4", path):
+            data = http("GET", f"{origin}/storage/v1/object/{BUCKET}/{path}", key, limit=MAX_MP4, timeout=120)
+            if data[4:8] == b"ftyp":
+                a.out.write_bytes(data)
+                os.chmod(a.out, 0o600)
+                out["clip"] = True
+        print(json.dumps(out))
+        return 0
+    if a.cmd == "motion-settle":
+        res = rpc("ad_reel_motion_settle", {"p_request": claim["request_id"], "p_lease": claim["lease_token"],
+                                            "p_used": bool(a.used)}, cfg)
+        print(json.dumps(res))
         return 0
     if a.cmd == "finish":
         if a.error is not None and not re.fullmatch(r"[A-Z0-9_]{3,64}", a.error):

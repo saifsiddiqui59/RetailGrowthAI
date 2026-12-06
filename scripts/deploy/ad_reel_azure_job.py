@@ -54,6 +54,8 @@ SECRET_ENV = {
     "retail-storage": "RETAIL_STORAGE",
 }
 TICK_SECRETS = ("supabase-service", "ghcr-pull", "queue-sas")
+# Optional: lets the timer start the guarded GPU workflow for AI motion shots.
+DISPATCH_SECRET, DISPATCH_ENV = "actions-dispatch", "RGAI_ACTIONS_DISPATCH_TOKEN"
 
 
 def require(ok, reason):
@@ -152,6 +154,13 @@ def tick_body(cae, image, run, sha, env):
     """The 0.25 vCPU timer: every 2 minutes, wake the worker if a reel waits."""
     env_id, location = _common(cae, image, run, sha, env)
     secrets = [{"name": n, "value": _secret(env, SECRET_ENV[n])} for n in TICK_SECRETS]
+    tick_env = [{"name": "RGAI_SUPABASE_URL", "value": SUPABASE},
+                {"name": "RGAI_SUPABASE_SERVICE_KEY", "secretRef": "supabase-service"},
+                {"name": "RGAI_AD_REEL_QUEUE_URL", "value": env["RGAI_AD_REEL_QUEUE_URL"].rstrip("/")},
+                {"name": "RGAI_AD_REEL_QUEUE_SAS", "secretRef": "queue-sas"}]
+    if env.get(DISPATCH_ENV):
+        secrets.append({"name": DISPATCH_SECRET, "value": _secret(env, DISPATCH_ENV)})
+        tick_env.append({"name": DISPATCH_ENV, "secretRef": DISPATCH_SECRET})
     configuration = {
         "triggerType": "Schedule",
         "replicaTimeout": TICK_TIMEOUT,
@@ -164,17 +173,14 @@ def tick_body(cae, image, run, sha, env):
         "name": "ad-reel-tick", "image": image,
         "command": ["python", "/opt/rgai/scripts/ops/ad_reel_wake.py"], "args": ["tick"],
         "resources": {"cpu": TICK_CPU, "memory": TICK_MEMORY},
-        "env": [{"name": "RGAI_SUPABASE_URL", "value": SUPABASE},
-                {"name": "RGAI_SUPABASE_SERVICE_KEY", "secretRef": "supabase-service"},
-                {"name": "RGAI_AD_REEL_QUEUE_URL", "value": env["RGAI_AD_REEL_QUEUE_URL"].rstrip("/")},
-                {"name": "RGAI_AD_REEL_QUEUE_SAS", "secretRef": "queue-sas"}],
+        "env": tick_env,
     }
     return _shell(location, env_id, sha, run, "ad-reel-tick", configuration, container)
 
 
 def _secrets_by_reference(container, problems):
     for e in container.get("env") or []:
-        if e.get("name", "").endswith(("_KEY", "_SAS")) and "value" in e:
+        if e.get("name", "").endswith(("_KEY", "_SAS", "_TOKEN")) and "value" in e:
             problems.append("secret_not_by_reference " + e["name"])
 
 

@@ -19,9 +19,9 @@ name: RetailGrowthAI DEV ad reels (Make my ad reel, CPU only)
 #
 # On pull requests only the synthetic probe runs (no secrets, no tenant data):
 # it measures CPU voice and render time and keeps the synthetic sample reel.
+# Since 2026-12-06 the Azure jobs (2-minute timer + worker) make queued reels;
+# this workflow is the hand-started fallback only.
 on:
-  schedule:
-    - cron: "2-59/5 * * * *"
   workflow_dispatch:
   pull_request:
     branches: [main]
@@ -67,7 +67,7 @@ jobs:
       - name: Real CPU voice + render on a synthetic photo and script
         run: |
           set -euo pipefail
-          /usr/bin/time -v python3 scripts/ops/ad_reel_make.py probe --real-voice --out-dir "$RUNNER_TEMP/probe" 2> "$RUNNER_TEMP/time.txt" | tee "$RUNNER_TEMP/probe.json"
+          /usr/bin/time -v python3 scripts/ops/ad_reel_make.py probe --real-voice --motion-test --out-dir "$RUNNER_TEMP/probe" 2> "$RUNNER_TEMP/time.txt" | tee "$RUNNER_TEMP/probe.json"
           grep -E "Maximum resident|Elapsed" "$RUNNER_TEMP/time.txt"
           ffprobe -v error -show_entries stream=codec_name,width,height,r_frame_rate,duration -of compact "$RUNNER_TEMP/probe/reel.mp4"
           echo "### Synthetic ad reel probe" >> "$GITHUB_STEP_SUMMARY"
@@ -219,6 +219,8 @@ jobs:
             echo "- cost to us: INR $cost (script call; CPU runner free for this public repo; USD/INR ${USD_INR:-95}, floor 95)"
             echo "- runner minutes: $mins"
           } >> "$GITHUB_STEP_SUMMARY"
+          # This fallback renders without the AI motion shot: give its credits back.
+          python3 scripts/ops/ad_reel_queue.py motion-settle --claim "$W/claim.json" --unused >/dev/null 2>&1 || true
           if [ "${UPLOADED:-0}" = 1 ]; then
             python3 scripts/ops/ad_reel_queue.py finish --claim "$W/claim.json" --ok --inr "$cost" | tee -a "$GITHUB_STEP_SUMMARY"
           else

@@ -483,6 +483,37 @@ class Renderer:
         return frame
 
 
+class MotionClip:
+    """The optional GPU "AI motion shot" (Feature 5 clip, ~2 s at 24 fps,
+    480x832), smoothed on CPU: stretched to fill the opening shot (at most
+    3x slower) with motion-interpolated frames at 30 fps and cover-scaled to
+    1080x1920. Plays once, forward; it never loops back or jumps."""
+
+    MAX_SLOW = 3.0
+
+    def __init__(self, path, seconds, ffmpeg="ffmpeg", ffprobe="ffprobe"):
+        from PIL import Image
+        dur = float(subprocess.run([ffprobe, "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
+                                    str(path)], check=True, capture_output=True, text=True, timeout=60).stdout)
+        if not 0.5 <= dur <= 20:
+            raise MakeError("MOTION_CLIP_LENGTH")
+        slow = min(self.MAX_SLOW, max(1.0, seconds / dur))
+        vf = (f"setpts={slow:.4f}*PTS,minterpolate=fps={FPS}:mi_mode=mci:mc_mode=aobmc:vsbmc=1,"
+              f"scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos,crop={W}:{H}")
+        limit = int(math.ceil(seconds * FPS)) + 2
+        out = subprocess.run([ffmpeg, "-loglevel", "error", "-i", str(path), "-vf", vf, "-an",
+                              "-frames:v", str(limit), "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+                             check=True, stdout=subprocess.PIPE, timeout=900).stdout
+        size = W * H * 3
+        self.frames = [Image.frombytes("RGB", (W, H), out[i:i + size])
+                       for i in range(0, len(out) - size + 1, size)]
+        if len(self.frames) < 12:
+            raise MakeError("MOTION_CLIP_TOO_SHORT")
+
+    def frame_at(self, seconds):
+        return self.frames[min(len(self.frames) - 1, int(max(0.0, seconds) * FPS))]
+
+
 def draw_pill(draw, box, fill, radius=28):
     draw.rounded_rectangle(box, radius=radius, fill=fill)
 
@@ -578,7 +609,7 @@ def subtitle(d, text, seg, t, words_at):
         y += 60
 
 
-def render(photo, script, plan, voice_wav, music_wav, out, shop_name="", ffmpeg="ffmpeg"):
+def render(photo, script, plan, voice_wav, music_wav, out, shop_name="", ffmpeg="ffmpeg", motion=None):
     from PIL import Image
     r = Renderer(photo)
     total = plan["total"]
@@ -590,6 +621,15 @@ def render(photo, script, plan, voice_wav, music_wav, out, shop_name="", ffmpeg=
         end = segs[i + 1]["start"] - 0.15
         bounds.append((start, end, script["lines"][i]["shot"]))
     bounds.append((segs[-1]["start"] - 0.15, total, "full"))
+    clip = None
+    if motion:  # the AI motion shot opens the reel
+        clip = MotionClip(motion, bounds[0][1] - bounds[0][0] + 0.4, ffmpeg)
+        bounds[0] = (bounds[0][0], bounds[0][1], "motion")
+
+    def frame(shot, t_in, p):
+        if shot == "motion":
+            return clip.frame_at(t_in).copy()
+        return r.shot_frame(shot, p)
     xfade = 0.35
     cmd = [ffmpeg, "-loglevel", "error", "-y",
            "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
@@ -610,10 +650,10 @@ def render(photo, script, plan, voice_wav, music_wav, out, shop_name="", ffmpeg=
             t = n / FPS
             cur = next((i for i, b in enumerate(bounds) if b[0] <= t < b[1]), len(bounds) - 1)
             s, e, shot = bounds[cur]
-            img = r.shot_frame(shot, (t - s) / max(0.1, e - s))
+            img = frame(shot, t - s, (t - s) / max(0.1, e - s))
             if cur + 1 < len(bounds) and t > bounds[cur + 1][0] - xfade:
                 ns, ne, nshot = bounds[cur + 1]
-                nxt = r.shot_frame(nshot, 0.0)
+                nxt = frame(nshot, 0.0, 0.0)
                 img = Image.blend(img, nxt, ease((t - (ns - xfade)) / xfade))
             overlay(img, script, plan, t, shop_name, None)
             proc.stdin.write(img.tobytes())
@@ -622,7 +662,8 @@ def render(photo, script, plan, voice_wav, music_wav, out, shop_name="", ffmpeg=
         code = proc.wait()
     if code != 0:
         raise MakeError("RENDER_FAILED")
-    return {"frames": frames, "seconds": total, "render_seconds": round(time.time() - started, 1)}
+    return {"frames": frames, "seconds": total, "render_seconds": round(time.time() - started, 1),
+            "motion_shot": clip is not None}
 
 
 
@@ -744,6 +785,7 @@ def main(argv=None):
     r.add_argument("--voice-dir", required=True)
     r.add_argument("--out", required=True)
     r.add_argument("--claim")
+    r.add_argument("--motion", help="optional GPU motion clip (mp4) used as the opening shot")
     qc = sub.add_parser("qa")
     qc.add_argument("--mp4", required=True)
     qc.add_argument("--script", required=True)
@@ -753,6 +795,7 @@ def main(argv=None):
     pr.add_argument("--out-dir", required=True)
     pr.add_argument("--real-voice", action="store_true")
     pr.add_argument("--model-dir")
+    pr.add_argument("--motion-test", action="store_true", help="also open with a synthetic motion clip")
     a = p.parse_args(argv)
 
     if a.cmd == "script":
@@ -786,7 +829,8 @@ def main(argv=None):
         vd = Path(a.voice_dir)
         plan = json.loads((vd / "plan.json").read_text())
         shop = json.loads(Path(a.claim).read_text()).get("shop_name", "") if a.claim else ""
-        info = render(a.photo, script, plan, vd / "voice.wav", vd / "music.wav", a.out, shop_name=clean(shop, 40))
+        info = render(a.photo, script, plan, vd / "voice.wav", vd / "music.wav", a.out, shop_name=clean(shop, 40),
+                      motion=a.motion)
         print(json.dumps(info))
         return 0
     if a.cmd == "qa":
@@ -813,8 +857,23 @@ def main(argv=None):
         plan = timeline(script, meta)
         make_music(script["music_mood"], plan["total"] + 1, vdir / "music.wav")
         mix_voice(meta, plan, vdir, vdir / "voice.wav")
+        motion = None
+        if a.motion_test:  # a smooth 2 s 480x832 24 fps clip, like the GPU's
+            from PIL import Image
+            motion = out / "motion.mp4"
+            src = Image.open(out / "photo.png").convert("RGB").resize((560, 970), Image.LANCZOS)
+            enc = subprocess.Popen(["ffmpeg", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24",
+                                    "-s", "480x832", "-r", "24", "-i", "-", "-pix_fmt", "yuv420p", str(motion)],
+                                   stdin=subprocess.PIPE)
+            for i in range(48):  # slow sub-pixel push-in and drift
+                z, x0, y0 = 1 + 0.08 * i / 47, 20 + 30 * i / 47, 40 + 50 * i / 47
+                enc.stdin.write(src.transform((480, 832), Image.AFFINE, (1 / z, 0, x0, 0, 1 / z, y0),
+                                              resample=Image.BICUBIC).tobytes())
+            enc.stdin.close()
+            if enc.wait() != 0:
+                raise MakeError("MOTION_TEST_CLIP")
         info = render(out / "photo.png", script, plan, vdir / "voice.wav", vdir / "music.wav", out / "reel.mp4",
-                      shop_name="Synthetic Boutique")
+                      shop_name="Synthetic Boutique", motion=motion)
         info["qa"] = quality_check(out / "reel.mp4", script, plan, asr=a.real_voice)
         print(json.dumps({"voice": {k: meta[k] for k in ("synth_seconds",)},
                           "speech_seconds": round(sum(x["seconds"] for x in meta["lines"]), 1), **info}))

@@ -29,6 +29,9 @@ INR_FLOOR = 95.0
 # Consumption pricing for the job's 4 vCPU + 8 GiB (USD 0.000024 per vCPU-s,
 # 0.000003 per GiB-s); the monthly free grant is not subtracted here.
 COMPUTE_USD_PER_SECOND = 4 * 0.000024 + 8 * 0.000003
+# Longest wait for the GPU motion clip, counted from the claim (cold GPU start
+# ~10 min + ~8 min run). The job's hard limit is 50 min.
+MOTION_WAIT = 30 * 60
 
 
 def run(cmd, *, capture=False):
@@ -77,9 +80,26 @@ def main():
         run(QUEUE + ["progress", "--claim", str(claim), "--step", "MUSIC", "--charge", "voiceover"])
         fail = "RENDER_FAILED"
         run(MAKE + ["music", "--script", str(script), "--voice-dir", str(voice), "--out-dir", str(voice)])
+        # AI motion shot (GPU, optional): wait for the clip at most until
+        # MOTION_WAIT after the claim, then render without it if it is late.
+        clip = work / "motion.mp4"
+        motion = json.loads(run(QUEUE + ["motion", "--claim", str(claim), "--out", str(clip),
+                                         "--wait-until", str(started + MOTION_WAIT)], capture=True))
+        print("motion shot: " + json.dumps(motion), flush=True)
         run(QUEUE + ["progress", "--claim", str(claim), "--step", "RENDER"])
-        run(MAKE + ["render", "--photo", str(photo), "--script", str(script), "--voice-dir", str(voice),
-                    "--claim", str(claim), "--out", str(mp4)])
+        extra = ["--motion", str(clip)] if motion.get("clip") else []
+        try:
+            run(MAKE + ["render", "--photo", str(photo), "--script", str(script), "--voice-dir", str(voice),
+                        "--claim", str(claim), "--out", str(mp4), *extra])
+        except subprocess.CalledProcessError:
+            if not extra:
+                raise
+            print("motion shot unusable, rendering without it", flush=True)
+            extra = []
+            run(MAKE + ["render", "--photo", str(photo), "--script", str(script), "--voice-dir", str(voice),
+                        "--claim", str(claim), "--out", str(mp4)])
+        if motion.get("motion"):
+            run(QUEUE + ["motion-settle", "--claim", str(claim), "--used" if extra else "--unused"])
         print("self-check: " + run(MAKE + ["qa", "--mp4", str(mp4), "--script", str(script),
                                            "--voice-dir", str(voice)], capture=True).strip(), flush=True)
         run(QUEUE + ["upload", "--claim", str(claim), "--mp4", str(mp4)])
