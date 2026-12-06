@@ -299,10 +299,13 @@ DIRECTOR_SYSTEM = (
     "You are the creative director of an Indian ad agency planning a {length}-second vertical (9:16) ad reel "
     "for a small clothing shop. You get the product photo(s) and the retailer's one-line request. Work like "
     "an agency: brief first, then the shoot, then the storyboard. Return ONLY a JSON object with:\n"
-    "garment {{type, colour, fabric, work, border, silhouette}}: exactly what is VISIBLE in the photo "
+    "garment {{type, colour, fabric, work, border, silhouette, description}}: exactly what is VISIBLE in the photo "
     "(e.g. type 'saree', colour 'deep maroon', fabric 'silk', work 'gold zari buttis', border 'broad gold zari "
     "temple border', silhouette 'draped'); if the photo shows several garments, describe the ONE hero garment "
-    "the reel sells (each field <= 60 chars, plain words, no brackets); never guess what is not visible;\n"
+    "the reel sells (each field <= 60 chars, plain words, no brackets); description = ONE natural phrase "
+    "(<= 160 chars) a photographer would use for that garment and what it is worn with, e.g. 'deep maroon "
+    "silk saree with gold zari buttis and a broad gold temple border, worn with a maroon blouse'; "
+    "never guess what is not visible;\n"
     "brief {{audience, ad_style (one of " + ", ".join(AD_STYLES) + "), hook (<= 32 chars on-screen opener that "
     "names the product), key_message (<= 90 chars), occasion (from the retailer's words, else best fit), "
     "mood (one of " + ", ".join(MOODS) + "), music_bpm (70-130), cta (<= 40 chars)}};\n"
@@ -484,12 +487,33 @@ def route_shot(want, framing, opts, *, gpu_left_s, video_left_s, seconds, with_m
 
 # ------------------------------------------------------------------ prompts for GPU
 
+_STOP = frozenset("a an and the with of on in to for at by its his her their from as or".split())
+
+
+def _key_tokens(value):
+    return [w for w in re.findall(r"[a-z]+", (value or "").lower()) if len(w) > 2 and w not in _STOP]
+
+
 def garment_sentence(g):
-    parts = [g.get("colour"), g.get("fabric"), g.get("type")]
-    text = " ".join(p for p in parts if p) or "the garment from the reference photo"
-    extra = [x for x in (("with " + g["work"]) if g.get("work") else "",
-                         ("and a " + g["border"]) if g.get("border") else "") if x]
-    return clean(text + (" " + " ".join(extra) if extra else ""), 300)
+    """'deep maroon velvet saree with gold floral embroidery and a red net
+    border'. The director's own one-line `description` wins when present (a
+    model often packs several facts into one field, which reads badly when
+    glued together); otherwise words already said are not repeated."""
+    if g.get("description"):
+        return clean(g["description"], 300)
+    seen, out = set(), []
+    for value in (g.get("colour"), g.get("fabric"), g.get("type")):
+        words = [w for w in (value or "").split() if w.lower().strip(",.") not in seen]
+        seen.update(w.lower().strip(",.") for w in (value or "").split() if len(w) > 2)
+        if words:
+            out.append(" ".join(words))
+    text = " ".join(out) or "the garment from the reference photo"
+    for prefix, key in (("with", "work"), ("and", "border")):
+        value = g.get(key)
+        if value and not set(_key_tokens(value)) <= seen:
+            text += f" {prefix} {value}"
+            seen.update(_key_tokens(value))
+    return clean(text, 300)
 
 
 def model_sentence(model):
@@ -548,9 +572,12 @@ def lint_gpu_prompt(prompt, garment, *, negative):
     PROMPT_CHECK runs after these)."""
     problems = []
     low = prompt.lower()
+    # The reviewer may rephrase the garment, so check key words, not the
+    # exact field text: the first key word of colour and fabric and the type.
+    said = set(re.findall(r"[a-z]+", low))
     for key in ("colour", "fabric", "type"):
-        value = (garment.get(key) or "").lower()
-        if value and value not in low:
+        words = _key_tokens(garment.get(key))
+        if words and not (words[0] in said or (key == "type" and said & set(words))):
             problems.append("prompt does not name the garment " + key)
     if not garment.get("colour") or not garment.get("type"):
         problems.append("garment colour/type unknown: read them from the photo first")
@@ -579,6 +606,7 @@ def build_plan(raw, *, retailer, options=None, source=None):
 
     g_raw = raw.get("garment") if type(raw.get("garment")) is dict else {}
     garment = {k: clean(g_raw.get(k), 120) for k in ("type", "colour", "fabric", "work", "border", "silhouette")}
+    garment["description"] = clean(g_raw.get("description"), 200)
     product = clean(" ".join(v for v in (garment["colour"], garment["fabric"], garment["type"]) if v), 120) \
         or "product"
     b = raw.get("brief") if type(raw.get("brief")) is dict else {}

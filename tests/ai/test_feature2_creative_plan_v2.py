@@ -159,6 +159,28 @@ class ModelOutputTests(unittest.TestCase):
         for s in p["storyboard"]["shots"]:
             self.assertNotIn("neckla ", (s["on_screen_text"] or "") + " ")
 
+    def test_compound_garment_facts_use_the_directors_phrase(self):
+        # Real run 47612123975: fields like "maroon velvet with blue blouse" were glued into
+        # a garbled prompt, and a reviewer's rephrased fix failed the word-for-word lint.
+        g = {"type": "saree", "colour": "maroon velvet with blue blouse",
+             "fabric": "velvet saree with cotton blouse", "work": "gold embroidery floral motifs",
+             "border": "red net dupatta with gold embroidered border",
+             "description": "deep maroon velvet saree with gold floral embroidery, worn with a blue cotton "
+                            "blouse and a red net dupatta"}
+        raw = v2.draft_raw(product="maroon velvet saree", line="Navratri", garment=g)
+        p = v2.build_plan(raw, retailer=RETAILER, options={"allow_gpu": True})
+        gpu = [s for s in p["storyboard"]["shots"] if s["gpu"]]
+        self.assertTrue(gpu)
+        for s in gpu:
+            self.assertEqual(s["gpu"]["lint"], [])
+            self.assertIn(g["description"], s["gpu"].get("wan_prompt") or s["gpu"]["image_prompt"])
+        fix = ("The model in the first frame wearing a maroon velvet saree, blue cotton blouse and red net "
+               "dupatta; over 2 seconds she turns slowly once; one slow, natural movement only.")
+        checks = {"checks": [{"shot_id": s["shot_id"], "ok": False, "problems": ["blouse is cotton"],
+                              "fixed_prompt": fix} for s in gpu]}
+        fixed = v2.apply_prompt_review(p, checks)
+        self.assertTrue(v2.gpu_ready(fixed))
+
     def test_only_verified_offer_may_be_claimed(self):
         self.assertEqual(v2.no_claims("Flat 20% off this week"), "")
         self.assertEqual(v2.no_claims("Only Rs 999"), "")
