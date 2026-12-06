@@ -2,15 +2,17 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '../../components/ui/button.jsx'
 import { Card } from '../../components/ui/card.jsx'
 import {
-  AD_REEL_LINE_MAX, AD_REEL_STEPS, adReelError, adReelStatusText, cleanAdLine, createAdReelApi, stepIndex,
+  AD_REEL_LENGTHS, AD_REEL_LINE_MAX, AD_REEL_LIVE_MAX, AD_REEL_MAX_PHOTOS, AD_REEL_STEPS, adReelError,
+  adReelStatusText, cleanAdLine, createAdReelApi, lengthQuote, stepIndex, suggestedPhotos,
 } from './ad-reel-api.mjs'
 
 const env = import.meta.env || {}
 export const AD_REEL_ENABLED = env.VITE_AD_REEL_ENABLED === 'true'
 const POLL_MS = 20000
 
-// One click: one uploaded cloth photo + one line -> a ~30 s vertical ad reel
-// with an AI script, voice, captions and music, rendered on CPU. The full
+// One click: uploaded cloth photos + one line -> a vertical ad reel (30 s to
+// 15 min) with an AI script, voice, captions and music, rendered on CPU; GPU
+// only when "Allow AI motion (GPU)" is ticked. The full
 // credit price is shown and reserved before anything runs; unfinished steps
 // are refunded if the reel fails.
 const SHOT_KIND = Object.freeze({ photo: 'Photo with camera move', poster: 'Poster card', ai_motion: 'AI motion', end_card: 'Call-to-action card' })
@@ -18,7 +20,8 @@ const SHOT_KIND = Object.freeze({ photo: 'Photo with camera move', poster: 'Post
 export default function AdReel({ client, shopId, images = [], thumbs = {}, canCreate = true }) {
   const uploads = useMemo(() => images.filter(image => image.source === 'UPLOAD' &&
     ['image/png', 'image/jpeg', 'image/webp'].includes(image.mime_type)), [images])
-  const [picked, setPicked] = useState('')
+  const [picked, setPicked] = useState([])
+  const [seconds, setSeconds] = useState(30)
   const [line, setLine] = useState('')
   const [voice, setVoice] = useState('female')
   const [quote, setQuote] = useState(null)
@@ -43,7 +46,7 @@ export default function AdReel({ client, shopId, images = [], thumbs = {}, canCr
 
   useEffect(() => {
     shopRef.current = shopId
-    setRows([]); setPicked(''); setVideo(''); setError(''); setQuote(null); setMotionQuote(null); setMotion(false)
+    setRows([]); setPicked([]); setSeconds(30); setVideo(''); setError(''); setQuote(null); setMotionQuote(null); setMotion(false)
     if (!api || !shopId) return
     let cancelled = false
     if (canCreate) api.quote(shopId).then(q => { if (!cancelled) setQuote(q) }).catch(() => { /* price unavailable */ })
@@ -77,7 +80,7 @@ export default function AdReel({ client, shopId, images = [], thumbs = {}, canCr
     if (!api || sending || open) return
     setSending(true); setError(''); setVideo('')
     try {
-      await api.request(shopId, picked, line, voice, motion && Boolean(motionQuote))
+      await api.request(shopId, picked, line, voice, motion && Boolean(motionQuote), seconds)
       const next = await api.list(shopId, 5)
       if (shopRef.current === shopId) setRows(next)
       setLine('')
@@ -101,28 +104,48 @@ export default function AdReel({ client, shopId, images = [], thumbs = {}, canCr
   if (!AD_REEL_ENABLED) return null
   const clean = cleanAdLine(line)
   const extra = motion && motionQuote ? motionQuote.credits : 0
-  const enough = !quote || !quote.metered || quote.balance == null || quote.balance >= quote.total + extra
-  const canStart = Boolean(api && shopId && canCreate && picked && clean.length >= 3 && !open && !sending && enough)
+  const priced = quote ? lengthQuote(quote, seconds) : null
+  const enough = !priced || !priced.metered || priced.balance == null || priced.balance >= priced.total + extra
+  const canStart = Boolean(api && shopId && canCreate && picked.length > 0 && clean.length >= 3 && !open && !sending && enough)
+  const suggest = suggestedPhotos(seconds)
+  function togglePhoto(id) {
+    setPicked(now => now.includes(id) ? now.filter(x => x !== id)
+      : seconds === 30 ? [id] : now.length >= AD_REEL_MAX_PHOTOS ? now : [...now, id])
+  }
   const at = latest ? stepIndex(latest.step) : -1
   const script = latest?.script && Array.isArray(latest.script.lines) ? latest.script : null
 
   return <Card className="panel rg-ad-reel" aria-label="Make my ad reel">
     <h2>Make my ad reel</h2>
-    <p className="rg-subtle">Pick one photo of your clothing and write one line. We improve your prompt, write the script,
-      record a voice-over, add captions and music, and make a 30-second vertical reel. About 10 to 15 minutes.</p>
+    <p className="rg-subtle">Pick your clothing photos and write one line. We improve your prompt, write the script,
+      record a voice-over, add captions and music, and make a vertical reel on CPU. A 30-second reel takes about 10 to 15 minutes.</p>
     {canCreate && !open && <>
+      <fieldset className="rg-field rg-ad-reel-length">
+        <legend>Reel length</legend>
+        {AD_REEL_LENGTHS.map(x => <label key={x.seconds}>
+          <input type="radio" name="rg-ad-reel-length" checked={seconds === x.seconds}
+            disabled={sending || x.seconds > AD_REEL_LIVE_MAX}
+            onChange={() => { setSeconds(x.seconds); if (x.seconds === 30) setPicked(now => now.slice(0, 1)) }} />
+          {' '}{x.label}{x.seconds > AD_REEL_LIVE_MAX ? ' (coming soon)' : ''}
+        </label>)}
+      </fieldset>
       {uploads.length === 0
         ? <p role="status">Upload a photo you own in the Media library first.</p>
-        : <ul className="rg-quick-reel-images" aria-label="Photo for the ad">
-          {uploads.map((image, index) => <li key={image.id}>
-            <label>
-              <input type="radio" name="rg-ad-reel-photo" checked={picked === image.id}
-                onChange={() => setPicked(image.id)} disabled={sending} />
-              {thumbs[image.id] && <img src={thumbs[image.id]} alt="" />}
-              Photo {index + 1}
-            </label>
-          </li>)}
-        </ul>}
+        : <>
+          <p className="rg-subtle">{seconds === 30 ? 'Pick one photo.'
+            : 'One photo is enough. You can add more (up to ' + AD_REEL_MAX_PHOTOS + ', about ' + suggest + ' works well), in the order they should appear.'}
+            {seconds > 30 && picked.length > 0 && ' ' + picked.length + ' picked.'}</p>
+          <ul className="rg-quick-reel-images" aria-label="Photos for the ad">
+            {uploads.map((image, index) => <li key={image.id}>
+              <label>
+                <input type={seconds === 30 ? 'radio' : 'checkbox'} name="rg-ad-reel-photo" checked={picked.includes(image.id)}
+                  onChange={() => togglePhoto(image.id)} disabled={sending} />
+                {thumbs[image.id] && <img src={thumbs[image.id]} alt="" />}
+                Photo {index + 1}{picked.includes(image.id) && seconds > 30 ? ' (#' + (picked.indexOf(image.id) + 1) + ')' : ''}
+              </label>
+            </li>)}
+          </ul>
+        </>}
       <label className="rg-field">What should the ad say?
         <input type="text" maxLength={AD_REEL_LINE_MAX} value={line} disabled={sending}
           placeholder="New festive silk sarees, perfect for Diwali, visit our MG Road store"
@@ -139,11 +162,11 @@ export default function AdReel({ client, shopId, images = [], thumbs = {}, canCr
         {quote?.metered ? ' Up to +' + motionQuote.credits + ' credits, only charged if the shot is used.' : ''}
         <span className="rg-subtle"> Can add about 15 minutes.</span>
       </label>}
-      {quote && <div className="rg-ad-reel-quote" aria-label="Ad reel price">
-        {quote.metered
+      {priced && <div className="rg-ad-reel-quote" aria-label="Ad reel price">
+        {priced.metered
           ? <>
-            <p><strong>{quote.total + extra} credits</strong> in total{quote.balance != null && <> (you have {quote.balance})</>}. Credits for steps that do not finish come back automatically.</p>
-            <ul>{quote.steps.map(s => <li key={s.operation}>{s.label}: {s.credits} credits</li>)}
+            <p><strong>{priced.total + extra} credits</strong> in total{priced.balance != null && <> (you have {priced.balance})</>}. Credits for steps that do not finish come back automatically.</p>
+            <ul>{priced.steps.map(s => <li key={s.operation}>{s.label}: {s.credits} credits</li>)}
               {extra > 0 && <li>AI motion shot (GPU): {extra} credits</li>}</ul>
             {!enough && <p role="alert">Not enough credits left for an ad reel this period.</p>}
           </>

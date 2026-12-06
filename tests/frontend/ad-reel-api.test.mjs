@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { adReelError, adReelStatusText, cleanAdLine, createAdReelApi, eligibleAdReelImages, quoteSummary, stepIndex } from '../../frontend/src/features/reel/ad-reel-api.mjs'
+import { AD_REEL_LENGTHS, adReelError, adReelStatusText, cleanAdLine, createAdReelApi, eligibleAdReelImages, lengthQuote, quoteSummary, stepIndex, suggestedPhotos } from '../../frontend/src/features/reel/ad-reel-api.mjs'
 
 const ORIGIN = 'https://jeearzffnjbvghwjjjrf.supabase.co'
 const SHOP = '9c000000-0000-4000-8000-000000000001'
@@ -112,4 +112,32 @@ test('ad reel offers every licensed upload of this shop, not posters or other sh
   assert.deepEqual(eligibleAdReelImages(list, SHOP).map(x => x.id), [ASSET, a])
   assert.deepEqual(eligibleAdReelImages(list, 'nope'), [])
   assert.deepEqual(eligibleAdReelImages(null, SHOP), [])
+})
+
+test('reel lengths: 30 s to 15 min, priced per 30-second part, longer than 1 minute refused for now', async () => {
+  assert.deepEqual(AD_REEL_LENGTHS.map(x => x.seconds), [30, 60, 180, 300, 600, 900])
+  const one = lengthQuote(quoteSummary(QUOTE), 60)
+  assert.equal(one.total, 2 + 2 * (2 + 5 + 30)); assert.equal(one.parts, 2); assert.equal(one.enough, true)
+  assert.equal(lengthQuote(quoteSummary(QUOTE), 900).total, 2 + 30 * 37)
+  assert.equal(lengthQuote(quoteSummary(QUOTE), 900).enough, false)
+  assert.equal(lengthQuote(quoteSummary(QUOTE), 45), null)
+  assert.equal(suggestedPhotos(30), 2); assert.equal(suggestedPhotos(60), 3); assert.equal(suggestedPhotos(900), 20)
+  const B = '9c200000-0000-4000-8000-000000000002'
+  const { calls, api } = fake([{ status: 200, body: REQ }, { status: 200, body: REQ }])
+  assert.equal(await api.request(SHOP, [ASSET, B], 'silk saree sale', 'female', false, 60), REQ)
+  assert.equal(calls[0].url, ORIGIN + '/rest/v1/rpc/ad_reel_request_length')
+  assert.deepEqual(JSON.parse(calls[0].init.body), { p_shop: SHOP, p_photos: [ASSET, B], p_line: 'silk saree sale',
+    p_voice: 'female', p_seconds: 60, p_motion: false })
+  // A 30 s reel from one photo keeps the original RPCs.
+  assert.equal(await api.request(SHOP, [ASSET], 'silk saree sale', 'female', false, 30), REQ)
+  assert.equal(calls[1].url, ORIGIN + '/rest/v1/rpc/ad_reel_request')
+  await assert.rejects(api.request(SHOP, [ASSET], 'silk saree sale', 'female', false, 300), /coming soon/)
+  await assert.rejects(api.request(SHOP, [ASSET, ASSET], 'silk saree sale', 'female', false, 60))
+  await assert.rejects(api.request(SHOP, [], 'silk saree sale', 'female', false, 60))
+  await assert.rejects(api.request(SHOP, [ASSET], 'silk saree sale', 'female', false, 45))
+  assert.equal(calls.length, 2)
+  assert.match(adReelError(new Error('reels longer than 1 minute are coming soon')), /coming soon/)
+  const card = readFileSync(new URL('../../frontend/src/features/reel/AdReel.jsx', import.meta.url), 'utf8')
+  assert.match(card, /Reel length/)
+  assert.match(card, /coming soon/)
 })
