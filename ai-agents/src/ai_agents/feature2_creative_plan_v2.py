@@ -287,6 +287,9 @@ def _options(value):
         "inr_per_usd": max(float(rate), INR_PER_USD_FLOOR),
         "photos": max(1, min(20, int(value.get("photos") or 1))),
         "photos_show_model": value.get("photos_show_model") is True,
+        # GPU kinds the consumer can actually render (the one-click reel maker
+        # renders Wan clips but not try-on images yet).
+        "gpu_sources": [k for k in GPU_SOURCES if k in (value.get("gpu_sources") or GPU_SOURCES)],
         "part": _part(value.get("part")),
         # Later parts of a long reel share part 1's warm GPU session: no new
         # cold start, and only the seconds part 1 left over.
@@ -504,6 +507,10 @@ def route_shot(want, framing, opts, *, gpu_left_s, video_left_s, seconds, with_m
     for source in fallback_chain(want, framing):
         if source in GPU_SOURCES and not opts["allow_gpu"]:
             reasons.append("GPU not allowed for this reel")
+            continue
+        if source in GPU_SOURCES and source not in opts["gpu_sources"]:
+            reasons.append("the reel maker cannot render AI images yet" if source == "ai_image"
+                           else "the reel maker cannot render AI video yet")
             continue
         if source in STOCK_SOURCES and not opts["stock_available"]:
             reasons.append("no Pexels key on the server yet")
@@ -877,10 +884,11 @@ def _model(raw, product, opts):
     age = raw.get("age_band") if raw.get("age_band") in ("20-28", "28-38", "38-50", "50+") else "20-28"
     look = clean(raw.get("look"), 80)
     pose = clean(raw.get("pose_direction"), 80) or "relaxed, confident, weight on one leg, soft smile"
-    if not opts["allow_gpu"]:
+    if not opts["allow_gpu"] or "ai_image" not in opts["gpu_sources"]:
         return {"kind": "none", "label": "No model in this reel", "age_band": None, "look": look,
                 "pose_direction": pose, "ref": None,
-                "why": "a model wearing the garment needs GPU, which is not ticked", "fit_check": None}
+                "why": ("a model wearing the garment needs GPU, which is not ticked" if not opts["allow_gpu"]
+                        else "try-on images are not rendered by this reel maker yet"), "fit_check": None}
     if sm["available"] and (sm["fits"] in ("any", None) or sm["fits"] == group or group == "unknown"):
         return {"kind": "self_model", "label": "Your saved model (My model)", "age_band": None,
                 "look": look, "pose_direction": pose,

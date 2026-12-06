@@ -87,8 +87,13 @@ reel and the GPU workers.
 
 ## Not done yet
 
-- Wiring `ad_reel_make.py` to use v2 waits for the reel-lengths PR (#1385) to
-  merge (same file).
+- One-click ad reel uses v2 by default since 2026-12-06 (`write_script` ->
+  `write_script_v2`; `RGAI_AD_REEL_DIRECTOR=v1` selects the old writer). Each
+  30 s part is planned by v2 (parts after the first end on a spoken bridge);
+  the plan is saved as `partNN.plan.json`. Only Wan motion runs on GPU there
+  (the reel maker does not render try-on images yet). If v2 fails, the v1
+  writer makes the script, so no reel is lost. The worker image copies the
+  v2 files.
 - Stock video needs a Pexels key (free) on the server; until then it degrades.
 - The GPU identity step for My model (PuLID-FLUX / InfiniteYou) is not built;
   the plan already carries `model_ref` for it.

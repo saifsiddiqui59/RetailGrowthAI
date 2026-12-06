@@ -26,7 +26,18 @@ def claim(**kw):
     return c
 
 
-class ScriptTests(unittest.TestCase):
+class V1Writer:
+    """These tests cover the v1 script writer, which stays the safety net
+    behind Creative Director v2 (RGAI_AD_REEL_DIRECTOR=v1 selects it)."""
+
+    def setUp(self):
+        from unittest import mock
+        patcher = mock.patch.dict("os.environ", {"RGAI_AD_REEL_DIRECTOR": "v1"})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+
+class ScriptTests(V1Writer, unittest.TestCase):
     def test_validate_cleans_and_bounds(self):
         s = mk.validate_script({**mk.PROBE_SCRIPT, "hook": "<b>Hi</b>\n" + "x" * 80,
                                 "music_mood": "loud", "lines": [{"say": "Hello there friend", "caption": "", "shot": "spin"}] * 4})
@@ -158,7 +169,7 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual(mk.inr(0.01, 100), 1.0)
 
 
-class LongReelTests(unittest.TestCase):
+class LongReelTests(V1Writer, unittest.TestCase):
     def test_lengths_are_thirty_second_parts(self):
         self.assertEqual([mk.parts_for(x) for x in mk.LENGTHS], [1, 2, 6, 10, 20, 30])
         with self.assertRaises(mk.MakeError):
@@ -211,6 +222,71 @@ class LongReelTests(unittest.TestCase):
         src = (ROOT / "scripts/ops/ad_reel_queue.py").read_text()
         self.assertIn('claim["shop_id"] + r"/uploads/" + UUID', src)
         self.assertIn("len(paths) > 19", src)
+
+
+@unittest.skipUnless(HAS_PIL, "Pillow not installed")
+class DirectorV2Tests(unittest.TestCase):
+    """Default path: the v2 Creative Director plans the reel; a failure falls
+    back to the v1 writer so no reel is lost."""
+
+    def setUp(self):
+        from PIL import Image
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.photo = self.tmp.name + "/p.png"
+        Image.new("RGB", (600, 900), (120, 0, 30)).save(self.photo)
+        sys.path.insert(0, str(ROOT / "ai-agents/src"))
+        from ai_agents import feature2_creative_plan_v2 as v2
+        self.v2 = v2
+        garment = {"type": "saree", "colour": "deep maroon", "fabric": "silk", "work": "gold zari buttis",
+                   "border": "gold border", "description": "deep maroon silk saree with gold zari buttis"}
+        self.raw = v2.draft_raw(product="maroon silk saree", line="Diwali", garment=garment)
+
+    def transport(self, replies, calls):
+        def t(url, headers, body):
+            calls.append(json.loads(body))
+            r = replies[min(len(calls) - 1, len(replies) - 1)]
+            return {"choices": [{"message": {"content": json.dumps(r)}}],
+                    "usage": {"prompt_tokens": 1000, "completion_tokens": 500}}
+        return t
+
+    def write(self, transport, **kw):
+        from unittest import mock
+        with mock.patch.dict("os.environ", {"RGAI_AD_REEL_DIRECTOR": "v2"}):
+            return mk.write_script(self.photo, "Diwali saree", self.tmp.name + "/part01.json",
+                                   endpoint="https://rgai.openai.azure.com", deployment="gpt-4.1-mini",
+                                   api_key="k" * 20, transport=transport, sleep=lambda s: None, **kw)
+
+    def test_v2_plans_the_reel_and_keeps_the_plan(self):
+        calls = []
+        probe = self.v2.build_plan(self.raw, retailer={"business_name": "x"},
+                                   options={"allow_gpu": True, "gpu_sources": ["ai_video"]})
+        ok = {"checks": [{"shot_id": s["shot_id"], "ok": True} for s in probe["storyboard"]["shots"] if s["gpu"]]}
+        usage = self.write(self.transport([self.raw, self.raw, ok], calls), max_motion=1)
+        self.assertEqual(usage["director"], "v2")
+        self.assertEqual(len(calls), 3)  # director, senior review, GPU prompt check
+        self.assertNotIn("ai_image", usage["sources"])  # reel maker renders Wan clips only
+        script = json.loads(Path(self.tmp.name + "/part01.json").read_text())
+        mk.validate_script(script, max_motion=1)
+        self.assertIn("ai_motion", [x["kind"] for x in script["lines"]])
+        plan = json.loads(Path(self.tmp.name + "/part01.plan.json").read_text())
+        self.assertEqual(plan["plan_sha256"], script["creative_plan_sha256"])
+        # part_scripts() only reads partNN.json, never the plan beside it.
+        self.assertEqual(len(mk.part_scripts(self.tmp.name)), 1)
+
+    def test_non_final_part_ends_on_a_bridge(self):
+        calls = []
+        self.write(self.transport([self.raw, self.raw], calls), part={"index": 1, "count": 2, "earlier": []})
+        script = json.loads(Path(self.tmp.name + "/part01.json").read_text())
+        self.assertEqual(script["cta"], mk.BRIDGE)
+        self.assertIn("part 1 of 2", calls[0]["messages"][0]["content"])
+
+    def test_v2_failure_falls_back_to_v1_writer(self):
+        calls = []
+        usage = self.write(self.transport([{"nonsense": True}, mk.PROBE_SCRIPT, mk.PROBE_SCRIPT], calls))
+        self.assertNotIn("director", usage)
+        script = json.loads(Path(self.tmp.name + "/part01.json").read_text())
+        self.assertEqual(len(script["lines"]), len(mk.validate_script(mk.PROBE_SCRIPT)["lines"]))
 
 
 class TimelineTests(unittest.TestCase):

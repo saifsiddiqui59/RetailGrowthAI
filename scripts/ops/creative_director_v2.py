@@ -43,11 +43,11 @@ def _llm():
     return arm
 
 
-def _call(arm, system, user_parts, *, transport=None, sleep=time.sleep, max_tokens=2200):
+def _call(arm, system, user_parts, *, transport=None, sleep=time.sleep, max_tokens=2200, creds=None):
     """One JSON chat call; returns (obj, prompt_tokens, completion_tokens)."""
-    endpoint = os.environ.get("RGAI_FOUNDRY_ENDPOINT", "")
-    deployment = os.environ.get("RGAI_FOUNDRY_DEPLOYMENT", "")
-    key = os.environ.get("RGAI_FOUNDRY_API_KEY", "")
+    endpoint, deployment, key = creds or (os.environ.get("RGAI_FOUNDRY_ENDPOINT", ""),
+                                          os.environ.get("RGAI_FOUNDRY_DEPLOYMENT", ""),
+                                          os.environ.get("RGAI_FOUNDRY_API_KEY", ""))
     if not endpoint or not deployment or len(key) < 8:
         raise arm.MakeError("LLM_NOT_CONFIGURED")
     old = arm.LLM_MAX_TOKENS
@@ -66,15 +66,21 @@ def _call(arm, system, user_parts, *, transport=None, sleep=time.sleep, max_toke
     return obj, int(usage.get("prompt_tokens") or 0), int(usage.get("completion_tokens") or 0)
 
 
-def make_plan(photos, line, *, retailer, options, source=None, transport=None, sleep=time.sleep):
-    """Director draft -> senior review -> prompt check. Returns (plan, usage)."""
+def make_plan(photos, line, *, retailer, options, source=None, transport=None, sleep=time.sleep,
+              creds=None, extra_rules=""):
+    """Director draft -> senior review -> prompt check. Returns (plan, usage).
+    `creds` = (endpoint, deployment, api_key), else the RGAI_FOUNDRY_* env;
+    `extra_rules` is appended to the director's rules (e.g. long-reel part)."""
     arm = _llm()
+
+    def _call(*args, **kw):
+        return globals()["_call"](*args, creds=creds, **kw)
     images = [{"type": "image_url", "image_url": {"url": arm.photo_data_url(p), "detail": "high"}}
               for p in photos[:3]]
     ask = {"type": "text", "text": json.dumps({"retailer_line": v2.clean(line, 300),
                                                "photos": len(photos)}, ensure_ascii=False)}
     length = (options or {}).get("length_seconds", 30)
-    system = v2.director_system(length)
+    system = v2.director_system(length) + (" " + extra_rules if extra_rules else "")
     usage = {"calls": 0, "prompt_tokens": 0, "completion_tokens": 0, "passes": []}
 
     def spend(pin, pout, name):
