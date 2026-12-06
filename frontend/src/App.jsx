@@ -31,6 +31,9 @@ const RecentCampaignCalendar = lazy(() => import('./features/dashboard/RecentCam
 const BusinessSettings = lazy(() => import('./features/dashboard/BusinessSettings.jsx'))
 const GuidedCampaignFlow = lazy(() => import('./features/guided/GuidedCampaignFlow.jsx'))
 const QuickReel = lazy(() => import('./features/reel/QuickReel.jsx'))
+const MyModel = lazy(() => import('./features/model/MyModel.jsx'))
+// "My model" (owner's own consented try-on model): database RPCs only, no Y1 route.
+const selfModelEnabled = import.meta.env?.VITE_SELF_MODEL_ENABLED === 'true'
 // Feature 6 social publishing. Build-time OFF unless VITE_PART2_SOCIAL_ENABLED
 // is 'true'; until then /social is not routed and no social page is loaded.
 const socialPublishingEnabled = import.meta.env?.VITE_PART2_SOCIAL_ENABLED === 'true'
@@ -42,6 +45,7 @@ const links = [
   { to: '/guided', label: 'Plan a week of posts', icon: '➜' },
   { to: '/campaigns', label: 'Campaigns', icon: '▤', group: 'MY WORK', feature: 'f3' },
   { to: '/media-library', label: 'Media library', icon: '▧' },
+  ...(selfModelEnabled ? [{ to: '/my-model', label: 'My model', icon: '☺' }] : []),
   { to: '/calendar', label: 'Campaign calendar', icon: '▦', feature: 'f6' },
   { to: '/trends', label: 'Post ideas & trends', icon: '◉', group: 'MORE TOOLS', feature: 'f2' },
   { to: '/creative-studio', label: 'Creative Studio', icon: '✧', feature: 'f4' },
@@ -229,6 +233,7 @@ function AppShell() {
             <Route path="/calendar" element={<RecentCampaignCalendar />} />
             <Route path="/creative-studio" element={<WorkspacePage section="creative" />} />
             <Route path="/media-library" element={<MediaLibrary />} />
+            {selfModelEnabled && <Route path="/my-model" element={<MyModel />} />}
             <Route path="/connections" element={<WorkspacePage section="connections" />} />
             <Route path="/publishing" element={<WorkspacePage section="publishing" />} />
             {socialPublishingEnabled ? socialRoutes() : null}
