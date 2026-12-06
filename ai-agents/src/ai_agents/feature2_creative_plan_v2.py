@@ -17,7 +17,8 @@ anything is rendered:
 4. Per-shot routing with an honest fallback chain:
      photo_move  retailer photo with a camera move            CPU
      poster_card designed text card (poster engine)           CPU
-     stock_video free Pexels cutaway (needs a server key)      CPU
+     stock_video free Pexels video cutaway (needs a server key) CPU
+     stock_image free Pexels still (place / mood, never the product) CPU
      ai_image    new angle / model wearing it (F3 try-on)      GPU
      ai_video    Wan image-to-video, only where motion sells   GPU
    GPU sources are used only when the retailer ticked "allow GPU"; stock only
@@ -48,14 +49,16 @@ PLAN_VERSION = 2
 
 # ------------------------------------------------------------------ vocabulary
 
-SOURCES = ("photo_move", "poster_card", "stock_video", "ai_image", "ai_video")
+SOURCES = ("photo_move", "poster_card", "stock_video", "stock_image", "ai_image", "ai_video")
+STOCK_SOURCES = ("stock_video", "stock_image")
 GPU_SOURCES = ("ai_image", "ai_video")
-RUNS_ON = {"photo_move": "CPU", "poster_card": "CPU", "stock_video": "CPU",
+RUNS_ON = {"photo_move": "CPU", "poster_card": "CPU", "stock_video": "CPU", "stock_image": "CPU",
            "ai_image": "GPU", "ai_video": "GPU"}
 SOURCE_LABEL = {
     "photo_move": "Your photo with a camera move",
     "poster_card": "Designed text card",
     "stock_video": "Stock video cutaway (Pexels)",
+    "stock_image": "Stock photo of the place / mood (Pexels)",
     "ai_image": "AI image: new angle or model wearing it",
     "ai_video": "AI video: real motion (Wan)",
 }
@@ -140,6 +143,8 @@ _FLARED = ("lehenga", "anarkali", "skirt", "gown", "dress", "ghagra")
 # ------------------------------------------------------------------ limits
 
 MIN_SHOTS, MAX_SHOTS = 8, 12
+REEL_LENGTHS = (15, 20, 30, 60, 180, 300, 600, 900)
+MAX_PARTS = 30
 MIN_SHOT_S, MAX_SHOT_S = 1.5, 4.0
 WORDS_PER_SECOND = 2.4
 MAX_POSTERS = 2
@@ -281,7 +286,37 @@ def _options(value):
         "max_gpu_inr": float(cap),
         "inr_per_usd": max(float(rate), INR_PER_USD_FLOOR),
         "photos": max(1, min(20, int(value.get("photos") or 1))),
+        "photos_show_model": value.get("photos_show_model") is True,
+        "part": _part(value.get("part")),
+        # Later parts of a long reel share part 1's warm GPU session: no new
+        # cold start, and only the seconds part 1 left over.
+        "gpu_warm": value.get("gpu_warm") is True,
+        "gpu_seconds_left": _gpu_left_opt(value.get("gpu_seconds_left")),
     }
+
+
+def _part(value):
+    if value is None:
+        return {"index": 1, "count": 1}
+    if type(value) is not dict or type(value.get("index")) is not int or type(value.get("count")) is not int \
+            or not 1 <= value["index"] <= value["count"] <= MAX_PARTS:
+        raise CreativePlanV2Error("part must be {index, count} within 1..%d" % MAX_PARTS)
+    return {"index": value["index"], "count": value["count"]}
+
+
+def _gpu_left_opt(value):
+    if value is None:
+        return None
+    if type(value) not in (int, float) or not 0 <= value <= GPU_SESSION_MAX_S:
+        raise CreativePlanV2Error("gpu_seconds_left out of range")
+    return float(value)
+
+
+def parts_for(total_seconds):
+    """A long reel (1 to 15 minutes) is planned as 30-second parts."""
+    if total_seconds not in REEL_LENGTHS:
+        raise CreativePlanV2Error("Reel length must be one of %s seconds" % (REEL_LENGTHS,))
+    return max(1, total_seconds // 30)
 
 
 def _retailer(value):
@@ -318,11 +353,14 @@ DIRECTOR_SYSTEM = (
     + ", ".join(SOURCES) + ": how you would ideally make it), say (spoken line, may be empty for a "
     "visual beat, 3-14 words of natural Indian English), text (<= 28 chars on-screen, may be empty), "
     "action (for a model or moving shot: ONE slow natural movement that fits the seconds), "
-    "stock_query (only for want stock_video: 2-5 words for an atmosphere cutaway WITHOUT the product, "
+    "photo (1-based number of the retailer photo this shot uses when it shows the product), "
+    "stock_query (only for want stock_video or stock_image: 2-5 words for an atmosphere cutaway WITHOUT the product, "
     "e.g. 'diya lamps closeup'), poster_title (<= 28 chars, only for poster_card), poster_sub (<= 40 chars)}}.\n"
     "Coverage: open strong in the first 2 seconds; include a wide, a mid, a close-up of the border or work, "
     "a macro of the fabric, a motion moment (twirl/pallu/walk-in) when the garment flows, a hero pose and "
     "end on end_card. Shot seconds must add up to {length}. Spoken words in total about {words}. "
+    "Also return photos_show_model (true if the retailer's photos already show a person wearing the "
+    "garment). The retailer gives only a few photos, never one per shot: decide per shot what fills it. "
     "Use ai_video only where real motion sells (fabric flow, twirl, pallu), at most 2 shots; use stock_video "
     "only for mood cutaways, never to show the product; at most 2 poster_card shots.\n"
     "Never invent prices, discounts, offers, stock, sizes, addresses, phone numbers, dates, awards or "
@@ -450,7 +488,8 @@ def fallback_chain(want, framing):
     chain = {
         "ai_video": ["ai_video", "ai_image", "photo_move"],
         "ai_image": ["ai_image", "photo_move"],
-        "stock_video": ["stock_video", "photo_move"],
+        "stock_video": ["stock_video", "stock_image", "photo_move"],
+        "stock_image": ["stock_image", "photo_move"],
         "poster_card": ["poster_card"],
         "photo_move": ["photo_move"],
     }[want]
@@ -466,7 +505,7 @@ def route_shot(want, framing, opts, *, gpu_left_s, video_left_s, seconds, with_m
         if source in GPU_SOURCES and not opts["allow_gpu"]:
             reasons.append("GPU not allowed for this reel")
             continue
-        if source == "stock_video" and not opts["stock_available"]:
+        if source in STOCK_SOURCES and not opts["stock_available"]:
             reasons.append("no Pexels key on the server yet")
             continue
         if source == "ai_video":
@@ -483,6 +522,51 @@ def route_shot(want, framing, opts, *, gpu_left_s, video_left_s, seconds, with_m
             return source, reasons, GPU_AI_IMAGE_S
         return source, reasons, 0
     return "photo_move", reasons, 0
+
+
+def why_not_photo(source, want, framing, shows_model=False):
+    """Plain reason a shot is NOT (or should not be) the retailer's photo.
+    None = the retailer's photo is the right source."""
+    if framing == "end_card":
+        return "End card: your shop name and call to action on a designed card."
+    if source == "poster_card":
+        return "A designed text card carries the key message."
+    if source in STOCK_SOURCES:
+        return "Shows the place and mood of the occasion; your photos show only the product."
+    reason = None
+    if framing in NEW_VIEWPOINT:
+        reason = "Needs a new camera angle; your photos are from one angle."
+    elif framing in NEEDS_MODEL and not shows_model:
+        reason = "Needs a person wearing the garment; your photos show the garment only."
+    if source == "ai_video":
+        return "Needs real movement (fabric flow, twirl, walk); a still photo cannot move."
+    if source == "ai_image":
+        return reason or "Needs a fresh view of the garment that your photos do not have."
+    if want in STOCK_SOURCES:
+        return "Should show the place and mood; no stock key yet, so your photo is used."
+    if reason:
+        return reason + " GPU is not allowed or its budget is used, so your photo is used."
+    return None
+
+
+def _photo_index(asked, i, opts):
+    """Which retailer photo (0-based) a shot uses: the director's choice,
+    else the photos in turn; part k starts at photo k-1 so long reels show
+    every photo."""
+    n = opts["photos"]
+    if type(asked) is int and 1 <= asked <= n:
+        return asked - 1
+    return (i + opts["part"]["index"] - 1) % n
+
+
+def _price(shots, opts):
+    """Per-shot INR: GPU seconds at the T4 rate, plus every shot's share of
+    the CPU voice/music/render cost. The GPU start-up is a separate line."""
+    rate = opts["inr_per_usd"]
+    total = sum(s["seconds"] for s in shots) or 1
+    for s in shots:
+        gpu = inr(s["source"]["est_gpu_seconds"] * GPU_USD_PER_SECOND, rate)
+        s["source"]["est_inr"] = round(gpu + CPU_RENDER_INR * s["seconds"] / max(30, total), 2)
 
 
 # ------------------------------------------------------------------ prompts for GPU
@@ -655,6 +739,7 @@ def build_plan(raw, *, retailer, options=None, source=None):
             "text": no_claims(clean(item.get("text"), 28), ctx["verified_offer"]),
             "action": clean(item.get("action"), 120),
             "stock_query": clean(item.get("stock_query"), 60),
+            "photo": item.get("photo") if type(item.get("photo")) is int else None,
             "poster_title": no_claims(clean(item.get("poster_title"), 28), ctx["verified_offer"]),
             "poster_sub": no_claims(clean(item.get("poster_sub"), 40), ctx["verified_offer"]),
         })
@@ -675,7 +760,10 @@ def build_plan(raw, *, retailer, options=None, source=None):
     # Route: GPU budget = one warm session, capped by the per-reel INR cap.
     rate = opts["inr_per_usd"]
     cap_s = min(GPU_SESSION_MAX_S, opts["max_gpu_inr"] / (GPU_USD_PER_SECOND * rate))
-    gpu_left = max(0.0, cap_s - GPU_COLD_START_S)
+    gpu_left = max(0.0, cap_s - (0 if opts["gpu_warm"] else GPU_COLD_START_S))
+    if opts["gpu_seconds_left"] is not None:
+        gpu_left = min(gpu_left, opts["gpu_seconds_left"])
+    shows_model = opts["photos_show_model"] or raw.get("photos_show_model") is True
     video_left = MAX_AI_VIDEO_SECONDS
     # Priority: motion-selling video first, then model/new-angle images.
     order = sorted(range(len(shots)), key=lambda i: (
@@ -688,7 +776,8 @@ def build_plan(raw, *, retailer, options=None, source=None):
         want = s["want"]
         if want == "ai_video" and s["framing"] not in MOTION_SELLS and s["framing"] not in ("wide", "hero_pose"):
             want = "ai_image" if s["framing"] in NEEDS_MODEL | NEW_VIEWPOINT else "photo_move"
-        if want == "photo_move" and s["framing"] in NEEDS_MODEL | NEW_VIEWPOINT and opts["allow_gpu"]:
+        if want == "photo_move" and opts["allow_gpu"] and (s["framing"] in NEW_VIEWPOINT or (
+                s["framing"] in NEEDS_MODEL and not shows_model)):
             want = "ai_image"
         source, why, cost_s = route_shot(want, s["framing"], opts, gpu_left_s=gpu_left,
                                          video_left_s=video_left, seconds=s["seconds"],
@@ -702,8 +791,9 @@ def build_plan(raw, *, retailer, options=None, source=None):
     for i, s in enumerate(shots):
         want, source, why, cost_s = routed[i]
         limited = None
-        if source == "photo_move" and (s["framing"] in NEEDS_MODEL | NEW_VIEWPOINT):
-            limited = ("One photo cannot show a model or a new angle without GPU; "
+        if source == "photo_move" and (s["framing"] in NEW_VIEWPOINT or (
+                s["framing"] in NEEDS_MODEL and not shows_model)):
+            limited = ("Your photos cannot show a model or a new angle without GPU; "
                        "this shot is a camera move on your photo instead.")
         shot = {
             "index": i, "shot_id": "s%02d" % (i + 1),
@@ -715,14 +805,18 @@ def build_plan(raw, *, retailer, options=None, source=None):
             "source": {"kind": source, "label": SOURCE_LABEL[source], "runs_on": RUNS_ON[source],
                        "wanted": want, "fallback_chain": fallback_chain(want, s["framing"]),
                        "downgraded_because": sorted(set(why)) if source != want else [],
-                       "limited": limited, "est_gpu_seconds": round(cost_s)},
+                       "limited": limited, "est_gpu_seconds": round(cost_s),
+                       "why_not_retailer_photo": why_not_photo(source, want, s["framing"], shows_model),
+                       "est_inr": 0.0},
             "photo_move": PHOTO_MOVE[s["framing"]],
-            "photo_index": i % opts["photos"],
+            "photo_index": _photo_index(s["photo"], i, opts),
+            "uses_retailer_photo": source == "photo_move" or source == "poster_card",
             "poster": ({"title": s["poster_title"] or s["text"] or brief["cta"], "sub": s["poster_sub"]}
                        if source == "poster_card" else None),
-            "stock": ({"provider": "pexels", "query": s["stock_query"] or LOCATIONS[location]["name"].lower(),
+            "stock": ({"provider": "pexels", "media": "video" if source == "stock_video" else "photo",
+                       "query": s["stock_query"] or LOCATIONS[location]["name"].lower(),
                        "use": "mood cutaway only, never shows the product", "max_seconds": s["seconds"]}
-                      if source == "stock_video" else None),
+                      if source in STOCK_SOURCES else None),
             "gpu": None,
         }
         if source in GPU_SOURCES:
@@ -741,6 +835,7 @@ def build_plan(raw, *, retailer, options=None, source=None):
         out.append(shot)
         t += s["seconds"]
 
+    _price(out, opts)
     words = sum(_words(s["voice_line"]) for s in out)
     plan = {
         "schema": SCHEMA, "plan_version": PLAN_VERSION, "source": src, "retailer": ctx,
@@ -830,8 +925,10 @@ def _limits(shots, opts, shoot):
     notes = []
     if any(s["source"]["limited"] for s in shots):
         notes.append("Without GPU, model, walk-in, twirl and low-angle shots are camera moves on your photo.")
+    from_photo = sum(1 for s in shots if s["uses_retailer_photo"])
+    notes.append(f"{from_photo} of {len(shots)} shots use your photos; the rest are made or found by the director.")
     if any("no Pexels key" in r for s in shots for r in s["source"]["downgraded_because"]):
-        notes.append("Stock video cutaways are planned but use your photo until a Pexels key is added.")
+        notes.append("Stock cutaways are planned but use your photo until a Pexels key is added.")
     if opts["photos"] == 1:
         notes.append("One photo: all CPU shots are crops and moves of the same image.")
     if shoot["model"]["kind"] == "self_model" and shoot["model"].get("fit_check"):
@@ -856,8 +953,9 @@ def gpu_session_manifest(shots, opts):
     jobs = images + videos
     if not jobs:
         return {"needed": False, "jobs": [], "est_seconds": 0, "fits_one_session": True}
-    est = GPU_COLD_START_S + sum(j["seconds_est"] for j in jobs)
-    return {"needed": True, "jobs": jobs, "est_seconds": est, "cold_start_seconds": GPU_COLD_START_S,
+    cold = 0 if opts.get("gpu_warm") else GPU_COLD_START_S
+    est = cold + sum(j["seconds_est"] for j in jobs)
+    return {"needed": True, "jobs": jobs, "est_seconds": est, "cold_start_seconds": cold,
             "fits_one_session": est <= GPU_SESSION_MAX_S, "session_max_seconds": GPU_SESSION_MAX_S,
             "order": "images first, then videos; deallocate right after",
             "requires": ["retailer ticked allow GPU", "prompt review passed", "monthly budget guard"]}
@@ -875,15 +973,27 @@ def cost_preview(plan):
          "runs_on": "CPU", "inr": round(llm_calls * LLM_INR_PER_CALL, 2)},
         {"item": "Voice, music, captions and render", "runs_on": "CPU", "inr": round(CPU_RENDER_INR * parts, 2)},
     ]
-    if any(s["source"]["kind"] == "stock_video" for s in plan["storyboard"]["shots"]):
+    if any(s["source"]["kind"] in STOCK_SOURCES for s in plan["storyboard"]["shots"]):
         lines.append({"item": "Stock cutaways (Pexels, free licence)", "runs_on": "CPU", "inr": 0.0})
+    by_source = {}
+    for s in plan["storyboard"]["shots"]:
+        row = by_source.setdefault(s["source"]["kind"], {"label": s["source"]["label"],
+                                                         "runs_on": s["source"]["runs_on"],
+                                                         "shots": 0, "seconds": 0.0, "inr": 0.0})
+        row["shots"] += 1
+        row["seconds"] = round(row["seconds"] + s["seconds"], 2)
+        row["inr"] = round(row["inr"] + s["source"]["est_inr"], 2)
+    if gs["needed"] and gs["cold_start_seconds"]:
+        by_source["gpu_start"] = {"label": "GPU start-up (once per reel)", "runs_on": "GPU", "shots": 0,
+                                  "seconds": 0.0,
+                                  "inr": inr(gs["cold_start_seconds"] * GPU_USD_PER_SECOND, rate)}
     if gs["needed"]:
         n_img = sum(1 for j in gs["jobs"] if j["task"] == "f3_tryon_image")
         n_vid = sum(j.get("out_seconds", 0) for j in gs["jobs"] if j["task"] == "f5_wan_i2v")
         lines.append({"item": f"GPU session: start-up + {n_img} AI image(s) + {n_vid:g} s AI video",
                       "runs_on": "GPU", "inr": gpu_inr})
     total = round(sum(x["inr"] for x in lines), 2)
-    return {"currency": "INR", "inr_per_usd": rate, "lines": lines, "total_inr": total,
+    return {"currency": "INR", "inr_per_usd": rate, "lines": lines, "total_inr": total, "by_source": by_source,
             "gpu_inr": gpu_inr, "max_gpu_inr": plan["options"]["max_gpu_inr"],
             "note": "Estimate before running. GPU runs only if allowed and only in one warm session."}
 
@@ -921,7 +1031,7 @@ def validate_plan(plan):
             raise CreativePlanV2Error("Unknown source")
         if src in GPU_SOURCES and (not opts["allow_gpu"] or not s["gpu"]):
             raise CreativePlanV2Error("GPU shot without the retailer's GPU permission")
-        if src == "stock_video" and not opts["stock_available"]:
+        if src in STOCK_SOURCES and not opts["stock_available"]:
             raise CreativePlanV2Error("Stock shot without a stock key")
         if s["voice_line"] and _words(s["voice_line"]) > max(2, int(voice_room(shots, i) * WORDS_PER_SECOND)):
             raise CreativePlanV2Error("Voice line too long for its shot")
@@ -946,6 +1056,7 @@ def validate_plan(plan):
 
 def _rehash(plan):
     body = {k: v for k, v in plan.items() if k != "plan_sha256"}
+    _price(body["storyboard"]["shots"], body["options"])
     body["gpu_session"] = gpu_session_manifest(body["storyboard"]["shots"], body["options"])
     body["cost"] = cost_preview(body)
     body["limits"] = _limits(body["storyboard"]["shots"], body["options"], body["shoot"])
@@ -994,13 +1105,15 @@ def apply_prompt_review(plan, checks):
 
 def _drop_gpu(shot, reason):
     chain = shot["source"]["fallback_chain"]
-    nxt = next((k for k in chain if k not in GPU_SOURCES and k != "stock_video"), "photo_move")
+    nxt = next((k for k in chain if k not in GPU_SOURCES and k not in STOCK_SOURCES), "photo_move")
     shot["source"].update({"kind": nxt, "label": SOURCE_LABEL[nxt], "runs_on": RUNS_ON[nxt],
                            "downgraded_because": sorted(set(shot["source"]["downgraded_because"] + [reason])),
                            "est_gpu_seconds": 0})
     if nxt == "photo_move" and shot["framing"] in NEEDS_MODEL | NEW_VIEWPOINT:
-        shot["source"]["limited"] = ("One photo cannot show a model or a new angle without GPU; "
+        shot["source"]["limited"] = ("Your photos cannot show a model or a new angle without GPU; "
                                      "this shot is a camera move on your photo instead.")
+    shot["source"]["why_not_retailer_photo"] = why_not_photo(nxt, shot["source"]["wanted"], shot["framing"])
+    shot["uses_retailer_photo"] = True
     shot["gpu"] = None
 
 
@@ -1159,7 +1272,7 @@ def to_feature7_review_inputs(plan):
             "cut_points_ms": [int(s["start_seconds"] * 1000) for s in shots[1:]],
             "broll_windows": [{"at_ms": int(s["start_seconds"] * 1000), "max_duration_ms": int(s["seconds"] * 1000),
                                "reason": "planned stock cutaway"} for s in shots
-                              if s["source"]["kind"] == "stock_video"],
+                              if s["source"]["kind"] in STOCK_SOURCES],
             "preserve_voiceover": True, "preserve_captions": True, "max_silence_trim_ms": 600}
 
 

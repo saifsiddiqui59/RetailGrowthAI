@@ -126,6 +126,57 @@ class RoutingTests(unittest.TestCase):
             v2.validate_plan(bad)
 
 
+class SourcePerShotTests(unittest.TestCase):
+    """Owner 2026-12-06: the retailer gives a few photos, never one per shot;
+    the director decides per shot what fills it, says why a shot is not the
+    retailer's photo, and prices each source."""
+
+    def test_every_shot_says_where_it_comes_from_and_why(self):
+        p = plan_for({"allow_gpu": True, "stock_available": True, "photos": 3})
+        for s in p["storyboard"]["shots"]:
+            src = s["source"]
+            self.assertIn(src["kind"], v2.SOURCES)
+            self.assertIn("est_inr", src)
+            if s["uses_retailer_photo"] and src["kind"] == "photo_move" and not src["limited"]:
+                self.assertIsNone(src["why_not_retailer_photo"])
+            else:
+                self.assertTrue(src["why_not_retailer_photo"])
+            self.assertTrue(0 <= s["photo_index"] < 3)
+        kinds = {s["source"]["kind"] for s in p["storyboard"]["shots"]}
+        self.assertTrue({"photo_move", "poster_card", "ai_image", "ai_video"} <= kinds)
+        self.assertTrue(kinds & set(v2.STOCK_SOURCES))
+        self.assertTrue(any("of" in n and "use your photos" in n for n in p["limits"]))
+
+    def test_cost_per_source_adds_up(self):
+        p = plan_for({"allow_gpu": True, "stock_available": True})
+        c = p["cost"]
+        by = c["by_source"]
+        self.assertIn("gpu_start", by)
+        planning = c["lines"][0]["inr"]
+        self.assertAlmostEqual(sum(r["inr"] for r in by.values()), c["total_inr"] - planning, delta=0.2)
+        self.assertGreater(by["ai_video"]["inr"], by["photo_move"]["inr"])
+
+    def test_photos_with_a_model_need_no_gpu_for_model_shots(self):
+        p = plan_for({"allow_gpu": False, "photos_show_model": True})
+        self.assertFalse([s for s in p["storyboard"]["shots"] if s["source"]["limited"]
+                          and s["framing"] in v2.NEEDS_MODEL])
+
+    def test_long_reel_parts_share_one_warm_gpu_session(self):
+        self.assertEqual(v2.parts_for(600), 20)
+        with self.assertRaises(v2.CreativePlanV2Error):
+            v2.parts_for(45)
+        first = plan_for({"allow_gpu": True, "photos": 4, "part": {"index": 1, "count": 4}})
+        left = v2.GPU_SESSION_MAX_S - first["gpu_session"]["est_seconds"]
+        second = plan_for({"allow_gpu": True, "photos": 4, "part": {"index": 2, "count": 4},
+                           "gpu_warm": True, "gpu_seconds_left": left})
+        gs = second["gpu_session"]
+        self.assertEqual(gs.get("cold_start_seconds", 0), 0)
+        self.assertLessEqual(gs["est_seconds"], max(0, left))
+        self.assertNotIn("gpu_start", second["cost"]["by_source"])
+        # Part 2 starts on photo 2 so a long reel shows every photo.
+        self.assertEqual(second["storyboard"]["shots"][0]["photo_index"], 1)
+
+
 class ModelOutputTests(unittest.TestCase):
     def raw(self, n=10):
         return {"garment": dict(SAREE, colour="deep maroon <script>"),
