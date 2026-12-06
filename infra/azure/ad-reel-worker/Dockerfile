@@ -1,4 +1,4 @@
-# Ad reel CPU worker for the DEV Azure Container Apps job (event-driven).
+# Ad reel CPU worker for the DEV Azure Container Apps job (woken by a storage queue message; a 2-minute timer job adds it).
 # Build context = repository root. Model weights (OmniVoice, faster-whisper
 # base.en) are baked in at build time so each job start needs no download.
 # OmniVoice weights are CC-BY-NC: owner allowed them for the pilot only.
@@ -15,7 +15,7 @@ RUN pip install --no-cache-dir -q --index-url https://download.pytorch.org/whl/c
     && pip install --no-cache-dir -q -r /tmp/req.txt && rm /tmp/req.txt
 WORKDIR /opt/rgai
 COPY poster-engine/fonts/DejaVuSans.ttf poster-engine/fonts/DejaVuSans-Bold.ttf poster-engine/fonts/
-COPY scripts/ops/ad_reel_make.py scripts/ops/ad_reel_queue.py scripts/ops/f5_gpu_reel_queue.py scripts/ops/ad_reel_job.py scripts/ops/
+COPY scripts/ops/ad_reel_make.py scripts/ops/ad_reel_queue.py scripts/ops/f5_gpu_reel_queue.py scripts/ops/ad_reel_job.py scripts/ops/ad_reel_wake.py scripts/ops/
 # Self-test while baking the weights: a full synthetic reel with the real voice.
 RUN python scripts/ops/ad_reel_make.py probe --real-voice --out-dir /tmp/probe \
     && python -c "from faster_whisper import WhisperModel; WhisperModel('base.en', device='cpu', compute_type='int8')" \

@@ -1,10 +1,14 @@
-name: "RetailGrowthAI DEV ad reel Azure job release (event-driven, CPU only)"
+name: "RetailGrowthAI DEV ad reel Azure job release (2-minute timer + queue-woken worker, CPU only)"
 # Owner decision 2026-12-05 21:04 UTC: a pressed "Make my ad reel" must start
 # within about two minutes. Builds the ad reel worker image (weights baked in,
 # self-tested with a real-voice synthetic reel), pushes it to GHCR and deploys
-# ONE event-driven Container Apps job in the EXISTING CPU environment: KEDA
-# counts QUEUED ad reels every 30 s; nothing runs or bills while there are none.
-# No GPU, no new environment, no ingress. Runs on merge of these files to main.
+# two Container Apps jobs in the EXISTING CPU environment (owner 2026-12-06:
+# 2-minute timer): a 0.25 vCPU timer job checks for QUEUED ad reels every 2
+# minutes and puts a wake message on storage queue retail-ad-reel; the 4 vCPU
+# worker job starts only when a message waits (KEDA azure-queue, the trigger the
+# CPU render worker already uses). No GPU, no new environment, no ingress.
+# mode=share copies finished reels into the private gpu-session-outputs container
+# (rgaimodelseastus26/ad-reels/) so the owner can watch them in Azure Portal.
 on:
   pull_request:
     branches: [main]
@@ -13,6 +17,7 @@ on:
       - 'infra/azure/ad-reel-worker/**'
       - 'scripts/deploy/ad_reel_azure_job.py'
       - 'scripts/ops/ad_reel_job.py'
+      - 'scripts/ops/ad_reel_wake.py'
       - 'tests/infra/test_ad_reel_azure_job.py'
   push:
     branches: [main]
@@ -21,6 +26,7 @@ on:
       - 'infra/azure/ad-reel-worker/**'
       - 'scripts/deploy/ad_reel_azure_job.py'
       - 'scripts/ops/ad_reel_job.py'
+      - 'scripts/ops/ad_reel_wake.py'
       - 'scripts/ops/ad_reel_make.py'
       - 'scripts/ops/ad_reel_queue.py'
       - 'scripts/ops/f5_gpu_reel_queue.py'
@@ -28,10 +34,14 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: deploy (build + deploy) or status (connection shape, executions, system log)
+        description: deploy (build + deploy), status (executions of both jobs) or share (copy finished reels for the owner)
         type: choice
         default: deploy
-        options: [deploy, status]
+        options: [deploy, status, share]
+      reels:
+        description: "share only: space-separated reel request ids (finished reels of test shop A)"
+        type: string
+        default: ""
 permissions:
   contents: read
 concurrency:
@@ -42,6 +52,8 @@ env:
   Y1_APP: rgai-dev-y1-p0249-d4e5ddbd
   CPU_ENV: rgai-dev-p0249-cpu-env
   JOB: rgai-dev-ad-reel-worker
+  TICK_JOB: rgai-dev-ad-reel-tick
+  QUEUE: retail-ad-reel
   PACKAGE: ghcr.io/saifsiddiqui59/retailgrowthai-ad-reel-worker
 jobs:
   offline:
@@ -117,47 +129,64 @@ jobs:
           with open(os.environ["GITHUB_ENV"], "a") as env:
               for src, dst in (("RETAIL_FOUNDRY_API_KEY", "RGAI_FOUNDRY_API_KEY"),
                                ("RETAIL_FOUNDRY_ENDPOINT", "RGAI_FOUNDRY_ENDPOINT"),
-                               ("RETAIL_FOUNDRY_DEPLOYMENT", "RGAI_FOUNDRY_DEPLOYMENT")):
+                               ("RETAIL_FOUNDRY_DEPLOYMENT", "RGAI_FOUNDRY_DEPLOYMENT"),
+                               ("RETAIL_STORAGE", "RETAIL_STORAGE")):
                   assert s.get(src), "Y1_SETTING_MISSING " + src
-                  if src.endswith("KEY"):
+                  if src.endswith(("KEY", "STORAGE")):
                       print("::add-mask::" + s[src])
                   env.write(f"{dst}<<RGAI_EOF\n{s[src]}\nRGAI_EOF\n")
           PY
           rm -f "$RUNNER_TEMP/y1.json"
-      - name: Deploy the event-driven job and verify it
+      - name: Wake queue and its SAS (values masked)
+        run: |
+          set -euo pipefail
+          account="$(printf '%s' "$RETAIL_STORAGE" | tr ';' '\n' | sed -n 's/^AccountName=//p' | head -1)"
+          [[ "$account" =~ ^[a-z0-9]{3,24}$ ]]
+          az storage queue create --name "$QUEUE" --connection-string "$RETAIL_STORAGE" --only-show-errors -o none
+          expiry="$(date -u -d '+180 days' +%Y-%m-%dT%H:%MZ)"
+          sas="$(az storage queue generate-sas --name "$QUEUE" --permissions rap --expiry "$expiry" \
+                 --https-only --connection-string "$RETAIL_STORAGE" --only-show-errors -o tsv)"
+          echo "::add-mask::$sas"
+          { echo "RGAI_AD_REEL_QUEUE_SAS<<RGAI_EOF"; echo "$sas"; echo "RGAI_EOF"; } >> "$GITHUB_ENV"
+          echo "RGAI_AD_REEL_QUEUE_URL=https://$account.queue.core.windows.net/$QUEUE" >> "$GITHUB_ENV"
+          echo "AD_REEL_WAKE_QUEUE=ready (SAS valid until $expiry)" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Deploy the worker and the 2-minute timer, verify both
         env:
           RETAIL_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.RETAIL_SUPABASE_SERVICE_ROLE_KEY }}
-          RETAIL_SUPABASE_DB_URL: ${{ secrets.RETAIL_SUPABASE_DB_URL }}
           RGAI_GHCR_TOKEN: ${{ secrets.RGAI_GHCR_TOKEN }}
         run: |
           set -euo pipefail
           az extension add --name containerapp --upgrade --only-show-errors -y
           az containerapp env show -g "$RG" -n "$CPU_ENV" -o json > "$RUNNER_TEMP/cae.json"
-          python3 scripts/deploy/ad_reel_azure_job.py body --env-json "$RUNNER_TEMP/cae.json" \
-            --image "$IMAGE" --run "$GITHUB_RUN_ID" --sha "$GITHUB_SHA" > "$RUNNER_TEMP/job.json"
           sub="$(az account show --query id -o tsv)"
-          url="https://management.azure.com/subscriptions/$sub/resourceGroups/$RG/providers/Microsoft.App/jobs/$JOB?api-version=2025-01-01"
-          az rest --method put --url "$url" --body "@$RUNNER_TEMP/job.json" -o none
-          rm -f "$RUNNER_TEMP/job.json"
-          for i in $(seq 1 40); do
-            az rest --method get --url "$url" -o json > "$RUNNER_TEMP/live.json"
-            state="$(jq -r .properties.provisioningState "$RUNNER_TEMP/live.json")"
-            [ "$state" = Succeeded ] && break
-            [ "$state" = Failed ] && { echo "::error::job provisioning failed"; exit 1; }
-            sleep 15
+          # Worker first, so the timer never wakes an old worker definition.
+          for kind in worker tick; do
+            name="$JOB"; [ "$kind" = tick ] && name="$TICK_JOB"
+            python3 scripts/deploy/ad_reel_azure_job.py body --kind "$kind" --env-json "$RUNNER_TEMP/cae.json" \
+              --image "$IMAGE" --run "$GITHUB_RUN_ID" --sha "$GITHUB_SHA" > "$RUNNER_TEMP/job.json"
+            url="https://management.azure.com/subscriptions/$sub/resourceGroups/$RG/providers/Microsoft.App/jobs/$name?api-version=2025-01-01"
+            az rest --method put --url "$url" --body "@$RUNNER_TEMP/job.json" -o none
+            rm -f "$RUNNER_TEMP/job.json"
+            for i in $(seq 1 40); do
+              az rest --method get --url "$url" -o json > "$RUNNER_TEMP/live.json"
+              state="$(jq -r .properties.provisioningState "$RUNNER_TEMP/live.json")"
+              [ "$state" = Succeeded ] && break
+              [ "$state" = Failed ] && { echo "::error::$kind job provisioning failed"; exit 1; }
+              sleep 15
+            done
+            python3 scripts/deploy/ad_reel_azure_job.py verify --kind "$kind" --job-json "$RUNNER_TEMP/live.json" --image "$IMAGE" | tee -a "$GITHUB_STEP_SUMMARY"
+            rm -f "$RUNNER_TEMP/live.json"
           done
-          python3 scripts/deploy/ad_reel_azure_job.py verify --job-json "$RUNNER_TEMP/live.json" --image "$IMAGE" | tee -a "$GITHUB_STEP_SUMMARY"
-          rm -f "$RUNNER_TEMP/live.json"
       - name: Sign out from Azure
         if: always()
         run: az logout >/dev/null 2>&1 || true
 
   status:
     needs: offline
-    if: github.repository == 'saifsiddiqui59/RetailGrowthAI' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.mode != 'deploy'
+    if: github.repository == 'saifsiddiqui59/RetailGrowthAI' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.mode == 'status'
     environment: dev
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 10
     permissions:
       id-token: write
       contents: read
@@ -167,36 +196,66 @@ jobs:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Queue-count connection shape (host kind only, no secret)
-        env:
-          RETAIL_SUPABASE_DB_URL: ${{ secrets.RETAIL_SUPABASE_DB_URL }}
-        run: |
-          python3 - <<'PY'
-          import os, re, socket, sys
-          sys.path.insert(0, "scripts/deploy")
-          import ad_reel_azure_job as job
-          try:
-              conn = job.keda_connection(os.environ["RETAIL_SUPABASE_DB_URL"])
-          except Exception:
-              print("DB_URL_SHAPE=UNPARSEABLE"); raise SystemExit(0)
-          host = re.search(r"host='([^']+)'", conn).group(1)
-          port = int(re.search(r"port='([0-9]+)'", conn).group(1))
-          kind = "pooler" if host.endswith("pooler.supabase.com") else "direct"
-          v4 = any(a[0] == socket.AF_INET for a in socket.getaddrinfo(host, port))
-          print(f"DB_HOST_KIND={kind} port={port} ipv4={v4}")
-          PY
-      - name: Job executions and system log (step names and states only)
+      - name: Executions of the timer and the worker (names, states, times only)
         run: |
           set -uo pipefail
           az extension add --name containerapp --upgrade --only-show-errors -y
-          az containerapp job show -g "$RG" -n "$JOB" --query "{state:properties.provisioningState,trigger:properties.configuration.triggerType}" -o json
-          az containerapp job execution list -g "$RG" -n "$JOB" \
-            --query "[0:10].{name:name,status:properties.status,start:properties.startTime,end:properties.endTime}" -o table || true
-          timeout 90s az containerapp job logs show -g "$RG" -n "$JOB" --container ad-reel-worker --type system --tail 100 --format text 2>&1 \
-            | grep -viE 'password|postgres(ql)?://|sb_secret|token|sig=|key' | cut -c1-300 || true
+          for name in "$TICK_JOB" "$JOB"; do
+            echo "== $name"
+            az containerapp job show -g "$RG" -n "$name" --query "{state:properties.provisioningState,trigger:properties.configuration.triggerType}" -o json || true
+            az containerapp job execution list -g "$RG" -n "$name" \
+              --query "[0:8].{name:name,status:properties.status,start:properties.startTime,end:properties.endTime}" -o table || true
+          done
+      - name: Sign out from Azure
+        if: always()
+        run: az logout >/dev/null 2>&1 || true
+
+  share:
+    needs: offline
+    if: github.repository == 'saifsiddiqui59/RetailGrowthAI' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.mode == 'share'
+    environment: dev
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+      contents: read
+    env:
+      REELS: ${{ inputs.reels }}
+      OUT_ACCOUNT: rgaimodelseastus26
+      OUT_CONTAINER: gpu-session-outputs
+    steps:
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Copy finished reels to the private owner container (ids and sizes only)
+        env:
+          KEY: ${{ secrets.RETAIL_SUPABASE_SERVICE_ROLE_KEY }}
+          SUPABASE: https://jeearzffnjbvghwjjjrf.supabase.co
+        run: |
+          set -euo pipefail
+          uuid='^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
+          auth=(-H "apikey: $KEY"); [[ "$KEY" == sb_secret_* ]] || auth+=(-H "Authorization: Bearer $KEY")
+          skey="$(az storage account keys list -g "$RG" -n "$OUT_ACCOUNT" --query '[0].value' -o tsv)"
+          echo "::add-mask::$skey"
+          n=0
+          for id in $REELS; do
+            [[ "$id" =~ $uuid ]] || { echo "::error::not a reel id"; exit 1; }
+            n=$((n+1)); [ "$n" -le 5 ] || { echo "::error::at most 5 reels"; exit 1; }
+            row="$(curl -fsS "${auth[@]}" "$SUPABASE/rest/v1/rpc/ad_reel_report" -H 'Content-Type: application/json' \
+                   -d '{"p_limit": 100}' | jq -c --arg id "$id" '[.[] | select((.request_id // .id) == $id)][0] // empty')"
+            shop="$(printf '%s' "$row" | jq -r '.shop_id // empty')"
+            status="$(printf '%s' "$row" | jq -r '.status // empty')"
+            [[ "$shop" =~ $uuid && "$status" == SUCCEEDED ]] || { echo "::error::reel ${id:0:8} not a finished reel"; exit 1; }
+            curl -fsS "${auth[@]}" -o "$RUNNER_TEMP/reel.mp4" \
+              "$SUPABASE/storage/v1/object/retailgrowth-media/$shop/renders/$id.mp4"
+            AZURE_STORAGE_KEY="$skey" az storage blob upload --account-name "$OUT_ACCOUNT" -c "$OUT_CONTAINER" \
+              -n "ad-reels/$id.mp4" -f "$RUNNER_TEMP/reel.mp4" --content-type video/mp4 \
+              --overwrite --auth-mode key --only-show-errors -o none
+            echo "AD_REEL_SHARED ${id:0:8} $(stat -c %s "$RUNNER_TEMP/reel.mp4") bytes -> $OUT_CONTAINER/ad-reels/" | tee -a "$GITHUB_STEP_SUMMARY"
+            rm -f "$RUNNER_TEMP/reel.mp4"
+          done
       - name: Sign out from Azure
         if: always()
         run: az logout >/dev/null 2>&1 || true
