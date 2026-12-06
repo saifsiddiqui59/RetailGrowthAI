@@ -159,6 +159,7 @@ class ScriptTests(V1Writer, unittest.TestCase):
                 b = np.asarray(r.shot_frame(shot, 0.5 + 1 / 96).convert("L"), dtype=np.float32)
                 self.assertLess(float(np.abs(a - b).mean()), 0.5, shot)
 
+    @unittest.skipUnless(HAS_PIL, "Pillow not installed")
     def test_phone_photo_rotation_is_honoured(self):
         from PIL import Image
         with tempfile.TemporaryDirectory() as d:
@@ -173,7 +174,8 @@ class ScriptTests(V1Writer, unittest.TestCase):
             w, h = Image.open(io.BytesIO(data)).size
             self.assertGreater(h, w)
 
-    def test_styles_change_the_picture(self):
+    @unittest.skipUnless(HAS_PIL, "Pillow not installed")
+    def test_styles_grade_the_picture(self):
         from PIL import Image
         img = Image.new("RGB", (mk.W, mk.H), (120, 90, 60))
         for key, st in mk.RENDER_STYLES.items():
@@ -182,6 +184,8 @@ class ScriptTests(V1Writer, unittest.TestCase):
                 self.assertIsNone(g)
             else:
                 self.assertEqual(g(img).size, img.size)
+
+    def test_fast_styles_cut_more_often(self):
         fast = {**mk.PROBE_SCRIPT, "style": "street_trend"}
         script = mk.validate_script(fast)
         self.assertEqual(script["style"], "street_trend")
