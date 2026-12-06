@@ -13,6 +13,8 @@ const POLL_MS = 20000
 // with an AI script, voice, captions and music, rendered on CPU. The full
 // credit price is shown and reserved before anything runs; unfinished steps
 // are refunded if the reel fails.
+const SHOT_KIND = Object.freeze({ photo: 'Photo with camera move', poster: 'Poster card', ai_motion: 'AI motion', end_card: 'Call-to-action card' })
+
 export default function AdReel({ client, shopId, images = [], thumbs = {}, canCreate = true }) {
   const uploads = useMemo(() => images.filter(image => image.source === 'UPLOAD' &&
     ['image/png', 'image/jpeg', 'image/webp'].includes(image.mime_type)), [images])
@@ -133,9 +135,9 @@ export default function AdReel({ client, shopId, images = [], thumbs = {}, canCr
       </fieldset>
       {motionQuote && <label className="rg-field rg-ad-reel-motion">
         <input type="checkbox" checked={motion} disabled={sending} onChange={event => setMotion(event.target.checked)} />
-        {' '}Add an AI motion shot (GPU): your photo comes to life for the opening {motionQuote.seconds} seconds.
-        {quote?.metered ? ' +' + motionQuote.credits + ' credits, only charged if the shot is used.' : ''}
-        <span className="rg-subtle"> Adds about 15 to 20 minutes.</span>
+        {' '}Allow AI motion (GPU): the script writer may bring your photo to life for one moment that needs real movement.
+        {quote?.metered ? ' Up to +' + motionQuote.credits + ' credits, only charged if the shot is used.' : ''}
+        <span className="rg-subtle"> Can add about 15 minutes.</span>
       </label>}
       {quote && <div className="rg-ad-reel-quote" aria-label="Ad reel price">
         {quote.metered
@@ -167,6 +169,12 @@ export default function AdReel({ client, shopId, images = [], thumbs = {}, canCr
         {script.hook && <p><strong>{script.hook}</strong></p>}
         <ol>{script.lines.map((l, i) => <li key={i}>{l.say}</li>)}</ol>
         {script.cta && <p>{script.cta}</p>}
+        {Array.isArray(script.shot_plan) && script.shot_plan.length > 0 && <>
+          <p><strong>Shot plan</strong> (what each second shows, and where it is made)</p>
+          <ul className="rg-ad-reel-plan">{script.shot_plan.map((x, i) => <li key={i}>
+            {Number(x.from).toFixed(1)}–{Number(x.to).toFixed(1)} s: {SHOT_KIND[x.kind] || 'Photo'} ({x.runs_on === 'GPU' ? 'GPU' : 'CPU'})
+          </li>)}</ul>
+        </>}
       </details>}
       {latest.status === 'SUCCEEDED' && <>
         {video && <video className="rg-ad-reel-video" src={video} controls playsInline preload="metadata" />}

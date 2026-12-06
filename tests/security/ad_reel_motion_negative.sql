@@ -63,27 +63,12 @@ select set_config('request.jwt.claims','{"role":"authenticated","sub":"9d010000-
 do $$ declare denied int:=0; q jsonb; begin
   begin perform public.ad_reel_motion(gen_random_uuid(),gen_random_uuid()); exception when insufficient_privilege then denied:=denied+1; end;
   begin perform public.ad_reel_motion_settle(gen_random_uuid(),gen_random_uuid(),true); exception when insufficient_privilege then denied:=denied+1; end;
-  if denied<>2 then raise exception 'FAIL: owner reached motion worker RPCs (%)',denied; end if;
+  begin perform public.ad_reel_motion_start(gen_random_uuid(),gen_random_uuid(),'x y z'); exception when insufficient_privilege then denied:=denied+1; end;
+  if denied<>3 then raise exception 'FAIL: owner reached motion worker RPCs (%)',denied; end if;
   q:=public.ad_reel_motion_quote('9d000000-0000-4000-8000-000000000001');
   if (q->>'credits')::int<>30 or (q->>'seconds')::int<>2 then raise exception 'FAIL: motion quote %',q; end if;
 end $$;
--- An open premium motion request blocks the whole motion reel (nothing queued, nothing reserved).
-select public.feature5_gpu_reel_request('9d000000-0000-4000-8000-000000000001','9d200000-0000-4000-8000-000000000001','busy gpu') is not null as f5_open \gset
-do $$ declare blocked boolean:=false; begin
-  begin perform public.ad_reel_request_motion('9d000000-0000-4000-8000-000000000001','9d200000-0000-4000-8000-000000000001','silk kurta sale');
-  exception when sqlstate 'RG051' then blocked:=true; end;
-  if not blocked then raise exception 'FAIL: motion reel queued while GPU busy'; end if;
-end $$;
-reset role;
-do $$ begin
-  if exists (select 1 from retail_private.ad_reels where shop_id='9d000000-0000-4000-8000-000000000001') then
-    raise exception 'FAIL: refused motion reel left a reel row'; end if;
-  if (select balance from retail_private.credit_wallets where shop_id='9d000000-0000-4000-8000-000000000001')<>100 then
-    raise exception 'FAIL: refused motion reel kept credits'; end if;
-end $$;
-update retail_private.feature5_gpu_reels set status='FAILED', claimed_at=now(), finished_at=now(), error_code='TEST'
- where shop_id='9d000000-0000-4000-8000-000000000001';
--- Owner queues a motion reel: 39 + 30 credits reserved, linked F5 request queued.
+-- Owner queues a reel that allows motion: 39 + 30 credits reserved, nothing on the GPU queue yet.
 set local role authenticated;
 select set_config('request.jwt.claims','{"role":"authenticated","sub":"9d010000-0000-4000-8000-000000000001","is_anonymous":false}',true);
 create temp table m_ids(n int, id uuid) on commit drop;
@@ -95,21 +80,34 @@ do $$ declare r record; begin
 end $$;
 reset role;
 do $$ begin
-  if (select count(*) from retail_private.ad_reels a join retail_private.feature5_gpu_reels m on m.id=a.motion_request_id
-      where a.id=(select id from m_ids where n=1) and m.status='QUEUED'
-        and m.source_asset_id='9d200000-0000-4000-8000-000000000001')<>1 then
-    raise exception 'FAIL: motion request not linked'; end if;
+  if not (select motion_allowed from retail_private.ad_reels where id=(select id from m_ids where n=1))
+     or exists (select 1 from retail_private.feature5_gpu_reels where shop_id='9d000000-0000-4000-8000-000000000001') then
+    raise exception 'FAIL: motion allowance or early GPU request'; end if;
   if (select balance from retail_private.credit_wallets where shop_id='9d000000-0000-4000-8000-000000000001')<>31 then
     raise exception 'FAIL: motion credits not reserved'; end if;
 end $$;
 -- Worker: lease-bound status; settle used charges, a failed reel refunds the rest.
 set local role service_role;
 select set_config('request.jwt.claims','{"role":"service_role"}',true);
-do $$ declare c jsonb; s jsonb; begin
+do $$ declare c jsonb; s jsonb; st jsonb; begin
   c:=public.ad_reel_claim();
   begin perform public.ad_reel_motion((c->>'request_id')::uuid,gen_random_uuid());
     raise exception 'FAIL: wrong lease read motion';
   exception when sqlstate '55000' then null; end;
+  begin perform public.ad_reel_motion_start((c->>'request_id')::uuid,gen_random_uuid(),'fabric sways');
+    raise exception 'FAIL: wrong lease started motion';
+  exception when sqlstate '55000' then null; end;
+  s:=public.ad_reel_motion((c->>'request_id')::uuid,(c->>'lease_token')::uuid);
+  if (s->>'motion')::boolean or not (s->>'allowed')::boolean then raise exception 'FAIL: allowed status %',s; end if;
+  -- The plan's motion shot goes on the GPU queue with the plan's prompt; a second start is a no-op.
+  st:=public.ad_reel_motion_start((c->>'request_id')::uuid,(c->>'lease_token')::uuid,'the silk drape sways gently');
+  if not (st->>'started')::boolean then raise exception 'FAIL: motion start %',st; end if;
+  st:=public.ad_reel_motion_start((c->>'request_id')::uuid,(c->>'lease_token')::uuid,'again');
+  if st->>'reason'<>'ALREADY' then raise exception 'FAIL: double start %',st; end if;
+  if (select count(*) from retail_private.feature5_gpu_reels
+      where shop_id='9d000000-0000-4000-8000-000000000001' and prompt='the silk drape sways gently'
+        and source_asset_id='9d200000-0000-4000-8000-000000000001' and status='QUEUED')<>1 then
+    raise exception 'FAIL: GPU request not queued'; end if;
   s:=public.ad_reel_motion((c->>'request_id')::uuid,(c->>'lease_token')::uuid);
   if not (s->>'motion')::boolean or s->>'status'<>'QUEUED' or s->>'object_path' is not null then
     raise exception 'FAIL: motion status %',s; end if;
@@ -125,18 +123,19 @@ do $$ begin
   if (select balance from retail_private.credit_wallets where shop_id='9d000000-0000-4000-8000-000000000001')<>100 then
     raise exception 'FAIL: wallet after refund'; end if;
 end $$;
--- A lost worker's motion credits come back through ad_reel_refund_open too.
-update retail_private.feature5_gpu_reels set status='FAILED', claimed_at=now(), finished_at=now(), error_code='TEST'
- where shop_id='9d000000-0000-4000-8000-000000000001' and status='QUEUED';
+-- A lost worker's motion credits come back through ad_reel_refund_open too;
+-- while the shop's GPU queue is busy the planned shot is refused, not queued.
 set local role authenticated;
 select set_config('request.jwt.claims','{"role":"authenticated","sub":"9d010000-0000-4000-8000-000000000001","is_anonymous":false}',true);
 insert into m_ids select 2, public.ad_reel_request_motion('9d000000-0000-4000-8000-000000000001','9d200000-0000-4000-8000-000000000001','second motion reel');
 reset role;
 set local role service_role;
 select set_config('request.jwt.claims','{"role":"service_role"}',true);
-do $$ declare c jsonb; begin
+do $$ declare c jsonb; st jsonb; begin
   c:=public.ad_reel_claim();
   if (c->>'request_id')::uuid<>(select id from m_ids where n=2) then raise exception 'FAIL: claim 2'; end if;
+  st:=public.ad_reel_motion_start((c->>'request_id')::uuid,(c->>'lease_token')::uuid,'fabric sways');
+  if (st->>'started')::boolean or st->>'reason'<>'GPU_BUSY' then raise exception 'FAIL: busy GPU accepted %',st; end if;
 end $$;
 reset role;
 update retail_private.ad_reels set claimed_at=now()-interval '2 hours' where id=(select id from m_ids where n=2);

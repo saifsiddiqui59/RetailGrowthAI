@@ -25,11 +25,11 @@ class AdReelMotionReleaseTests(unittest.TestCase):
             self.assertIn("revoke all on function " + fn + " from public, anon, authenticated;", low)
         # Both queues' own checks and caps apply; the motion credits are 2 premium seconds.
         self.assertIn("public.ad_reel_request(p_shop, p_source_asset, p_line, p_voice)", low)
-        self.assertIn("public.feature5_gpu_reel_request(p_shop, p_source_asset, p_line)", low)
+        self.assertIn("insert into retail_private.feature5_gpu_reels(shop_id, created_by, source_asset_id, prompt)", low)
         self.assertIn("'premium_motion_second', v_reel, 2)", low)
         # Refund on failure or lost worker covers the motion credits; reads are lease-bound.
         self.assertIn("or c.operation = 'premium_motion_second'", low)
-        self.assertEqual(low.count("r.lease_token is distinct from p_lease"), 2)
+        self.assertEqual(low.count("r.lease_token is distinct from p_lease"), 3)
 
     def test_candidate_guard_rejects_widened_grants_and_extra_writes(self):
         sql, _ = rel.build_bundle()

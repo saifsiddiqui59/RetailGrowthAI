@@ -3,10 +3,11 @@
 Default is an offline plan only. ``--inspect`` reads fixed catalog facts in a
 read-only transaction; ``--apply`` runs the exact reviewed candidate inside
 one transaction with a history guard, ACL checks and a migration-ledger row.
-The candidate links an ad reel to a Feature 5 premium motion request, widens
-the private refund helper to the motion credits, and adds four RPCs: the
-browser may quote and queue (OWNER/EDITOR; both queues' caps apply); only the
-service role may read the linked clip and charge/refund the motion credits.
+The candidate lets a reel allow AI motion, links it to the Feature 5 premium
+motion request its plan queues, widens the private refund helper to the
+motion credits, and adds five RPCs: the browser may quote and queue
+(OWNER/EDITOR); only the service role may queue the planned motion shot
+(premium motion caps apply), read the clip and charge/refund its credits.
 It starts nothing. Normally dispatched by the automatic DEV release.
 """
 from __future__ import annotations
@@ -33,7 +34,8 @@ HEX = re.compile(r"[a-f0-9]{64}")
 ROW = re.compile(r"[0-9]{14}\|[a-z0-9_]+")
 HISTORY = "select version||'|'||name from supabase_migrations.schema_migrations order by version;"
 BROWSER = ("public.ad_reel_motion_quote(uuid)", "public.ad_reel_request_motion(uuid,uuid,text,text)")
-WORKER = ("public.ad_reel_motion(uuid,uuid)", "public.ad_reel_motion_settle(uuid,uuid,boolean)")
+WORKER = ("public.ad_reel_motion(uuid,uuid)", "public.ad_reel_motion_settle(uuid,uuid,boolean)",
+          "public.ad_reel_motion_start(uuid,uuid,text)")
 TABLE = "retail_private.ad_reels"
 ASSETS = "public.media_assets"
 CREDIT = ("retail_private.credit_reserve(uuid,uuid,text,uuid,integer)",
@@ -73,16 +75,19 @@ def build_bundle():
             and "insert into retail_private.credit" not in lowered
             and lowered.count("alter table ") == 1
             and "alter table retail_private.ad_reels\n  add column motion_request_id uuid references "
-                "retail_private.feature5_gpu_reels(id) on delete set null;" in lowered
+                "retail_private.feature5_gpu_reels(id) on delete set null,\n"
+                "  add column motion_allowed boolean not null default false;" in lowered
             and lowered.count("create or replace function ") == 1
             and "create or replace function retail_private.ad_reel_refund_open(p_shop uuid, p_request uuid)" in lowered
             and lowered.count(" to authenticated;") == 2
             and all(g.endswith(" to service_role;") or g in BROWSER_GRANTS for g in grants)
-            and all(g in grants for g in BROWSER_GRANTS) and len(grants) == 4
+            and all(g in grants for g in BROWSER_GRANTS) and len(grants) == 5
             and "public.ad_reel_request(p_shop, p_source_asset, p_line, p_voice)" in lowered
-            and "public.feature5_gpu_reel_request(p_shop, p_source_asset, p_line)" in lowered
-            and lowered.count("security definer") == 5
-            and lowered.count("set search_path to ''") == 5,
+            and lowered.count("insert into retail_private.feature5_gpu_reels(") == 1
+            and "f.shop_id = r.shop_id and f.status in ('queued','running')" in lowered
+            and ">= 3 then" in lowered
+            and lowered.count("security definer") == 6
+            and lowered.count("set search_path to ''") == 6,
             "Ad reel motion candidate must only link the capped motion queue and its credits")
     return sql, {"candidate": CANDIDATE, "bundle_sha256": digest(sql),
                  "migration_version": VERSION, "migration_name": NAME}

@@ -55,7 +55,8 @@ test('AI motion shot: quoted separately, queued through the motion RPC only when
   await assert.rejects(api.motionQuote(SHOP))
   assert.match(adReelError(new Error('a premium motion reel is already in progress')), /AI motion shot is already being made/)
   const card = readFileSync(new URL('../../frontend/src/features/reel/AdReel.jsx', import.meta.url), 'utf8')
-  assert.match(card, /Add an AI motion shot \(GPU\)/)
+  assert.match(card, /Allow AI motion \(GPU\)/)
+  assert.match(card, /Shot plan/)
   assert.match(card, /only charged if the shot is used/)
 })
 

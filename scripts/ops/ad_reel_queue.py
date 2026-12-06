@@ -13,6 +13,9 @@ Azure compute. Subcommands:
   upload --claim F --mp4 P         upload the MP4 to its fixed private path
   finish --claim F (--ok | --error CODE) --inr X
   report [--limit N]               recent reels with cost in INR (no tenant data)
+  motion-allowed --claim F         print 1 if the retailer allowed AI motion shots, else 0
+  motion-start --claim F --script J
+                                   queue the plan's AI motion shot on the GPU queue
   motion --claim F --wait-until T --out P
                                    if the reel asked for an AI motion shot, wait
                                    (until unix time T) for the GPU clip and save it
@@ -112,6 +115,11 @@ def main(argv=None):
     m = f.add_mutually_exclusive_group(required=True)
     m.add_argument("--ok", action="store_true")
     m.add_argument("--error")
+    ma = sub.add_parser("motion-allowed")
+    ma.add_argument("--claim", required=True)
+    mst = sub.add_parser("motion-start")
+    mst.add_argument("--claim", required=True)
+    mst.add_argument("--script", required=True, type=Path)
     mo = sub.add_parser("motion")
     mo.add_argument("--claim", required=True)
     mo.add_argument("--wait-until", required=True, type=float)
@@ -176,6 +184,20 @@ def main(argv=None):
         http("POST", f"{origin}/storage/v1/object/{BUCKET}/{path}", key, data,
              {"Content-Type": "video/mp4", "x-upsert": "false", "Cache-Control": "no-store"}, timeout=300)
         print(json.dumps({"uploaded_bytes": len(data)}))
+        return 0
+    if a.cmd == "motion-allowed":
+        res = rpc("ad_reel_motion", {"p_request": claim["request_id"], "p_lease": claim["lease_token"]}, cfg) or {}
+        print(1 if res.get("allowed") else 0)
+        return 0
+    if a.cmd == "motion-start":
+        script = json.loads(a.script.read_text())
+        shot = next((x for x in script.get("lines", []) if x.get("kind") == "ai_motion"), None)
+        if shot is None:
+            print(json.dumps({"started": False, "reason": "NOT_PLANNED"}))
+            return 0
+        res = rpc("ad_reel_motion_start", {"p_request": claim["request_id"], "p_lease": claim["lease_token"],
+                                           "p_prompt": str(shot.get("motion") or "")[:300]}, cfg)
+        print(json.dumps({"started": bool((res or {}).get("started")), "reason": (res or {}).get("reason")}))
         return 0
     if a.cmd == "motion":
         args = {"p_request": claim["request_id"], "p_lease": claim["lease_token"]}
