@@ -98,8 +98,13 @@ def make_plan(photos, line, *, retailer, options, source=None, transport=None, s
         usage["passes"].append("director failed: " + str(exc)[:60])
     if plan is not None:
         try:
-            draft = {"type": "text", "text": json.dumps({"retailer_line": v2.clean(line, 300), "draft": raw},
-                                                        ensure_ascii=False)}
+            words = plan["voiceover"]["words"]
+            target = int(length * 2.2)
+            note = (f"The draft has {words} spoken words; the target is about {target} for {length} seconds. "
+                    + ("Lengthen or add spoken lines so the voice fills the reel." if words < 0.85 * target
+                       else "Keep the spoken length about the same."))
+            draft = {"type": "text", "text": json.dumps({"retailer_line": v2.clean(line, 300), "draft": raw,
+                                                         "word_count_note": note}, ensure_ascii=False)}
             better, pin, pout = _call(arm, v2.DIRECTOR_REVIEW + " Format rules: " + system, [draft, *images],
                                       transport=transport, sleep=sleep)
             spend(pin, pout, "senior review")

@@ -1204,19 +1204,35 @@ def _short(text, limit):
 
 def to_ad_reel_script(plan, *, bridge=None):
     """The dict scripts/ops/ad_reel_make.validate_script() accepts, so the
-    one-click reel maker can render a v2 plan today. Voiced shots become
-    lines; a silent shot extends the previous line's picture. The final end
-    card is the CTA; for a part of a longer reel that is not the last part,
-    pass `bridge` (one spoken sentence leading into the next part) instead."""
+    one-click reel maker can render a v2 plan. Voiced shots become lines;
+    silent shots after a line become its `sub_shots` (extra picture cuts in
+    that line's time, never a long hold on one move). The same camera move is
+    never used twice in a row. The final end card is the CTA; for a part of a
+    longer reel that is not the last part, pass `bridge` (one spoken sentence
+    leading into the next part) instead."""
     validate_plan(plan)
     shots = plan["storyboard"]["shots"]
-    lines = []
+    lines, last = [], None
+
+    def pick(framing):
+        nonlocal last
+        move = _AD_REEL_SHOT[framing]
+        if move == last:
+            move = next(m for m in ("drift_right", "pan_up", "zoom_detail", "drift_left", "texture", "pan_down")
+                        if m != last)
+        last = move
+        return move
+
     for s in shots[:-1]:
         if not s["voice_line"]:
+            if lines and len(lines[-1].setdefault("sub_shots", [])) < 3:
+                lines[-1]["sub_shots"].append(pick(s["framing"]))
             continue
         kind = {"poster_card": "poster", "ai_video": "ai_motion"}.get(s["source"]["kind"], "photo")
         entry = {"say": s["voice_line"], "caption": s["on_screen_text"] or _short(s["voice_line"], 28),
-                 "kind": kind, "shot": _AD_REEL_SHOT[s["framing"]] if lines else "full", "shot_id": s["shot_id"]}
+                 "kind": kind, "shot": pick(s["framing"]) if lines else "full", "shot_id": s["shot_id"]}
+        if not lines:
+            last = "full"
         if kind == "poster":
             entry["poster_title"], entry["poster_sub"] = s["poster"]["title"], s["poster"]["sub"]
         if kind == "ai_motion":
@@ -1224,6 +1240,9 @@ def to_ad_reel_script(plan, *, bridge=None):
         lines.append(entry)
     if not lines:
         raise CreativePlanV2Error("Plan has no spoken lines")
+    for x in lines:
+        if not x.get("sub_shots"):
+            x.pop("sub_shots", None)
     lines[0]["kind"] = "photo"
     lines[0].pop("poster_title", None)
     lines[0].pop("poster_sub", None)
@@ -1232,7 +1251,7 @@ def to_ad_reel_script(plan, *, bridge=None):
     return {"enhanced_prompt": clean(f"{b['ad_style']} reel for {b['product']}: {b['key_message']}", 600),
             "product": clean(b["product"], 100), "hook": b["hook"] or "New in store", "lines": lines[:8],
             "cta": clean(bridge or shots[-1]["voice_line"] or b["cta"], 44), "music_mood": b["mood"],
-            "creative_plan_sha256": plan["plan_sha256"]}
+            "creative_plan_sha256": plan["plan_sha256"], "director": "v2"}
 
 
 def to_feature3_jobs(plan):
