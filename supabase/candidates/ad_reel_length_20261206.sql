@@ -44,7 +44,7 @@ as $fn$
 declare
   v_price integer;
   v_cost bigint;
-  v_period date;
+  v_period retail_private.credit_reservations.period_start%type;
 begin
   if p_extra is null or p_extra not between 1 and 100 then
     raise exception 'Invalid credit top-up' using errcode = '22023';
