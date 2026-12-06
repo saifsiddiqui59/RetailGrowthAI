@@ -1,0 +1,78 @@
+# Creative Director v2 (smart shot planner)
+
+Owner request 2026-12-06: the Feature 2 Creative Director should plan a reel
+like an ad agency, because reel quality and the prompts sent to the GPU depend
+on it. v1 (`feature2_creative_plan`, schema `...creative_plan.v1`) stays as is
+for the live campaign-day route; v2 is a new contract used by the one-click ad
+reel and the GPU workers.
+
+- Contract (pure, offline): `ai-agents/src/ai_agents/feature2_creative_plan_v2.py`,
+  schema `retailgrowth.feature2.creative_plan.v2`, hashed DRAFT, never
+  self-approves GPU or publishing. Not in the Functions ZIP (no Y1 route).
+- Model calls: `scripts/ops/creative_director_v2.py` (reuses the ad reel
+  maker's DEV GPT-4.1 mini transport and retry/backoff).
+- Tests: `tests/ai/test_feature2_creative_plan_v2.py` (the ad reel projection
+  is checked by the real `ad_reel_make.validate_script`).
+- Real-model sample (test photo, no GPU, about INR 1-2):
+  `retail-dev-creative-director-v2-once.yml`, confirm
+  `YES-RGAI-DEV-DIRECTOR-V2-SAMPLE`.
+
+## What a plan holds
+
+1. **Brief**: garment facts read from the photo (type, colour, fabric, work,
+   border, silhouette), audience, ad style, hook, key message, occasion, mood,
+   music tempo (original music bed, no rights question), CTA.
+2. **Shoot**: model (the shop's default consented model from My model via
+   `self_model_refs` when it suits the garment, else an AI-made adult model
+   from F3; none when GPU is not allowed), location per occasion / garment /
+   city (festive home, mandap, garden, cafe, heritage courtyard, city street,
+   studio) with one light and one colour grade for every shot.
+3. **Storyboard**: 8-12 shots of 1.5-4 s adding up to the reel length, each
+   with framing (wide, walk-in, mid, border close-up, macro, low angle, twirl,
+   pallu, hero pose, end card), camera move, transition, music beat, voice
+   line (voice may run over following silent shots) and on-screen text.
+4. **Routing** per shot, with a fallback chain and the reason for any
+   downgrade:
+
+   | Source | Runs on | Used when |
+   |---|---|---|
+   | photo_move | CPU | always available |
+   | poster_card | CPU | key message / end card (max 2 + end card) |
+   | stock_video | CPU | mood cutaway only, needs a Pexels key on the server; else photo_move |
+   | ai_image | GPU | model wearing it / new angle; retailer ticked allow GPU |
+   | ai_video | GPU (Wan) | only twirl / pallu / walk-in style motion; 2 s generated, slowed on CPU |
+
+   Honest limit: without GPU, model and new-angle shots are camera moves on
+   the photo and are labelled "limited".
+5. **GPU prompts**: image prompt (F3 try-on) and Wan prompt per GPU shot: exact
+   garment words, ONE slow movement, camera, light, place, garment lock, 16
+   negatives. Linted in code, then checked against the photo by the model
+   (`PROMPT_CHECK`); an unchecked or failed prompt drops its shot to CPU, so
+   nothing unreviewed reaches the GPU (`gpu_ready`).
+6. **One warm GPU session**: try-on images first, then Wan clips; the batch
+   must fit one 900 s execution (cold start counted) and the per-reel cap
+   (default INR 60). Steady T4 cost about $0.00043/s.
+7. **Cost preview in INR** (today's rate, never below 95): planning calls,
+   CPU render, stock (free), GPU session.
+8. **Quality review after render**: model verdict vs the product photo
+   (garment colour, pattern/border, shape, hands, face, identity, stray text,
+   smooth motion) plus a CPU colour-drift guard. Failed GPU shot: redo once in
+   the same warm session, then swap to its CPU fallback.
+9. **No invented claims**: any price / discount / offer / stock wording is
+   dropped unless it matches the server-verified offer.
+
+## Projections
+
+- `to_ad_reel_script(plan, bridge=None)`: the exact dict the one-click reel
+  maker renders (`bridge` for a non-final 30 s part of a long reel).
+- `to_feature3_jobs`: poster cards (CPU) and try-on images (GPU).
+- `to_feature5_motion_jobs`: Wan jobs; refuses until every GPU prompt passed review.
+- `to_feature4_timeline`, `to_feature7_review_inputs`, `preview_rows` (retailer table).
+
+## Not done yet
+
+- Wiring `ad_reel_make.py` to use v2 waits for the reel-lengths PR (#1385) to
+  merge (same file).
+- Stock video needs a Pexels key (free) on the server; until then it degrades.
+- The GPU identity step for My model (PuLID-FLUX / InfiniteYou) is not built;
+  the plan already carries `model_ref` for it.

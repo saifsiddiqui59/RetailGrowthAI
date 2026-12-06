@@ -22,7 +22,7 @@ BASE = ["20261122183402|existing_base"]
 class StageOrderTests(unittest.TestCase):
     def test_stages_run_in_migration_version_order_with_real_names(self):
         stages = auto.stages()
-        self.assertEqual([s.key for s in stages], ["feature3", "feature7", "credit", "feature4", "feature7_final_output", "feature5_status", "feature6_social", "feature2_ai_cap", "feature7_auto_edit", "feature7_owner_rights", "feature7_attach_draft", "trial_quota_refund", "feature5_gpu_reel", "ad_reel", "ad_reel_motion", "ad_reel_length"])
+        self.assertEqual([s.key for s in stages], ["feature3", "feature7", "credit", "feature4", "feature7_final_output", "feature5_status", "feature6_social", "feature2_ai_cap", "feature7_auto_edit", "feature7_owner_rights", "feature7_attach_draft", "trial_quota_refund", "feature5_gpu_reel", "ad_reel", "ad_reel_motion", "self_model", "ad_reel_length"])
         self.assertEqual([s.version for s in stages], sorted(s.version for s in stages))
         for stage in stages:
             self.assertTrue((ROOT / ".github/workflows" / stage.workflow).is_file())
@@ -82,15 +82,15 @@ class PendingTests(unittest.TestCase):
 
     def test_everything_pending_on_current_dev(self):
         self.assertEqual([s.key for s in auto.pending(self.rows(), auto.stages())],
-                         ["feature3", "feature7", "credit", "feature4", "feature7_final_output", "feature5_status", "feature6_social", "feature2_ai_cap", "feature7_auto_edit", "feature7_owner_rights", "feature7_attach_draft", "trial_quota_refund", "feature5_gpu_reel", "ad_reel", "ad_reel_motion", "ad_reel_length"])
+                         ["feature3", "feature7", "credit", "feature4", "feature7_final_output", "feature5_status", "feature6_social", "feature2_ai_cap", "feature7_auto_edit", "feature7_owner_rights", "feature7_attach_draft", "trial_quota_refund", "feature5_gpu_reel", "ad_reel", "ad_reel_motion", "self_model", "ad_reel_length"])
 
     def test_recorded_stages_are_skipped_so_later_merges_do_nothing(self):
         self.assertEqual([s.key for s in auto.pending(self.rows("feature3"), auto.stages())],
-                         ["feature7", "credit", "feature4", "feature7_final_output", "feature5_status", "feature6_social", "feature2_ai_cap", "feature7_auto_edit", "feature7_owner_rights", "feature7_attach_draft", "trial_quota_refund", "feature5_gpu_reel", "ad_reel", "ad_reel_motion", "ad_reel_length"])
-        self.assertEqual(auto.pending(self.rows("feature3", "feature7", "credit", "feature4", "feature7_final_output", "feature5_status", "feature6_social", "feature2_ai_cap", "feature7_auto_edit", "feature7_owner_rights", "feature7_attach_draft", "trial_quota_refund", "feature5_gpu_reel", "ad_reel", "ad_reel_motion"), auto.stages()),
+                         ["feature7", "credit", "feature4", "feature7_final_output", "feature5_status", "feature6_social", "feature2_ai_cap", "feature7_auto_edit", "feature7_owner_rights", "feature7_attach_draft", "trial_quota_refund", "feature5_gpu_reel", "ad_reel", "ad_reel_motion", "self_model", "ad_reel_length"])
+        self.assertEqual(auto.pending(self.rows("feature3", "feature7", "credit", "feature4", "feature7_final_output", "feature5_status", "feature6_social", "feature2_ai_cap", "feature7_auto_edit", "feature7_owner_rights", "feature7_attach_draft", "trial_quota_refund", "feature5_gpu_reel", "ad_reel", "ad_reel_motion", "self_model"), auto.stages()),
                          [auto.stages()[-1]])
         self.assertEqual(auto.pending(self.rows("feature3", "feature7", "credit", "feature4", "feature7_final_output",
-                                                "feature5_status", "feature6_social", "feature2_ai_cap", "feature7_auto_edit", "feature7_owner_rights", "feature7_attach_draft", "trial_quota_refund", "feature5_gpu_reel", "ad_reel", "ad_reel_motion", "ad_reel_length"), auto.stages()), [])
+                                                "feature5_status", "feature6_social", "feature2_ai_cap", "feature7_auto_edit", "feature7_owner_rights", "feature7_attach_draft", "trial_quota_refund", "feature5_gpu_reel", "ad_reel", "ad_reel_motion", "self_model", "ad_reel_length"), auto.stages()), [])
 
     def test_conflicting_ledger_rows_stop(self):
         f7 = auto.stages()[1]
