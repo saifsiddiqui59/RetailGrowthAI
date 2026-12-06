@@ -67,7 +67,7 @@ jobs:
       - name: Real CPU voice + render on a synthetic photo and script
         run: |
           set -euo pipefail
-          /usr/bin/time -v python3 scripts/ops/ad_reel_make.py probe --real-voice --motion-test --out-dir "$RUNNER_TEMP/probe" 2> "$RUNNER_TEMP/time.txt" | tee "$RUNNER_TEMP/probe.json"
+          /usr/bin/time -v python3 scripts/ops/ad_reel_make.py probe --real-voice --motion-test --parts 2 --out-dir "$RUNNER_TEMP/probe" 2> "$RUNNER_TEMP/time.txt" | tee "$RUNNER_TEMP/probe.json"
           grep -E "Maximum resident|Elapsed" "$RUNNER_TEMP/time.txt"
           ffprobe -v error -show_entries stream=codec_name,width,height,r_frame_rate,duration -of compact "$RUNNER_TEMP/probe/reel.mp4"
           echo "### Synthetic ad reel probe" >> "$GITHUB_STEP_SUMMARY"

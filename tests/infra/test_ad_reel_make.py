@@ -158,6 +158,61 @@ class ScriptTests(unittest.TestCase):
         self.assertEqual(mk.inr(0.01, 100), 1.0)
 
 
+class LongReelTests(unittest.TestCase):
+    def test_lengths_are_thirty_second_parts(self):
+        self.assertEqual([mk.parts_for(x) for x in mk.LENGTHS], [1, 2, 6, 10, 20, 30])
+        with self.assertRaises(mk.MakeError):
+            mk.parts_for(45)
+        self.assertEqual([mk.part_photo(["a", "b"], k) for k in (1, 2, 3)], ["a", "b", "a"])
+
+    def test_part_rules_move_the_story_on_and_only_the_last_part_calls_to_action(self):
+        self.assertEqual(mk.part_rule(None), "")
+        first = mk.part_rule({"index": 1, "count": 3, "earlier": []})
+        middle = mk.part_rule({"index": 2, "count": 3, "earlier": ["Festive silk", "Gold border"]})
+        last = mk.part_rule({"index": 3, "count": 3, "earlier": []})
+        self.assertIn("part 1 of 3", first)
+        self.assertIn("NOT a call to action", first)
+        self.assertIn("Never repeat", middle)
+        self.assertIn("Gold border", middle)
+        self.assertIn("final call to action", last)
+
+    @unittest.skipUnless(HAS_PIL, "Pillow not installed")
+    def test_parts_get_their_own_photo_earlier_lines_and_one_gpu_allowance(self):
+        from PIL import Image
+        calls, waits = [], []
+
+        def transport(url, headers, body):
+            calls.append(json.loads(body))
+            return {"choices": [{"message": {"content": json.dumps(mk.PROBE_SCRIPT)}}],
+                    "usage": {"prompt_tokens": 100, "completion_tokens": 50}}
+        with tempfile.TemporaryDirectory() as d:
+            Image.new("RGB", (600, 900), (120, 0, 0)).save(d + "/a.png")
+            Image.new("RGB", (600, 900), (0, 0, 120)).save(d + "/b.png")
+            usage = mk.write_parts([d + "/a.png", d + "/b.png"], "Festive sale", d + "/parts", 3,
+                                   endpoint="https://rgai.openai.azure.com", deployment="d", api_key="k" * 20,
+                                   transport=transport, sleep=waits.append, max_motion=1)
+            scripts = mk.part_scripts(d + "/parts")
+        self.assertEqual(usage["parts"], 3)
+        self.assertEqual(len(scripts), 3)
+        # Review on the first and last part only for a reel of 3+ parts: 3 drafts + 2 reviews.
+        self.assertEqual(len(calls), 5)
+        self.assertEqual(usage["reviewed"], 2)
+        self.assertEqual(waits, [mk.PART_PACE, mk.PART_PACE])
+        self.assertIn("part 2 of 3", calls[2]["messages"][0]["content"])
+        self.assertIn("Festive silk is here", calls[2]["messages"][0]["content"])  # part 1's hook
+        # Only part 1 may use the GPU shot.
+        self.assertEqual([x["kind"] for x in scripts[0]["lines"]].count("ai_motion"), 1)
+        self.assertEqual([x["kind"] for s in scripts[1:] for x in s["lines"]].count("ai_motion"), 0)
+
+    def test_job_falls_back_to_thirty_seconds_and_queue_pins_extra_photos(self):
+        job = (ROOT / "scripts/ops/ad_reel_job.py").read_text()
+        self.assertIn('parts = {"parts": 1}', job)
+        self.assertIn('"parts-render"', job)
+        src = (ROOT / "scripts/ops/ad_reel_queue.py").read_text()
+        self.assertIn('claim["shop_id"] + r"/uploads/" + UUID', src)
+        self.assertIn("len(paths) > 19", src)
+
+
 class TimelineTests(unittest.TestCase):
     def test_reel_is_about_thirty_seconds_and_ordered(self):
         meta = {"rate": 24000, "lines": [{"seconds": 4.5}] * 5 + [{"seconds": 1.6}]}

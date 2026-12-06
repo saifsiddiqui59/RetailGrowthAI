@@ -14,6 +14,31 @@ export const AD_REEL_STEPS = Object.freeze([
   { id: 'RENDER', label: 'Adding captions and rendering the video' },
   { id: 'DONE', label: 'Ready to download' },
 ])
+// Reel lengths in seconds. Longer reels are made as 30-second parts from up
+// to 20 photos; lengths over AD_REEL_LIVE_MAX wait for long-reel storage.
+export const AD_REEL_LENGTHS = Object.freeze([
+  { seconds: 30, label: '30 seconds' }, { seconds: 60, label: '1 minute' }, { seconds: 180, label: '3 minutes' },
+  { seconds: 300, label: '5 minutes' }, { seconds: 600, label: '10 minutes' }, { seconds: 900, label: '15 minutes' },
+])
+export const AD_REEL_LIVE_MAX = 60
+export const AD_REEL_MAX_PHOTOS = 20
+const PER_PART = new Set(['campaign_copy', 'voiceover', 'feature4_cpu_render'])
+
+// Credits for a reel of this length: "Improve your prompt" once, every other
+// step once per 30-second part (the server reserves exactly this).
+export function lengthQuote(quote, seconds) {
+  if (!quote || !AD_REEL_LENGTHS.some(x => x.seconds === seconds)) return null
+  const parts = seconds / 30
+  const steps = quote.steps.map(s => ({ ...s, credits: PER_PART.has(s.operation) ? s.credits * parts : s.credits }))
+  const total = steps.reduce((sum, s) => sum + s.credits, 0)
+  return { ...quote, steps, total, parts, enough: quote.metered !== true || quote.balance == null || quote.balance >= total }
+}
+
+// Suggested number of photos: about one per 20 seconds, at most 20.
+export function suggestedPhotos(seconds) {
+  return Math.min(AD_REEL_MAX_PHOTOS, Math.max(1, Math.ceil(seconds / 20)))
+}
+
 export const AD_REEL_LINE_MIN = 3
 export const AD_REEL_LINE_MAX = 300
 
@@ -45,6 +70,9 @@ export function adReelError(cause) {
   if (/busy today/i.test(m)) return 'Ad reels are busy today. Try again tomorrow.'
   if (/premium motion reel is already in progress/i.test(m)) return 'An AI motion shot is already being made for this business. Untick AI motion shot or wait for it to finish.'
   if (/daily premium motion limit/i.test(m)) return 'You have made 3 AI motion shots today. Untick AI motion shot or try again tomorrow.'
+  if (/longer than 1 minute/i.test(m)) return 'Reels longer than 1 minute are coming soon. Choose 30 seconds or 1 minute.'
+  if (/choose a reel length/i.test(m)) return 'Choose a reel length.'
+  if (/1 to 20/i.test(m)) return 'Choose 1 to 20 of your own uploaded photos.'
   if (/uploaded photos/i.test(m)) return 'Choose one of your own uploaded photos.'
   if (/3 to 300 characters/i.test(m)) return 'Describe your ad in 3 to 300 characters.'
   if (/not allowed|permission|42501/i.test(m)) return 'Only an owner or editor of this business can make ad reels.'
@@ -61,7 +89,10 @@ export function adReelStatusText(row) {
     return 'Waiting to start' + (Number.isInteger(row.queue_position) && row.queue_position > 1
       ? ' (' + row.queue_position + ' in line)' : '') + '. It usually starts within about 2 minutes.'
   }
-  if (row.status === 'RUNNING') return 'Making your ad reel. This takes about 10 to 15 minutes. You can leave this page.'
+  if (row.status === 'RUNNING') {
+    return 'Making your ad reel. This takes about ' + (row.script?.parts > 1 ? '20 to 30' : '10 to 15') +
+      ' minutes. You can leave this page.'
+  }
   if (row.status === 'SUCCEEDED') return 'Your ad reel is ready.'
   if (row.status === 'FAILED') {
     return 'This ad reel could not be finished. Credits for the unfinished steps were returned. You can try again.'
@@ -130,12 +161,21 @@ export function createAdReelApi({ origin, publishableKey, tokenProvider, fetchIm
     if (!q || !Number.isInteger(q.credits) || q.credits < 0) throw new Error('The AI motion price could not be read')
     return { credits: q.credits, seconds: Number.isInteger(q.seconds) ? q.seconds : 2 }
   }
-  async function request(shopId, sourceAssetId, line, voice = 'female', motion = false) {
+  // photos: one asset id, or 1 to 20 in order (the first opens the reel).
+  async function request(shopId, photos, line, voice = 'female', motion = false, seconds = 30) {
     const text = cleanAdLine(line)
-    if (!UUID.test(shopId || '') || !UUID.test(sourceAssetId || '')) throw new Error('choose one of your uploaded photos')
+    const ids = Array.isArray(photos) ? photos : [photos]
+    if (!UUID.test(shopId || '') || ids.length < 1 || ids.length > AD_REEL_MAX_PHOTOS ||
+        !ids.every(x => UUID.test(x || '')) || new Set(ids).size !== ids.length) {
+      throw new Error('choose one of your uploaded photos')
+    }
     if (text.length < AD_REEL_LINE_MIN || text.length > AD_REEL_LINE_MAX) throw new Error('describe your ad in 3 to 300 characters')
     if (!['female', 'male'].includes(voice)) throw new Error('choose a female or male voice')
-    const id = await rpc(motion === true ? 'ad_reel_request_motion' : 'ad_reel_request', { p_shop: shopId, p_source_asset: sourceAssetId, p_line: text, p_voice: voice })
+    if (!AD_REEL_LENGTHS.some(x => x.seconds === seconds)) throw new Error('choose a reel length')
+    if (seconds > AD_REEL_LIVE_MAX) throw new Error('reels longer than 1 minute are coming soon')
+    const id = seconds === 30 && ids.length === 1
+      ? await rpc(motion === true ? 'ad_reel_request_motion' : 'ad_reel_request', { p_shop: shopId, p_source_asset: ids[0], p_line: text, p_voice: voice })
+      : await rpc('ad_reel_request_length', { p_shop: shopId, p_photos: ids, p_line: text, p_voice: voice, p_seconds: seconds, p_motion: motion === true })
     if (!UUID.test(id || '')) throw new Error('Ad reel request was not confirmed')
     return id
   }

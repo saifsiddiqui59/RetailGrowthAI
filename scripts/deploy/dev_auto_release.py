@@ -86,6 +86,7 @@ def stages():
     import ad_reel_dev_release as adreel
     import ad_reel_motion_dev_release as admotion
     import self_model_dev_release as selfm
+    import ad_reel_length_dev_release as adlength
     return (
         Stage("feature3", f3.VERSION, f3.NAME, "retailgrowthai-feature3-workstreams.yml", "YES-F3-DEV-APPLY", True),
         Stage("feature7", f7.VERSION, f7.NAME, "retail-dev-f7-private-release.yml", "YES-F7-DEV-APPLY", False),
@@ -104,6 +105,8 @@ def stages():
         Stage("ad_reel_motion", admotion.VERSION, admotion.NAME, "retail-dev-ad-reel-motion-release.yml",
               admotion.CONFIRM, False),
         Stage("self_model", selfm.VERSION, selfm.NAME, "retail-dev-self-model-release.yml", selfm.CONFIRM, False),
+        Stage("ad_reel_length", adlength.VERSION, adlength.NAME, "retail-dev-ad-reel-length-release.yml",
+              adlength.CONFIRM, False),
     )
 
 
@@ -157,6 +160,9 @@ def bundle_identity(key):
     if key == "self_model":
         import self_model_dev_release as selfm
         return selfm.build_bundle()[1]["bundle_sha256"]
+    if key == "ad_reel_length":
+        import ad_reel_length_dev_release as adlength
+        return adlength.build_bundle()[1]["bundle_sha256"]
     raise ValueError("Unknown stage")
 
 

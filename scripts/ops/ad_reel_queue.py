@@ -21,6 +21,8 @@ Azure compute. Subcommands:
                                    (until unix time T) for the GPU clip and save it
   motion-settle --claim F (--used | --unused)
                                    charge or refund the motion shot's credits
+  parts --claim F --out-dir D      the reel's length; download its extra photos
+                                   (photo02.png ...) and write parts.json
 
 Env: RGAI_SUPABASE_URL (https://<ref>.supabase.co), RGAI_SUPABASE_SERVICE_KEY.
 The key is never printed. Nothing about the retailer (photo, line, script) is
@@ -43,6 +45,7 @@ from f5_gpu_reel_queue import BUCKET, UUID, QueueError, config, http, rpc  # noq
 
 MAX_SOURCE = 25 << 20
 MAX_MP4 = 200 << 20
+MAX_SCRIPT = 200_000  # a long reel's script (all parts and its shot plan)
 MAX_SIDE = 1600
 STEPS = ("SCRIPT", "VOICE", "MUSIC", "RENDER")
 CHARGES = ("prompt", "campaign_copy", "voiceover", "feature4_cpu_render")
@@ -129,6 +132,9 @@ def main(argv=None):
     mu = ms.add_mutually_exclusive_group(required=True)
     mu.add_argument("--used", action="store_true")
     mu.add_argument("--unused", action="store_true")
+    pa = sub.add_parser("parts")
+    pa.add_argument("--claim", required=True)
+    pa.add_argument("--out-dir", required=True, type=Path)
     r = sub.add_parser("report")
     r.add_argument("--limit", type=int, default=10)
     a = p.parse_args(argv)
@@ -166,11 +172,31 @@ def main(argv=None):
         os.chmod(a.out, 0o600)
         print(json.dumps({"source_png_bytes": a.out.stat().st_size}))
         return 0
+    if a.cmd == "parts":
+        res = rpc("ad_reel_parts", {"p_request": claim["request_id"], "p_lease": claim["lease_token"]}, cfg) or {}
+        seconds, paths = res.get("length_seconds"), res.get("photo_object_paths") or []
+        if seconds not in (30, 60, 180, 300, 600, 900) or res.get("parts") != seconds // 30 \
+                or not isinstance(paths, list) or len(paths) > 19:
+            raise QueueError("Unexpected parts response")
+        photos = []
+        for i, src in enumerate(paths, 2):
+            if not isinstance(src, str) or not re.fullmatch(claim["shop_id"] + r"/uploads/" + UUID
+                                                            + r"\.(png|jpg|jpeg|webp)", src, re.I):
+                raise QueueError("Photo path outside the shop's uploads")
+            path = "/".join(quote(x) for x in src.split("/"))
+            data = http("GET", f"{origin}/storage/v1/object/{BUCKET}/{path}", key, limit=MAX_SOURCE, timeout=120)
+            out = a.out_dir / f"photo{i:02d}.png"
+            out.write_bytes(normalise(data))
+            os.chmod(out, 0o600)
+            photos.append(out.name)
+        write_private(a.out_dir / "parts.json", {"seconds": seconds, "parts": seconds // 30, "photos": photos})
+        print(json.dumps({"seconds": seconds, "parts": seconds // 30, "extra_photos": len(photos)}))
+        return 0
     if a.cmd == "progress":
         script = None
         if a.script:
             script = json.loads(a.script.read_text())
-            if not isinstance(script, dict) or len(json.dumps(script)) > 12000:
+            if not isinstance(script, dict) or len(json.dumps(script)) > MAX_SCRIPT:
                 raise QueueError("Script too large")
         res = rpc("ad_reel_progress", {"p_request": claim["request_id"], "p_lease": claim["lease_token"],
                                        "p_step": a.step, "p_charge": a.charge, "p_script": script}, cfg)
