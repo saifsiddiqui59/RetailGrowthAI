@@ -74,6 +74,17 @@ class ScriptTests(unittest.TestCase):
         # No GPU allowance: the planned ai_motion moment becomes a photo move; the poster stays.
         self.assertEqual([x["kind"] for x in script["lines"]], ["photo", "photo", "poster", "photo", "photo"])
 
+    def test_wan_prompt_is_precise_and_guards_the_product(self):
+        p = mk.wan_prompt({"subject": "Maroon silk saree, gold border", "action": "pallu sways gently",
+                           "camera": "drone fly-through", "lighting": "warm light", "avoid": "colour shift"})
+        self.assertIn("Maroon silk saree, gold border; pallu sways gently; camera slow push-in", p)
+        self.assertIn("exactly as in the photo", p)
+        self.assertIn("Avoid colour shift.", p)
+        self.assertLessEqual(len(mk.wan_prompt({"subject": "x" * 500, "action": "y" * 500, "avoid": "z" * 500})), 300)
+        self.assertIn("fabric moves", mk.wan_prompt(None))
+        s = mk.validate_script(mk.PROBE_SCRIPT, max_motion=1)
+        self.assertIn("camera slow push-in", s["lines"][1]["motion"])
+
     def test_plan_rules_cap_gpu_and_posters_and_keep_first_shot_full(self):
         raw = json.loads(json.dumps(mk.PROBE_SCRIPT))
         for ln in raw["lines"]:

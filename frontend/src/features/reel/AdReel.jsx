@@ -173,6 +173,7 @@ export default function AdReel({ client, shopId, images = [], thumbs = {}, canCr
           <p><strong>Shot plan</strong> (what each second shows, and where it is made)</p>
           <ul className="rg-ad-reel-plan">{script.shot_plan.map((x, i) => <li key={i}>
             {Number(x.from).toFixed(1)}–{Number(x.to).toFixed(1)} s: {SHOT_KIND[x.kind] || 'Photo'} ({x.runs_on === 'GPU' ? 'GPU' : 'CPU'})
+            {x.runs_on === 'GPU' && typeof x.gpu_prompt === 'string' && <div className="rg-subtle">GPU prompt: {x.gpu_prompt}</div>}
           </li>)}</ul>
         </>}
       </details>}
