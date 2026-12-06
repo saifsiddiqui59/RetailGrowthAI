@@ -63,18 +63,17 @@ jobs:
           python3 -m pip install -q 'huggingface_hub>=0.32,<2'
           w="$RUNNER_TEMP/weights"; mkdir -p "$w/whisper" "$w/sd-vae-ft-mse"
           python3 - "$w" <<'PY'
-          import shutil, sys
+          import sys
           from pathlib import Path
           from huggingface_hub import hf_hub_download
           w = Path(sys.argv[1])
-          for repo, src, dst in (("ByteDance/LatentSync-1.5", "latentsync_unet.pt", "latentsync_unet.pt"),
-                                 ("ByteDance/LatentSync-1.5", "whisper/tiny.pt", "whisper/tiny.pt"),
-                                 ("stabilityai/sd-vae-ft-mse", "diffusion_pytorch_model.safetensors",
-                                  "sd-vae-ft-mse/diffusion_pytorch_model.safetensors")):
-              p = hf_hub_download(repo, src, cache_dir=str(w / ".hf"))
-              shutil.move(p, w / dst)
-              print(dst, (w / dst).stat().st_size)
-          shutil.rmtree(w / ".hf")
+          for repo, src, folder in (("ByteDance/LatentSync-1.5", "latentsync_unet.pt", w),
+                                    ("ByteDance/LatentSync-1.5", "whisper/tiny.pt", w),
+                                    ("stabilityai/sd-vae-ft-mse", "diffusion_pytorch_model.safetensors",
+                                     w / "sd-vae-ft-mse")):
+              p = Path(hf_hub_download(repo, src, local_dir=str(folder)))
+              assert p.is_file() and not p.is_symlink(), p
+              print(p.relative_to(w), p.stat().st_size)
           PY
           curl -fsSL -o "$w/face_landmarker.task" https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task
           echo "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff  $w/face_landmarker.task" | sha256sum -c -
