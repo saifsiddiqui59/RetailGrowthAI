@@ -166,6 +166,17 @@ class AdReelAzureJobTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             job.body(CAE, IMAGE, "123", "b" * 40, {**SECRETS, "RGAI_REELS_SAS_URL": "https://evil.example/x?y=1"})
 
+    def test_reel_director_model_is_an_optional_plain_setting(self):
+        env = {e["name"]: e.get("value") for e in self.make()["properties"]["template"]["containers"][0]["env"]}
+        self.assertNotIn("RGAI_DIRECTOR_DEPLOYMENT", env)
+        b = self.make(RGAI_DIRECTOR_DEPLOYMENT="rgai-cd-gpt-5-4-mini", RGAI_LLM_INR_PER_CALL="0.7")
+        env = {e["name"]: e.get("value") for e in b["properties"]["template"]["containers"][0]["env"]}
+        self.assertEqual(env["RGAI_DIRECTOR_DEPLOYMENT"], "rgai-cd-gpt-5-4-mini")
+        self.assertEqual(env["RGAI_FOUNDRY_DEPLOYMENT"], "rgai-gpt-41-mini")  # fallback stays
+        self.assertEqual(env["RGAI_LLM_INR_PER_CALL"], "0.7")
+        with self.assertRaises(Exception):
+            self.make(RGAI_DIRECTOR_DEPLOYMENT="bad name;rm")
+
     def test_verify_flags_drift(self):
         b = self.make()
         b["name"] = job.JOB

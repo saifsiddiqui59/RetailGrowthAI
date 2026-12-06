@@ -119,3 +119,14 @@ original "classic" look. All CPU, no extra cost.
 | kids_playful | kidswear, birthdays | 2-3 s, cuts every 2.4 s | quick crossfade | bright, blue/yellow captions |
 
 Phone photos are now rotated by their EXIF tag before planning and rendering.
+
+## Director model (2026-12-06)
+
+Side-by-side run 47659054248 (`retail-dev-director-model-compare-once.yml`, same CC0 photo, GPU and
+CPU sample): GPT-5.4 mini gave complete, shot-fitting lines and a 10-shot story at ~INR 2 per plan
+(~22 s); GPT-5.2 most accurate but ~2 min and ~INR 9; GPT-5.5 lines too long (~INR 10-14);
+GPT-4.1 mini ~INR 0.6, generic. Reels now use `RGAI_DIRECTOR_DEPLOYMENT=rgai-cd-gpt-5-4-mini`
+(Global Standard, pay per token, 50K TPM) set in the ad reel workflows; any failure falls back to
+the Y1 GPT-4.1 mini deployment. Campaign text (F2 API) is unchanged. Cost is computed from the
+model that answered (`ad_reel_make.MODEL_USD`). gpt-5.2 and gpt-5.5 deployments are kept (no idle
+cost); switching is a one-line change of `RGAI_DIRECTOR_DEPLOYMENT`.
