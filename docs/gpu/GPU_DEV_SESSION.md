@@ -34,3 +34,27 @@ Workflow `retail-dev-gpu-session-once.yml` (manual dispatch on `main`, confirm
 
 At rest the jobs and the serverless profile cost nothing; only a running
 execution bills. The 10-minute watchdog stops any execution older than 15 minutes.
+
+## Mode `self_tryon`: the owner's own consented try-on (2026-12-06)
+
+Owner request 2026-12-06 ("Give virtual try on my model ... blue Tshirt"),
+one approved run. Smallest identity step: no PuLID/InfiniteYou weights or
+training. FLUX.2 Klein 4B edits the owner's own photo (base reference, so the
+face is the real face) with the garment photo as a second reference, plus an
+optional extra face photo (variant 3). Three variants per run, each uploaded as
+soon as it is made (`self-tryon-1..3.png`).
+
+Private inputs never enter Git or plain logs:
+1. `retail-dev-gpu-inputs-stage.yml step=keygen ticket=<uuid>` makes an RSA-3072
+   key; the private key stays in `gpu-session-outputs/staged-inputs/<ticket>/`.
+2. The operator encrypts `person.jpg`, `face.jpg`, `garment.jpg` (tgz,
+   AES-256-CBC, key wrapped RSA-OAEP-SHA256, wrapped key first) and sends the
+   base64 in chunks of at most 60,000 characters (`step=chunk`).
+3. `retail-dev-gpu-session-once.yml mode=self_tryon` decrypts, checks the
+   bundle SHA-256, uploads the files to `<session>/inputs/`, runs ONE
+   execution of `rgai-dev-f3-flux-t4`, deletes the inputs and the staged key
+   and chunks, and prints the images encrypted to the operator key in the log.
+   Outputs stay in `gpu-session-outputs/<session>/` for the owner to view.
+
+Later the identity references come from the in-app My model page through
+`self_model_refs` instead of staged inputs.
