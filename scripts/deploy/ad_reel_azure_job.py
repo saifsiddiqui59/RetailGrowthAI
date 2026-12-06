@@ -132,6 +132,14 @@ def body(cae, image, run, sha, env):
         {"name": "RGAI_AD_REEL_QUEUE_SAS", "secretRef": "queue-sas"},
         {"name": "RGAI_AD_REEL_RELEASE_RUN_ID", "value": run},
     ]
+    director = env.get("RGAI_DIRECTOR_DEPLOYMENT", "")
+    if director:  # stronger reel director on the same account; base deployment stays the fallback
+        require(re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", director) is not None, "DIRECTOR_DEPLOYMENT")
+        container_env.append({"name": "RGAI_DIRECTOR_DEPLOYMENT", "value": director})
+        per_call = env.get("RGAI_LLM_INR_PER_CALL", "")
+        if per_call:
+            require(re.fullmatch(r"\d{1,2}(\.\d{1,3})?", per_call) is not None, "LLM_INR_PER_CALL")
+            container_env.append({"name": "RGAI_LLM_INR_PER_CALL", "value": per_call})
     if env.get(REELS_ENV):
         require(REELS_URL.fullmatch(env[REELS_ENV]) is not None, "REELS_SAS_URL")
         secrets.append({"name": REELS_SECRET, "value": _secret(env, REELS_ENV)})

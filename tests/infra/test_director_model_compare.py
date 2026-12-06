@@ -48,3 +48,36 @@ def test_inr_per_plan_uses_floor_and_counts_thinking():
     low = dmc.inr_per_plan(0.40, 1.60, 80, reasoning=False)
     assert low == round((6900 * 0.40 + 2400 * 1.60) / 1e6 * 95, 2)
     assert dmc.inr_per_plan(1.75, 14.0, 90) > low
+
+
+def test_director_deployment_answers_first_and_base_is_the_fallback(monkeypatch):
+    monkeypatch.setenv("RGAI_DIRECTOR_DEPLOYMENT", "rgai-cd-gpt-5-4-mini")
+    monkeypatch.delenv("RGAI_LLM_USD_IN", raising=False)
+    seen = []
+
+    def ok(url, headers, body):
+        seen.append(json.loads(body)["model"])
+        return {"model": "gpt-5.4-mini-2026-03-17", "choices": []}
+    arm._chat("https://a.openai.azure.com", "rgai-gpt-41-mini", "k" * 20, [], ok, lambda s: None)
+    assert seen == ["rgai-cd-gpt-5-4-mini"]
+    assert abs(arm.llm_usd(1_000_000, 1_000_000) - 5.25) < 1e-9
+
+    seen.clear()
+
+    def first_fails(url, headers, body):
+        model = json.loads(body)["model"]
+        seen.append(model)
+        if model.startswith("rgai-cd-"):
+            raise arm.MakeError("LLM_HTTP_404")
+        return {"model": "gpt-4.1-mini-2025-04-14", "choices": []}
+    arm._chat("https://a.openai.azure.com", "rgai-gpt-41-mini", "k" * 20, [], first_fails, lambda s: None)
+    assert seen == ["rgai-cd-gpt-5-4-mini", "rgai-gpt-41-mini"]
+    assert abs(arm.llm_usd(1_000_000, 1_000_000) - 2.0) < 1e-9
+
+
+def test_without_director_setting_only_the_base_model_is_called(monkeypatch):
+    monkeypatch.delenv("RGAI_DIRECTOR_DEPLOYMENT", raising=False)
+    seen = []
+    arm._chat("https://a.openai.azure.com", "rgai-gpt-41-mini", "k" * 20, [],
+              lambda u, h, b: seen.append(json.loads(b)["model"]) or {"choices": []}, lambda s: None)
+    assert seen == ["rgai-gpt-41-mini"]

@@ -53,6 +53,10 @@ concurrency:
 env:
   RG: rg-retailgrowth-dev
   Y1_APP: rgai-dev-y1-p0249-d4e5ddbd
+  # Reel director model (owner 2026-12-06: GPT-5.4 mini won the side-by-side test,
+  # run 47659054248). The Y1 deployment (GPT-4.1 mini) stays the fallback.
+  RGAI_DIRECTOR_DEPLOYMENT: rgai-cd-gpt-5-4-mini
+  RGAI_LLM_INR_PER_CALL: '0.7'
   CPU_ENV: rgai-dev-p0249-cpu-env
   JOB: rgai-dev-ad-reel-worker
   TICK_JOB: rgai-dev-ad-reel-tick
@@ -140,6 +144,17 @@ jobs:
                   env.write(f"{dst}<<RGAI_EOF\n{s[src]}\nRGAI_EOF\n")
           PY
           rm -f "$RUNNER_TEMP/y1.json"
+      - name: Check the reel director deployment exists (else the base model directs)
+        run: |
+          set -euo pipefail
+          host="${RGAI_FOUNDRY_ENDPOINT#https://}"; host="${host%%/*}"; account="${host%%.*}"
+          if az cognitiveservices account deployment show -g "$RG" -n "$account" \
+              --deployment-name "$RGAI_DIRECTOR_DEPLOYMENT" -o none 2>/dev/null; then
+            echo "REEL_DIRECTOR=$RGAI_DIRECTOR_DEPLOYMENT (fallback $RGAI_FOUNDRY_DEPLOYMENT)" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "RGAI_DIRECTOR_DEPLOYMENT=" >> "$GITHUB_ENV"; echo "RGAI_LLM_INR_PER_CALL=" >> "$GITHUB_ENV"
+            echo "REEL_DIRECTOR=$RGAI_FOUNDRY_DEPLOYMENT (director deployment not found)" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Wake queue and its SAS (values masked)
         run: |
           set -euo pipefail

@@ -167,6 +167,8 @@ jobs:
           # Owner rule: report INR at today's USD rate, never below 95.
           rate="$(curl -fsS --max-time 10 'https://api.frankfurter.app/latest?from=USD&to=INR' | python3 -c "import json,sys; print(json.load(sys.stdin)['rates']['INR'])" 2>/dev/null || echo 95)"
           echo "USD_INR=$rate" >> "$GITHUB_ENV"
+          # Reel director: GPT-5.4 mini (won the 2026-12-06 side-by-side test); GPT-4.1 mini answers if it fails.
+          RGAI_DIRECTOR_DEPLOYMENT=rgai-cd-gpt-5-4-mini RGAI_LLM_INR_PER_CALL=0.7 \
           RGAI_FOUNDRY_ENDPOINT="$endpoint" RGAI_FOUNDRY_DEPLOYMENT="$deployment" RGAI_FOUNDRY_API_KEY="$key" \
             python3 scripts/ops/ad_reel_make.py script --photo "$W/photo.png" --claim "$W/claim.json" --out "$W/script.json" | tee "$RUNNER_TEMP/llm.json"
           echo "LLM_USD=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['usd'])" "$RUNNER_TEMP/llm.json")" >> "$GITHUB_ENV"

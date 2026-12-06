@@ -129,7 +129,7 @@ def make_plan(photos, line, *, retailer, options, source=None, transport=None, s
             checks = {"checks": []}
             usage["passes"].append("prompt check failed: " + str(exc)[:60])
         plan = v2.apply_prompt_review(plan, checks)
-    usd = (usage["prompt_tokens"] * arm.LLM_IN_USD + usage["completion_tokens"] * arm.LLM_OUT_USD) / 1e6
+    usd = arm.llm_usd(usage["prompt_tokens"], usage["completion_tokens"])
     usage["inr"] = v2.inr(usd, plan["options"]["inr_per_usd"])
     return plan, usage
 

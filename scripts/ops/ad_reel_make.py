@@ -125,6 +125,23 @@ def _env_price(name, default):
 
 LLM_IN_USD = _env_price("RGAI_LLM_USD_IN", 0.40)
 LLM_OUT_USD = _env_price("RGAI_LLM_USD_OUT", 1.60)
+# List prices (USD per 1M tokens, Global Standard) of the models that may
+# answer; the response names the model, so each run is costed by what ran.
+MODEL_USD = {"gpt-4.1-mini": (0.40, 1.60), "gpt-5.4-mini": (0.75, 4.50), "gpt-5.4": (2.50, 15.00),
+             "gpt-5.2": (1.75, 14.00), "gpt-5.5": (5.00, 30.00)}
+LAST_MODEL = ""
+
+
+def llm_usd(prompt_tokens, completion_tokens):
+    """USD for these tokens at the price of the model that last answered."""
+    price = (LLM_IN_USD, LLM_OUT_USD)
+    if not os.environ.get("RGAI_LLM_USD_IN"):
+        name = (LAST_MODEL or "").lower()
+        for model in sorted(MODEL_USD, key=len, reverse=True):
+            if name == model or name.startswith(model + "-2"):
+                price = MODEL_USD[model]
+                break
+    return (prompt_tokens * price[0] + completion_tokens * price[1]) / 1e6
 # GPT-5 family / o-series deployments are reasoning models: they take
 # max_completion_tokens (thinking + answer), no temperature, and a
 # reasoning_effort. Deployment names we create carry the model name.
@@ -375,6 +392,25 @@ def chat_body(deployment, messages):
 
 
 def _chat(endpoint, deployment, api_key, messages, transport, sleep):
+    """One JSON chat call. When RGAI_DIRECTOR_DEPLOYMENT names a stronger
+    director model on the same account (owner 2026-12-06: GPT-5.4 mini won
+    the side-by-side test), it answers first; if it fails for any reason the
+    base deployment answers, so a reel never fails because of the switch."""
+    global LAST_MODEL
+    director = os.environ.get("RGAI_DIRECTOR_DEPLOYMENT", "").strip()
+    if director and director != deployment and re.fullmatch(r"[A-Za-z0-9_.-]{1,100}", director):
+        try:
+            data = _chat_one(endpoint, director, api_key, messages, transport, sleep)
+            LAST_MODEL = str(data.get("model") or director) if isinstance(data, dict) else director
+            return data
+        except MakeError as exc:
+            print(f"director model unavailable ({exc}); using the base model", file=sys.stderr)
+    data = _chat_one(endpoint, deployment, api_key, messages, transport, sleep)
+    LAST_MODEL = str(data.get("model") or "") if isinstance(data, dict) else ""
+    return data
+
+
+def _chat_one(endpoint, deployment, api_key, messages, transport, sleep):
     body = chat_body(deployment, messages)
     url = endpoint.rstrip("/") + "/openai/v1/chat/completions"
     headers = {"api-key": api_key, "Content-Type": "application/json"}
@@ -439,7 +475,7 @@ def write_script(photo, line, out, *, endpoint, deployment, api_key, transport=N
             script, pin, pout, reviewed = better, pin + i2, pout + o2, True
         except MakeError as exc:
             print("review pass skipped (%s); keeping the draft" % exc, file=sys.stderr)
-    usd = (pin * LLM_IN_USD + pout * LLM_OUT_USD) / 1e6
+    usd = llm_usd(pin, pout)
     Path(out).write_text(json.dumps(script, ensure_ascii=False))
     return {"prompt_tokens": pin, "completion_tokens": pout, "usd": round(usd, 6), "reviewed": reviewed}
 
@@ -475,7 +511,7 @@ def write_script_v2(photo, line, out, *, endpoint, deployment, api_key, transpor
     Path(out).write_text(json.dumps(script, ensure_ascii=False))
     Path(str(out)[:-5] + ".plan.json" if str(out).endswith(".json") else str(out) + ".plan.json").write_text(
         json.dumps(plan, ensure_ascii=False))
-    usd = (usage["prompt_tokens"] * LLM_IN_USD + usage["completion_tokens"] * LLM_OUT_USD) / 1e6
+    usd = llm_usd(usage["prompt_tokens"], usage["completion_tokens"])
     return {"prompt_tokens": usage["prompt_tokens"], "completion_tokens": usage["completion_tokens"],
             "usd": round(usd, 6), "reviewed": "senior review" in usage["passes"], "director": "v2",
             "shots": len(plan["storyboard"]["shots"]),

@@ -437,3 +437,12 @@ class StyleLibraryTests(unittest.TestCase):
         sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "ops"))
         import ad_reel_make as arm
         self.assertEqual(set(v2.STYLES), set(arm.RENDER_STYLES) - {"classic"})
+
+
+class TrimTests(unittest.TestCase):
+    def test_long_line_never_ends_on_a_joining_word(self):
+        shots = [{"seconds": 2.0, "say": "Visit our store this week for your festive new look today"},
+                 {"seconds": 2.0, "say": "Next."}]
+        v2._trim_words(shots, 4)
+        self.assertNotRegex(shots[0]["say"], r"\b(for|your|and|the)\.$")
+        self.assertTrue(shots[0]["say"].endswith("."))
