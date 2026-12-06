@@ -15,12 +15,13 @@ export const AD_REEL_STEPS = Object.freeze([
   { id: 'DONE', label: 'Ready to download' },
 ])
 // Reel lengths in seconds. Longer reels are made as 30-second parts from up
-// to 20 photos; lengths over AD_REEL_LIVE_MAX wait for long-reel storage.
+// to 20 photos; reels over 1 minute are stored in Azure Blob and played
+// through the ad-reel-link function (a 30-minute link to that one file).
 export const AD_REEL_LENGTHS = Object.freeze([
   { seconds: 30, label: '30 seconds' }, { seconds: 60, label: '1 minute' }, { seconds: 180, label: '3 minutes' },
   { seconds: 300, label: '5 minutes' }, { seconds: 600, label: '10 minutes' }, { seconds: 900, label: '15 minutes' },
 ])
-export const AD_REEL_LIVE_MAX = 60
+export const AD_REEL_LIVE_MAX = 900
 export const AD_REEL_MAX_PHOTOS = 20
 const PER_PART = new Set(['campaign_copy', 'voiceover', 'feature4_cpu_render'])
 
@@ -118,8 +119,7 @@ function checkRows(rows, shopId) {
   if (!Array.isArray(rows) || rows.length > 20) throw new Error('Ad reel list could not be verified')
   return rows.map(r => {
     if (!r || !UUID.test(r.id || '') || !AD_REEL_STATUSES.includes(r.status) || stepIndex(r.step) < 0 ||
-        (r.output_asset_id != null && !UUID.test(r.output_asset_id)) ||
-        (r.status === 'SUCCEEDED' && !r.output_asset_id)) {
+        (r.output_asset_id != null && !UUID.test(r.output_asset_id))) {
       throw new Error('Ad reel list could not be verified')
     }
     return Object.freeze({ ...r, shop_id: shopId })
@@ -183,6 +183,29 @@ export function createAdReelApi({ origin, publishableKey, tokenProvider, fetchIm
     if (!UUID.test(shopId || '')) throw new Error('Invalid business')
     return checkRows(await rpc('ad_reels', { p_shop: shopId, p_limit: limit }), shopId)
   }
+  // A long reel (over 1 minute, no media asset): a 30-minute link to that one
+  // file in Azure Blob, issued by ad-reel-link after its session and
+  // membership checks.
+  async function longLink(shopId, reelId, download) {
+    if (!UUID.test(shopId || '') || !UUID.test(reelId || '')) throw new Error('Invalid reel')
+    const url = base + '/functions/v1/ad-reel-link?' + new URLSearchParams({ shop_id: shopId, reel_id: reelId, download: download ? '1' : '0' })
+    const res = await fetchImpl(url, { method: 'GET', redirect: 'error', cache: 'no-store', headers: await auth() })
+    const data = res.ok ? await res.json() : null
+    let u = null
+    try { u = new URL(data?.url) } catch { u = null }
+    if (!u || u.protocol !== 'https:' || !/^[a-z0-9]{3,24}\.blob\.core\.windows\.net$/.test(u.hostname) ||
+        u.pathname !== '/ad-reels/' + shopId.toLowerCase() + '/renders/' + reelId.toLowerCase() + '.mp4' ||
+        data.mime_type !== 'video/mp4') {
+      throw new Error('The ad reel download was denied')
+    }
+    return u.toString()
+  }
+  // The reel's video link: a short reel from the private-media gateway (60 s
+  // signed link), a long reel from ad-reel-link. Pass the row from list().
+  async function reelLink(shopId, row, download = false) {
+    if (row && !row.output_asset_id && row.status === 'SUCCEEDED') return longLink(shopId, row.id, download)
+    return videoLink(shopId, row?.output_asset_id, download)
+  }
   // A 60-second signed link, issued by the gateway only after its checks.
   async function videoLink(shopId, assetId, download = false) {
     if (!UUID.test(shopId || '') || !UUID.test(assetId || '')) throw new Error('Invalid reel')
@@ -198,5 +221,5 @@ export function createAdReelApi({ origin, publishableKey, tokenProvider, fetchIm
     if (download) u.searchParams.set('download', 'ad-reel.mp4')
     return u.toString()
   }
-  return Object.freeze({ quote, motionQuote, request, list, videoLink })
+  return Object.freeze({ quote, motionQuote, request, list, videoLink, reelLink })
 }

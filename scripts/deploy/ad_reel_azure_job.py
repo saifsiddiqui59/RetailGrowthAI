@@ -43,7 +43,9 @@ IMAGE = re.compile(r"ghcr\.io/saifsiddiqui59/retailgrowthai-ad-reel-worker@sha25
 FOUNDRY = re.compile(r"https://[a-z0-9-]+\.(openai\.azure\.com|services\.ai\.azure\.com|cognitiveservices\.azure\.com)/?")
 REGISTRY, GHCR_USER = "ghcr.io", "saifsiddiqui59"
 CPU, MEMORY = 4.0, "8Gi"
-REPLICA_TIMEOUT = 3000
+# A 15-minute reel takes ~2-2.5 h on 4 vCPU (30 parts: voice + render); the
+# hard stop is 4 h (worst case ~INR 160 at INR 41/hour).
+REPLICA_TIMEOUT = 14400
 MAX_EXECUTIONS = 2
 POLLING = 30
 SECRET_ENV = {
@@ -56,6 +58,10 @@ SECRET_ENV = {
 TICK_SECRETS = ("supabase-service", "ghcr-pull", "queue-sas")
 # Optional: lets the timer start the guarded GPU workflow for AI motion shots.
 DISPATCH_SECRET, DISPATCH_ENV = "actions-dispatch", "RGAI_ACTIONS_DISPATCH_TOKEN"
+# Optional: create/write-only SAS of the private reels container in Azure Blob
+# (reels over 1 minute). Without it a long reel fails and is refunded.
+REELS_SECRET, REELS_ENV = "reels-sas-url", "RGAI_REELS_SAS_URL"
+REELS_URL = re.compile(r"https://[a-z0-9]{3,24}\.blob\.core\.windows\.net/[a-z0-9-]{3,63}\?.+")
 
 
 def require(ok, reason):
@@ -126,6 +132,10 @@ def body(cae, image, run, sha, env):
         {"name": "RGAI_AD_REEL_QUEUE_SAS", "secretRef": "queue-sas"},
         {"name": "RGAI_AD_REEL_RELEASE_RUN_ID", "value": run},
     ]
+    if env.get(REELS_ENV):
+        require(REELS_URL.fullmatch(env[REELS_ENV]) is not None, "REELS_SAS_URL")
+        secrets.append({"name": REELS_SECRET, "value": _secret(env, REELS_ENV)})
+        container_env.append({"name": REELS_ENV, "secretRef": REELS_SECRET})
     configuration = {
         "triggerType": "Event",
         "replicaTimeout": REPLICA_TIMEOUT,

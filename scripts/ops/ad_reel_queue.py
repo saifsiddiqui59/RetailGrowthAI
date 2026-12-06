@@ -21,6 +21,8 @@ Azure compute. Subcommands:
                                    (until unix time T) for the GPU clip and save it
   motion-settle --claim F (--used | --unused)
                                    charge or refund the motion shot's credits
+  upload-blob --claim F --mp4 P    upload a long reel (over 1 minute) to the private
+                                   reels container in Azure Blob (RGAI_REELS_SAS_URL)
   parts --claim F --out-dir D      the reel's length; download its extra photos
                                    (photo02.png ...) and write parts.json
 
@@ -45,7 +47,10 @@ from f5_gpu_reel_queue import BUCKET, UUID, QueueError, config, http, rpc  # noq
 
 MAX_SOURCE = 25 << 20
 MAX_MP4 = 200 << 20
-MAX_SCRIPT = 200_000  # a long reel's script (all parts and its shot plan)
+MAX_SCRIPT = 200_000
+MAX_LONG_MP4 = 2 << 30   # a 15-minute reel at the 4 Mb/s cap is ~0.5 GB
+BLOCK = 8 << 20
+REELS_SAS_URL = re.compile(r"https://[a-z0-9]{3,24}\.blob\.core\.windows\.net/[a-z0-9-]{3,63}\?[A-Za-z0-9%&=._~:/+-]+")  # a long reel's script (all parts and its shot plan)
 MAX_SIDE = 1600
 STEPS = ("SCRIPT", "VOICE", "MUSIC", "RENDER")
 CHARGES = ("prompt", "campaign_copy", "voiceover", "feature4_cpu_render")
@@ -95,6 +100,47 @@ def normalise(data):
         return buf.getvalue()
 
 
+def put_long_reel(claim, mp4, sas_url, send=None):
+    """Upload in 8 MiB blocks to <container>/<shop>/renders/<reel>.mp4 (the
+    same fixed path the database records). Container SAS: create/write only."""
+    import base64
+    from urllib.request import Request, urlopen
+    if not REELS_SAS_URL.fullmatch(sas_url or ""):
+        raise QueueError("Long reel storage not configured")
+    base, sas = sas_url.split("?", 1)
+    url = base + "/" + claim["output_object_path"]
+
+    def default_send(method, target, body, headers):
+        req = Request(target, data=body, method=method, headers={"x-ms-version": "2022-11-02", **headers})
+        with urlopen(req, timeout=300) as r:
+            if r.status not in (200, 201):
+                raise QueueError("Blob upload failed")
+    send = send or default_send
+    size = mp4.stat().st_size
+    if not 10_000 < size <= MAX_LONG_MP4:
+        raise QueueError("Not a plausible long reel")
+    ids = []
+    with mp4.open("rb") as fh:
+        head = fh.read(8)
+        if head[4:8] != b"ftyp":
+            raise QueueError("Not a plausible MP4")
+        fh.seek(0)
+        while True:
+            chunk = fh.read(BLOCK)
+            if not chunk:
+                break
+            bid = base64.b64encode(b"%08d" % len(ids)).decode()
+            ids.append(bid)
+            send("PUT", url + "?comp=block&blockid=" + quote(bid, safe="") + "&" + sas, chunk,
+                 {"Content-Length": str(len(chunk))})
+    body = ("<?xml version=\"1.0\" encoding=\"utf-8\"?><BlockList>"
+            + "".join("<Latest>%s</Latest>" % b for b in ids) + "</BlockList>").encode()
+    send("PUT", url + "?comp=blocklist&" + sas, body,
+         {"Content-Type": "application/xml", "x-ms-blob-content-type": "video/mp4",
+          "x-ms-blob-cache-control": "private, no-store"})
+    return {"uploaded_bytes": size, "blocks": len(ids), "stored": "blob"}
+
+
 def main(argv=None):
     p = argparse.ArgumentParser()
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -118,6 +164,10 @@ def main(argv=None):
     m = f.add_mutually_exclusive_group(required=True)
     m.add_argument("--ok", action="store_true")
     m.add_argument("--error")
+    f.add_argument("--blob", action="store_true", help="the reel was stored in Azure Blob (over 1 minute)")
+    ub = sub.add_parser("upload-blob")
+    ub.add_argument("--claim", required=True)
+    ub.add_argument("--mp4", required=True, type=Path)
     ma = sub.add_parser("motion-allowed")
     ma.add_argument("--claim", required=True)
     mst = sub.add_parser("motion-start")
@@ -211,6 +261,9 @@ def main(argv=None):
              {"Content-Type": "video/mp4", "x-upsert": "false", "Cache-Control": "no-store"}, timeout=300)
         print(json.dumps({"uploaded_bytes": len(data)}))
         return 0
+    if a.cmd == "upload-blob":
+        print(json.dumps(put_long_reel(claim, a.mp4, os.environ.get("RGAI_REELS_SAS_URL", ""))))
+        return 0
     if a.cmd == "motion-allowed":
         res = rpc("ad_reel_motion", {"p_request": claim["request_id"], "p_lease": claim["lease_token"]}, cfg) or {}
         print(1 if res.get("allowed") else 0)
@@ -252,6 +305,11 @@ def main(argv=None):
         if a.error is not None and not re.fullmatch(r"[A-Z0-9_]{3,64}", a.error):
             raise QueueError("Bad error code")
         inr = min(max(float(a.inr), 0.0), 500.0)
+        if a.ok and a.blob:
+            res = rpc("ad_reel_finish_blob", {"p_request": claim["request_id"], "p_lease": claim["lease_token"],
+                                              "p_cost_inr": round(inr, 2)}, cfg)
+            print(json.dumps(res))
+            return 0
         res = rpc("ad_reel_finish", {
             "p_request": claim["request_id"], "p_lease": claim["lease_token"], "p_ok": bool(a.ok),
             "p_cost_inr": round(inr, 2), "p_error_code": a.error}, cfg)
