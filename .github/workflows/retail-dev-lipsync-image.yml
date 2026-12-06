@@ -85,7 +85,7 @@ jobs:
           rev="$(tr -d '[:space:]' < lipsync/LATENTSYNC_REV)"
           curl -fsSL -o "$t/demo.mp4" "https://raw.githubusercontent.com/bytedance/LatentSync/$rev/assets/demo1_video.mp4"
           curl -fsSL -o "$t/demo.wav" "https://raw.githubusercontent.com/bytedance/LatentSync/$rev/assets/demo1_audio.wav"
-          sudo apt-get install -y -qq ffmpeg >/dev/null
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
           ffmpeg -loglevel error -y -i "$t/demo.mp4" -t 1.2 -an "$t/face.mp4"
           ffmpeg -loglevel error -y -i "$t/demo.wav" -t 1.0 -ac 1 -ar 16000 "$t/voice.wav"
           ffmpeg -loglevel error -y -ss 0.4 -i "$t/demo.mp4" -frames:v 1 "$t/still.png"
@@ -94,7 +94,7 @@ jobs:
               -v "$RUNNER_TEMP/weights:/mnt/retailgrowth-models/lipsync:ro" -v "$t:/work" rgai-lipsync:local \
               /opt/retailgrowthai/lipsync/latentsync_runner.py --latentsync-root /opt/latentsync \
               --weights /mnt/retailgrowth-models/lipsync --face "/work/$face" --audio /work/voice.wav \
-              --out "/work/out-${face%.*}.mp4" --device cpu --steps 8 2> "$t/time-$face.txt" | tail -3
+              --out "/work/out-${face%.*}.mp4" --device cpu --steps 4 2> "$t/time-$face.txt" | tail -3
             grep -E "Maximum resident|Elapsed" "$t/time-$face.txt"
             ffprobe -v error -show_entries stream=codec_type,width,height,duration -of compact "$t/out-${face%.*}.mp4"
           done
