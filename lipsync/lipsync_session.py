@@ -125,6 +125,7 @@ def main():
                 receipt["segments"][name] = {"seconds": secs, "audio_seconds": s["audio_seconds"],
                                              "video_seconds": probe_seconds(out), "steps": s["steps"],
                                              "gpu_seconds_per_audio_second": round(rate, 2),
+                                             "midshot_crop": pipe._rgai.get("last_crop"),
                                              "sha256": sha256(data).hexdigest(), "bytes": len(data)}
                 done += 1
             if not done:
