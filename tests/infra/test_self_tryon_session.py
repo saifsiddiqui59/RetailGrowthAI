@@ -44,6 +44,10 @@ class SelfTryOn(unittest.TestCase):
             with self.assertRaises(self.g.SessionError):
                 self.g.build_self_tryon_graph("p", bad, seed=1)
 
+    def test_model_files_match_the_reviewed_worker(self):
+        src = (ROOT / "poster-engine/gpu_worker_v2.py").read_text(encoding="utf-8")
+        self.assertIn("COMFY_MODELS = " + repr(self.g.COMFY_MODELS), src)
+
     def test_garment_text_is_validated(self):
         enc = base64.b64encode(b"navy polo with orange buttons").decode()
         self.assertEqual(self.g.self_tryon_garment({self.g.SELF_TRYON_GARMENT_B64_ENV: enc}),

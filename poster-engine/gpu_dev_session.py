@@ -85,6 +85,9 @@ SELF_TRYON_VARIANTS = (
 SELF_TRYON_INPUTS = {"person": "inputs/person.jpg", "face": "inputs/face.jpg",
                      "garment": "inputs/garment.jpg"}
 SELF_TRYON_GARMENT_B64_ENV = "RGAI_SELF_TRYON_GARMENT_B64"
+# Same reviewed files as gpu_worker_v2.COMFY_MODELS (a test keeps them equal;
+# importing gpu_worker_v2 here would pull Pillow into CPU-only test jobs).
+COMFY_MODELS = ("flux-2-klein-4b.safetensors", "qwen_3_4b.safetensors", "flux2-vae.safetensors")
 
 
 class SessionError(RuntimeError):
@@ -304,7 +307,6 @@ def build_self_tryon_graph(prompt, refs, *, seed, width=768, height=1024):
     both the positive and the (zeroed) negative conditioning, as in the
     pinned official edit template and build_comfy_garment_preview_graph.
     """
-    from gpu_worker_v2 import COMFY_MODELS
     if (not 2 <= len(refs) <= 3 or width not in (512, 768, 1024) or height not in (512, 768, 1024)
             or not prompt.strip()):
         raise SessionError("Unsupported self try-on graph")
