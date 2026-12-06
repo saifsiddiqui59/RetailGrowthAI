@@ -15,7 +15,9 @@ RUN pip install --no-cache-dir -q --index-url https://download.pytorch.org/whl/c
     && pip install --no-cache-dir -q -r /tmp/req.txt && rm /tmp/req.txt
 WORKDIR /opt/rgai
 COPY poster-engine/fonts/DejaVuSans.ttf poster-engine/fonts/DejaVuSans-Bold.ttf poster-engine/fonts/
-COPY scripts/ops/ad_reel_make.py scripts/ops/ad_reel_queue.py scripts/ops/f5_gpu_reel_queue.py scripts/ops/ad_reel_job.py scripts/ops/ad_reel_wake.py scripts/ops/
+COPY scripts/ops/ad_reel_make.py scripts/ops/ad_reel_queue.py scripts/ops/f5_gpu_reel_queue.py scripts/ops/ad_reel_job.py scripts/ops/ad_reel_wake.py scripts/ops/creative_director_v2.py scripts/ops/
+# Creative Director v2 plan contract (pure Python, no extra dependencies).
+COPY ai-agents/src/ai_agents/__init__.py ai-agents/src/ai_agents/feature2_creative_plan_v2.py ai-agents/src/ai_agents/
 # Self-test while baking the weights: a full synthetic reel with the real voice.
 RUN python scripts/ops/ad_reel_make.py probe --real-voice --out-dir /tmp/probe \
     && python -c "from faster_whisper import WhisperModel; WhisperModel('base.en', device='cpu', compute_type='int8')" \

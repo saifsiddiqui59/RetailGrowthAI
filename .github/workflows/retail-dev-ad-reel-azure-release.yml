@@ -31,6 +31,8 @@ on:
       - 'scripts/ops/ad_reel_queue.py'
       - 'scripts/ops/f5_gpu_reel_queue.py'
       - 'scripts/ops/ad_reel_requirements.txt'
+      - 'scripts/ops/creative_director_v2.py'
+      - 'ai-agents/src/ai_agents/feature2_creative_plan_v2.py'
   workflow_dispatch:
     inputs:
       mode:
