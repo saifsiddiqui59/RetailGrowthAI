@@ -9,7 +9,10 @@ gpu_run_guard.py teardown wrapper and always calls the watchdog teardown
 (see tests/infra/test_gpu_dev_session.py), and the owner-requested
 (2026-12-02) premium motion reel workflow retail-dev-f5-gpu-reel.yml, which
 runs ONE F5 execution per queued, database-capped retailer request inside the
-same wrapper and teardown (see tests/infra/test_f5_gpu_reel.py). This test fails CI if any other
+same wrapper and teardown (see tests/infra/test_f5_gpu_reel.py), and the
+owner-requested (2026-12-06) try-on on My model workflow
+retail-dev-self-tryon.yml, the same shape for one FLUX try-on request (see
+tests/infra/test_self_tryon.py). This test fails CI if any other
 workflow, template or default flag would start or allocate a GPU by itself.
 Offline file reads only: no Azure, GitHub or provider calls.
 """
@@ -55,7 +58,8 @@ class GpuStaysOff(unittest.TestCase):
     def test_only_approved_workflows_run_anything_inside_the_gpu_run_guard(self):
         users = [wf.name for wf in WORKFLOWS
                  if re.search(r"gpu_run_guard\.py\"?\s+run\b", wf.read_text(encoding="utf-8"))]
-        self.assertEqual(users, ["retail-dev-f5-gpu-reel.yml", "retail-dev-gpu-session-once.yml"])
+        self.assertEqual(users, ["retail-dev-f5-gpu-reel.yml", "retail-dev-gpu-session-once.yml",
+                                 "retail-dev-self-tryon.yml"])
 
     def test_templates_declare_no_gpu_profile_or_vm(self):
         templates = [p for p in (ROOT / "infra").rglob("*")
