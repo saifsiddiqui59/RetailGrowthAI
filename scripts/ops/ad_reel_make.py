@@ -194,6 +194,12 @@ def validate_script(raw, max_motion=0):
             entry["poster_sub"] = clean(item.get("poster_sub"), 44)
         if kind == "ai_motion":
             entry["motion"] = wan_prompt(item.get("motion"))
+        # Creative Director v2: silent planned shots after this line become
+        # extra picture cuts inside its time span (no long holds on one move).
+        subs = [x for x in (item.get("sub_shots") or []) if x in SHOTS][:3] \
+            if isinstance(item.get("sub_shots"), list) else []
+        if subs:
+            entry["sub_shots"] = subs
         out_lines.append(entry)
     script = {
         "enhanced_prompt": clean(raw.get("enhanced_prompt"), 600),
@@ -203,6 +209,8 @@ def validate_script(raw, max_motion=0):
         "cta": clean(raw.get("cta"), 44) or "Visit us today",
         "music_mood": raw.get("music_mood") if raw.get("music_mood") in MOODS else "upbeat",
     }
+    if raw.get("director") in ("v1", "v2"):
+        script["director"] = raw["director"]
     words = sum(len(x["say"].split()) for x in out_lines) + len(script["cta"].split())
     if words > 110:
         raise MakeError("SCRIPT_TOO_LONG")
@@ -462,10 +470,23 @@ def timeline(script, meta, intro=0.6, target=30.0):
     if intro + speech + tail > TOTAL_MAX + 6:
         raise MakeError("VOICE_TOO_LONG")
     room = target - intro - speech - tail
-    gap = min(0.9, max(0.08, room / max(1, n - 1)))
+    # A line with extra picture cuts (v2 sub_shots) gets a longer breath after
+    # it, so the spare time goes to those cuts instead of a long end-card hold.
+    subs = [len(x.get("sub_shots") or []) for x in script["lines"]][: max(0, n - 1)]
+    subs += [0] * max(0, n - 1 - len(subs))
+    weights = [1 + 2 * k for k in subs]
+    caps = [0.9 + 1.6 * k for k in subs]
+    gaps = [min(c, max(0.08, room * w / max(1, sum(weights)))) for w, c in zip(weights, caps)]
+    # Short voice: spread what is left over the lines (up to 2.5 s more each)
+    # rather than letting the end card hold for 10+ seconds.
+    spare = room - sum(gaps)
+    if spare > 0 and gaps:
+        extra = min(2.5, spare / len(gaps))
+        gaps = [g + extra for g in gaps]
+    gaps.append(0.0)
     t = intro
     segs = []
-    for d in durs:
+    for d, gap in zip(durs, gaps):
         segs.append({"start": round(t, 3), "end": round(t + d, 3)})
         t += d + gap
     total = max(segs[-1]["end"] + tail, target, segs[-1]["start"] + END_CARD)
@@ -730,7 +751,13 @@ def shot_bounds(script, plan):
     for i, seg in enumerate(segs[:-1]):
         start = 0.0 if i == 0 else segs[i]["start"] - 0.15
         end = segs[i + 1]["start"] - 0.15
-        bounds.append((start, end, script["lines"][i]["shot"], i))
+        line = script["lines"][i]
+        moves = [line["shot"]] + list(line.get("sub_shots") or [])
+        step = (end - start) / len(moves)
+        if len(moves) > 1 and step < 1.2:  # too short to read as a shot: keep one move
+            moves, step = moves[:1], end - start
+        for k, move in enumerate(moves):
+            bounds.append((start + k * step, end if k == len(moves) - 1 else start + (k + 1) * step, move, i))
     bounds.append((segs[-1]["start"] - 0.15, total, "full", None))
     return bounds
 
@@ -738,10 +765,11 @@ def shot_bounds(script, plan):
 def shot_plan(script, plan):
     """The reel's plan in seconds, shown to the retailer: what each second
     range shows and whether it runs on CPU or GPU."""
-    out = []
+    out, seen = [], set()
     for start, end, shot, i in shot_bounds(script, plan):
         line = script["lines"][i] if i is not None else {"kind": "end_card"}
-        kind = line.get("kind", "photo")
+        kind = line.get("kind", "photo") if i not in seen or i is None else "photo"
+        seen.add(i)
         out.append({"from": round(start, 1), "to": round(end, 1), "kind": kind,
                     "runs_on": "GPU" if kind == "ai_motion" else "CPU",
                     "shot": shot if kind == "photo" else None,
@@ -860,10 +888,11 @@ def render(photo, script, plan, voice_wav, music_wav, out, shop_name="", ffmpeg=
     cards = {i: poster_card(ln, shop_name) for i, ln in enumerate(script["lines"]) if ln.get("kind") == "poster"}
     clip = None
     motion_at = next((i for i, ln in enumerate(script["lines"]) if ln.get("kind") == "ai_motion"), None)
-    if motion and motion_at is not None and motion_at < len(bounds) - 1:
-        s0, e0, _, _ = bounds[motion_at]
+    at = next((k for k, b in enumerate(bounds) if b[3] == motion_at), None)
+    if motion and motion_at is not None and at is not None and at < len(bounds) - 1:
+        s0, e0, _, _ = bounds[at]
         clip = MotionClip(motion, e0 - s0 + 0.4, ffmpeg)
-        bounds[motion_at] = (s0, e0, "motion", motion_at)
+        bounds[at] = (s0, e0, "motion", motion_at)
 
     def frame(shot, idx, t_in, p):
         if shot == "motion":
@@ -947,6 +976,7 @@ def write_parts(photos, line, out_dir, parts, *, endpoint, deployment, api_key, 
             total[key] += usage[key]
         total["reviewed"] += int(usage["reviewed"])
         total["kinds"] += [x["kind"] for x in script["lines"]]
+        total.setdefault("directors", []).append(script.get("director", "v1"))
     total["usd"] = round(total["usd"], 6)
     total["parts"] = parts
     return total
@@ -994,6 +1024,7 @@ def shown_script(scripts, whole):
     return {"hook": scripts[0]["hook"], "product": scripts[0].get("product", ""),
             "enhanced_prompt": scripts[0].get("enhanced_prompt", ""),
             "lines": [{"say": x["say"], "caption": x["caption"], "kind": x["kind"]} for s in scripts for x in s["lines"]],
+            "director": scripts[0].get("director", "v1"),
             "cta": scripts[-1]["cta"], "parts": len(scripts), "seconds": whole["total"], "shot_plan": whole["shots"]}
 
 

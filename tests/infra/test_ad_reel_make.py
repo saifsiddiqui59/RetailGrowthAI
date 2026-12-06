@@ -300,6 +300,26 @@ class DirectorV2Tests(unittest.TestCase):
         # part_scripts() only reads partNN.json, never the plan beside it.
         self.assertEqual(len(mk.part_scripts(self.tmp.name)), 1)
 
+    def test_silent_shots_become_cuts_not_long_holds(self):
+        # Live reel 3b40442c (2026-12-06): one still ran 12.6 s and part 2 ended on a 10.7 s
+        # end card because silent planned shots were dropped and the voice was short.
+        from ai_agents.feature2_creative_plan_v2 import build_plan, to_ad_reel_script
+        plan = build_plan(self.raw, retailer={"business_name": "x"}, options={})
+        script = mk.validate_script(to_ad_reel_script(plan))
+        self.assertEqual(script["director"], "v2")
+        self.assertTrue(any(x.get("sub_shots") for x in script["lines"]))
+        seq = [m for x in script["lines"] for m in [x["shot"]] + x.get("sub_shots", [])]
+        self.assertTrue(all(a != b for a, b in zip(seq, seq[1:])), seq)
+        # A short voice, like the live reel: about 2.2 s per line.
+        meta = {"lines": [{"seconds": 2.2} for _ in range(len(script["lines"]) + 1)]}
+        tl = mk.timeline(script, meta)
+        bounds = mk.shot_bounds(script, tl)
+        longest_photo = max(e - s0 for s0, e, shot, i in bounds if i is not None)
+        self.assertLess(longest_photo, 6.5)
+        self.assertLess(tl["total"] - tl["segments"][-1]["start"], 9.0)  # end card no longer swallows the slack
+        plan_rows = mk.shot_plan(script, tl)
+        self.assertEqual(sum(1 for r in plan_rows if r["kind"] == "end_card"), 1)
+
     def test_non_final_part_ends_on_a_bridge(self):
         calls = []
         self.write(self.transport([self.raw, self.raw], calls), part={"index": 1, "count": 2, "earlier": []})
