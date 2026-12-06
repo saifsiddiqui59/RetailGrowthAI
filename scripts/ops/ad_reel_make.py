@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Make one ~30 s vertical ad reel from one cloth photo and one line (CPU only).
+"""Make one vertical ad reel from cloth photos and one line (CPU only): 30 s,
+or 1 to 15 minutes made as 30-second parts (one script, voice and render per
+part, one continuous music bed) joined into one video.
 
 Steps (each a subcommand, run in order by retail-dev-ad-reel.yml):
 
@@ -47,6 +49,13 @@ MOODS = ("upbeat", "calm", "festive", "elegant")
 KINDS = ("photo", "poster", "ai_motion")
 MAX_POSTERS = 2
 MAX_MOTION = 1  # GPU shots per reel today (one Wan clip per GPU run)
+LENGTHS = (30, 60, 180, 300, 600, 900)  # seconds the retailer can choose
+PART_SECONDS = 30
+MAX_PARTS = max(LENGTHS) // PART_SECONDS
+# Parts are encoded with a bitrate cap so a 1-minute reel stays well under the
+# media bucket's 50 MB file limit (photo moves compress well).
+PART_CRF, PART_MAXRATE = 23, "4M"
+PART_PACE = 8.0  # seconds between model calls of a long reel (10K tokens/min budget)
 # GPT-4.1 mini list price per 1M tokens (USD). Costs are reported in INR at
 # the owner's rule: today's rate, but never below 95 INR per USD.
 LLM_IN_USD, LLM_OUT_USD = 0.40, 1.60
@@ -132,6 +141,29 @@ def motion_rule(max_motion):
         return " Do not use kind ai_motion in this reel."
     return (" Use kind ai_motion for at most %d line(s), and only if one moment clearly needs real movement;"
             " otherwise use none." % max_motion)
+
+
+def part_rule(part):
+    """Extra rules for one 30-second part of a longer reel."""
+    if not part:
+        return ""
+    k, n = int(part["index"]), int(part["count"])
+    earlier = "; ".join(clean(x, 60) for x in (part.get("earlier") or [])[-24:])
+    text = (" This is part %d of %d of ONE longer reel about the same product(s); each part lasts about 30 "
+            "seconds and uses the photo you get now. " % (k, n))
+    if k == 1:
+        text += "Part 1 opens the story. "
+    else:
+        text += ("Cover NEW angles the earlier parts did not: other details visible in this photo (fabric, colour, "
+                 "border, work, fit), styling ideas, occasions, how it feels to wear, why to choose this shop. Never "
+                 "repeat an earlier hook, caption or sentence. Earlier parts said: " + (earlier or "nothing yet") + ". ")
+    text += "hook = this part's short on-screen title. "
+    if k < n:
+        text += ("cta = NOT a call to action: one short spoken bridge sentence that leads into the next part, "
+                 "e.g. 'Now look closer at the border'. ")
+    else:
+        text += "cta = the final call to action of the whole reel. "
+    return text
 
 
 def validate_script(raw, max_motion=0):
@@ -272,7 +304,7 @@ def _parse(data, max_motion):
 
 
 def write_script(photo, line, out, *, endpoint, deployment, api_key, transport=None, sleep=time.sleep,
-                 max_motion=0, review=True):
+                 max_motion=0, review=True, part=None):
     """Plan the reel in two passes: a draft, then a senior review that
     checks the story, the facts and the shot choices and fixes them. If the
     review fails, the valid draft is kept."""
@@ -283,7 +315,7 @@ def write_script(photo, line, out, *, endpoint, deployment, api_key, transport=N
     transport = transport or _urllib_transport
     image = {"type": "image_url", "image_url": {"url": photo_data_url(photo), "detail": "high"}}
     ask = {"type": "text", "text": json.dumps({"retailer_line": clean(line, 300)}, ensure_ascii=False)}
-    system = SYSTEM + motion_rule(max_motion)
+    system = SYSTEM + motion_rule(max_motion) + part_rule(part)
     script, pin, pout = _parse(_chat(endpoint, deployment, api_key,
                                      [{"role": "system", "content": system},
                                       {"role": "user", "content": [ask, image]}], transport, sleep), max_motion)
@@ -321,17 +353,7 @@ def synthesize(script, voice, out_dir, *, model_dir=None, synth=None):
     texts = spoken_lines(script)
     started = time.time()
     if synth is None:
-        import numpy as np
-        import torch
-        from omnivoice import OmniVoice
-        torch.set_num_threads(max(1, os.cpu_count() or 1))
-        model = OmniVoice.from_pretrained(model_dir or "k2-fsa/OmniVoice", device_map="cpu", dtype=torch.float32)
-        rate = getattr(model, "sampling_rate", SR)
-
-        def synth(text_list):
-            # Batch keeps one consistent voice across lines.
-            return model.generate(text=text_list, language="English", instruct=voice_instruct(voice),
-                                  num_step=24), rate
+        synth = load_synth(voice, model_dir)
     audios, rate = synth(texts)
     if len(audios) != len(texts):
         raise MakeError("VOICE_INCOMPLETE")
@@ -343,6 +365,21 @@ def synthesize(script, voice, out_dir, *, model_dir=None, synth=None):
     meta = {"rate": rate, "lines": timings, "synth_seconds": round(time.time() - started, 1)}
     (out_dir / "timings.json").write_text(json.dumps(meta))
     return meta
+
+
+def load_synth(voice, model_dir=None):
+    """Load the voice model once; returns synth(texts) -> (audios, rate)."""
+    import torch
+    from omnivoice import OmniVoice
+    torch.set_num_threads(max(1, os.cpu_count() or 1))
+    model = OmniVoice.from_pretrained(model_dir or "k2-fsa/OmniVoice", device_map="cpu", dtype=torch.float32)
+    rate = getattr(model, "sampling_rate", SR)
+
+    def synth(text_list):
+        # Batch keeps one consistent voice across lines.
+        return model.generate(text=text_list, language="English", instruct=voice_instruct(voice),
+                              num_step=24), rate
+    return synth
 
 
 def write_wav(path, samples, rate):
@@ -670,7 +707,7 @@ def draw_pill(draw, box, fill, radius=28):
     draw.rounded_rectangle(box, radius=radius, fill=fill)
 
 
-def overlay(frame, script, plan, t, shop_name, words_at):
+def overlay(frame, script, plan, t, shop_name, words_at, end_style="cta", bar=None):
     from PIL import ImageDraw
     d = ImageDraw.Draw(frame, "RGBA")
     total = plan["total"]
@@ -711,9 +748,12 @@ def overlay(frame, script, plan, t, shop_name, words_at):
                 y += 80
             # Word-by-word subtitle of what is being said.
             subtitle(d, line["say"], seg, t, words_at)
-    # CTA end card.
+    # CTA end card (a part that is not the last ends on a bridge line instead).
     cta_seg = segs[-1]
-    if t >= cta_seg["start"] - 0.3:
+    if end_style == "bridge":
+        if t >= cta_seg["start"] - 0.1:
+            subtitle(d, script["cta"], cta_seg, t, words_at)
+    elif t >= cta_seg["start"] - 0.3:
         k = ease((t - cta_seg["start"] + 0.3) / 0.5)
         d.rectangle((0, int(H * 0.70), W, H), fill=(0, 0, 0, int(150 * k)))
         f = font(84)
@@ -728,7 +768,8 @@ def overlay(frame, script, plan, t, shop_name, words_at):
             tw = d.textlength(shop_name, font=f2)
             d.text(((W - tw) / 2, y + 20), shop_name, font=f2, fill=(255, 255, 255, int(255 * k)))
     # Thin progress bar.
-    d.rectangle((0, H - 10, int(W * min(1, t / total)), H), fill=(255, 255, 255, 120))
+    offset, whole = bar or (0.0, total)
+    d.rectangle((0, H - 10, int(W * min(1, (offset + t) / max(0.1, whole))), H), fill=(255, 255, 255, 120))
 
 
 def subtitle(d, text, seg, t, words_at):
@@ -763,7 +804,8 @@ def subtitle(d, text, seg, t, words_at):
         y += 60
 
 
-def render(photo, script, plan, voice_wav, music_wav, out, shop_name="", ffmpeg="ffmpeg", motion=None):
+def render(photo, script, plan, voice_wav, music_wav, out, shop_name="", ffmpeg="ffmpeg", motion=None,
+           end_style="cta", bar=None, crf=19, maxrate=None):
     from PIL import Image
     r = Renderer(photo)
     total = plan["total"]
@@ -794,7 +836,8 @@ def render(photo, script, plan, voice_wav, music_wav, out, shop_name="", ffmpeg=
            "[m][sc]sidechaincompress=threshold=0.03:ratio=8:attack=20:release=400[duck];"
            "[v][duck]amix=inputs=2:duration=first:normalize=0,loudnorm=I=-14:TP=-1.5:LRA=11[a]",
            "-map", "0:v", "-map", "[a]",
-           "-c:v", "libx264", "-preset", "medium", "-crf", "19", "-pix_fmt", "yuv420p",
+           "-c:v", "libx264", "-preset", "medium", "-crf", str(crf), "-pix_fmt", "yuv420p",
+           *(["-maxrate", maxrate, "-bufsize", str(int(maxrate.rstrip("M")) * 2) + "M"] if maxrate else []),
            "-profile:v", "high", "-c:a", "aac", "-b:a", "160k", "-ar", "48000",
            "-t", f"{total:.3f}", "-movflags", "+faststart", str(out)]
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
@@ -809,7 +852,7 @@ def render(photo, script, plan, voice_wav, music_wav, out, shop_name="", ffmpeg=
                 ns, ne, nshot, nidx = bounds[cur + 1]
                 nxt = frame(nshot, nidx, 0.0, 0.0)
                 img = Image.blend(img, nxt, ease((t - (ns - xfade)) / xfade))
-            overlay(img, script, plan, t, shop_name, None)
+            overlay(img, script, plan, t, shop_name, None, end_style, bar)
             proc.stdin.write(img.tobytes())
     finally:
         proc.stdin.close()
@@ -819,6 +862,147 @@ def render(photo, script, plan, voice_wav, music_wav, out, shop_name="", ffmpeg=
     return {"frames": frames, "seconds": total, "render_seconds": round(time.time() - started, 1),
             "motion_shot": clip is not None, "posters": len(cards)}
 
+
+
+# ---------------------------------------------------------------- long reels (30-second parts)
+
+def parts_for(seconds):
+    if seconds not in LENGTHS:
+        raise MakeError("LENGTH_INVALID")
+    return seconds // PART_SECONDS
+
+
+def part_photo(photos, k):
+    """Photo for part k (1-based): the retailer's photos in turn."""
+    return photos[(k - 1) % len(photos)]
+
+
+def write_parts(photos, line, out_dir, parts, *, endpoint, deployment, api_key, transport=None,
+                sleep=time.sleep, max_motion=0):
+    """One script per 30-second part, each told what earlier parts said so the
+    story moves on. Part 1 may plan the GPU motion shot. The senior review
+    runs on the first and last part (and every part of a 1-minute reel)."""
+    if not photos or not 1 <= parts <= MAX_PARTS:
+        raise MakeError("LENGTH_INVALID")
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    earlier, total = [], {"prompt_tokens": 0, "completion_tokens": 0, "usd": 0.0, "reviewed": 0, "kinds": []}
+    for k in range(1, parts + 1):
+        if k > 1:
+            sleep(PART_PACE)
+        usage = write_script(part_photo(photos, k), line, out_dir / f"part{k:02d}.json", endpoint=endpoint,
+                             deployment=deployment, api_key=api_key, transport=transport, sleep=sleep,
+                             max_motion=max_motion if k == 1 else 0,
+                             review=parts <= 2 or k in (1, parts),
+                             part={"index": k, "count": parts, "earlier": earlier})
+        script = json.loads((out_dir / f"part{k:02d}.json").read_text())
+        earlier += [script["hook"]] + [x["caption"] for x in script["lines"]]
+        for key in ("prompt_tokens", "completion_tokens", "usd"):
+            total[key] += usage[key]
+        total["reviewed"] += int(usage["reviewed"])
+        total["kinds"] += [x["kind"] for x in script["lines"]]
+    total["usd"] = round(total["usd"], 6)
+    total["parts"] = parts
+    return total
+
+
+def part_scripts(out_dir):
+    files = sorted(Path(out_dir).glob("part[0-9][0-9].json"))
+    if not 1 <= len(files) <= MAX_PARTS:
+        raise MakeError("PARTS_MISSING")
+    return [json.loads(f.read_text()) for f in files]
+
+
+def voice_parts(out_dir, voice, *, model_dir=None, synth=None):
+    """Voice every part with one loaded model (one consistent voice)."""
+    out_dir = Path(out_dir)
+    synth = synth or load_synth(voice, model_dir)
+    started, lines = time.time(), 0
+    for k, script in enumerate(part_scripts(out_dir), 1):
+        meta = synthesize(script, voice, out_dir / f"voice{k:02d}", synth=synth)
+        lines += len(meta["lines"])
+    return {"parts": k, "lines": lines, "synth_seconds": round(time.time() - started, 1)}
+
+
+def plan_parts(out_dir):
+    """Timeline of every part, its offset in the whole reel and the combined
+    shot plan the retailer sees."""
+    out_dir = Path(out_dir)
+    scripts = part_scripts(out_dir)
+    plans, offset, shots = [], 0.0, []
+    for k, script in enumerate(scripts, 1):
+        meta = json.loads((out_dir / f"voice{k:02d}" / "timings.json").read_text())
+        plan = timeline(script, meta)
+        plan["offset"] = round(offset, 3)
+        for x in shot_plan(script, plan):
+            if x["kind"] == "end_card" and k < len(scripts):
+                x["kind"] = "photo"
+            shots.append({**x, "from": round(x["from"] + offset, 1), "to": round(x["to"] + offset, 1), "part": k})
+        plans.append(plan)
+        offset += plan["total"]
+    return scripts, plans, {"total": round(offset, 3), "parts": len(scripts), "shots": shots}
+
+
+def shown_script(scripts, whole):
+    """What the retailer sees: every part's lines in order and the shot plan."""
+    return {"hook": scripts[0]["hook"], "product": scripts[0].get("product", ""),
+            "enhanced_prompt": scripts[0].get("enhanced_prompt", ""),
+            "lines": [{"say": x["say"], "caption": x["caption"], "kind": x["kind"]} for s in scripts for x in s["lines"]],
+            "cta": scripts[-1]["cta"], "parts": len(scripts), "seconds": whole["total"], "shot_plan": whole["shots"]}
+
+
+def slice_wav(src, start, seconds, out):
+    audio, rate = read_wav(src)
+    a, b = int(start * rate), int((start + seconds) * rate)
+    write_wav(out, audio[a:b], rate)
+
+
+def render_parts(photos, out_dir, out, shop_name="", ffmpeg="ffmpeg", motion=None):
+    """Render each part (only the last ends on the call-to-action card; one
+    music bed runs across all parts) and join them without re-encoding."""
+    out_dir = Path(out_dir)
+    scripts, plans, whole = plan_parts(out_dir)
+    make_music(scripts[0]["music_mood"], whole["total"] + 2, out_dir / "music_all.wav")
+    started, files, frames = time.time(), [], 0
+    for k, (script, plan) in enumerate(zip(scripts, plans), 1):
+        vdir = out_dir / f"voice{k:02d}"
+        mix_voice(json.loads((vdir / "timings.json").read_text()), plan, vdir, vdir / "voice.wav")
+        slice_wav(out_dir / "music_all.wav", plan["offset"], plan["total"] + 1, vdir / "music.wav")
+        part_mp4 = out_dir / f"part{k:02d}.mp4"
+        info = render(part_photo(photos, k), script, plan, vdir / "voice.wav", vdir / "music.wav", part_mp4,
+                      shop_name=shop_name, ffmpeg=ffmpeg, motion=motion if k == 1 else None,
+                      end_style="cta" if k == len(scripts) else "bridge", bar=(plan["offset"], whole["total"]),
+                      crf=PART_CRF, maxrate=PART_MAXRATE)
+        frames += info["frames"]
+        files.append(part_mp4)
+    listing = out_dir / "parts.txt"
+    listing.write_text("".join("file '%s'\n" % f.name for f in files))
+    code = subprocess.run([ffmpeg, "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(listing),
+                           "-c", "copy", "-movflags", "+faststart", str(out)]).returncode
+    if code != 0:
+        raise MakeError("JOIN_FAILED")
+    (out_dir / "whole.json").write_text(json.dumps(whole))
+    return {"frames": frames, "seconds": whole["total"], "parts": len(files),
+            "render_seconds": round(time.time() - started, 1), "bytes": Path(out).stat().st_size}
+
+
+def qa_parts(mp4, out_dir, ffmpeg="ffmpeg", ffprobe="ffprobe", asr=None):
+    """Per-part self-check (speech-to-text on reels up to 1 minute) plus the
+    joined file's length."""
+    out_dir = Path(out_dir)
+    scripts, plans, whole = plan_parts(out_dir)
+    asr = len(scripts) <= 2 if asr is None else asr
+    parts = [quality_check(out_dir / f"part{k:02d}.mp4", s, p, ffmpeg, ffprobe, asr=asr)
+             for k, (s, p) in enumerate(zip(scripts, plans), 1)]
+    info = json.loads(subprocess.run([ffprobe, "-v", "error", "-show_entries", "format=duration", "-of", "json",
+                                      str(mp4)], capture_output=True, text=True, check=True).stdout)
+    heard = [x["script_words_heard"] for x in parts if x.get("script_words_heard") is not None]
+    return {"parts": len(parts), "video_seconds": round(float(info["format"]["duration"]), 2),
+            "planned_seconds": whole["total"], "unexpected_jumps": sum(x["unexpected_jumps"] for x in parts),
+            "frozen_frames": sum(x["frozen_frames"] for x in parts),
+            "silent_parts": sum(1 for x in parts if x["silent_audio"]),
+            "script_words_heard": round(sum(heard) / len(heard), 3) if heard else None,
+            "bytes": Path(mp4).stat().st_size}
 
 
 # ---------------------------------------------------------------- self-check
@@ -957,7 +1141,34 @@ def main(argv=None):
     pr.add_argument("--real-voice", action="store_true")
     pr.add_argument("--model-dir")
     pr.add_argument("--motion-test", action="store_true", help="also open with a synthetic motion clip")
+    pr.add_argument("--parts", type=int, default=1, choices=range(1, 4),
+                    help="also join N 30-second parts like a long reel (synthetic voice)")
+    ps = sub.add_parser("parts-script", help="one script per 30-second part of a long reel")
+    ps.add_argument("--photos", nargs="+", required=True)
+    ps.add_argument("--claim", required=True)
+    ps.add_argument("--parts", type=int, required=True, choices=range(1, MAX_PARTS + 1))
+    ps.add_argument("--out-dir", required=True)
+    ps.add_argument("--max-motion", type=int, default=0, choices=range(0, MAX_MOTION + 1))
+    pv = sub.add_parser("parts-voice")
+    pv.add_argument("--dir", required=True)
+    pv.add_argument("--claim", required=True)
+    pv.add_argument("--model-dir")
+    pp = sub.add_parser("parts-plan", help="timeline + shot plan of all parts; writes the script the retailer sees")
+    pp.add_argument("--dir", required=True)
+    pp.add_argument("--out", required=True)
+    prr = sub.add_parser("parts-render")
+    prr.add_argument("--photos", nargs="+", required=True)
+    prr.add_argument("--dir", required=True)
+    prr.add_argument("--out", required=True)
+    prr.add_argument("--claim")
+    prr.add_argument("--motion")
+    pq = sub.add_parser("parts-qa")
+    pq.add_argument("--mp4", required=True)
+    pq.add_argument("--dir", required=True)
     a = p.parse_args(argv)
+    llm = dict(endpoint=os.environ.get("RGAI_FOUNDRY_ENDPOINT", ""),
+               deployment=os.environ.get("RGAI_FOUNDRY_DEPLOYMENT", ""),
+               api_key=os.environ.get("RGAI_FOUNDRY_API_KEY", ""))
 
     if a.cmd == "script":
         claim = json.loads(Path(a.claim).read_text())
@@ -997,6 +1208,27 @@ def main(argv=None):
         info = render(a.photo, script, plan, vd / "voice.wav", vd / "music.wav", a.out, shop_name=clean(shop, 40),
                       motion=a.motion)
         print(json.dumps(info))
+        return 0
+    if a.cmd == "parts-script":
+        claim = json.loads(Path(a.claim).read_text())
+        print(json.dumps(write_parts(a.photos, claim["line"], a.out_dir, a.parts, max_motion=a.max_motion, **llm)))
+        return 0
+    if a.cmd == "parts-voice":
+        voice = json.loads(Path(a.claim).read_text())["voice"]
+        print(json.dumps(voice_parts(a.dir, voice, model_dir=a.model_dir)))
+        return 0
+    if a.cmd == "parts-plan":
+        scripts, _, whole = plan_parts(a.dir)
+        Path(a.out).write_text(json.dumps(shown_script(scripts, whole)))
+        print(json.dumps({"reel_seconds": whole["total"], "parts": whole["parts"],
+                          "gpu_shots": sum(1 for x in whole["shots"] if x["runs_on"] == "GPU")}))
+        return 0
+    if a.cmd == "parts-render":
+        shop = json.loads(Path(a.claim).read_text()).get("shop_name", "") if a.claim else ""
+        print(json.dumps(render_parts(a.photos, a.dir, a.out, shop_name=clean(shop, 40), motion=a.motion)))
+        return 0
+    if a.cmd == "parts-qa":
+        print(json.dumps(qa_parts(a.mp4, a.dir)))
         return 0
     if a.cmd == "qa":
         script = json.loads(Path(a.script).read_text())
@@ -1039,6 +1271,18 @@ def main(argv=None):
                 raise MakeError("MOTION_TEST_CLIP")
         info = render(out / "photo.png", script, plan, vdir / "voice.wav", vdir / "music.wav", out / "reel.mp4",
                       shop_name="Synthetic Boutique", motion=motion)
+        if a.parts > 1:  # the long-reel path: parts, one music bed, joined
+            pdir = out / "parts"
+            pdir.mkdir(exist_ok=True)
+            for k in range(1, a.parts + 1):
+                part = validate_script(dict(PROBE_SCRIPT, hook="Part %d" % k,
+                                            cta="Now look closer" if k < a.parts else PROBE_SCRIPT["cta"]),
+                                       max_motion=1 if (a.motion_test and k == 1) else 0)
+                (pdir / f"part{k:02d}.json").write_text(json.dumps(part))
+            voice_parts(pdir, "female", model_dir=a.model_dir, synth=None if a.real_voice else fake)
+            info["long"] = render_parts([out / "photo.png"], pdir, out / "long.mp4", shop_name="Synthetic Boutique",
+                                        motion=motion)
+            info["long"]["qa"] = qa_parts(out / "long.mp4", pdir, asr=False)
         info["qa"] = quality_check(out / "reel.mp4", script, plan, asr=a.real_voice)
         info["plan"] = [f'{x["from"]}-{x["to"]}s {x["kind"]} ({x["runs_on"]})' for x in shot_plan(script, plan)]
         print(json.dumps({"voice": {k: meta[k] for k in ("synth_seconds",)},

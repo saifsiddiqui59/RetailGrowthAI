@@ -52,6 +52,69 @@ def cost_inr(llm_usd, seconds, rate, per_second=COMPUTE_USD_PER_SECOND):
     return round((max(0.0, llm_usd) + max(0.0, seconds) * per_second) * max(rate, INR_FLOOR), 2)
 
 
+class LongReelFailed(Exception):
+    def __init__(self, step, llm, cause):
+        super().__init__(step)
+        self.step, self.llm, self.cause = step, llm, cause
+
+
+def long_reel(claim, work, photos, parts, allowed, started):
+    """A 1-15 minute reel as 30-second parts: a script per part (each knows
+    what earlier parts said), one voice model for all parts, one music bed,
+    parts joined into one MP4. Same steps, credits and checks as a 30 s reel.
+    Returns the script cost in USD; raises LongReelFailed with the step."""
+    pdir, mp4, shown, clip = work / "parts", work / "reel.mp4", work / "shown.json", work / "motion.mp4"
+    step, llm = "SCRIPT_FAILED", 0.0
+    try:
+        usage = json.loads(run(MAKE + ["parts-script", "--photos", *photos, "--claim", str(claim), "--parts",
+                                       str(parts), "--out-dir", str(pdir), "--max-motion", "1" if allowed else "0"],
+                               capture=True))
+        llm = float(usage.get("usd") or 0)
+        print("step 1 script (%d parts): %s" % (parts, json.dumps(usage)), flush=True)
+        planned_motion = False
+        if allowed:
+            try:
+                got = json.loads(run(QUEUE + ["motion-start", "--claim", str(claim), "--script",
+                                              str(pdir / "part01.json")], capture=True))
+            except subprocess.CalledProcessError:
+                got = {"started": False, "reason": "START_FAILED"}
+            print("AI motion shot: " + json.dumps(got), flush=True)
+            planned_motion = bool(got.get("started"))
+        run(QUEUE + ["progress", "--claim", str(claim), "--step", "VOICE", "--charge", "prompt",
+                     "--charge", "campaign_copy"])
+        step = "VOICE_FAILED"
+        print("step 2 voice: " + run(MAKE + ["parts-voice", "--dir", str(pdir), "--claim", str(claim)],
+                                     capture=True).strip(), flush=True)
+        run(QUEUE + ["progress", "--claim", str(claim), "--step", "MUSIC", "--charge", "voiceover"])
+        step = "RENDER_FAILED"
+        print("plan: " + run(MAKE + ["parts-plan", "--dir", str(pdir), "--out", str(shown)], capture=True).strip(),
+              flush=True)
+        motion = {"motion": False, "clip": False}
+        if planned_motion:
+            motion = json.loads(run(QUEUE + ["motion", "--claim", str(claim), "--out", str(clip),
+                                             "--wait-until", str(started + MOTION_WAIT)], capture=True))
+            print("motion shot: " + json.dumps(motion), flush=True)
+        run(QUEUE + ["progress", "--claim", str(claim), "--step", "RENDER", "--script", str(shown)])
+        extra = ["--motion", str(clip)] if motion.get("clip") else []
+        base = MAKE + ["parts-render", "--photos", *photos, "--dir", str(pdir), "--claim", str(claim), "--out", str(mp4)]
+        try:
+            print("render: " + run(base + extra, capture=True).strip(), flush=True)
+        except subprocess.CalledProcessError:
+            if not extra:
+                raise
+            print("motion shot unusable, rendering without it", flush=True)
+            extra = []
+            print("render: " + run(base, capture=True).strip(), flush=True)
+        if allowed:
+            run(QUEUE + ["motion-settle", "--claim", str(claim), "--used" if extra else "--unused"])
+        print("self-check: " + run(MAKE + ["parts-qa", "--mp4", str(mp4), "--dir", str(pdir)], capture=True).strip(),
+              flush=True)
+        run(QUEUE + ["upload", "--claim", str(claim), "--mp4", str(mp4)])
+        return llm
+    except (subprocess.CalledProcessError, ValueError, KeyError) as exc:
+        raise LongReelFailed(step, llm, type(exc).__name__) from None
+
+
 def main():
     work = Path(tempfile.mkdtemp(prefix="adreel-"))
     os.chmod(work, 0o700)
@@ -69,11 +132,23 @@ def main():
     try:
         run(QUEUE + ["source", "--claim", str(claim), "--out", str(photo)])
         rate = usd_inr()
+        # Reel length (30 s, or 1-15 min made as 30-second parts) and extra photos.
+        try:
+            parts = json.loads(run(QUEUE + ["parts", "--claim", str(claim), "--out-dir", str(work)], capture=True))
+        except (subprocess.CalledProcessError, ValueError):  # lengths not released on this database yet
+            parts = {"parts": 1}
+        print("length: " + json.dumps(parts), flush=True)
         # The retailer's "Allow AI motion (GPU)" lets the plan use one GPU shot.
         try:
             allowed = run(QUEUE + ["motion-allowed", "--claim", str(claim)], capture=True).strip() == "1"
         except subprocess.CalledProcessError:  # AI motion not released on this database yet
             allowed = False
+        if int(parts.get("parts") or 1) > 1:
+            meta = json.loads((work / "parts.json").read_text())
+            photos = [str(photo)] + [str(work / n) for n in meta["photos"]]
+            llm = long_reel(claim, work, photos, int(meta["parts"]), allowed, started)
+            uploaded = True
+            return 0
         usage = json.loads(run(MAKE + ["script", "--photo", str(photo), "--claim", str(claim), "--out", str(script),
                                        "--max-motion", "1" if allowed else "0"], capture=True))
         llm = float(usage.get("usd") or 0)
@@ -124,6 +199,9 @@ def main():
                                            "--voice-dir", str(voice)], capture=True).strip(), flush=True)
         run(QUEUE + ["upload", "--claim", str(claim), "--mp4", str(mp4)])
         uploaded = True
+    except LongReelFailed as exc:
+        fail, llm = exc.step, exc.llm
+        print("step failed: %s (%s)" % (fail, exc.cause), flush=True)
     except (subprocess.CalledProcessError, ValueError, KeyError) as exc:
         print("step failed: %s (%s)" % (fail, type(exc).__name__), flush=True)
     finally:
