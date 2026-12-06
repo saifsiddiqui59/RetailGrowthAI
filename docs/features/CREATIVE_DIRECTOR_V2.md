@@ -38,12 +38,28 @@ reel and the GPU workers.
    |---|---|---|
    | photo_move | CPU | always available |
    | poster_card | CPU | key message / end card (max 2 + end card) |
-   | stock_video | CPU | mood cutaway only, needs a Pexels key on the server; else photo_move |
+   | stock_video | CPU | mood cutaway only, needs a Pexels key on the server; else stock_image, else photo_move |
+   | stock_image | CPU | Pexels still of the place / mood, never the product; same key |
    | ai_image | GPU | model wearing it / new angle; retailer ticked allow GPU |
    | ai_video | GPU (Wan) | only twirl / pallu / walk-in style motion; 2 s generated, slowed on CPU |
 
    Honest limit: without GPU, model and new-angle shots are camera moves on
    the photo and are labelled "limited".
+
+   Owner 2026-12-06: the retailer gives a few photos, never one per shot. Every
+   shot therefore carries `uses_retailer_photo`, `photo_index` (the director's
+   choice, else photos in turn; part k of a long reel starts at photo k) and
+   `source.why_not_retailer_photo` (needs a person wearing it, a new angle,
+   real movement, the place/mood, a text card, or "no GPU/stock, so your photo
+   is used"). `source.est_inr` prices each shot and `cost.by_source` totals
+   shots, seconds and INR per source (GPU start-up is its own row).
+   Photos that already show a person (`photos_show_model`) need no GPU for
+   model shots.
+
+   Long reels (1-15 min) are planned as 30-second parts (`options.part`,
+   `parts_for`). Later parts reuse part 1's warm GPU session (`gpu_warm`,
+   `gpu_seconds_left`): no second cold start, and never more than the 900 s
+   one session allows.
 5. **GPU prompts**: image prompt (F3 try-on) and Wan prompt per GPU shot: exact
    garment words, ONE slow movement, camera, light, place, garment lock, 16
    negatives. Linted in code, then checked against the photo by the model
@@ -71,8 +87,13 @@ reel and the GPU workers.
 
 ## Not done yet
 
-- Wiring `ad_reel_make.py` to use v2 waits for the reel-lengths PR (#1385) to
-  merge (same file).
+- One-click ad reel uses v2 by default since 2026-12-06 (`write_script` ->
+  `write_script_v2`; `RGAI_AD_REEL_DIRECTOR=v1` selects the old writer). Each
+  30 s part is planned by v2 (parts after the first end on a spoken bridge);
+  the plan is saved as `partNN.plan.json`. Only Wan motion runs on GPU there
+  (the reel maker does not render try-on images yet). If v2 fails, the v1
+  writer makes the script, so no reel is lost. The worker image copies the
+  v2 files.
 - Stock video needs a Pexels key (free) on the server; until then it degrades.
 - The GPU identity step for My model (PuLID-FLUX / InfiniteYou) is not built;
   the plan already carries `model_ref` for it.

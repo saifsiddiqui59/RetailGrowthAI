@@ -43,11 +43,11 @@ def _llm():
     return arm
 
 
-def _call(arm, system, user_parts, *, transport=None, sleep=time.sleep, max_tokens=2200):
+def _call(arm, system, user_parts, *, transport=None, sleep=time.sleep, max_tokens=2200, creds=None):
     """One JSON chat call; returns (obj, prompt_tokens, completion_tokens)."""
-    endpoint = os.environ.get("RGAI_FOUNDRY_ENDPOINT", "")
-    deployment = os.environ.get("RGAI_FOUNDRY_DEPLOYMENT", "")
-    key = os.environ.get("RGAI_FOUNDRY_API_KEY", "")
+    endpoint, deployment, key = creds or (os.environ.get("RGAI_FOUNDRY_ENDPOINT", ""),
+                                          os.environ.get("RGAI_FOUNDRY_DEPLOYMENT", ""),
+                                          os.environ.get("RGAI_FOUNDRY_API_KEY", ""))
     if not endpoint or not deployment or len(key) < 8:
         raise arm.MakeError("LLM_NOT_CONFIGURED")
     old = arm.LLM_MAX_TOKENS
@@ -66,15 +66,21 @@ def _call(arm, system, user_parts, *, transport=None, sleep=time.sleep, max_toke
     return obj, int(usage.get("prompt_tokens") or 0), int(usage.get("completion_tokens") or 0)
 
 
-def make_plan(photos, line, *, retailer, options, source=None, transport=None, sleep=time.sleep):
-    """Director draft -> senior review -> prompt check. Returns (plan, usage)."""
+def make_plan(photos, line, *, retailer, options, source=None, transport=None, sleep=time.sleep,
+              creds=None, extra_rules=""):
+    """Director draft -> senior review -> prompt check. Returns (plan, usage).
+    `creds` = (endpoint, deployment, api_key), else the RGAI_FOUNDRY_* env;
+    `extra_rules` is appended to the director's rules (e.g. long-reel part)."""
     arm = _llm()
+
+    def _call(*args, **kw):
+        return globals()["_call"](*args, creds=creds, **kw)
     images = [{"type": "image_url", "image_url": {"url": arm.photo_data_url(p), "detail": "high"}}
               for p in photos[:3]]
     ask = {"type": "text", "text": json.dumps({"retailer_line": v2.clean(line, 300),
                                                "photos": len(photos)}, ensure_ascii=False)}
     length = (options or {}).get("length_seconds", 30)
-    system = v2.director_system(length)
+    system = v2.director_system(length) + (" " + extra_rules if extra_rules else "")
     usage = {"calls": 0, "prompt_tokens": 0, "completion_tokens": 0, "passes": []}
 
     def spend(pin, pout, name):
@@ -212,7 +218,7 @@ def html_report(items):
                 ("Continuity", sh["continuity"])))
             + "</table>")
         parts.append("<h3>Storyboard</h3><div class='scroll'><table><tr><th>Time</th><th>Shot</th><th>Camera / transition</th>"
-                     "<th>How it is made</th><th>Voice</th><th>On screen</th></tr>")
+                     "<th>How it is made</th><th>Why not your photo</th><th>Cost</th><th>Voice</th><th>On screen</th></tr>")
         for s in p["storyboard"]["shots"]:
             src = s["source"]
             note = src["limited"] or "; ".join(src["downgraded_because"])
@@ -222,7 +228,11 @@ def html_report(items):
                 f"<td>{e(s['framing_label'])}<br><span class='note'>beat: {e(s['music_beat'])}</span></td>"
                 f"<td>{e(s['camera'])}<br><span class='note'>in: {e(s['transition_in'])}</span></td>"
                 f"<td><span class='{cls}'>{src['runs_on']}</span> {e(src['label'])}"
-                + (f"<br><span class='note'>{e(note)}</span>" if note else "") + "</td>"
+                + (f"<br><span class='note'>{e(note)}</span>" if note else "")
+                + (f"<br><span class='note'>photo {s['photo_index'] + 1}</span>" if s["uses_retailer_photo"] else "")
+                + "</td>"
+                f"<td>{e(src['why_not_retailer_photo'] or '')}</td>"
+                f"<td style='white-space:nowrap'>&#8377;{src['est_inr']:.2f}</td>"
                 f"<td>{e(s['voice_line'])}</td><td>{e(s['on_screen_text'])}</td></tr>")
         parts.append("</table></div>")
         gpu = [s for s in p["storyboard"]["shots"] if s["gpu"]]
@@ -238,6 +248,11 @@ def html_report(items):
             parts.append(f"<p>All GPU work in one warm session: {len(gs['jobs'])} jobs, about "
                          f"{gs['est_seconds']} s of the {gs['session_max_seconds']} s limit.</p>")
         c = p["cost"]
+        parts.append("<h3>Where the shots come from</h3><table><tr><th>Source</th><th>Runs on</th>"
+                     "<th>Shots</th><th>Seconds</th><th>Cost</th></tr>" + "".join(
+                         f"<tr><td>{e(r['label'])}</td><td>{r['runs_on']}</td><td>{r['shots']}</td>"
+                         f"<td>{r['seconds']:g}</td><td>&#8377;{r['inr']:.2f}</td></tr>"
+                         for r in c["by_source"].values()) + "</table>")
         parts.append("<h3>Cost before running (INR)</h3><table>" + "".join(
             f"<tr><td>{e(x['item'])}</td><td>{x['runs_on']}</td><td>&#8377;{x['inr']:.2f}</td></tr>"
             for x in c["lines"]) + f"<tr><th colspan=2>Total</th><th>&#8377;{c['total_inr']:.2f}</th></tr></table>")
@@ -257,16 +272,21 @@ def markdown(items):
         out.append(f"Brief: {b['ad_style']} | hook '{b['hook']}' | {b['audience']} | {b['occasion']} | "
                    f"{b['mood']} {b['music']['bpm']} bpm | CTA '{b['cta']}'")
         out.append(f"Shoot: {sh['model']['label']} | {sh['name']} | {sh['light']} | {sh['grade']}")
-        out.append("| Time | Shot | Camera | How | Voice | Text |")
-        out.append("|---|---|---|---|---|---|")
+        out.append("| Time | Shot | Camera | How | Why not your photo | INR | Voice | Text |")
+        out.append("|---|---|---|---|---|---|---|---|")
         for r, s in zip(v2.preview_rows(p), p["storyboard"]["shots"]):
             how = f"{r['runs_on']} {r['how']}" + (f" ({r['note']})" if r["note"] else "")
+            if s["uses_retailer_photo"]:
+                how += f" [photo {s['photo_index'] + 1}]"
             out.append(f"| {r['time']} | {r['shot']} | {s['camera']}, {s['transition_in']} | {how} | "
+                       f"{s['source']['why_not_retailer_photo'] or ''} | {s['source']['est_inr']:.2f} | "
                        f"{r['says']} | {r['text']} |")
         for s in p["storyboard"]["shots"]:
             if s["gpu"]:
                 out.append(f"- {s['shot_id']} GPU prompt ({s['gpu']['prompt_review']['state']}): "
                            + (s["gpu"].get("wan_prompt") or s["gpu"]["image_prompt"]))
+        out.append("By source: " + "; ".join(f"{r['label']} x{r['shots']} = INR {r['inr']:.2f}"
+                                             for r in p["cost"]["by_source"].values()))
         out.append(f"Cost: " + "; ".join(f"{x['item']} INR {x['inr']:.2f}" for x in p["cost"]["lines"])
                    + f"; total INR {p['cost']['total_inr']:.2f}")
         if p["limits"]:
@@ -283,6 +303,10 @@ def main(argv=None):
     pl.add_argument("--claim", required=True, help="JSON with line, shop_name, city, allow_gpu, length_seconds")
     pl.add_argument("--out", required=True)
     pl.add_argument("--self-model", choices=("none", "any", "menswear", "womenswear", "unknown"), default="none")
+    pl.add_argument("--part", type=int, default=1, help="30-second part number of a long reel")
+    pl.add_argument("--parts", type=int, default=1)
+    pl.add_argument("--gpu-seconds-left", type=float,
+                    help="parts after the first: GPU seconds left in part 1's warm session")
     q = sub.add_parser("quality")
     q.add_argument("--plan", required=True)
     q.add_argument("--photo", required=True)
@@ -303,7 +327,9 @@ def main(argv=None):
         stock = bool(os.environ.get("PEXELS_API_KEY")) and \
             os.environ.get("RETAIL_FEATURE2_PEXELS_ENABLED", "").lower() == "true"
         options = {"allow_gpu": claim.get("allow_gpu") is True, "stock_available": stock,
-                   "length_seconds": claim.get("length_seconds", 30), "photos": len(a.photo),
+                   "length_seconds": 30 if a.parts > 1 else claim.get("length_seconds", 30),
+                   "photos": len(a.photo), "part": {"index": a.part, "count": a.parts},
+                   "gpu_warm": a.part > 1, "gpu_seconds_left": a.gpu_seconds_left,
                    "self_model": {"available": a.self_model != "none",
                                   "fits": None if a.self_model in ("none", "unknown") else a.self_model}}
         plan, usage = make_plan(a.photo, claim.get("line", ""),

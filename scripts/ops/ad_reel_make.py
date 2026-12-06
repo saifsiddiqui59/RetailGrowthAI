@@ -313,6 +313,14 @@ def write_script(photo, line, out, *, endpoint, deployment, api_key, transport=N
     if not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}", deployment or "") or len(api_key or "") < 8:
         raise MakeError("LLM_NOT_CONFIGURED")
     transport = transport or _urllib_transport
+    if os.environ.get("RGAI_AD_REEL_DIRECTOR", "v2") == "v2":
+        try:
+            return write_script_v2(photo, line, out, endpoint=endpoint, deployment=deployment, api_key=api_key,
+                                   transport=transport, sleep=sleep, max_motion=max_motion, part=part)
+        except (MakeError, ValueError, KeyError, ImportError) as exc:
+            # The v1 writer below is the safety net: a reel is never lost
+            # because the v2 director failed.
+            print("director v2 unavailable (%s); using the v1 script writer" % type(exc).__name__, file=sys.stderr)
     image = {"type": "image_url", "image_url": {"url": photo_data_url(photo), "detail": "high"}}
     ask = {"type": "text", "text": json.dumps({"retailer_line": clean(line, 300)}, ensure_ascii=False)}
     system = SYSTEM + motion_rule(max_motion) + part_rule(part)
@@ -334,6 +342,44 @@ def write_script(photo, line, out, *, endpoint, deployment, api_key, transport=N
     usd = (pin * LLM_IN_USD + pout * LLM_OUT_USD) / 1e6
     Path(out).write_text(json.dumps(script, ensure_ascii=False))
     return {"prompt_tokens": pin, "completion_tokens": pout, "usd": round(usd, 6), "reviewed": reviewed}
+
+
+BRIDGE = "There is more to see, keep watching."
+
+
+def write_script_v2(photo, line, out, *, endpoint, deployment, api_key, transport, sleep, max_motion=0, part=None):
+    """Creative Director v2 (ai_agents.feature2_creative_plan_v2): brief, shoot
+    and an 8-12 shot storyboard with per-shot sources, projected to the script
+    this reel maker renders. The full plan is kept next to the script
+    (<out>.plan.json) for the shot plan, costs and the GPU worker. Only Wan
+    motion is allowed on GPU here (the reel maker does not render try-on
+    images yet), and only when the retailer allowed it."""
+    import creative_director_v2 as cd
+    from ai_agents.feature2_creative_plan_v2 import to_ad_reel_script
+    k, n = (int(part["index"]), int(part["count"])) if part else (1, 1)
+    rules = ""
+    if n > 1:
+        earlier = "; ".join(clean(x, 60) for x in (part.get("earlier") or [])[-24:])
+        rules = ("This is part %d of %d of ONE longer reel about the same product(s), using the photo you get now. "
+                 "Cover NEW details, styling ideas and occasions; never repeat an earlier hook or line. "
+                 "Earlier parts said: %s." % (k, n, earlier or "nothing yet"))
+    plan, usage = cd.make_plan(
+        [photo], line, retailer={"business_name": "the shop"},
+        options={"allow_gpu": max_motion > 0, "gpu_sources": ["ai_video"], "part": {"index": k, "count": n},
+                 "gpu_warm": k > 1},
+        transport=transport, sleep=sleep, creds=(endpoint, deployment, api_key), extra_rules=rules)
+    if "template fallback" in usage["passes"]:
+        raise MakeError("DIRECTOR_V2_UNAVAILABLE")
+    script = validate_script(to_ad_reel_script(plan, bridge=BRIDGE if k < n else None), max_motion)
+    script["creative_plan_sha256"] = plan["plan_sha256"]
+    Path(out).write_text(json.dumps(script, ensure_ascii=False))
+    Path(str(out)[:-5] + ".plan.json" if str(out).endswith(".json") else str(out) + ".plan.json").write_text(
+        json.dumps(plan, ensure_ascii=False))
+    usd = (usage["prompt_tokens"] * LLM_IN_USD + usage["completion_tokens"] * LLM_OUT_USD) / 1e6
+    return {"prompt_tokens": usage["prompt_tokens"], "completion_tokens": usage["completion_tokens"],
+            "usd": round(usd, 6), "reviewed": "senior review" in usage["passes"], "director": "v2",
+            "shots": len(plan["storyboard"]["shots"]),
+            "sources": [s["source"]["kind"] for s in plan["storyboard"]["shots"]]}
 
 
 # ---------------------------------------------------------------- voice
