@@ -133,7 +133,7 @@ export default function AdReel({ client, shopId, images = [], thumbs = {}, canCr
         ? <p role="status">Upload a photo you own in the Media library first.</p>
         : <>
           <p className="rg-subtle">{seconds === 30 ? 'Pick one photo.'
-            : 'Pick about ' + suggest + ' photos (up to ' + AD_REEL_MAX_PHOTOS + '), in the order they should appear. More photos make a richer reel.'}
+            : 'One photo is enough. You can add more (up to ' + AD_REEL_MAX_PHOTOS + ', about ' + suggest + ' works well), in the order they should appear.'}
             {seconds > 30 && picked.length > 0 && ' ' + picked.length + ' picked.'}</p>
           <ul className="rg-quick-reel-images" aria-label="Photos for the ad">
             {uploads.map((image, index) => <li key={image.id}>
