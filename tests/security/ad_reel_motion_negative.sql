@@ -104,10 +104,6 @@ do $$ declare c jsonb; s jsonb; st jsonb; begin
   if not (st->>'started')::boolean then raise exception 'FAIL: motion start %',st; end if;
   st:=public.ad_reel_motion_start((c->>'request_id')::uuid,(c->>'lease_token')::uuid,'again');
   if st->>'reason'<>'ALREADY' then raise exception 'FAIL: double start %',st; end if;
-  if (select count(*) from retail_private.feature5_gpu_reels
-      where shop_id='9d000000-0000-4000-8000-000000000001' and prompt='the silk drape sways gently'
-        and source_asset_id='9d200000-0000-4000-8000-000000000001' and status='QUEUED')<>1 then
-    raise exception 'FAIL: GPU request not queued'; end if;
   s:=public.ad_reel_motion((c->>'request_id')::uuid,(c->>'lease_token')::uuid);
   if not (s->>'motion')::boolean or s->>'status'<>'QUEUED' or s->>'object_path' is not null then
     raise exception 'FAIL: motion status %',s; end if;
@@ -116,6 +112,10 @@ do $$ declare c jsonb; s jsonb; st jsonb; begin
 end $$;
 reset role;
 do $$ begin
+  if (select count(*) from retail_private.feature5_gpu_reels
+      where shop_id='9d000000-0000-4000-8000-000000000001' and prompt='the silk drape sways gently'
+        and source_asset_id='9d200000-0000-4000-8000-000000000001' and status='QUEUED')<>1 then
+    raise exception 'FAIL: GPU request not queued'; end if;
   if (select string_agg(operation||':'||state, ',' order by operation) from retail_private.credit_reservations
       where job_id=(select id from m_ids where n=1))
      <>'campaign_copy:REFUNDED,feature4_cpu_render:REFUNDED,premium_motion_second:REFUNDED,prompt:REFUNDED,voiceover:REFUNDED'
