@@ -303,3 +303,19 @@ class TalkS2V(unittest.TestCase):
         with self.assertRaises(gs.SessionError):
             gs.talk_manifest(json.dumps({"clips": [{"name": "talk-hall", "image": "talk-01.png",
                                                     "audio": "x.mp3", "prompt": "He talks."}]}))
+
+
+class TalkConcat(unittest.TestCase):
+    def test_chunks_group_per_line_and_gaps_refuse(self):
+        import tempfile
+        import flat_ad_talk_concat as tc
+        with tempfile.TemporaryDirectory() as d:
+            for n in ("talk-s01-a.mp4", "talk-s01-b.mp4", "talk-s03-a.mp4", "walk-hall.mp4"):
+                (Path(d) / n).write_bytes(b"x")
+            g = tc.groups(d)
+            self.assertEqual({k: [p.name for p in v] for k, v in g.items()},
+                             {"01": ["talk-s01-a.mp4", "talk-s01-b.mp4"], "03": ["talk-s03-a.mp4"]})
+            (Path(d) / "talk-s03-c.mp4").write_bytes(b"x")
+            with self.assertRaises(SystemExit):
+                tc.groups(d)
+        self.assertIn("flat_ad_talk_concat.py", (ROOT / ".github/workflows/retail-dev-flat-ad-once.yml").read_text())
