@@ -182,10 +182,13 @@ jobs:
             mkdir -p "$src/t"
             for ts in ${LB#talk:}; do
               [[ "$ts" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]]
+              # Sessions in the order given: a later session's chunk replaces an earlier one.
+              mkdir -p "$src/t/dl"
               az storage blob download-batch --account-name "$ACCOUNT" -s "$CONTAINER" --pattern "$ts/talk-s*.mp4" \
-                -d "$src/t" --auth-mode key --only-show-errors -o none
+                -d "$src/t/dl" --auth-mode key --only-show-errors -o none
+              find "$src/t/dl" -mindepth 2 -name 'talk-s*.mp4' -exec mv -f {} "$src/t/" \;
+              rm -rf "$src/t/dl"
             done
-            find "$src/t" -mindepth 2 -name 'talk-s*.mp4' -exec mv -f {} "$src/t/" \;
             python3 scripts/ops/flat_ad_talk_concat.py --in "$src/t"
             for i in 01 02 03 04; do mv -f "$src/t/seg$i.mp4" "$src/seg$i.mp4"; done
             rm -rf "$src/t"
