@@ -27,6 +27,7 @@ ROOT = HERE.parents[1]
 FONT = ROOT / "poster-engine/fonts/DejaVuSans-Bold.ttf"
 W, H, FPS = 1080, 1920, 30
 T = 0.45  # transition length
+LEAD = 0.2  # voice starts this long after its part; lip-synced video is held by the same amount
 VIDEO = ["-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p", "-r", str(FPS)]
 GRADE = "eq=contrast=1.06:saturation=1.12:brightness=0.01,vignette=PI/5"
 TRANSITIONS = ("smoothleft", "fade", "slideup", "smoothright", "circleopen", "fade", "wipeleft")
@@ -102,7 +103,7 @@ def part_clip(tmp, clip, seconds, out, cap=None):
 def part_presenter(tmp, clip, seconds, out, cap):
     """Lip-synced close-up (3:4) large on top of a blurred copy, slow push-in."""
     n = int(round(seconds * FPS))
-    fc = (f"[0:v]fps={FPS},split[a][b];"
+    fc = (f"[0:v]fps={FPS},tpad=start_duration={LEAD}:start_mode=clone,split[a][b];"
           f"[a]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},boxblur=24:2,eq=brightness=-0.15[bg];"
           f"[b]scale={W}:-2:flags=lanczos,unsharp=5:5:0.7:5:5:0.0,scale='trunc(iw*(1+0.04*n/{n})/2)*2':-2:eval=frame,crop={W}:'min(ih,{int(W * 4 / 3)})'[fg];"
           f"[bg][fg]overlay=(W-w)/2:110:eval=frame,{GRADE},"
@@ -138,7 +139,7 @@ def audio_timeline(voices, starts, total, music, out):
     args, fc, labs = [], [], []
     for i, (v, st) in enumerate(zip(voices, starts)):
         args += ["-i", str(v)]
-        ms = int(round((st + 0.2) * 1000))
+        ms = int(round((st + LEAD) * 1000))
         fc.append(f"[{i}:a]aresample=48000:resampler=soxr,{VOICE_POLISH},aformat=channel_layouts=stereo,adelay={ms}|{ms}[v{i}]")
         labs.append(f"[v{i}]")
     k = len(voices)
