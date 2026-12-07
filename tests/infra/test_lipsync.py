@@ -165,6 +165,9 @@ class PresenterSets(unittest.TestCase):
             self.assertTrue(name.startswith("presenter-close-"))
             self.assertIn("head-and-shoulders", head)
             self.assertIn("looking straight into the camera", head)
+            self.assertTrue(head.startswith("Image 1 is a real photo of a man"))
+        for word in ("shoes", "chinos", "khaki"):
+            self.assertNotIn(word, self.g.PRESENTER_CLOSE_KEEP)
         with self.assertRaises(self.g.SessionError):
             self.g.presenter_variants({"RGAI_PRESENTER_SET": "full"})
 
