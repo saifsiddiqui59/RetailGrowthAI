@@ -30,8 +30,13 @@ on:
       assembler:
         description: "assemble: v2 (graded, transitions, full-quality voice track, -14 LUFS) or v1"
         type: choice
-        options: [v2, v1]
-        default: v2
+        options: [v3, v2, v1]
+        default: v3
+      walk_session:
+        description: "assemble v3: optional session UUID of the walk run (walk-*.mp4)"
+        required: false
+        type: string
+        default: ""
       presenter_session:
         description: "assemble: session UUID of the presenter run (room-*.png)"
         required: false
@@ -155,6 +160,7 @@ jobs:
           L: ${{ inputs.lipsync_session }}
           V: ${{ inputs.voice_ticket }}
           ASM: ${{ inputs.assembler }}
+          WALK: ${{ inputs.walk_session }}
         run: |
           set -euo pipefail
           key="$(az storage account keys list -g rg-retailgrowth-dev -n "$ACCOUNT" --subscription "$SUB" --query '[0].value' -o tsv)"
@@ -165,7 +171,18 @@ jobs:
           get() { az storage blob download --account-name "$ACCOUNT" -c "$CONTAINER" -n "$1" -f "$2" --auth-mode key --only-show-errors -o none; }
           for r in hall bedroom kitchen; do get "$P/room-$r.png" "$src/room-$r.png"; done
           for i in 01 02 03 04; do get "$L/seg$i.mp4" "$src/seg$i.mp4"; done
-          if [ "$ASM" = v2 ]; then
+          if [ "$ASM" = v3 ]; then
+            for i in 01 02 03 04 05 06; do get "voice/$V/seg$i.wav" "$src/seg$i.wav"; done
+            if [ -n "$WALK" ]; then
+              [[ "$WALK" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]]
+              az storage blob download-batch --account-name "$ACCOUNT" -s "$CONTAINER" --pattern "$WALK/walk-*.mp4" \
+                -d "$src/w" --auth-mode key --only-show-errors -o none || true
+              find "$src/w" -maxdepth 2 -name 'walk-*.mp4' -exec mv {} "$src/" \; 2>/dev/null || true
+              rm -rf "$src/w"
+            fi
+            ls "$src"
+            python3 scripts/ops/flat_ad_assemble_v3.py --in "$src" --spec scripts/ops/flat_ad_spec.json --out "$RUNNER_TEMP/flat-ad.mp4"
+          elif [ "$ASM" = v2 ]; then
             # v2 uses the original voice WAVs for the presenter parts too (LatentSync's own
             # clip audio is 16 kHz) and opens on the wide presenter still when there is one.
             for i in 01 02 03 04 05 06; do get "voice/$V/seg$i.wav" "$src/seg$i.wav"; done

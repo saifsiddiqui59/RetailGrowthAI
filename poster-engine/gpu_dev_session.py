@@ -25,6 +25,7 @@ database, tenant credential or provider key is present in this process.
 from __future__ import annotations
 
 import json
+import re
 import os
 import signal
 import socket
@@ -562,10 +563,76 @@ def run_f5(comfy, job_seed, up, receipt):
     receipt["steps"].append("f5-motion")
 
 
+# Owner 2026-12-07 (flat ad v3): "I should walk and show the rooms". Mode walk
+# runs Wan 2.2 TI2V 5B (T4 preview profile, ~2 s) on several staged stills in
+# one execution: inputs/walk.json {"clips": [{"name": "walk-hall",
+# "image": "walk-01.png", "prompt": "..."}]} plus the walk-NN.png stills.
+WALK_MAX = 4
+WALK_BUDGET_SECONDS = 780  # job replicaTimeout is 900 s
+WALK_NAME = re.compile(r"^walk-[a-z0-9-]{1,30}$")
+WALK_IMAGE = re.compile(r"^walk-[0-9]{2}\.png$")
+
+
+def walk_manifest(raw):
+    try:
+        clips = json.loads(raw)["clips"]
+    except (ValueError, KeyError, TypeError) as exc:
+        raise SessionError("Invalid walk manifest") from exc
+    if not isinstance(clips, list) or not 1 <= len(clips) <= WALK_MAX:
+        raise SessionError("Walk manifest needs 1-%d clips" % WALK_MAX)
+    names = set()
+    for c in clips:
+        if not isinstance(c, dict):
+            raise SessionError("Invalid walk clip")
+        name, image, prompt = c.get("name"), c.get("image"), c.get("prompt")
+        if not (isinstance(name, str) and WALK_NAME.fullmatch(name)) or name in names:
+            raise SessionError("Invalid walk clip name")
+        if not (isinstance(image, str) and WALK_IMAGE.fullmatch(image)):
+            raise SessionError("Invalid walk clip image")
+        if not (isinstance(prompt, str) and 3 <= len(prompt) <= 600) or any(ord(ch) < 32 for ch in prompt):
+            raise SessionError("Invalid walk clip prompt")
+        names.add(name)
+    return clips
+
+
+def run_walk(comfy, job_seed, up, receipt, t0):
+    from feature5_motion.infra.feature35_comfy_api_graphs import wan22_ti2v_5b_t4_preview, T4_PREVIEW
+    from PIL import Image
+    clips = walk_manifest(up.get("inputs/walk.json", limit=64 * 1024))
+    per, done = None, 0
+    for i, c in enumerate(clips):
+        name = c["name"]
+        if per is not None and time.monotonic() - t0 + per * 1.1 > WALK_BUDGET_SECONDS:
+            receipt["outputs"][name] = {"skipped": "time budget"}
+            continue
+        start = comfy.folder / "input" / "start.png"
+        start.write_bytes(up.get("inputs/" + c["image"], limit=8 * 1024 * 1024))
+        with Image.open(start) as im:
+            im.verify()
+        graph = wan22_ti2v_5b_t4_preview(prompt=c["prompt"], seed=job_seed + i, approved_input_file="start.png",
+                                         output_prefix="rgai-walk-%02d" % i)["prompt"]
+        try:
+            files, seconds = comfy.run(graph, "11")
+        except SessionError as exc:
+            receipt["outputs"][name] = {"error": str(exc)[:500]}
+            continue
+        files = sorted(files)
+        per = seconds if per is None else max(per, seconds)
+        for j, path in enumerate(files):
+            up.put("%s/frame_%03d.png" % (name, j), path.read_bytes(), "image/png")
+        receipt["outputs"][name] = {"seconds": seconds, "frames": len(files), "fps": T4_PREVIEW["fps"],
+                                    "width": T4_PREVIEW["width"], "height": T4_PREVIEW["height"],
+                                    "quality_mid": _image_quality(files[len(files) // 2])}
+        receipt["steps"].append(name)
+        done += 1
+    if not done:
+        raise SessionError("No walk clip was produced")
+
+
 def main():
     mode = os.environ.get("RGAI_SESSION_MODE")
-    if mode not in ("f3", "f5", "self_tryon", "presenter"):
-        raise SystemExit("RGAI_SESSION_MODE must be f3, f5, self_tryon or presenter")
+    if mode not in ("f3", "f5", "self_tryon", "presenter", "walk"):
+        raise SystemExit("RGAI_SESSION_MODE must be f3, f5, self_tryon, presenter or walk")
     session = _uuid(os.environ.get("RGAI_SESSION_ID"), "RGAI_SESSION_ID")
     shop = _uuid(os.environ.get("RGAI_SHOP_ID"), "RGAI_SHOP_ID")
     up = Uploader(os.environ.get("RGAI_OUT_SAS"), session)
@@ -584,7 +651,7 @@ def main():
             from feature5_motion.shared_model_mount import check_mounted_files
             check_mounted_files(MOUNT)
             receipt["model_mount_sizes_verified"] = True
-            feature = "feature5" if mode == "f5" else "feature3"
+            feature = "feature5" if mode in ("f5", "walk") else "feature3"
             boot = time.monotonic()
             comfy = Comfy(folder, feature, log)
             receipt["comfy_startup_seconds"] = round(time.monotonic() - boot, 2)
@@ -595,6 +662,8 @@ def main():
                 run_self_tryon(comfy, seed, up, receipt)
             elif mode == "presenter":
                 run_presenter(comfy, seed, up, receipt)
+            elif mode == "walk":
+                run_walk(comfy, seed, up, receipt, t0)
             else:
                 run_f5(comfy, seed, up, receipt)
             receipt["ok"] = True

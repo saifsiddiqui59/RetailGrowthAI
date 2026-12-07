@@ -1,0 +1,115 @@
+#!/usr/bin/env python3
+"""Flat sales ad v3 (owner 2026-12-07: "I should walk and show the rooms").
+
+Same look and sound chain as v2 (flat_ad_assemble_v2.py), driven by the spec's
+"timeline": walking clips (walk-*.mp4 from GPU mode walk, Wan 2.2, 24 fps
+480x832) between the lip-synced close-ups, then a quick photo tour and the end
+card. A missing walk clip falls back to a smooth photo move of its room.
+
+Inputs in --in: seg01..04.mp4 (lip-synced), seg01..06.wav (voice),
+room-hall/bedroom/kitchen.png, optional walk-*.mp4.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+import sys
+import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import flat_ad_assemble_v2 as v2  # noqa: E402
+
+WALK_SLOW = 0.8  # Wan clips are ~2 s; play at 0.8x with motion interpolation
+ROOMS = ("kitchen", "bedroom", "hall")
+
+
+def part_walk(tmp, clip, out, cap=None, title=None):
+    """Walking clip: motion-interpolated to 30 fps at 0.8x, filled to 9:16, sharpened, graded."""
+    seconds = v2.duration(clip) / WALK_SLOW
+    vf = (f"setpts=PTS/{WALK_SLOW},minterpolate=fps={v2.FPS}:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1,"
+          f"scale={v2.W}:{v2.H}:force_original_aspect_ratio=increase:flags=lanczos,crop={v2.W}:{v2.H},"
+          f"unsharp=5:5:0.6:5:5:0.0,{v2.GRADE}")
+    if title:
+        vf += ",eq=brightness=-0.08," + v2.caption(v2.text(tmp, out.stem + "-t1", title[0]), y="h*0.62", size=104, box=False)
+        vf += "," + v2.caption(v2.text(tmp, out.stem + "-t2", title[1]), y="h*0.62+150", size=54, start=0.5, box=False)
+    if cap:
+        vf += "," + v2.caption(v2.text(tmp, out.stem + "-c", cap), y="h-430", size=50)
+    v2.ff(["-i", str(clip), "-vf", vf, "-t", "%.3f" % seconds, *v2.VIDEO, "-an", str(out)])
+    return seconds
+
+
+def check_spec(spec):
+    tl = spec.get("timeline")
+    if not isinstance(tl, list) or not tl:
+        raise SystemExit("spec needs a timeline")
+    says = [p["say"] for p in tl if "say" in p]
+    if says != [1, 2, 3, 4] or len(spec.get("captions", [])) != 4 or len(spec.get("tour_captions", [])) != 3:
+        raise SystemExit("timeline needs say 1-4 in order, 4 captions and 3 tour_captions")
+    return tl
+
+
+def assemble(src, spec, out):
+    src, out = Path(src), Path(out)
+    tl = check_spec(spec)
+    with tempfile.TemporaryDirectory(prefix="rgai-flat-ad3-") as tmp:
+        tmp = Path(tmp)
+        parts, durs, voices = [], [], []
+        for k, step in enumerate(tl):
+            p = tmp / ("p%02d.mp4" % k)
+            if "walk" in step:
+                clip = src / (step["walk"] + ".mp4")
+                title = (spec["title"], spec["subtitle"]) if step.get("title") else None
+                if clip.exists():
+                    d = part_walk(tmp, clip, p, cap=step.get("caption"), title=title)
+                else:
+                    d = float(step.get("seconds", 2.4))
+                    v2.part_photo(tmp, src / step["fallback"], d, p, step.get("caption"), z=(1.0, 1.12), title=title)
+                parts.append(p); durs.append(d); voices.append(None)
+            elif "say" in step:
+                i = step["say"]
+                v = src / ("seg%02d.wav" % i)
+                d = v2.wav_seconds(v) + v2.T + v2.LEAD
+                v2.part_presenter(tmp, src / ("seg%02d.mp4" % i), d, p, spec["captions"][i - 1])
+                parts.append(p); durs.append(d); voices.append(v)
+            elif "tour" in step:
+                v = src / ("seg%02d.wav" % step["tour"])
+                each = (v2.wav_seconds(v) + 0.6 + 2 * v2.T) / len(ROOMS)
+                for j, room in enumerate(ROOMS):
+                    q = tmp / ("p%02d-%d.mp4" % (k, j))
+                    v2.part_photo(tmp, src / ("room-%s.png" % room), each, q, spec["tour_captions"][j],
+                                  z=(1.0, 1.14) if j % 2 == 0 else (1.14, 1.0), pan=0.03 if j == 1 else 0.0)
+                    parts.append(q); durs.append(each); voices.append(v if j == 0 else None)
+            elif "end" in step:
+                v = src / ("seg%02d.wav" % step["end"])
+                d = max(4.0, v2.wav_seconds(v) + 1.2)
+                v2.end_card(tmp, src / "room-hall.png", spec, d, p)
+                parts.append(p); durs.append(d); voices.append(v)
+            else:
+                raise SystemExit("unknown timeline step %r" % step)
+        video = tmp / "video.mp4"
+        starts = v2.xfade_chain(parts, durs, video)
+        total = v2.duration(video)
+        from ad_reel_make import make_music
+        bed = tmp / "music.wav"
+        make_music(spec.get("music_mood", "upbeat"), total + 1, bed)
+        pairs = [(v, s) for v, s in zip(voices, starts) if v is not None]
+        audio = tmp / "audio.wav"
+        v2.audio_timeline([v for v, _ in pairs], [s for _, s in pairs], total, bed, audio)
+        v2.ff(["-i", str(video), "-i", str(audio), "-map", "0:v", "-map", "1:a", "-c:v", "copy",
+               "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-shortest", "-movflags", "+faststart", str(out)])
+        return {"seconds": round(v2.duration(out), 2), "parts": [round(x, 2) for x in durs],
+                "walks_used": sorted(p.name for p in src.glob("walk-*.mp4"))}
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser()
+    p.add_argument("--in", dest="src", required=True)
+    p.add_argument("--spec", required=True)
+    p.add_argument("--out", required=True)
+    a = p.parse_args(argv)
+    print(json.dumps(assemble(a.src, json.loads(Path(a.spec).read_text()), a.out)))
+
+
+if __name__ == "__main__":
+    main()
