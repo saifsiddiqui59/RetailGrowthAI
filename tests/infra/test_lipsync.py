@@ -183,7 +183,7 @@ class FlatAdV2(unittest.TestCase):
         self.assertIn('"kokoro": "Apache-2.0"', src)
         wf = (ROOT / ".github/workflows/retail-dev-flat-ad-once.yml").read_text()
         self.assertIn("flat_ad_assemble_v2.py", wf)
-        self.assertIn("options: [v2, v1]", wf)
+        self.assertIn("options: [v3, v2, v1]", wf)
 
 
 class Walk(unittest.TestCase):
