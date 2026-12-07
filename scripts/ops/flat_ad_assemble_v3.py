@@ -15,6 +15,7 @@ import argparse
 import json
 from pathlib import Path
 import sys
+import subprocess
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -58,6 +59,28 @@ def two_camera(tmp, a, b, cut, out, b_first=False):
     return out
 
 
+def part_talk_full(tmp, clip, seconds, out, cap):
+    """Owner 2026-12-07 ("smooth and realistic"): a 9:16 talking take (Wan S2V)
+    fills the whole frame. No 3:4 box on a blurred copy and no per-frame
+    push-in: that zoom rounds to whole pixels every frame and reads as a
+    wobble. Lanczos upscale, light sharpening, the same grade as the rest."""
+    W, H = v2.W, v2.H
+    fc = (f"[0:v]fps={v2.FPS},tpad=start_duration={v2.LEAD}:start_mode=clone,"
+          f"scale={W}:{H}:flags=lanczos:force_original_aspect_ratio=increase,crop={W}:{H},"
+          f"cas=0.45,setsar=1,{v2.GRADE},"
+          + v2.caption(v2.text(tmp, out.stem + "-c", cap), y="h-400", size=46) + "[v]")
+    v2.ff(["-i", str(clip), "-filter_complex", fc, "-map", "[v]", "-t", "%.3f" % seconds, *v2.VIDEO,
+           "-an", str(out)])
+
+
+def is_tall(clip):
+    probe = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                            "stream=width,height", "-of", "csv=p=0", str(clip)],
+                           capture_output=True, text=True, timeout=60, check=True)
+    w, h = (int(x) for x in probe.stdout.strip().split(",")[:2])
+    return h / w > 1.6
+
+
 def check_spec(spec):
     tl = spec.get("timeline")
     if not isinstance(tl, list) or not tl:
@@ -95,7 +118,10 @@ def assemble(src, spec, out):
                     # cut near the middle of the line; odd lines open on the moving camera
                     clip = two_camera(tmp, clip, alt, round(v2.wav_seconds(v) * 0.5, 2),
                                       tmp / ("two%02d.mp4" % i), b_first=bool(i % 2))
-                v2.part_presenter(tmp, clip, d, p, spec["captions"][i - 1])
+                if not alt.exists() and is_tall(clip):
+                    part_talk_full(tmp, clip, d, p, spec["captions"][i - 1])
+                else:
+                    v2.part_presenter(tmp, clip, d, p, spec["captions"][i - 1])
                 parts.append(p); durs.append(d); voices.append(v)
             elif "tour" in step:
                 v = src / ("seg%02d.wav" % step["tour"])

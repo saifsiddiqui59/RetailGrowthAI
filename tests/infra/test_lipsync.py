@@ -255,7 +255,7 @@ class TalkS2V(unittest.TestCase):
         for bad in ({"clips": []},
                     {"clips": [dict(good["clips"][0], audio="../seg01.wav")]},
                     {"clips": [dict(good["clips"][0], image=U1 + "/person.jpg")]},
-                    {"clips": [dict(good["clips"][0], seconds=9)]},
+                    {"clips": [dict(good["clips"][0], seconds=15)]},
                     {"clips": [dict(good["clips"][0], width=500)]},
                     {"clips": [dict(good["clips"][0], name="walk-x")]}):
             with self.assertRaises(t.SpecError):
@@ -288,11 +288,14 @@ class TalkS2V(unittest.TestCase):
         self.assertEqual(offline_graph_validate(g), 14)
         kinds = {n["class_type"] for n in g["prompt"].values()}
         self.assertTrue({"WanSoundImageToVideo", "AudioEncoderEncode", "LoadAudio", "SaveImage"} <= kinds)
-        for kw in ({"frames": 60}, {"frames": 81}, {"steps": 2}, {"audio_file": "../a.wav"}, {"width": 500}):
+        for kw in ({"frames": 60}, {"frames": 241}, {"steps": 2}, {"audio_file": "../a.wav"}, {"width": 500}):
             args = dict(prompt="x y", seed=1, image_file="talk-01.png", audio_file="talk-01.wav")
             args.update(kw)
             with self.assertRaises(WorkflowError):
                 wan22_s2v_14b(**args)
+        self.assertEqual(wan22_s2v_14b(prompt="x y", seed=1, image_file="talk-01.png",
+                                       audio_file="talk-01.wav", frames=77)["prompt"]["14"]["inputs"]["images"],
+                         ["13", 0])
         try:
             import gpu_dev_session as gs
         except ImportError as exc:  # pragma: no cover
@@ -303,6 +306,46 @@ class TalkS2V(unittest.TestCase):
         with self.assertRaises(gs.SessionError):
             gs.talk_manifest(json.dumps({"clips": [{"name": "talk-hall", "image": "talk-01.png",
                                                     "audio": "x.mp3", "prompt": "He talks."}]}))
+
+
+class TalkContinuous(unittest.TestCase):
+    """Owner 2026-12-07: one voice line = one continued S2V clip, no resets."""
+
+    def test_line_is_split_into_continued_chunks(self):
+        from feature5_motion.infra.feature35_comfy_api_graphs import (
+            WAN_NEGATIVE, offline_graph_validate, s2v_chunks, wan22_s2v_14b)
+        import talk_inputs as t
+        self.assertEqual(s2v_chunks(77), [77])
+        self.assertEqual(s2v_chunks(89), [45, 41])
+        self.assertEqual(s2v_chunks(237), [77, 77, 77])
+        self.assertEqual(t.frames_for(9.88), 161)  # whole line 1 is covered
+        self.assertGreaterEqual(t.frames_for(5.44) / 16, 5.44)
+        g = wan22_s2v_14b(prompt="He talks.", seed=3, image_file="talk-01.png", audio_file="talk-01.wav",
+                          frames=161, steps=14)
+        offline_graph_validate(g)
+        nodes = g["prompt"]
+        ext = [k for k, n in nodes.items() if n["class_type"] == "WanSoundImageToVideoExtend"]
+        self.assertEqual(len(ext), 2)
+        # each chunk continues from the latents before it and keeps the same voice + photo
+        self.assertEqual(nodes["20"]["inputs"]["video_latent"], ["12", 0])
+        self.assertEqual(nodes["23"]["inputs"]["video_latent"], ["22", 0])
+        self.assertEqual(nodes["23"]["inputs"]["audio_encoder_output"], ["6", 0])
+        self.assertEqual(nodes["17"]["inputs"]["batch_index"], 3)
+        self.assertEqual(nodes["14"]["inputs"]["images"], ["17", 0])
+        self.assertEqual(nodes["9"]["inputs"]["text"], WAN_NEGATIVE)
+        self.assertIn("静态", WAN_NEGATIVE)
+
+    def test_talk_shots_and_smoothing(self):
+        spec = json.loads((ROOT / "scripts/ops/flat_ad_spec.json").read_text())
+        shots = spec["talk_shots"]
+        self.assertEqual([s["say"] for s in shots], [1, 2, 3, 4])
+        for s in shots:
+            self.assertLessEqual(len(s["prompt"]), 600)
+            self.assertIn("same man as in the photo", s["prompt"])
+        import flat_ad_talk_concat as c
+        self.assertIn("minterpolate=fps=30", c.SMOOTH)
+        import flat_ad_assemble_v3 as v3
+        self.assertTrue(callable(v3.part_talk_full))
 
 
 class TalkConcat(unittest.TestCase):

@@ -680,7 +680,7 @@ def talk_manifest(raw):
             raise SessionError("Invalid talk clip audio")
         if not (isinstance(prompt, str) and 3 <= len(prompt) <= 600) or any(ord(ch) < 32 for ch in prompt):
             raise SessionError("Invalid talk clip prompt")
-        for key, lo, hi in (("frames", 13, 77), ("steps", 4, 40), ("width", 320, 1280), ("height", 320, 1280)):
+        for key, lo, hi in (("frames", 13, 237), ("steps", 4, 40), ("width", 320, 1280), ("height", 320, 1280)):
             if key in c and not (type(c[key]) is int and lo <= c[key] <= hi):
                 raise SessionError("Invalid talk clip " + key)
         names.add(name)
