@@ -120,14 +120,18 @@ def end_card(tmp, photo, spec, seconds, out):
 
 def xfade_chain(parts, durations, out):
     """Join video parts with alternating transitions; returns start times."""
-    args, fc, prev, offset, starts = [], [], "0:v", 0.0, [0.0]
-    for p in parts:
+    args, fc, prev, offset, starts = [], [], "s0", 0.0, [0.0]
+    for i, p in enumerate(parts):
         args += ["-i", str(p)]
+        # Hold the last frame so every part lasts exactly its planned length
+        # (a part a few frames short makes xfade end the whole chain early).
+        fc.append(f"[{i}:v]tpad=stop_mode=clone:stop_duration=2,trim=0:{durations[i]:.3f},"
+                  f"setpts=PTS-STARTPTS[s{i}]")
     for i in range(1, len(parts)):
         offset += durations[i - 1] - T
         starts.append(offset)
         lab = "x%d" % i
-        fc.append(f"[{prev}][{i}:v]xfade=transition={TRANSITIONS[(i - 1) % len(TRANSITIONS)]}"
+        fc.append(f"[{prev}][s{i}]xfade=transition={TRANSITIONS[(i - 1) % len(TRANSITIONS)]}"
                   f":duration={T}:offset={offset:.3f}[{lab}]")
         prev = lab
     ff([*args, "-filter_complex", ";".join(fc), "-map", f"[{prev}]", *VIDEO, str(out)])

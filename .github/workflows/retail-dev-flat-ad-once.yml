@@ -47,6 +47,11 @@ on:
         required: false
         type: string
         default: ""
+      lipsync_session_b:
+        description: "assemble v3: optional second lip-sync run (moving close-ups) for a two-camera cut"
+        required: false
+        type: string
+        default: ""
       voice_ticket:
         description: "assemble: voice ticket UUID from the voice step"
         required: false
@@ -161,6 +166,7 @@ jobs:
           V: ${{ inputs.voice_ticket }}
           ASM: ${{ inputs.assembler }}
           WALK: ${{ inputs.walk_session }}
+          LB: ${{ inputs.lipsync_session_b }}
         run: |
           set -euo pipefail
           key="$(az storage account keys list -g rg-retailgrowth-dev -n "$ACCOUNT" --subscription "$SUB" --query '[0].value' -o tsv)"
@@ -171,6 +177,10 @@ jobs:
           get() { az storage blob download --account-name "$ACCOUNT" -c "$CONTAINER" -n "$1" -f "$2" --auth-mode key --only-show-errors -o none; }
           for r in hall bedroom kitchen; do get "$P/room-$r.png" "$src/room-$r.png"; done
           for i in 01 02 03 04; do get "$L/seg$i.mp4" "$src/seg$i.mp4"; done
+          if [ -n "$LB" ]; then
+            [[ "$LB" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]]
+            for i in 01 02 03 04; do get "$LB/seg$i.mp4" "$src/seg${i}b.mp4"; done
+          fi
           if [ "$ASM" = v3 ]; then
             for i in 01 02 03 04 05 06; do get "voice/$V/seg$i.wav" "$src/seg$i.wav"; done
             if [ -n "$WALK" ]; then
