@@ -175,6 +175,7 @@ jobs:
             for i in 01 02 03 04 05 06; do get "voice/$V/seg$i.wav" "$src/seg$i.wav"; done
             if [ -n "$WALK" ]; then
               [[ "$WALK" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]]
+              mkdir -p "$src/w"
               az storage blob download-batch --account-name "$ACCOUNT" -s "$CONTAINER" --pattern "$WALK/walk-*.mp4" \
                 -d "$src/w" --auth-mode key --only-show-errors -o none || true
               find "$src/w" -maxdepth 2 -name 'walk-*.mp4' -exec mv {} "$src/" \; 2>/dev/null || true
