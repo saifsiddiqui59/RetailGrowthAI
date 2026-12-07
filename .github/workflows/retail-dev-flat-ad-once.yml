@@ -48,7 +48,7 @@ on:
         type: string
         default: ""
       lipsync_session_b:
-        description: "assemble v3: optional second lip-sync run (moving close-ups) for a two-camera cut"
+        description: "assemble v3: optional second lip-sync run for a two-camera cut, or talk:<uuid>[ <uuid>...] = Wan S2V talk runs whose talk-sNN-x.mp4 chunks replace segNN.mp4"
         required: false
         type: string
         default: ""
@@ -177,7 +177,19 @@ jobs:
           get() { az storage blob download --account-name "$ACCOUNT" -c "$CONTAINER" -n "$1" -f "$2" --auth-mode key --only-show-errors -o none; }
           for r in hall bedroom kitchen; do get "$P/room-$r.png" "$src/room-$r.png"; done
           for i in 01 02 03 04; do get "$L/seg$i.mp4" "$src/seg$i.mp4"; done
-          if [ -n "$LB" ]; then
+          if [[ "$LB" == talk:* ]]; then
+            # Wan S2V talking chunks (A100, owner 2026-12-07) replace the lip-sync clips.
+            mkdir -p "$src/t"
+            for ts in ${LB#talk:}; do
+              [[ "$ts" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]]
+              az storage blob download-batch --account-name "$ACCOUNT" -s "$CONTAINER" --pattern "$ts/talk-s*.mp4" \
+                -d "$src/t" --auth-mode key --only-show-errors -o none
+            done
+            find "$src/t" -mindepth 2 -name 'talk-s*.mp4' -exec mv -f {} "$src/t/" \;
+            python3 scripts/ops/flat_ad_talk_concat.py --in "$src/t"
+            for i in 01 02 03 04; do mv -f "$src/t/seg$i.mp4" "$src/seg$i.mp4"; done
+            rm -rf "$src/t"
+          elif [ -n "$LB" ]; then
             [[ "$LB" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]]
             for i in 01 02 03 04; do get "$LB/seg$i.mp4" "$src/seg${i}b.mp4"; done
           fi
