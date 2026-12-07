@@ -58,8 +58,12 @@ JOBS = {"f3": ("rgai-dev-f3-flux-t4", "feature3"), "f5": ("rgai-dev-f5-wan-t4", 
         # Owner's consented self try-on (2026-12-06) reuses the F3 FLUX job.
         "self_tryon": ("rgai-dev-f3-flux-t4", "feature3"),
         "presenter": ("rgai-dev-f3-flux-t4", "feature3"),
-        "lipsync": ("rgai-dev-lipsync-t4", "feature5")}
-MODE_SETS = {"f3,f5": ("f3", "f5"), "self_tryon": ("self_tryon",), "presenter": ("presenter",), "lipsync": ("lipsync",)}
+        "lipsync": ("rgai-dev-lipsync-t4", "feature5"),
+        # Flat ad v3 (2026-12-07): presenter walking clips reuse the F5 Wan job.
+        "walk": ("rgai-dev-f5-wan-t4", "feature5")}
+MODE_SETS = {"f3,f5": ("f3", "f5"), "self_tryon": ("self_tryon",), "presenter": ("presenter",),
+             "lipsync": ("lipsync",), "walk": ("walk",)}
+WALK_FILE = re.compile(r"^(walk\.json|walk-[0-9]{2}\.png)$")
 PRESENTER_FILES = ("bedroom.jpg", "hall.jpg", "kitchen.jpg", "outfit.jpg", "person.jpg")
 COMMANDS = {"lipsync": "/opt/retailgrowthai/lipsync/lipsync_session.py"}
 SELF_TRYON_FILES = ("person.jpg", "face.jpg", "garment.jpg")
@@ -248,6 +252,9 @@ def check_input_names(mode, names):
         if ("manifest.json" not in names or len(names) > LIPSYNC_MAX_FILES
                 or not all(LIPSYNC_FILE.fullmatch(n) for n in names)):
             raise SessionDenied("Lip-sync inputs must be manifest.json plus segNN.(png|jpg|mp4|wav)")
+    elif mode == "walk":
+        if "walk.json" not in names or len(names) > 5 or not all(WALK_FILE.fullmatch(n) for n in names):
+            raise SessionDenied("Walk inputs must be walk.json plus up to 4 walk-NN.png")
     elif mode == "presenter":
         if names != sorted(PRESENTER_FILES):
             raise SessionDenied("Presenter inputs must be exactly " + ", ".join(PRESENTER_FILES))
@@ -295,8 +302,8 @@ def main(argv=None):
         raise SystemExit("Refused: GHCR pull token absent")
     if ("self_tryon" in modes) != bool(a.garment_b64):
         raise SystemExit("Refused: self_tryon needs --garment-b64 (and only it)")
-    if (modes in (("self_tryon",), ("presenter",), ("lipsync",))) != bool(a.inputs_dir):
-        raise SystemExit("Refused: self_tryon, presenter and lipsync need --inputs-dir (and only they)")
+    if (modes in (("self_tryon",), ("presenter",), ("lipsync",), ("walk",))) != bool(a.inputs_dir):
+        raise SystemExit("Refused: self_tryon, presenter, lipsync and walk need --inputs-dir (and only they)")
     worst = check_cost(a.rate_usd_per_second, a.max_usd_per_execution)
     import feature3_flux_gpu as f3
     f3._require_cost_budget(a.subscription, subprocess.run)

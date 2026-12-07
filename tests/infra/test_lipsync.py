@@ -83,9 +83,10 @@ class Runner(unittest.TestCase):
 
     def test_workflow_offers_modes_and_checks_lipsync_image(self):
         text = ONCE.read_text()
-        self.assertIn('options: ["f3,f5", self_tryon, presenter, lipsync]', text)
+        self.assertIn('options: ["f3,f5", self_tryon, presenter, lipsync, walk]', text)
         self.assertIn("retailgrowthai-lipsync@sha256:[0-9a-f]{64}$", text)
         self.assertIn("scripts/ops/lipsync_inputs.py", text)
+        self.assertIn("scripts/ops/walk_inputs.py", text)
 
 
 class Presenter(unittest.TestCase):
@@ -183,3 +184,31 @@ class FlatAdV2(unittest.TestCase):
         wf = (ROOT / ".github/workflows/retail-dev-flat-ad-once.yml").read_text()
         self.assertIn("flat_ad_assemble_v2.py", wf)
         self.assertIn("options: [v2, v1]", wf)
+
+
+class Walk(unittest.TestCase):
+    def test_walk_spec_and_manifest_are_bounded(self):
+        import walk_inputs as w
+        u = "3bcd7833-621c-45b5-8621-ca059c489aa2"
+        good = {"clips": [{"name": "walk-hall", "image": u + "/presenter-hall-2.png", "prompt": "He walks."},
+                          {"name": "walk-bedroom", "image": u + "/room-bedroom.png", "prompt": "Dolly in."}]}
+        clips = w.parse_spec(json.dumps(good))
+        self.assertEqual([c["image"] for c in clips], ["walk-01.png", "walk-02.png"])
+        for bad in ({"clips": []}, {"clips": [{"name": "x", "image": u + "/presenter-a.png", "prompt": "abc"}]},
+                    {"clips": [{"name": "walk-a", "image": "../x.png", "prompt": "abc"}]},
+                    {"clips": [{"name": "walk-a", "image": u + "/person.jpg", "prompt": "abc"}]},
+                    {"clips": [{"name": "walk-a", "image": u + "/room-a.png", "prompt": "a\nb"}]}):
+            with self.assertRaises(w.SpecError):
+                w.parse_spec(json.dumps(bad))
+        run.check_input_names("walk", ["walk-01.png", "walk.json"])
+        with self.assertRaises(run.SessionDenied):
+            run.check_input_names("walk", ["walk-01.png", "person.jpg", "walk.json"])
+        try:
+            import gpu_dev_session as g
+        except ImportError as exc:  # pragma: no cover
+            self.skipTest(str(exc))
+        m = g.walk_manifest(json.dumps({"clips": [{"name": "walk-hall", "image": "walk-01.png", "prompt": "He walks."}]}))
+        self.assertEqual(m[0]["name"], "walk-hall")
+        with self.assertRaises(g.SessionError):
+            g.walk_manifest(json.dumps({"clips": [{"name": "walk-hall", "image": "../walk-01.png", "prompt": "x y"}]}))
+        self.assertEqual(run.JOBS["walk"][0], "rgai-dev-f5-wan-t4")

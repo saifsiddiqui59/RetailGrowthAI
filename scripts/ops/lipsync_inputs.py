@@ -22,7 +22,7 @@ from pathlib import Path
 ACCOUNT = "rgaimodelseastus26"
 CONTAINER = "gpu-session-outputs"
 UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
-FACE_BLOB = re.compile(r"^" + UUID + r"/(presenter-[a-z0-9-]{1,40}\.png|seg[0-9]{2}\.mp4|motion-[a-z0-9-]{1,40}\.mp4)$")
+FACE_BLOB = re.compile(r"^" + UUID + r"/(presenter-[a-z0-9-]{1,40}\.png|seg[0-9]{2}\.mp4|motion-[a-z0-9-]{1,40}\.mp4|walk-[a-z0-9-]{1,30}\.mp4)$")
 AUDIO_BLOB = re.compile(r"^voice/" + UUID + r"/seg[0-9]{2}\.wav$")
 NAME = re.compile(r"^seg[0-9]{2}$")
 MAX_SEGMENTS = 8

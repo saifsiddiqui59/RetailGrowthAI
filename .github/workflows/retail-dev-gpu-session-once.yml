@@ -27,7 +27,7 @@ on:
         description: "f3,f5 = posters + motion; self_tryon / presenter = owner's consented model (inputs staged by retail-dev-gpu-inputs-stage.yml); lipsync = LatentSync on staged blobs"
         type: choice
         default: "f3,f5"
-        options: ["f3,f5", self_tryon, presenter, lipsync]
+        options: ["f3,f5", self_tryon, presenter, lipsync, walk]
       inputs_ticket:
         description: "self_tryon only: staged input ticket (UUID)"
         required: false
@@ -48,6 +48,11 @@ on:
         type: choice
         default: wide
         options: [wide, close]
+      walk_spec:
+        description: 'walk only: JSON {"clips":[{"name":"walk-hall","image":"<session>/presenter-hall-1.png","prompt":"..."}]}'
+        required: false
+        type: string
+        default: ""
       lipsync_spec:
         description: 'lipsync only: JSON {"segments":[{"name":"seg01","face":"<session>/presenter-hall-1.png","audio":"voice/<ticket>/seg01.wav"}]}'
         required: false
@@ -179,6 +184,20 @@ jobs:
           mkdir -p "$RUNNER_TEMP/self-inputs"
           python3 scripts/ops/lipsync_inputs.py --spec "$SPEC" --out "$RUNNER_TEMP/self-inputs"
 
+      - name: Gather walking-clip stills from private blobs (walk only)
+        if: inputs.mode == 'walk'
+        env:
+          SUB: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          SPEC: ${{ inputs.walk_spec }}
+        run: |
+          set -euo pipefail
+          key="$(az storage account keys list -g rg-retailgrowth-dev -n rgaimodelseastus26 --subscription "$SUB" --query '[0].value' -o tsv)"
+          echo "::add-mask::$key"
+          export AZURE_STORAGE_KEY="$key"
+          umask 077
+          mkdir -p "$RUNNER_TEMP/self-inputs"
+          python3 scripts/ops/walk_inputs.py --spec "$SPEC" --out "$RUNNER_TEMP/self-inputs"
+
       - name: Run F3 then F5 inside the always-teardown wrapper
         env:
           SUB: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
@@ -198,7 +217,7 @@ jobs:
             extra=(--inputs-dir "$RUNNER_TEMP/self-inputs" --garment-b64 "$GARMENT_B64")
           elif [ "$MODE" = presenter ]; then
             extra=(--inputs-dir "$RUNNER_TEMP/self-inputs" --presenter-set "$PRESENTER_SET")
-          elif [ "$MODE" = lipsync ]; then
+          elif [ "$MODE" = lipsync ] || [ "$MODE" = walk ]; then
             extra=(--inputs-dir "$RUNNER_TEMP/self-inputs")
           fi
           python3 scripts/ops/gpu_run_guard.py run --subscription "$SUB" --limit-minutes 60 -- \
@@ -221,8 +240,8 @@ jobs:
           # in the script); this repository is public.
           bash scripts/ops/gpu_session_package.sh "$out" "$RUNNER_TEMP/recipient.pem" "$RUNNER_TEMP/enc" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Outputs for the operator, encrypted, in the log (self_tryon / presenter / lipsync)
-        if: always() && (inputs.mode == 'self_tryon' || inputs.mode == 'presenter' || inputs.mode == 'lipsync')
+      - name: Outputs for the operator, encrypted, in the log (self_tryon / presenter / lipsync / walk)
+        if: always() && (inputs.mode == 'self_tryon' || inputs.mode == 'presenter' || inputs.mode == 'lipsync' || inputs.mode == 'walk')
         env:
           TICKET: ${{ inputs.inputs_ticket || '00000000-0000-0000-0000-000000000000' }}
           SUB: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
@@ -237,11 +256,23 @@ jobs:
             -s gpu-session-outputs --pattern "staged-inputs/$TICKET/*" --auth-mode key --only-show-errors -o none || true
           out="$RUNNER_TEMP/out/${SESSION_ID:-none}"
           view="$RUNNER_TEMP/view/self-tryon"; mkdir -p "$view"
+          if [ "$MODE" = walk ]; then
+            # Wan frames (24 fps) -> walk-<room>.mp4, kept privately next to the frames.
+            command -v ffmpeg >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null; }
+            for d in "$out"/walk-*/; do
+              [ -f "$d/frame_000.png" ] || continue
+              n="$(basename "$d")"
+              ffmpeg -loglevel error -y -framerate 24 -i "$d/frame_%03d.png" -c:v libx264 -crf 14 -pix_fmt yuv420p "$out/$n.mp4"
+              AZURE_STORAGE_KEY="$key" az storage blob upload --account-name rgaimodelseastus26 -c gpu-session-outputs \
+                -n "$SESSION_ID/$n.mp4" -f "$out/$n.mp4" --auth-mode key --overwrite --only-show-errors -o none
+            done
+          fi
           python3 - "$out" "$view" "$MODE" <<'PY'
           import json, shutil, sys
           from pathlib import Path
           src, dst, mode = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
-          pattern = {"self_tryon": "self-tryon-*.png", "presenter": "presenter-*.png", "lipsync": "seg*.mp4"}[mode]
+          pattern = {"self_tryon": "self-tryon-*.png", "presenter": "presenter-*.png", "lipsync": "seg*.mp4",
+                     "walk": "walk-*.mp4"}[mode]
           for p in sorted(src.glob(pattern)):
               shutil.copy(p, dst / p.name)
           r = src / (mode + "-receipt.json")
