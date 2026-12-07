@@ -23,12 +23,14 @@ from stage_feature35_models_to_azure_files import ACCOUNT, SHARE, ensure_directo
 
 REPO = "Comfy-Org/Wan_2.2_ComfyUI_Repackaged"
 HF_ITEMS = [
-    ("s2v/diffusion_models", REPO, "split_files/diffusion_models/wan2.2_s2v_14B_bf16.safetensors"),
+    ("s2v/diffusion_models", REPO, "split_files/diffusion_models/wan2.2_s2v_14B_fp8_scaled.safetensors"),
     ("s2v/audio_encoders", REPO, "split_files/audio_encoders/wav2vec2_large_english_fp16.safetensors"),
     ("s2v/vae", REPO, "split_files/vae/wan_2.1_vae.safetensors"),
 ]
 MANIFEST = "s2v/s2v-sha256-manifest.json"
-MAX_BYTES = 40 * 1024 ** 3
+# fp8 scaled (~16 GB): the bf16 file (~32 GB) is over the 18 GiB per-file
+# staging limit and would take twice as long to load on every paid A100 run.
+MAX_BYTES = 24 * 1024 ** 3
 
 
 def main():

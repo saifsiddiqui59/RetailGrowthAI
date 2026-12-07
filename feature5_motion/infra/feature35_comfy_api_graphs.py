@@ -16,7 +16,7 @@ CHECKPOINTS = {
     "flux": ("flux-2-klein-4b.safetensors", "qwen_3_4b.safetensors", "flux2-vae.safetensors"),
     "wan": ("wan2.2_ti2v_5B_fp16.safetensors", "umt5_xxl_fp8_e4m3fn_scaled.safetensors", "wan2.2_vae.safetensors"),
     # Wan 2.2 S2V-14B (speech-to-video, A100): model, text encoder, VAE, audio encoder.
-    "s2v": ("wan2.2_s2v_14B_bf16.safetensors", "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+    "s2v": ("wan2.2_s2v_14B_fp8_scaled.safetensors", "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
             "wan_2.1_vae.safetensors", "wav2vec2_large_english_fp16.safetensors"),
 }
 SAFE_AUDIO = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,128}\.wav$")
