@@ -1,0 +1,58 @@
+name: RetailGrowthAI DEV stage Wan 2.2 S2V-14B weights (speech-to-video, no GPU)
+
+# Owner 2026-12-07 "Lets start on A100": Wan 2.2 S2V-14B (photo + voice ->
+# talking video) for the flat ad. Streams the Comfy-Org repackaged S2V model,
+# wav2vec2 audio encoder and Wan 2.1 VAE into s2v/ of the shared read-only
+# model share, checksum-verified. Never starts, allocates or configures any GPU.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Type YES-RGAI-DEV-S2V-STAGE"
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: rgai-dev-feature35-model-stage
+  cancel-in-progress: false
+jobs:
+  stage:
+    if: github.repository == 'saifsiddiqui59/RetailGrowthAI' && github.ref == 'refs/heads/main' && inputs.confirm == 'YES-RGAI-DEV-S2V-STAGE'
+    runs-on: ubuntu-24.04
+    environment: dev
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      RG: rg-retailgrowth-dev
+      ACCOUNT: rgaimodelseastus26
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Verify DEV subscription
+        env:
+          AZ_SUB: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+        run: test "$(az account show --query id -o tsv)" = "$AZ_SUB"
+      - name: Install CPU-only streaming packages
+        run: python3 -m pip install --disable-pip-version-check 'azure-storage-file-share>=12.18,<13' 'huggingface_hub>=0.32,<2' 'requests>=2.31,<3'
+      - name: Stream and verify Wan S2V weights
+        env:
+          RETAIL_S2V_ALLOW_STAGE: 'YES'
+        run: |
+          set -euo pipefail
+          umask 077
+          export AZURE_STORAGE_ACCOUNT_KEY="$(az storage account keys list -g "$RG" -n "$ACCOUNT" --query '[0].value' -o tsv)"
+          echo "::add-mask::$AZURE_STORAGE_ACCOUNT_KEY"
+          python3 scripts/ops/stage_s2v_models_to_azure_files.py
+          unset AZURE_STORAGE_ACCOUNT_KEY
+      - name: Logout Azure
+        if: always()
+        run: az logout >/dev/null 2>&1 || true
