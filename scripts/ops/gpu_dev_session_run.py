@@ -43,6 +43,11 @@ ENVIRONMENT = "rgai-f5-gpu-canary-eastus"
 PROFILE_WAIT_S = 1200
 PROFILE_NAME = "gpu-t4"
 PROFILE_TYPE = "Consumption-GPU-NC8as-T4"
+# Owner 2026-12-07 "Lets start on A100": Wan 2.2 S2V-14B talking clips (mode
+# talk) run on the serverless A100 profile (quota 2 already in this environment).
+# Like T4, the profile has no idle cost; it bills only while a replica runs.
+PROFILES = {"t4": (PROFILE_NAME, PROFILE_TYPE, 8.0, "56Gi"),
+            "a100": ("gpu-a100", "Consumption-GPU-NC24-A100", 24.0, "220Gi")}
 MODEL_BINDING = "rgai-models-readonly"
 OUT_ACCOUNT = "rgaimodelseastus26"
 OUT_CONTAINER = "gpu-session-outputs"
@@ -60,10 +65,14 @@ JOBS = {"f3": ("rgai-dev-f3-flux-t4", "feature3"), "f5": ("rgai-dev-f5-wan-t4", 
         "presenter": ("rgai-dev-f3-flux-t4", "feature3"),
         "lipsync": ("rgai-dev-lipsync-t4", "feature5"),
         # Flat ad v3 (2026-12-07): presenter walking clips reuse the F5 Wan job.
-        "walk": ("rgai-dev-f5-wan-t4", "feature5")}
+        "walk": ("rgai-dev-f5-wan-t4", "feature5"),
+        "talk": ("rgai-dev-s2v-a100", "feature5")}
+MODE_GPU = {"talk": "a100"}
 MODE_SETS = {"f3,f5": ("f3", "f5"), "self_tryon": ("self_tryon",), "presenter": ("presenter",),
-             "lipsync": ("lipsync",), "walk": ("walk",)}
+             "lipsync": ("lipsync",), "walk": ("walk",),
+             "talk": ("talk",)}
 WALK_FILE = re.compile(r"^(walk\.json|walk-[0-9]{2}\.png)$")
+TALK_FILE = re.compile(r"^(talk\.json|talk-[0-9]{2}\.(png|wav))$")
 PRESENTER_FILES = ("bedroom.jpg", "hall.jpg", "kitchen.jpg", "outfit.jpg", "person.jpg")
 COMMANDS = {"lipsync": "/opt/retailgrowthai/lipsync/lipsync_session.py"}
 SELF_TRYON_FILES = ("person.jpg", "face.jpg", "garment.jpg")
@@ -90,13 +99,16 @@ def log(msg, **kw):
 
 def job_body(*, sub, mode, image, session, shop, location, env_id, extra_env=()):
     name, feature = JOBS[mode]
+    gpu = MODE_GPU.get(mode, "t4")
+    profile, _, cpu, memory = PROFILES[gpu]
     return {
         "location": location,
         "tags": {"project": "retailgrowthai", "environment": "dev", "feature": feature,
-                 "gpu": "t4-serverless", "owner-approved": "2026-12-02"},
+                 "gpu": gpu + "-serverless",
+                 "owner-approved": "2026-12-07" if gpu == "a100" else "2026-12-02"},
         "properties": {
             "environmentId": env_id,
-            "workloadProfileName": PROFILE_NAME,
+            "workloadProfileName": profile,
             "configuration": {
                 "triggerType": "Manual",
                 "replicaTimeout": TIMEOUT_S,
@@ -118,7 +130,7 @@ def job_body(*, sub, mode, image, session, shop, location, env_id, extra_env=())
                             {"name": "RGAI_SHOP_ID", "value": shop},
                             {"name": "RGAI_OUT_SAS", "secretRef": "out-sas"},
                             *({"name": k, "value": v} for k, v in extra_env)],
-                    "resources": {"cpu": 8.0, "memory": "56Gi"},
+                    "resources": {"cpu": cpu, "memory": memory},
                     "volumeMounts": [{"volumeName": "models", "mountPath": "/mnt/retailgrowth-models"}],
                 }],
                 "volumes": [{"name": "models", "storageType": "AzureFile",
@@ -135,44 +147,46 @@ def check_cost(rate, cap):
     return rate * TIMEOUT_S
 
 
-def wait_for_profile(sub, *, limit_s=PROFILE_WAIT_S, every_s=20, sleep=time.sleep, now=time.monotonic):
-    """Poll until the T4 profile exists and the environment update finished."""
+def wait_for_profile(sub, *, gpu="t4", limit_s=PROFILE_WAIT_S, every_s=20, sleep=time.sleep, now=time.monotonic):
+    """Poll until the GPU profile exists and the environment update finished."""
+    ptype = PROFILES[gpu][1]
     deadline = now() + limit_s
     while True:
         env = az(["containerapp", "env", "show", "-g", GROUP, "-n", ENVIRONMENT, "--subscription", sub])
         props = env["properties"]
         state = str(props.get("provisioningState", ""))
-        has = any(p.get("workloadProfileType") == PROFILE_TYPE for p in props.get("workloadProfiles") or [])
+        has = any(p.get("workloadProfileType") == ptype for p in props.get("workloadProfiles") or [])
         if has and state == "Succeeded":
-            log("serverless T4 workload profile ready")
+            log(f"serverless {gpu.upper()} workload profile ready")
             return env
         if state in ("Failed", "Canceled"):
             raise SessionDenied("GPU environment update ended " + state)
         if now() >= deadline:
-            raise SessionDenied(f"T4 workload profile not ready after {limit_s} s (state {state})")
+            raise SessionDenied(f"{gpu.upper()} workload profile not ready after {limit_s} s (state {state})")
         sleep(every_s)
 
 
-def ensure_profile(sub):
+def ensure_profile(sub, gpu="t4"):
+    pname, ptype = PROFILES[gpu][:2]
     env = az(["containerapp", "env", "show", "-g", GROUP, "-n", ENVIRONMENT, "--subscription", sub])
     profiles = env["properties"].get("workloadProfiles") or []
-    if not any(p.get("workloadProfileType") == PROFILE_TYPE for p in profiles):
-        log("adding serverless T4 workload profile (no idle cost)")
+    if not any(p.get("workloadProfileType") == ptype for p in profiles):
+        log(f"adding serverless {gpu.upper()} workload profile (no idle cost)")
         # Adding a profile is a long-running environment update that can take
         # well over 5 minutes (run 47409244051 timed out the blocking CLI call
         # at 300 s). The ARM operation keeps going when the CLI is stopped, so
         # give the call a short time, then poll the environment.
         try:
             az(["containerapp", "env", "workload-profile", "add", "-g", GROUP, "-n", ENVIRONMENT,
-                "--workload-profile-name", PROFILE_NAME, "--workload-profile-type", PROFILE_TYPE,
+                "--workload-profile-name", pname, "--workload-profile-type", ptype,
                 "--subscription", sub], parse=False, quiet_error=False, timeout=120)
         except subprocess.TimeoutExpired:
             log("profile add call is still running; polling the environment")
-        env = wait_for_profile(sub)
+        env = wait_for_profile(sub, gpu=gpu)
     names = [p.get("name") for p in env["properties"]["workloadProfiles"]
-             if p.get("workloadProfileType") == PROFILE_TYPE]
-    if names != [PROFILE_NAME]:
-        raise SessionDenied("Unexpected T4 profile layout: " + json.dumps(names))
+             if p.get("workloadProfileType") == ptype]
+    if names != [pname]:
+        raise SessionDenied(f"Unexpected {gpu.upper()} profile layout: " + json.dumps(names))
     return env
 
 
@@ -252,6 +266,9 @@ def check_input_names(mode, names):
         if ("manifest.json" not in names or len(names) > LIPSYNC_MAX_FILES
                 or not all(LIPSYNC_FILE.fullmatch(n) for n in names)):
             raise SessionDenied("Lip-sync inputs must be manifest.json plus segNN.(png|jpg|mp4|wav)")
+    elif mode == "talk":
+        if "talk.json" not in names or len(names) > 7 or not all(TALK_FILE.fullmatch(n) for n in names):
+            raise SessionDenied("Talk inputs must be talk.json plus up to 3 talk-NN.png/.wav pairs")
     elif mode == "walk":
         if "walk.json" not in names or len(names) > 5 or not all(WALK_FILE.fullmatch(n) for n in names):
             raise SessionDenied("Walk inputs must be walk.json plus up to 4 walk-NN.png")
@@ -302,13 +319,13 @@ def main(argv=None):
         raise SystemExit("Refused: GHCR pull token absent")
     if ("self_tryon" in modes) != bool(a.garment_b64):
         raise SystemExit("Refused: self_tryon needs --garment-b64 (and only it)")
-    if (modes in (("self_tryon",), ("presenter",), ("lipsync",), ("walk",))) != bool(a.inputs_dir):
-        raise SystemExit("Refused: self_tryon, presenter, lipsync and walk need --inputs-dir (and only they)")
+    if (modes in (("self_tryon",), ("presenter",), ("lipsync",), ("walk",), ("talk",))) != bool(a.inputs_dir):
+        raise SystemExit("Refused: self_tryon, presenter, lipsync, walk and talk need --inputs-dir (and only they)")
     worst = check_cost(a.rate_usd_per_second, a.max_usd_per_execution)
     import feature3_flux_gpu as f3
     f3._require_cost_budget(a.subscription, subprocess.run)
     log("budget and per-execution cap verified", worst_case_usd_per_execution=str(worst))
-    env = ensure_profile(a.subscription)
+    env = ensure_profile(a.subscription, MODE_GPU.get(modes[0], "t4"))
     make_sas(a.subscription)
     summary = {"schema": "retailgrowth.dev.gpu-session.v1", "session_id": a.session,
                "shop_id": a.shop, "image": a.image, "rate_usd_per_second": a.rate_usd_per_second,

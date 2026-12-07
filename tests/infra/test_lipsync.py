@@ -83,7 +83,7 @@ class Runner(unittest.TestCase):
 
     def test_workflow_offers_modes_and_checks_lipsync_image(self):
         text = ONCE.read_text()
-        self.assertIn('options: ["f3,f5", self_tryon, presenter, lipsync, walk]', text)
+        self.assertIn('options: ["f3,f5", self_tryon, presenter, lipsync, walk, talk]', text)
         self.assertIn("retailgrowthai-lipsync@sha256:[0-9a-f]{64}$", text)
         self.assertIn("scripts/ops/lipsync_inputs.py", text)
         self.assertIn("scripts/ops/walk_inputs.py", text)
@@ -238,3 +238,68 @@ class FlatAdV5(unittest.TestCase):
         self.assertIn("stop_mode=clone", inspect.getsource(v2.xfade_chain))
         import flat_ad_assemble_v3 as v3
         self.assertIn("seg%02db.mp4", inspect.getsource(v3.assemble))
+
+
+class TalkS2V(unittest.TestCase):
+    """Owner 2026-12-07 "Lets start on A100": Wan 2.2 S2V-14B talking clips."""
+
+    def test_talk_spec_cuts_voice_and_is_bounded(self):
+        import tempfile
+        import wave
+        import talk_inputs as t
+        good = {"clips": [{"name": "talk-hall", "image": U1 + "/presenter-close-hall-2.png",
+                           "audio": "voice/" + U2 + "/seg01.wav", "start": 0.5, "seconds": 3.8,
+                           "prompt": "He talks warmly.", "steps": 20}]}
+        clip = t.parse_spec(json.dumps(good))[0]
+        self.assertEqual((clip["image"], clip["audio"], clip["frames"]), ("talk-01.png", "talk-01.wav", 61))
+        for bad in ({"clips": []},
+                    {"clips": [dict(good["clips"][0], audio="../seg01.wav")]},
+                    {"clips": [dict(good["clips"][0], image=U1 + "/person.jpg")]},
+                    {"clips": [dict(good["clips"][0], seconds=9)]},
+                    {"clips": [dict(good["clips"][0], width=500)]},
+                    {"clips": [dict(good["clips"][0], name="walk-x")]}):
+            with self.assertRaises(t.SpecError):
+                t.parse_spec(json.dumps(bad))
+        with tempfile.TemporaryDirectory() as d:
+            src, dst = Path(d) / "a.wav", Path(d) / "b.wav"
+            with wave.open(str(src), "wb") as w:
+                w.setnchannels(1), w.setsampwidth(2), w.setframerate(24000)
+                w.writeframes(b"\1\0" * 24000 * 2)
+            t.cut_wav(src, dst, 1.5, 61 / 16)
+            with wave.open(str(dst), "rb") as r:
+                self.assertEqual(r.getnframes(), int(61 / 16 * 24000))
+
+    def test_talk_runs_on_its_own_a100_job_and_profile(self):
+        self.assertEqual(run.JOBS["talk"][0], "rgai-dev-s2v-a100")
+        self.assertEqual(run.PROFILES[run.MODE_GPU["talk"]][:2], ("gpu-a100", "Consumption-GPU-NC24-A100"))
+        self.assertEqual(run.PROFILES["t4"][:2], (run.PROFILE_NAME, run.PROFILE_TYPE))
+        run.check_input_names("talk", ["talk-01.png", "talk-01.wav", "talk.json"])
+        with self.assertRaises(run.SessionDenied):
+            run.check_input_names("talk", ["talk-01.png", "person.jpg", "talk.json"])
+        text = ONCE.read_text()
+        self.assertIn("talk_inputs.py", text)
+        self.assertIn('("A100", 24, 220)', text)
+
+    def test_s2v_graph_uses_native_nodes_and_bounds(self):
+        from feature5_motion.infra.feature35_comfy_api_graphs import (
+            WorkflowError, offline_graph_validate, wan22_s2v_14b)
+        g = wan22_s2v_14b(prompt="He talks.", seed=3, image_file="talk-01.png", audio_file="talk-01.wav",
+                          frames=61, steps=20)
+        self.assertEqual(offline_graph_validate(g), 14)
+        kinds = {n["class_type"] for n in g["prompt"].values()}
+        self.assertTrue({"WanSoundImageToVideo", "AudioEncoderEncode", "LoadAudio", "SaveImage"} <= kinds)
+        for kw in ({"frames": 60}, {"frames": 81}, {"steps": 2}, {"audio_file": "../a.wav"}, {"width": 500}):
+            args = dict(prompt="x y", seed=1, image_file="talk-01.png", audio_file="talk-01.wav")
+            args.update(kw)
+            with self.assertRaises(WorkflowError):
+                wan22_s2v_14b(**args)
+        try:
+            import gpu_dev_session as gs
+        except ImportError as exc:  # pragma: no cover
+            self.skipTest(str(exc))
+        m = gs.talk_manifest(json.dumps({"clips": [{"name": "talk-hall", "image": "talk-01.png",
+                                                    "audio": "talk-01.wav", "prompt": "He talks.", "frames": 61}]}))
+        self.assertEqual(m[0]["frames"], 61)
+        with self.assertRaises(gs.SessionError):
+            gs.talk_manifest(json.dumps({"clips": [{"name": "talk-hall", "image": "talk-01.png",
+                                                    "audio": "x.mp3", "prompt": "He talks."}]}))

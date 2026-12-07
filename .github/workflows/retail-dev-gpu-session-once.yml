@@ -27,7 +27,7 @@ on:
         description: "f3,f5 = posters + motion; self_tryon / presenter = owner's consented model (inputs staged by retail-dev-gpu-inputs-stage.yml); lipsync = LatentSync on staged blobs"
         type: choice
         default: "f3,f5"
-        options: ["f3,f5", self_tryon, presenter, lipsync, walk]
+        options: ["f3,f5", self_tryon, presenter, lipsync, walk, talk]
       inputs_ticket:
         description: "self_tryon only: staged input ticket (UUID)"
         required: false
@@ -49,7 +49,7 @@ on:
         default: wide
         options: [wide, close, walk]
       walk_spec:
-        description: 'walk only: JSON {"clips":[{"name":"walk-hall","image":"<session>/presenter-hall-1.png","prompt":"..."}]}'
+        description: 'walk: {"clips":[{"name":"walk-hall","image":"<session>/presenter-hall-1.png","prompt":"..."}]}; talk (A100 Wan S2V): {"clips":[{"name":"talk-x","image":"...png","audio":"voice/<ticket>/seg01.wav","start":0,"seconds":3.8,"prompt":"..."}]}'
         required: false
         type: string
         default: ""
@@ -98,26 +98,29 @@ jobs:
           echo "$PUBKEY" | base64 -d > "$RUNNER_TEMP/recipient.pem"
           openssl pkey -pubin -in "$RUNNER_TEMP/recipient.pem" -noout
 
-      - name: Read the current official serverless T4 price (public price list)
+      - name: Read the current official serverless GPU price (public price list; T4, or A100 for talk)
+        env:
+          MODE: ${{ inputs.mode }}
         run: |
           set -euo pipefail
           curl -fsS "https://prices.azure.com/api/retail/prices?currencyCode=USD&\$filter=serviceName%20eq%20'Azure%20Container%20Apps'%20and%20armRegionName%20eq%20'eastus'" \
             -o "$RUNNER_TEMP/prices.json"
           python3 - "$RUNNER_TEMP/prices.json" >> "$GITHUB_ENV" <<'PY'
-          import json, sys
+          import json, os, sys
           from decimal import Decimal
           sys.path.insert(0, ".")
           from feature5_motion.azure_pricing import extract_rates
           snap = json.load(open(sys.argv[1]))
           try:
-              r = extract_rates(snap, region="eastus", gpu="T4")
+              gpu, cpu, gib = ("A100", 24, 220) if os.environ["MODE"] == "talk" else ("T4", 8, 56)
+              r = extract_rates(snap, region="eastus", gpu=gpu)
           except Exception as exc:
               for row in snap.get("Items", []):
                   if "GPU" in row.get("meterName", "") or "Active" in row.get("meterName", ""):
                       print(row["meterName"], row["unitOfMeasure"], row["retailPrice"], file=sys.stderr)
               raise SystemExit("PRICE_NOT_VERIFIED: " + str(exc))
-          rate = r.gpu_per_second_usd + 8 * r.cpu_per_second_usd + 56 * r.gib_per_second_usd
-          print("T4 all-in USD/s:", rate, "| worst case 900 s:", rate * 900, file=sys.stderr)
+          rate = r.gpu_per_second_usd + cpu * r.cpu_per_second_usd + gib * r.gib_per_second_usd
+          print(gpu, "all-in USD/s:", rate, "| worst case 900 s:", rate * 900, file=sys.stderr)
           print("GPU_RATE=" + str(rate))
           PY
 
@@ -198,6 +201,20 @@ jobs:
           mkdir -p "$RUNNER_TEMP/self-inputs"
           python3 scripts/ops/walk_inputs.py --spec "$SPEC" --out "$RUNNER_TEMP/self-inputs"
 
+      - name: Gather talking-clip stills and voice from private blobs (talk only)
+        if: inputs.mode == 'talk'
+        env:
+          SUB: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          SPEC: ${{ inputs.walk_spec }}
+        run: |
+          set -euo pipefail
+          key="$(az storage account keys list -g rg-retailgrowth-dev -n rgaimodelseastus26 --subscription "$SUB" --query '[0].value' -o tsv)"
+          echo "::add-mask::$key"
+          export AZURE_STORAGE_KEY="$key"
+          umask 077
+          mkdir -p "$RUNNER_TEMP/self-inputs"
+          python3 scripts/ops/talk_inputs.py --spec "$SPEC" --out "$RUNNER_TEMP/self-inputs"
+
       - name: Run F3 then F5 inside the always-teardown wrapper
         env:
           SUB: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
@@ -217,7 +234,7 @@ jobs:
             extra=(--inputs-dir "$RUNNER_TEMP/self-inputs" --garment-b64 "$GARMENT_B64")
           elif [ "$MODE" = presenter ]; then
             extra=(--inputs-dir "$RUNNER_TEMP/self-inputs" --presenter-set "$PRESENTER_SET")
-          elif [ "$MODE" = lipsync ] || [ "$MODE" = walk ]; then
+          elif [ "$MODE" = lipsync ] || [ "$MODE" = walk ] || [ "$MODE" = talk ]; then
             extra=(--inputs-dir "$RUNNER_TEMP/self-inputs")
           fi
           python3 scripts/ops/gpu_run_guard.py run --subscription "$SUB" --limit-minutes 60 -- \
@@ -241,7 +258,7 @@ jobs:
           bash scripts/ops/gpu_session_package.sh "$out" "$RUNNER_TEMP/recipient.pem" "$RUNNER_TEMP/enc" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Outputs for the operator, encrypted, in the log (self_tryon / presenter / lipsync / walk)
-        if: always() && (inputs.mode == 'self_tryon' || inputs.mode == 'presenter' || inputs.mode == 'lipsync' || inputs.mode == 'walk')
+        if: always() && (inputs.mode == 'self_tryon' || inputs.mode == 'presenter' || inputs.mode == 'lipsync' || inputs.mode == 'walk' || inputs.mode == 'talk')
         env:
           TICKET: ${{ inputs.inputs_ticket || '00000000-0000-0000-0000-000000000000' }}
           SUB: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
@@ -267,12 +284,24 @@ jobs:
                 -n "$SESSION_ID/$n.mp4" -f "$out/$n.mp4" --auth-mode key --overwrite --only-show-errors -o none
             done
           fi
+          if [ "$MODE" = talk ]; then
+            # Wan S2V frames (16 fps) + the cut voice -> talk-<name>.mp4, kept privately.
+            command -v ffmpeg >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null; }
+            for d in "$out"/talk-*/; do
+              [ -f "$d/frame_000.png" ] || continue
+              n="$(basename "$d")"
+              ffmpeg -loglevel error -y -framerate 16 -i "$d/frame_%03d.png" -i "$d/voice.wav" -map 0:v -map 1:a \
+                -c:v libx264 -crf 14 -pix_fmt yuv420p -c:a aac -b:a 192k -shortest "$out/$n.mp4"
+              AZURE_STORAGE_KEY="$key" az storage blob upload --account-name rgaimodelseastus26 -c gpu-session-outputs \
+                -n "$SESSION_ID/$n.mp4" -f "$out/$n.mp4" --auth-mode key --overwrite --only-show-errors -o none
+            done
+          fi
           python3 - "$out" "$view" "$MODE" <<'PY'
           import json, shutil, sys
           from pathlib import Path
           src, dst, mode = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
           pattern = {"self_tryon": "self-tryon-*.png", "presenter": "presenter-*.png", "lipsync": "seg*.mp4",
-                     "walk": "walk-*.mp4"}[mode]
+                     "walk": "walk-*.mp4", "talk": "talk-*.mp4"}[mode]
           for p in sorted(src.glob(pattern)):
               shutil.copy(p, dst / p.name)
           r = src / (mode + "-receipt.json")
@@ -280,9 +309,10 @@ jobs:
               d = json.loads(r.read_text())
               keep = {k: d.get(k) for k in ("ok", "steps", "error", "execution_seconds", "comfy_startup_seconds",
                                             "model_load_seconds", "gpu")}
-              keep["outputs"] = {k: {x: v.get(x) for x in ("seconds", "quality", "error", "refs", "room")}
+              keep["outputs"] = {k: {x: v.get(x) for x in ("seconds", "quality", "error", "refs", "room", "frames",
+                                                            "steps", "width", "height", "skipped")}
                                  for k, v in (d.get("outputs") or {}).items()}
-              if mode == "lipsync":
+              if mode in ("lipsync", "talk"):
                   keep["segments"] = d.get("segments")
                   keep["traceback"] = d.get("traceback")
               (dst / "receipt.json").write_text(json.dumps(keep, indent=2))
@@ -355,7 +385,7 @@ jobs:
           set -euo pipefail
           az extension add --name containerapp --upgrade --only-show-errors -y >/dev/null
           python3 scripts/ops/gpu_run_guard.py teardown --subscription "$SUB" | tee "$RUNNER_TEMP/v.json"
-          for j in rgai-dev-f3-flux-t4 rgai-dev-f5-wan-t4 rgai-dev-lipsync-t4; do
+          for j in rgai-dev-f3-flux-t4 rgai-dev-f5-wan-t4 rgai-dev-lipsync-t4 rgai-dev-s2v-a100; do
             az containerapp job execution list -g rg-retailgrowth-dev -n "$j" \
               --query "[].{name:name,status:properties.status,start:properties.startTime,end:properties.endTime}" -o table 2>/dev/null || true
           done

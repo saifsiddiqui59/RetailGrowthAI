@@ -173,9 +173,16 @@ class Comfy:
         for name in ("input", "output", "temp", "user", "home"):
             (folder / name).mkdir(mode=0o700, exist_ok=True)
         config = folder / "models.yaml"
-        config.write_text("retailgrowth_%s:\n  base_path: %s/%s\n  is_default: true\n"
-                          "  diffusion_models: diffusion_models\n  text_encoders: text_encoders\n"
-                          "  vae: vae\n" % (feature, MOUNT, feature), encoding="utf-8")
+        if feature == "s2v":
+            # Wan 2.2 S2V weights live in s2v/; the umt5 text encoder is the F5 one.
+            config.write_text("retailgrowth_s2v:\n  base_path: %s\n  is_default: true\n"
+                              "  diffusion_models: s2v/diffusion_models\n  audio_encoders: s2v/audio_encoders\n"
+                              "  vae: s2v/vae\n  text_encoders: feature5/text_encoders\n" % MOUNT,
+                              encoding="utf-8")
+        else:
+            config.write_text("retailgrowth_%s:\n  base_path: %s/%s\n  is_default: true\n"
+                              "  diffusion_models: diffusion_models\n  text_encoders: text_encoders\n"
+                              "  vae: vae\n" % (feature, MOUNT, feature), encoding="utf-8")
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
             self.port = sock.getsockname()[1]
@@ -207,7 +214,7 @@ class Comfy:
             raise SessionError("ComfyUI reported no CUDA device")
         self.devices = [{k: d.get(k) for k in ("name", "type", "vram_total")} for d in devices]
 
-    def run(self, graph, output_node):
+    def run(self, graph, output_node, limit_s=PROMPT_SECONDS):
         ack = _comfy(self.port, "/prompt", {"prompt": graph, "client_id": str(uuid4())}, timeout=30)
         prompt_id = ack.get("prompt_id")
         if not isinstance(prompt_id, str) or ack.get("node_errors"):
@@ -216,8 +223,8 @@ class Comfy:
         while True:
             if self.process.poll() is not None:
                 raise SessionError("ComfyUI exited during inference")
-            if time.monotonic() - t0 > PROMPT_SECONDS:
-                raise SessionError("ComfyUI prompt exceeded %ss" % PROMPT_SECONDS)
+            if time.monotonic() - t0 > limit_s:
+                raise SessionError("ComfyUI prompt exceeded %ss" % round(limit_s))
             history = _comfy(self.port, "/history/" + prompt_id, timeout=30)
             if history:
                 break
@@ -642,10 +649,87 @@ def run_walk(comfy, job_seed, up, receipt, t0):
         raise SessionError("No walk clip was produced")
 
 
+# Owner 2026-12-07 "Lets start on A100": mode talk runs Wan 2.2 S2V-14B on the
+# A100: inputs/talk.json {"clips": [{"name": "talk-hall", "image": "talk-01.png",
+# "audio": "talk-01.wav", "prompt": "...", "frames": 61, "steps": 20,
+# "width": 480, "height": 832}]} plus the staged stills and voice WAVs.
+TALK_MAX = 3
+TALK_BUDGET_SECONDS = 830  # job replicaTimeout is 900 s
+TALK_NAME = re.compile(r"^talk-[a-z0-9-]{1,30}$")
+TALK_IMAGE = re.compile(r"^talk-[0-9]{2}\.png$")
+TALK_AUDIO = re.compile(r"^talk-[0-9]{2}\.wav$")
+
+
+def talk_manifest(raw):
+    try:
+        clips = json.loads(raw)["clips"]
+    except (ValueError, KeyError, TypeError) as exc:
+        raise SessionError("Invalid talk manifest") from exc
+    if not isinstance(clips, list) or not 1 <= len(clips) <= TALK_MAX:
+        raise SessionError("Talk manifest needs 1-%d clips" % TALK_MAX)
+    names = set()
+    for c in clips:
+        if not isinstance(c, dict):
+            raise SessionError("Invalid talk clip")
+        name, prompt = c.get("name"), c.get("prompt")
+        if not (isinstance(name, str) and TALK_NAME.fullmatch(name)) or name in names:
+            raise SessionError("Invalid talk clip name")
+        if not (isinstance(c.get("image"), str) and TALK_IMAGE.fullmatch(c["image"])):
+            raise SessionError("Invalid talk clip image")
+        if not (isinstance(c.get("audio"), str) and TALK_AUDIO.fullmatch(c["audio"])):
+            raise SessionError("Invalid talk clip audio")
+        if not (isinstance(prompt, str) and 3 <= len(prompt) <= 600) or any(ord(ch) < 32 for ch in prompt):
+            raise SessionError("Invalid talk clip prompt")
+        for key, lo, hi in (("frames", 13, 77), ("steps", 4, 40), ("width", 320, 1280), ("height", 320, 1280)):
+            if key in c and not (type(c[key]) is int and lo <= c[key] <= hi):
+                raise SessionError("Invalid talk clip " + key)
+        names.add(name)
+    return clips
+
+
+def run_talk(comfy, job_seed, up, receipt, t0):
+    from feature5_motion.infra.feature35_comfy_api_graphs import wan22_s2v_14b, S2V
+    from PIL import Image
+    clips = talk_manifest(up.get("inputs/talk.json", limit=64 * 1024))
+    done = 0
+    for i, c in enumerate(clips):
+        name = c["name"]
+        left = TALK_BUDGET_SECONDS - (time.monotonic() - t0)
+        if left < 120:
+            receipt["outputs"][name] = {"skipped": "time budget"}
+            continue
+        image = comfy.folder / "input" / c["image"]
+        image.write_bytes(up.get("inputs/" + c["image"], limit=8 * 1024 * 1024))
+        with Image.open(image) as im:
+            im.verify()
+        (comfy.folder / "input" / c["audio"]).write_bytes(up.get("inputs/" + c["audio"], limit=8 * 1024 * 1024))
+        frames = c.get("frames", S2V["max_frames"])
+        size = (c.get("width", 480), c.get("height", 832))
+        graph = wan22_s2v_14b(prompt=c["prompt"], seed=job_seed + i, image_file=c["image"], audio_file=c["audio"],
+                              width=size[0], height=size[1], frames=frames, steps=c.get("steps", S2V["steps"]),
+                              output_prefix="rgai-talk-%02d" % i)["prompt"]
+        try:
+            files, seconds = comfy.run(graph, "14", limit_s=left - 30)
+        except SessionError as exc:
+            receipt["outputs"][name] = {"error": str(exc)[:500]}
+            continue
+        files = sorted(files)
+        for j, path in enumerate(files):
+            up.put("%s/frame_%03d.png" % (name, j), path.read_bytes(), "image/png")
+        up.put("%s/voice.wav" % name, (comfy.folder / "input" / c["audio"]).read_bytes(), "audio/wav")
+        receipt["outputs"][name] = {"seconds": seconds, "frames": len(files), "fps": S2V["fps"],
+                                    "width": size[0], "height": size[1], "steps": c.get("steps", S2V["steps"]),
+                                    "quality_mid": _image_quality(files[len(files) // 2])}
+        receipt["steps"].append(name)
+        done += 1
+    if not done:
+        raise SessionError("No talk clip was produced")
+
+
 def main():
     mode = os.environ.get("RGAI_SESSION_MODE")
-    if mode not in ("f3", "f5", "self_tryon", "presenter", "walk"):
-        raise SystemExit("RGAI_SESSION_MODE must be f3, f5, self_tryon, presenter or walk")
+    if mode not in ("f3", "f5", "self_tryon", "presenter", "walk", "talk"):
+        raise SystemExit("RGAI_SESSION_MODE must be f3, f5, self_tryon, presenter, walk or talk")
     session = _uuid(os.environ.get("RGAI_SESSION_ID"), "RGAI_SESSION_ID")
     shop = _uuid(os.environ.get("RGAI_SHOP_ID"), "RGAI_SHOP_ID")
     up = Uploader(os.environ.get("RGAI_OUT_SAS"), session)
@@ -664,7 +748,7 @@ def main():
             from feature5_motion.shared_model_mount import check_mounted_files
             check_mounted_files(MOUNT)
             receipt["model_mount_sizes_verified"] = True
-            feature = "feature5" if mode in ("f5", "walk") else "feature3"
+            feature = {"f5": "feature5", "walk": "feature5", "talk": "s2v"}.get(mode, "feature3")
             boot = time.monotonic()
             comfy = Comfy(folder, feature, log)
             receipt["comfy_startup_seconds"] = round(time.monotonic() - boot, 2)
@@ -677,6 +761,8 @@ def main():
                 run_presenter(comfy, seed, up, receipt)
             elif mode == "walk":
                 run_walk(comfy, seed, up, receipt, t0)
+            elif mode == "talk":
+                run_talk(comfy, seed, up, receipt, t0)
             else:
                 run_f5(comfy, seed, up, receipt)
             receipt["ok"] = True
