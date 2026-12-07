@@ -105,7 +105,7 @@ def part_presenter(tmp, clip, seconds, out, cap):
     n = int(round(seconds * FPS))
     fc = (f"[0:v]fps={FPS},tpad=start_duration={LEAD}:start_mode=clone,split[a][b];"
           f"[a]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},boxblur=24:2,eq=brightness=-0.15[bg];"
-          f"[b]scale={W}:-2:flags=lanczos,unsharp=5:5:0.7:5:5:0.0,scale='trunc(iw*(1+0.04*n/{n})/2)*2':-2:eval=frame,crop={W}:'min(ih,{int(W * 4 / 3)})'[fg];"
+          f"[b]scale={W}:-2:flags=lanczos,unsharp=5:5:0.7:5:5:0.0,scale='trunc(iw*(1+0.04*n/{n})/2)*2':-2:eval=frame,crop={W}:'min(ih,{int(W * 4 / 3)})':0:'(ih-oh)*0.2'[fg];"
           f"[bg][fg]overlay=(W-w)/2:110:eval=frame,{GRADE},"
           + caption(text(tmp, out.stem + "-c", cap), y="h-400", size=46) + "[v]")
     ff(["-i", str(clip), "-filter_complex", fc, "-map", "[v]", "-t", "%.3f" % seconds, *VIDEO, "-an", str(out)])
