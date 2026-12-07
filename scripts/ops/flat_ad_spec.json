@@ -4,25 +4,63 @@
   "title_seconds": 3.0,
   "voice": "male",
   "lines": [
-    "Hi, and welcome to your new home! This is a modern one B H K flat, with a spacious hall, a comfortable bedroom and a modular kitchen, all for just sixty lakh rupees.",
-    "Look at this bright hall. It has a designer false ceiling with warm L E D cove lights, glossy vitrified tiles, and plenty of space for a full sofa set and a T V wall.",
-    "The bedroom easily fits a king size bed. You get a stylish accent wall, soft cove lighting, a large window with natural light, and an A C point ready for you.",
-    "And here is the modular kitchen: a black granite counter, a built in chimney, a four burner glass hob, and overhead and under counter cabinets for all your storage.",
-    "Every room is finished with modern fittings. Glossy floors and cove lighting run through the home, the windows bring in natural light all day, and the layout makes the most of every square foot. It is a smart, modern home for a small family or a young couple, at a price that makes sense.",
-    "One B H K, sixty lakh rupees. Call us today to book your site visit."
+    "Hi, and welcome! This is a modern one B H K flat, with a spacious hall, a cosy bedroom and a modular kitchen, all for just sixty lakh rupees.",
+    "This bright hall has a designer false ceiling, warm L E D cove lights and glossy tiles. Come, let me show you the bedroom.",
+    "The bedroom easily fits a king size bed, with a stylish accent wall, a big window and an A C point. Now, the kitchen.",
+    "A modular kitchen, with a granite counter, a chimney, a four burner hob, and lots of storage.",
+    "Modern fittings, natural light all day, and a smart layout for a young family.",
+    "One B H K, sixty lakh rupees. Call today to book your site visit."
   ],
   "captions": [
     "Modern 1 BHK\n₹60 Lakh",
-    "False ceiling · LED cove lights\nSpace for sofa set + TV wall",
-    "King-size bedroom · Accent wall\nNatural light · AC point",
+    "False ceiling · LED cove lights\nGlossy tiles",
+    "King-size bedroom · Accent wall\nBig window · AC point",
     "Modular kitchen · Granite · Chimney\n4-burner hob · Lots of storage"
   ],
   "tour_captions": [
-    "Modern fittings in every room",
+    "Modern fittings",
     "Natural light all day",
     "Smart layout · ₹60 Lakh"
   ],
   "end_title": "1 BHK · ₹60 Lakh",
   "end_line": "Call now to book a visit",
-  "music_mood": "upbeat"
+  "music_mood": "upbeat",
+  "timeline": [
+    {
+      "walk": "walk-hall",
+      "fallback": "room-hall.png",
+      "title": true
+    },
+    {
+      "say": 1
+    },
+    {
+      "say": 2
+    },
+    {
+      "walk": "walk-door",
+      "fallback": "room-hall.png",
+      "caption": "This way to the bedroom"
+    },
+    {
+      "walk": "walk-bedroom",
+      "fallback": "room-bedroom.png"
+    },
+    {
+      "say": 3
+    },
+    {
+      "walk": "walk-kitchen",
+      "fallback": "room-kitchen.png"
+    },
+    {
+      "say": 4
+    },
+    {
+      "tour": 5
+    },
+    {
+      "end": 6
+    }
+  ]
 }

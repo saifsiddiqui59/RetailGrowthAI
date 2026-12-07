@@ -212,3 +212,14 @@ class Walk(unittest.TestCase):
         with self.assertRaises(g.SessionError):
             g.walk_manifest(json.dumps({"clips": [{"name": "walk-hall", "image": "../walk-01.png", "prompt": "x y"}]}))
         self.assertEqual(run.JOBS["walk"][0], "rgai-dev-f5-wan-t4")
+
+
+class FlatAdV3(unittest.TestCase):
+    def test_spec_timeline_has_walks_between_the_four_talking_shots(self):
+        import flat_ad_assemble_v3 as v3
+        spec = json.loads((ROOT / "scripts/ops/flat_ad_spec.json").read_text())
+        tl = v3.check_spec(spec)
+        self.assertTrue(tl[0].get("title") and tl[0]["walk"] == "walk-hall")
+        self.assertGreaterEqual(sum(1 for p in tl if "walk" in p), 3)
+        self.assertEqual(len(spec["lines"]), 6)
+        self.assertLess(sum(len(x) for x in spec["lines"]), 700)  # ~60 s at Kokoro 1.1x
