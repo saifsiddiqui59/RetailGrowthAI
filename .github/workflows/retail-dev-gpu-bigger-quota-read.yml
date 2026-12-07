@@ -1,0 +1,64 @@
+name: RetailGrowthAI DEV bigger GPU (A100) quota and price read (read-only)
+
+# Owner ask 2026-12-07: request a bigger GPU than the T4. This run only READS:
+# the existing GPU environment's A100/T4 serverless quota, subscription GPU
+# usages, public GPU prices (USD + INR) and the pipeline identity's roles.
+# It provisions nothing and never starts a GPU.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/retail-dev-gpu-bigger-quota-read.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: retailgrowth-dev-gpu-bigger-quota-read
+  cancel-in-progress: false
+
+jobs:
+  read:
+    if: github.repository == 'saifsiddiqui59/RetailGrowthAI' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    environment: dev
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      EXPECTED_SUB: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      RG: rg-retailgrowth-dev
+      TARGET_ENV: rgai-f5-gpu-canary-eastus
+      REGION: eastus
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Read quota, usages, prices and roles (no writes)
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          out="$RUNNER_TEMP/bigger-gpu"; mkdir -p "$out"
+          test -n "$EXPECTED_SUB"
+          test "$(az account show --query id -o tsv)" = "$EXPECTED_SUB"
+          test "$(az group show -n "$RG" --query tags.environment -o tsv | tr '[:upper:]' '[:lower:]')" = dev
+          az containerapp env list-usages -g "$RG" -n "$TARGET_ENV" -o json > "$out/env-usages.json" || echo "::warning::env usages unreadable"
+          az rest --method get --url "/subscriptions/$EXPECTED_SUB/providers/Microsoft.App/locations/$REGION/usages?api-version=2024-03-01" > "$out/sub-usages.json" || echo "::warning::subscription usages unreadable"
+          az rest --method get --url "/subscriptions/$EXPECTED_SUB/providers/Microsoft.App/locations/$REGION/providers/Microsoft.Quota/quotas?api-version=2023-02-01" > "$out/quota-api.json" 2>/dev/null || echo "quota API: no answer for Microsoft.App"
+          az role assignment list --assignee "$CLIENT_ID" --all --query "[].{roleDefinitionName:roleDefinitionName}" -o json > "$out/roles.json" || echo "::warning::roles unreadable"
+          python3 scripts/ops/gpu_bigger_quota_report.py --fetch-prices "$REGION" --dir "$out" || echo "::warning::prices unreadable"
+          python3 scripts/ops/gpu_bigger_quota_report.py --dir "$out"
+          echo "READ_ONLY_DONE: nothing provisioned, no GPU started."
+      - name: Clear short-lived Azure OIDC session
+        if: always()
+        shell: bash
+        run: az logout >/dev/null 2>&1 || true
