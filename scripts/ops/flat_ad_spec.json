@@ -29,7 +29,8 @@
     {
       "walk": "walk-hall",
       "fallback": "room-hall.png",
-      "title": true
+      "title": true,
+      "keep": 1.7
     },
     {
       "say": 1

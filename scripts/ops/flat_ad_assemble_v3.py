@@ -24,9 +24,11 @@ WALK_SLOW = 0.8  # Wan clips are ~2 s; play at 0.8x with motion interpolation
 ROOMS = ("kitchen", "bedroom", "hall")
 
 
-def part_walk(tmp, clip, out, cap=None, title=None):
-    """Walking clip: motion-interpolated to 30 fps at 0.8x, filled to 9:16, sharpened, graded."""
-    seconds = v2.duration(clip) / WALK_SLOW
+def part_walk(tmp, clip, out, cap=None, title=None, keep=None):
+    """Walking clip: motion-interpolated to 30 fps at 0.8x, filled to 9:16, sharpened, graded.
+    keep = seconds of the source clip to use (drops a bad ending)."""
+    src_s = v2.duration(clip) if keep is None else min(float(keep), v2.duration(clip))
+    seconds = src_s / WALK_SLOW
     vf = (f"setpts=PTS/{WALK_SLOW},minterpolate=fps={v2.FPS}:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1,"
           f"scale={v2.W}:{v2.H}:force_original_aspect_ratio=increase:flags=lanczos,crop={v2.W}:{v2.H},"
           f"unsharp=5:5:0.6:5:5:0.0,{v2.GRADE}")
@@ -35,7 +37,7 @@ def part_walk(tmp, clip, out, cap=None, title=None):
         vf += "," + v2.caption(v2.text(tmp, out.stem + "-t2", title[1]), y="h*0.62+150", size=54, start=0.5, box=False)
     if cap:
         vf += "," + v2.caption(v2.text(tmp, out.stem + "-c", cap), y="h-430", size=50)
-    v2.ff(["-i", str(clip), "-vf", vf, "-t", "%.3f" % seconds, *v2.VIDEO, "-an", str(out)])
+    v2.ff(["-t", "%.3f" % src_s, "-i", str(clip), "-vf", vf, "-t", "%.3f" % seconds, *v2.VIDEO, "-an", str(out)])
     return seconds
 
 
@@ -61,7 +63,7 @@ def assemble(src, spec, out):
                 clip = src / (step["walk"] + ".mp4")
                 title = (spec["title"], spec["subtitle"]) if step.get("title") else None
                 if clip.exists():
-                    d = part_walk(tmp, clip, p, cap=step.get("caption"), title=title)
+                    d = part_walk(tmp, clip, p, cap=step.get("caption"), title=title, keep=step.get("keep"))
                 else:
                     d = float(step.get("seconds", 2.4))
                     v2.part_photo(tmp, src / step["fallback"], d, p, step.get("caption"), z=(1.0, 1.12), title=title)
