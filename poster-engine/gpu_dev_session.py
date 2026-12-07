@@ -353,17 +353,28 @@ PRESENTER_VARIANTS = (
 # body (face ~60 px) and had to be cropped and upscaled 2.5x. The close set
 # renders a head-and-shoulders shot natively, face large and sharp, so
 # LatentSync gets a real ~250 px face. Hands stay out of frame.
+# Run 598d2ebd (close set, room first, full outfit in the prompt) still came back
+# full-body: the model keeps image 1's wide framing and "tan shoes" asks for legs.
+# So the close set puts the portrait FIRST (its framing carries over), uses the
+# outfit photo only for the shirt and never mentions trousers, belt or shoes.
+PRESENTER_CLOSE_KEEP = (
+    "Keep his face exactly as in image 1: same real person, red glasses, hairstyle, moustache and "
+    "beard, skin tone. He wears the dark navy long-sleeve button shirt from image 2, top button "
+    "open. Tight head-and-shoulders portrait framing like a TV news presenter: the frame ends at "
+    "the middle of his chest, his face fills about a third of the image width, eyes in the upper "
+    "third. Waist, belt, legs and hands are NOT visible. He looks straight into the camera with a "
+    "warm, confident expression, lips relaxed and gently closed, mouth and teeth sharp. Behind "
+    "him is the room of image 3, softly out of focus with shallow depth of field. Photorealistic "
+    "85 mm portrait, natural soft light on the face, crisp focus on the eyes and lips, no text, "
+    "no logos, no watermark.")
 PRESENTER_CLOSE_HEAD = (
-    "Image 1 is a room of a flat for sale. Image 2 is a real photo of a man. Image 3 shows his "
-    "outfit. Make a sharp head-and-shoulders close-up of this same man as a friendly real-estate "
-    "presenter, framed from the middle of his chest up, his face large, centred in the upper "
-    "third of the frame and in crisp focus, looking straight into the camera. Behind him is "
-    "exactly the room of image 1, softly out of focus (shallow depth of field). His hands are "
-    "out of frame. ")
+    "Image 1 is a real photo of a man. Image 2 shows his shirt. Image 3 is a room of a flat for "
+    "sale. Make a sharp head-and-shoulders close-up of this same man as a friendly real-estate "
+    "presenter, looking straight into the camera. ")
 PRESENTER_CLOSE_VARIANTS = (
     ("presenter-close-hall-1", "hall", PRESENTER_CLOSE_HEAD + "Warm smile. "),
-    ("presenter-close-hall-2", "hall", PRESENTER_CLOSE_HEAD + "Slight three-quarter turn of the "
-     "shoulders, face still toward the camera, friendly expression. "),
+    ("presenter-close-hall-2", "hall", PRESENTER_CLOSE_HEAD + "Shoulders turned slightly, face "
+     "still toward the camera, friendly expression. "),
     ("presenter-close-bedroom", "bedroom", PRESENTER_CLOSE_HEAD + "Calm, warm expression. "),
     ("presenter-close-kitchen", "kitchen", PRESENTER_CLOSE_HEAD + "Confident, warm expression. "),
 )
@@ -393,8 +404,11 @@ def run_presenter(comfy, job_seed, up, receipt):
     receipt["presenter_inputs"] = sorted(PRESENTER_INPUTS)
     done = 0
     for i, (name, room, head) in enumerate(presenter_variants(os.environ)):
-        graph = build_self_tryon_graph(head + PRESENTER_KEEP, [room + ".png", "person.png", "outfit.png"],
-                                       seed=job_seed + i, width=768, height=1024)
+        if name.startswith("presenter-close-"):
+            prompt, images = head + PRESENTER_CLOSE_KEEP, ["person.png", "outfit.png", room + ".png"]
+        else:
+            prompt, images = head + PRESENTER_KEEP, [room + ".png", "person.png", "outfit.png"]
+        graph = build_self_tryon_graph(prompt, images, seed=job_seed + i, width=768, height=1024)
         for node in graph.values():
             if node["class_type"] == "SaveImage":
                 node["inputs"]["filename_prefix"] = "rgai-presenter"
