@@ -319,3 +319,17 @@ class TalkConcat(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 tc.groups(d)
         self.assertIn("flat_ad_talk_concat.py", (ROOT / ".github/workflows/retail-dev-flat-ad-once.yml").read_text())
+
+
+class TalkRealPhoto(unittest.TestCase):
+    def test_staged_person_photo_becomes_the_talk_still(self):
+        import tempfile
+        import talk_inputs as t
+        spec = {"clips": [{"name": "talk-real", "image": "staged:person.jpg",
+                           "audio": "voice/" + U2 + "/seg01.wav", "prompt": "He talks."}]}
+        self.assertEqual(t.parse_spec(json.dumps(spec))[0]["blob"], "staged:person.jpg")
+        with self.assertRaises(t.SpecError):
+            t.parse_spec(json.dumps({"clips": [dict(spec["clips"][0], image="staged:face.jpg")]}))
+        text = ONCE.read_text()
+        self.assertIn("(inputs.mode == 'talk' && inputs.inputs_ticket != '')", text)
+        self.assertIn('want_files="person.jpg "', text)
