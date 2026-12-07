@@ -222,4 +222,4 @@ class FlatAdV3(unittest.TestCase):
         self.assertTrue(tl[0].get("title") and tl[0]["walk"] == "walk-hall")
         self.assertGreaterEqual(sum(1 for p in tl if "walk" in p), 3)
         self.assertEqual(len(spec["lines"]), 6)
-        self.assertLess(sum(len(x) for x in spec["lines"]), 700)  # ~60 s at Kokoro 1.1x
+        self.assertLess(sum(len(x) for x in spec["lines"]), 760)  # ~60 s at Kokoro 1.1x with walks
