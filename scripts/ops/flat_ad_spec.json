@@ -63,5 +63,23 @@
     {
       "end": 6
     }
+  ],
+  "talk_shots": [
+    {
+      "say": 1,
+      "prompt": "Real video footage, photorealistic. The same man as in the photo, same face, glasses, hair and clothes. Medium close-up at eye level, 50 mm lens, tripod with a very slow push-in, background softly out of focus. Soft window light from one side, true skin texture. He looks straight into the lens with an open, warm smile, eyebrows lift a little as he greets the viewer, a small welcoming nod. He speaks clearly in a relaxed conversational rhythm, lips forming each word, natural blinks, shoulders relaxed, hands low and out of frame, no fast moves."
+    },
+    {
+      "say": 2,
+      "prompt": "Real video footage, photorealistic. The same man as in the photo, same face, glasses, hair and clothes. Medium close-up at eye level, 50 mm lens, tripod with a very slow push-in, background softly out of focus. Soft window light from one side, true skin texture. Bright and proud, small natural head turns to the side as if looking around the hall, then back to the lens with an inviting nod. He speaks clearly in a relaxed conversational rhythm, lips forming each word, natural blinks, shoulders relaxed, hands low and out of frame, no fast moves."
+    },
+    {
+      "say": 3,
+      "prompt": "Real video footage, photorealistic. The same man as in the photo, same face, glasses, hair and clothes. Medium close-up at eye level, 50 mm lens, tripod with a very slow push-in, background softly out of focus. Soft window light from one side, true skin texture. Calm and reassuring, a soft smile, a slight tilt of the head on key words, then a short glance to the side. He speaks clearly in a relaxed conversational rhythm, lips forming each word, natural blinks, shoulders relaxed, hands low and out of frame, no fast moves."
+    },
+    {
+      "say": 4,
+      "prompt": "Real video footage, photorealistic. The same man as in the photo, same face, glasses, hair and clothes. Medium close-up at eye level, 50 mm lens, tripod with a very slow push-in, background softly out of focus. Soft window light from one side, true skin texture. Confident and pleased, small nods on each feature he lists, a quick genuine smile on the last words. He speaks clearly in a relaxed conversational rhythm, lips forming each word, natural blinks, shoulders relaxed, hands low and out of frame, no fast moves."
+    }
   ]
 }

@@ -141,14 +141,41 @@ def wan22_ti2v_5b(*, prompt, seed, approved_input_file=None, width=1280, height=
 S2V = {"fps": 16, "max_frames": 77, "steps": 20, "cfg": 6.0}
 
 
+# Wan's own trained negative prompt (Chinese, from the Wan 2.x reference code),
+# plus the failure modes we saw on the flat ad (blur, mouth, hands, flicker).
+WAN_NEGATIVE = (
+    "色调艳丽，过曝，静态，细节模糊不清，字幕，风格，作品，画作，画面，静止，整体发灰，最差质量，"
+    "低质量，JPEG压缩残留，丑陋的，残缺的，多余的手指，画得不好的手部，画得不好的脸部，畸形的，毁容的，"
+    "形态畸形的肢体，手指融合，静止不动的画面，杂乱的背景，三条腿，背景人很多，倒着走, "
+    "blurry face, distorted mouth, deformed teeth, extra fingers, flicker, plastic skin, waxy skin, "
+    "frozen face, text, watermark")
+S2V_MAX_CHUNKS = 3
+S2V_MAX_TOTAL = 4 * (S2V_MAX_CHUNKS * 20 - 1) + 1  # 237 frames, about 14.8 s
+
+
+def s2v_chunks(frames):
+    """Split a 4n+1 frame clip into near-equal S2V chunks of at most 77 frames.
+
+    Owner 2026-12-07: independent 3-4 s chunks "reset" the presenter. One
+    voice line is now one clip: the first chunk is sampled normally and each
+    later chunk continues from the latents before it (WanSoundImageToVideoExtend),
+    so pose, light and expression carry over and the audio stays in step.
+    """
+    if type(frames) is not int or not 13 <= frames <= S2V_MAX_TOTAL or (frames - 1) % 4:
+        raise WorkflowError("S2V length must be 4n+1 frames, 13-%d" % S2V_MAX_TOTAL)
+    latents = (frames - 1) // 4 + 1
+    k = -(-latents // 20)
+    parts = [latents // k + (1 if i < latents % k else 0) for i in range(k)]
+    return [4 * (t - 1) + 1 for t in parts]
+
+
 def wan22_s2v_14b(*, prompt, seed, image_file, audio_file, width=480, height=832, frames=77,
                   steps=20, output_prefix="rgai-s2v"):
     prompt = _text(prompt)
     seed = _seed(seed)
     width = _dim(width, minimum=320, maximum=1280, multiple=16)
     height = _dim(height, minimum=320, maximum=1280, multiple=16)
-    if type(frames) is not int or not 13 <= frames <= S2V["max_frames"] or (frames - 1) % 4:
-        raise WorkflowError("S2V length must be 4n+1 frames, at most 77")
+    chunks = s2v_chunks(frames)
     if type(steps) is not int or not 4 <= steps <= 40:
         raise WorkflowError("S2V steps outside reviewed range")
     image_name = _filename(image_file)
@@ -165,17 +192,35 @@ def wan22_s2v_14b(*, prompt, seed, image_file, audio_file, width=480, height=832
     _node(n, 6, "AudioEncoderEncode", audio_encoder=["4",0], audio=["5",0])
     _node(n, 7, "LoadImage", image=image_name)
     _node(n, 8, "CLIPTextEncode", clip=["2",0], text=prompt)
-    _node(n, 9, "CLIPTextEncode", clip=["2",0], text=(
-        "blurry face, distorted mouth, deformed teeth, extra fingers, deformed hands, flicker, "
-        "low quality, static image, frozen face, text, watermark"))
+    _node(n, 9, "CLIPTextEncode", clip=["2",0], text=WAN_NEGATIVE)
     _node(n, 10, "WanSoundImageToVideo", positive=["8",0], negative=["9",0], vae=["3",0],
-          width=width, height=height, length=frames, batch_size=1,
+          width=width, height=height, length=chunks[0], batch_size=1,
           audio_encoder_output=["6",0], ref_image=["7",0])
     _node(n, 11, "ModelSamplingSD3", model=["1",0], shift=8)
-    _node(n, 12, "KSampler", model=["11",0], positive=["10",0], negative=["10",1], latent_image=["10",2],
-          seed=seed, steps=steps, cfg=S2V["cfg"], sampler_name="uni_pc", scheduler="simple", denoise=1)
-    _node(n, 13, "VAEDecode", samples=["12",0], vae=["3",0])
-    _node(n, 14, "SaveImage", images=["13",0], filename_prefix=prefix)
+    sample = dict(model=["11",0], seed=seed, steps=steps, cfg=S2V["cfg"], sampler_name="uni_pc",
+                  scheduler="simple", denoise=1)
+    _node(n, 12, "KSampler", positive=["10",0], negative=["10",1], latent_image=["10",2], **sample)
+    video = ["12", 0]
+    key = 20
+    for length in chunks[1:]:
+        _node(n, key, "WanSoundImageToVideoExtend", positive=["8",0], negative=["9",0], vae=["3",0],
+              length=length, video_latent=video, audio_encoder_output=["6",0], ref_image=["7",0])
+        _node(n, key + 1, "KSampler", positive=[str(key),0], negative=[str(key),1],
+              latent_image=[str(key),2], **sample)
+        _node(n, key + 2, "LatentConcat", samples1=video, samples2=[str(key + 1),0], dim="t")
+        video = [str(key + 2), 0]
+        key += 3
+    if len(chunks) > 1:
+        # Template tail: repeat the first latent so the causal VAE decodes the
+        # joined video cleanly, then drop the 3 extra leading frames.
+        _node(n, 15, "LatentCut", samples=video, dim="t", index=0, amount=1)
+        _node(n, 16, "LatentConcat", samples1=["15",0], samples2=video, dim="t")
+        _node(n, 13, "VAEDecode", samples=["16",0], vae=["3",0])
+        _node(n, 17, "ImageFromBatch", image=["13",0], batch_index=3, length=4096)
+        _node(n, 14, "SaveImage", images=["17",0], filename_prefix=prefix)
+    else:
+        _node(n, 13, "VAEDecode", samples=video, vae=["3",0])
+        _node(n, 14, "SaveImage", images=["13",0], filename_prefix=prefix)
     return {"prompt": n}
 
 

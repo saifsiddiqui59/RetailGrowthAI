@@ -8,7 +8,8 @@
                             "prompt": "The man talks warmly to the camera ...",
                             "steps": 20, "width": 480, "height": 832}]}
 The voice WAV is cut to [start, start+seconds] here (plain PCM, Python wave
-module) and the clip length in frames is set from it (16 fps, 4n+1, max 77).
+module) and the clip length in frames is set from it (16 fps, 4n+1, max 237:
+one clip of up to 3 continued S2V chunks, so a whole voice line is one take).
 Writes talk-NN.png, talk-NN.wav and talk.json into --out for
 scripts/ops/gpu_dev_session_run.py --modes talk. Needs AZURE_STORAGE_KEY.
 """
@@ -33,7 +34,8 @@ AUDIO_BLOB = re.compile(r"^voice/" + UUID + r"/seg[0-9]{2}\.wav$")
 NAME = re.compile(r"^talk-[a-z0-9-]{1,30}$")
 MAX_CLIPS = 3
 FPS = 16
-MAX_FRAMES = 77
+MAX_FRAMES = 237  # 3 continued S2V chunks (feature35 s2v_chunks)
+DEFAULT_SECONDS = 77 / 16
 
 
 class SpecError(ValueError):
@@ -41,9 +43,9 @@ class SpecError(ValueError):
 
 
 def frames_for(seconds):
-    """Frames (4n+1, 13..77) that cover `seconds` of speech at 16 fps."""
-    n = int(round(seconds * FPS))
-    n = max(13, min(MAX_FRAMES, n))
+    """Frames (4n+1, 13..237) that cover all of `seconds` of speech at 16 fps."""
+    n = -(-int(round(seconds * FPS * 1000)) // 1000)
+    n = max(13, min(MAX_FRAMES, n + (-(n - 1)) % 4))
     return n - ((n - 1) % 4)
 
 
@@ -67,11 +69,11 @@ def parse_spec(text):
             raise SpecError("audio must be voice/<ticket>/segNN.wav")
         if not (isinstance(prompt, str) and 3 <= len(prompt) <= 600) or any(ord(ch) < 32 for ch in prompt):
             raise SpecError("prompt must be 3-600 printable characters")
-        start, seconds = c.get("start", 0.0), c.get("seconds", MAX_FRAMES / FPS)
+        start, seconds = c.get("start", 0.0), c.get("seconds", DEFAULT_SECONDS)
         if not (isinstance(start, (int, float)) and 0 <= start <= 60):
             raise SpecError("start must be 0-60 s")
         if not (isinstance(seconds, (int, float)) and 0.8 <= seconds <= MAX_FRAMES / FPS):
-            raise SpecError("seconds must be 0.8-4.8")
+            raise SpecError("seconds must be 0.8-14.8")
         clip = {"name": name, "blob": image, "audio_blob": audio, "image": "talk-%02d.png" % i,
                 "audio": "talk-%02d.wav" % i, "prompt": prompt, "start": float(start),
                 "seconds": float(seconds), "frames": frames_for(seconds)}
