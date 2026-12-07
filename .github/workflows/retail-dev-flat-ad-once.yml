@@ -33,7 +33,7 @@ on:
         options: [v3, v2, v1]
         default: v3
       walk_session:
-        description: "assemble v3: optional session UUID of the walk run (walk-*.mp4)"
+        description: "assemble v3: optional walk run session UUID(s), space or comma separated (walk-*.mp4)"
         required: false
         type: string
         default: ""
@@ -183,14 +183,16 @@ jobs:
           fi
           if [ "$ASM" = v3 ]; then
             for i in 01 02 03 04 05 06; do get "voice/$V/seg$i.wav" "$src/seg$i.wav"; done
-            if [ -n "$WALK" ]; then
-              [[ "$WALK" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]]
+            # One or more walk sessions, separated by spaces or commas; a later session's
+            # clip replaces an earlier one with the same name.
+            for ws in ${WALK//,/ }; do
+              [[ "$ws" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]]
               mkdir -p "$src/w"
-              az storage blob download-batch --account-name "$ACCOUNT" -s "$CONTAINER" --pattern "$WALK/walk-*.mp4" \
+              az storage blob download-batch --account-name "$ACCOUNT" -s "$CONTAINER" --pattern "$ws/walk-*.mp4" \
                 -d "$src/w" --auth-mode key --only-show-errors -o none || true
-              find "$src/w" -maxdepth 2 -name 'walk-*.mp4' -exec mv {} "$src/" \; 2>/dev/null || true
+              find "$src/w" -maxdepth 2 -name 'walk-*.mp4' -exec mv -f {} "$src/" \; 2>/dev/null || true
               rm -rf "$src/w"
-            fi
+            done
             ls "$src"
             python3 scripts/ops/flat_ad_assemble_v3.py --in "$src" --spec scripts/ops/flat_ad_spec.json --out "$RUNNER_TEMP/flat-ad.mp4"
           elif [ "$ASM" = v2 ]; then
