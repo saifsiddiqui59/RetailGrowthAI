@@ -284,6 +284,7 @@ def main(argv=None):
     p.add_argument("--modes", default="f3,f5", choices=sorted(MODE_SETS))
     p.add_argument("--inputs-dir", type=Path)
     p.add_argument("--garment-b64", default="")
+    p.add_argument("--presenter-set", default="wide", choices=("wide", "close"))
     a = p.parse_args(argv)
     if os.environ.get("RETAIL_GPU_RUN_GUARD_ACTIVE") != "1":
         raise SystemExit("Refused: run only inside gpu_run_guard.py run (teardown guaranteed)")
@@ -308,6 +309,8 @@ def main(argv=None):
     a.out.mkdir(parents=True, exist_ok=True)
     code = 0
     extra = (("RGAI_SELF_TRYON_GARMENT_B64", a.garment_b64),) if a.garment_b64 else ()
+    if modes == ("presenter",):
+        extra = (("RGAI_PRESENTER_SET", a.presenter_set),)
     try:
         if a.inputs_dir:
             upload_inputs(a.session, a.inputs_dir, modes[0])

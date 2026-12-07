@@ -22,6 +22,16 @@ on:
         type: choice
         options: [voice, assemble]
         required: true
+      engine:
+        description: "voice: parler (Indian English, Apache-2.0), kokoro (Apache-2.0) or omnivoice (v1, pilot only)"
+        type: choice
+        options: [parler, kokoro, omnivoice]
+        default: parler
+      assembler:
+        description: "assemble: v2 (graded, transitions, full-quality voice track, -14 LUFS) or v1"
+        type: choice
+        options: [v2, v1]
+        default: v2
       presenter_session:
         description: "assemble: session UUID of the presenter run (room-*.png)"
         required: false
@@ -83,11 +93,20 @@ jobs:
             openssl pkey -pubin -in "$RUNNER_TEMP/recipient.pem" -noout
           fi
       - name: Install CPU voice + render dependencies (pinned)
+        env:
+          ENGINE: ${{ inputs.engine }}
+          STEP: ${{ inputs.step }}
         run: |
           set -euo pipefail
-          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg espeak-ng >/dev/null
           pip install -q --index-url https://download.pytorch.org/whl/cpu torch==2.8.0 torchaudio==2.8.0
-          pip install -q -r scripts/ops/ad_reel_requirements.txt
+          if [ "$STEP" = voice ] && [ "$ENGINE" = parler ]; then
+            pip install -q parler-tts==0.2.3 soundfile==0.13.1 faster-whisper==1.2.1 pillow==11.3.0
+          elif [ "$STEP" = voice ] && [ "$ENGINE" = kokoro ]; then
+            pip install -q kokoro==0.9.4 soundfile==0.13.1 faster-whisper==1.2.1 pillow==11.3.0
+          else
+            pip install -q -r scripts/ops/ad_reel_requirements.txt
+          fi
       - uses: actions/cache@v4
         if: inputs.step == 'voice'
         with:
@@ -98,33 +117,30 @@ jobs:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-      - name: Voice the six lines (OmniVoice on CPU) and store them privately
+      - name: Voice the script lines (CPU) and store them privately
         if: inputs.step == 'voice'
         env:
           SUB: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          ENGINE: ${{ inputs.engine }}
         run: |
           set -euo pipefail
           ticket="$(python3 -c 'import uuid; print(uuid.uuid4())')"
           out="$RUNNER_TEMP/voice"; mkdir -p "$out"
-          python3 - "$out" <<'PY'
-          import json, sys
-          from pathlib import Path
-          sys.path.insert(0, "scripts/ops")
-          from ad_reel_make import load_synth, write_wav
-          spec = json.loads(Path("scripts/ops/flat_ad_spec.json").read_text())
-          lines = spec["lines"]
-          assert len(lines) == 6 and all(5 <= len(x) <= 400 for x in lines)
-          synth = load_synth(spec.get("voice", "male"))
-          audios, rate = synth(lines)
-          rows = []
-          for i, a in enumerate(audios, 1):
-              p = Path(sys.argv[1]) / ("seg%02d.wav" % i)
-              write_wav(p, a, rate)
-              rows.append({"file": p.name, "seconds": round(len(a) / rate, 2)})
-          print(json.dumps(rows, indent=2))
-          print("presenter seconds (seg01-04):", round(sum(r["seconds"] for r in rows[:4]), 1),
-                "| total voice:", round(sum(r["seconds"] for r in rows), 1))
+          python3 scripts/ops/flat_ad_voice.py --engine "$ENGINE" --spec scripts/ops/flat_ad_spec.json --out "$out"
+          # Independent check: speech-to-text of the preview against the script.
+          python3 - "$out/preview-$ENGINE.mp3" <<'PY'
+          import json, re, sys
+          from faster_whisper import WhisperModel
+          spec = json.load(open("scripts/ops/flat_ad_spec.json"))
+          want = re.findall(r"[a-z]+", " ".join(spec["lines"]).lower())
+          segs, _ = WhisperModel("small.en", device="cpu", compute_type="int8").transcribe(sys.argv[1])
+          heard = re.findall(r"[a-z]+", " ".join(s.text for s in segs).lower())
+          hit = sum(1 for w in set(want) if w in set(heard))
+          print("ASR words heard: %d/%d unique script words (%.0f%%)" % (hit, len(set(want)), 100 * hit / max(1, len(set(want)))))
           PY
+          # The preview is a stock voice reading the public ad text: not private.
+          echo "VOICE_PREVIEW_BEGIN"; base64 -w 76 "$out/preview-$ENGINE.mp3"; echo "VOICE_PREVIEW_END"
+          rm -f "$out"/preview-*.mp3
           key="$(az storage account keys list -g rg-retailgrowth-dev -n "$ACCOUNT" --subscription "$SUB" --query '[0].value' -o tsv)"
           echo "::add-mask::$key"
           AZURE_STORAGE_KEY="$key" az storage blob upload-batch --account-name "$ACCOUNT" -d "$CONTAINER" \
@@ -138,6 +154,7 @@ jobs:
           P: ${{ inputs.presenter_session }}
           L: ${{ inputs.lipsync_session }}
           V: ${{ inputs.voice_ticket }}
+          ASM: ${{ inputs.assembler }}
         run: |
           set -euo pipefail
           key="$(az storage account keys list -g rg-retailgrowth-dev -n "$ACCOUNT" --subscription "$SUB" --query '[0].value' -o tsv)"
@@ -148,8 +165,18 @@ jobs:
           get() { az storage blob download --account-name "$ACCOUNT" -c "$CONTAINER" -n "$1" -f "$2" --auth-mode key --only-show-errors -o none; }
           for r in hall bedroom kitchen; do get "$P/room-$r.png" "$src/room-$r.png"; done
           for i in 01 02 03 04; do get "$L/seg$i.mp4" "$src/seg$i.mp4"; done
-          for i in 05 06; do get "voice/$V/seg$i.wav" "$src/seg$i.wav"; done
-          python3 scripts/ops/flat_ad_assemble.py --in "$src" --spec scripts/ops/flat_ad_spec.json --out "$RUNNER_TEMP/flat-ad.mp4"
+          if [ "$ASM" = v2 ]; then
+            # v2 uses the original voice WAVs for the presenter parts too (LatentSync's own
+            # clip audio is 16 kHz) and opens on the wide presenter still when there is one.
+            for i in 01 02 03 04 05 06; do get "voice/$V/seg$i.wav" "$src/seg$i.wav"; done
+            get "$P/presenter-hall-1.png" "$src/presenter-hall-1.png" || echo "No wide presenter still; opening on the hall photo."
+            for r in hall bedroom kitchen; do get "$P/room-$r.mp4" "$src/room-$r.mp4" 2>/dev/null || true; done
+            python3 scripts/ops/flat_ad_assemble_v2.py --in "$src" --spec scripts/ops/flat_ad_spec.json --out "$RUNNER_TEMP/flat-ad.mp4"
+          else
+            for i in 05 06; do get "voice/$V/seg$i.wav" "$src/seg$i.wav"; done
+            python3 scripts/ops/flat_ad_assemble.py --in "$src" --spec scripts/ops/flat_ad_spec.json --out "$RUNNER_TEMP/flat-ad.mp4"
+          fi
+          ffmpeg -hide_banner -nostats -i "$RUNNER_TEMP/flat-ad.mp4" -af ebur128 -f null - 2>&1 | grep -E "^\s+(I|LRA|Peak):" | tail -3 || true
           ffprobe -v error -show_entries stream=codec_name,width,height,duration -of compact "$RUNNER_TEMP/flat-ad.mp4"
           az storage blob upload --account-name "$ACCOUNT" -c "$CONTAINER" -n "$L/flat-ad.mp4" -f "$RUNNER_TEMP/flat-ad.mp4" \
             --auth-mode key --overwrite --only-show-errors -o none
