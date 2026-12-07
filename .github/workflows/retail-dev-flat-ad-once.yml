@@ -23,10 +23,10 @@ on:
         options: [voice, assemble]
         required: true
       engine:
-        description: "voice: parler (Indian English, Apache-2.0), kokoro (Apache-2.0) or omnivoice (v1, pilot only)"
+        description: "voice: kokoro (Apache-2.0), parler (Indian English, Apache-2.0 but a gated HF repo: needs an HF token, not set up) or omnivoice (v1, pilot only)"
         type: choice
-        options: [parler, kokoro, omnivoice]
-        default: parler
+        options: [kokoro, parler, omnivoice]
+        default: kokoro
       assembler:
         description: "assemble: v2 (graded, transitions, full-quality voice track, -14 LUFS) or v1"
         type: choice

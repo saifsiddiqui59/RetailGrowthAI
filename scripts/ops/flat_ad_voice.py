@@ -74,12 +74,12 @@ def parler_synth():
     return synth
 
 
-def kokoro_synth():
+def kokoro_synth(speed=1.0):
     from kokoro import KPipeline
     pipe = KPipeline(lang_code="a")
 
     def synth(text, i):
-        parts = [audio for _, _, audio in pipe(text, voice=KOKORO_VOICE, speed=1.0)]
+        parts = [audio for _, _, audio in pipe(text, voice=KOKORO_VOICE, speed=speed)]
         return np.concatenate([np.asarray(p, dtype=np.float32) for p in parts]), 24000
     return synth
 
@@ -100,11 +100,16 @@ def main(argv=None):
     p.add_argument("--engine", choices=sorted(LICENCES), default="parler")
     p.add_argument("--spec", required=True)
     p.add_argument("--out", required=True, type=Path)
+    # Kokoro at 1.0 read the v2 script in 69.5 s; 1.1 brings it to about 63 s.
+    p.add_argument("--speed", type=float, default=1.1, help="kokoro only, 0.8-1.3")
     a = p.parse_args(argv)
     lines = json.loads(Path(a.spec).read_text())["lines"]
     if not 1 <= len(lines) <= 8 or not all(5 <= len(x) <= 400 for x in lines):
         raise SystemExit("spec needs 1-8 lines of 5-400 characters")
-    synth = {"parler": parler_synth, "kokoro": kokoro_synth, "omnivoice": omnivoice_synth}[a.engine]()
+    if not 0.8 <= a.speed <= 1.3:
+        raise SystemExit("--speed must be 0.8-1.3")
+    synth = (kokoro_synth(a.speed) if a.engine == "kokoro" else
+             {"parler": parler_synth, "omnivoice": omnivoice_synth}[a.engine]())
     a.out.mkdir(parents=True, exist_ok=True)
     rows = []
     for i, text in enumerate(lines, 1):
