@@ -26,6 +26,9 @@ ACCOUNT = "rgaimodelseastus26"
 CONTAINER = "gpu-session-outputs"
 UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 IMAGE_BLOB = re.compile(r"^" + UUID + r"/(presenter|room)-[a-z0-9-]{1,40}\.png$")
+# The owner's real photo, decrypted from a staged ticket into --out by the
+# session workflow (owner 2026-12-07: start from a real photo, not an AI still).
+STAGED = "staged:person.jpg"
 AUDIO_BLOB = re.compile(r"^voice/" + UUID + r"/seg[0-9]{2}\.wav$")
 NAME = re.compile(r"^talk-[a-z0-9-]{1,30}$")
 MAX_CLIPS = 3
@@ -58,8 +61,8 @@ def parse_spec(text):
         name, image, audio, prompt = c.get("name"), c.get("image"), c.get("audio"), c.get("prompt")
         if not (isinstance(name, str) and NAME.fullmatch(name)) or name in names:
             raise SpecError("bad or duplicate clip name")
-        if not (isinstance(image, str) and IMAGE_BLOB.fullmatch(image)):
-            raise SpecError("image must be <session>/presenter-*.png or room-*.png")
+        if not (isinstance(image, str) and (IMAGE_BLOB.fullmatch(image) or image == STAGED)):
+            raise SpecError("image must be <session>/presenter-*.png, room-*.png or staged:person.jpg")
         if not (isinstance(audio, str) and AUDIO_BLOB.fullmatch(audio)):
             raise SpecError("audio must be voice/<ticket>/segNN.wav")
         if not (isinstance(prompt, str) and 3 <= len(prompt) <= 600) or any(ord(ch) < 32 for ch in prompt):
@@ -105,13 +108,20 @@ def main(argv=None):
     a.out.mkdir(parents=True, exist_ok=True)
     get = ["az", "storage", "blob", "download", "--account-name", ACCOUNT, "-c", CONTAINER,
            "--auth-mode", "key", "--only-show-errors", "-o", "none"]
+    staged = a.out / "person.jpg"
     for c in clips:
-        subprocess.run(get + ["-n", c["blob"], "-f", str(a.out / c["image"])], check=True, timeout=300)
+        if c["blob"] == STAGED:
+            if not staged.is_file():
+                raise SpecError("staged:person.jpg needs an inputs_ticket with person.jpg")
+            (a.out / c["image"]).write_bytes(staged.read_bytes())
+        else:
+            subprocess.run(get + ["-n", c["blob"], "-f", str(a.out / c["image"])], check=True, timeout=300)
         full = a.out / ("full-" + c["audio"])
         subprocess.run(get + ["-n", c["audio_blob"], "-f", str(full)], check=True, timeout=300)
         # The clip covers frames/16 s; the voice is cut to the same length.
         cut_wav(full, a.out / c["audio"], c["start"], c["frames"] / FPS)
         full.unlink()
+    staged.unlink(missing_ok=True)
     keys = ("name", "image", "audio", "prompt", "frames", "steps", "width", "height")
     (a.out / "talk.json").write_text(json.dumps(
         {"clips": [{k: c[k] for k in keys if k in c} for c in clips]}, indent=2))

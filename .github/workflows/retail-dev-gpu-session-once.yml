@@ -131,8 +131,8 @@ jobs:
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
-      - name: Decrypt staged private inputs (self_tryon / presenter only)
-        if: inputs.mode == 'self_tryon' || inputs.mode == 'presenter'
+      - name: Decrypt staged private inputs (self_tryon / presenter; talk with a ticket = owner's real photo)
+        if: inputs.mode == 'self_tryon' || inputs.mode == 'presenter' || (inputs.mode == 'talk' && inputs.inputs_ticket != '')
         env:
           SUB: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
           TICKET: ${{ inputs.inputs_ticket }}
@@ -146,6 +146,8 @@ jobs:
           if [ "$MODE" = self_tryon ]; then
             [ "${#GARMENT}" -ge 3 ] && [ "${#GARMENT}" -le 400 ]
             want_files="face.jpg garment.jpg person.jpg "
+          elif [ "$MODE" = talk ]; then
+            want_files="person.jpg "
           else
             want_files="bedroom.jpg hall.jpg kitchen.jpg outfit.jpg person.jpg "
           fi
