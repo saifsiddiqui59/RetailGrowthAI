@@ -291,7 +291,7 @@ def main(argv=None):
     p.add_argument("--modes", default="f3,f5", choices=sorted(MODE_SETS))
     p.add_argument("--inputs-dir", type=Path)
     p.add_argument("--garment-b64", default="")
-    p.add_argument("--presenter-set", default="wide", choices=("wide", "close"))
+    p.add_argument("--presenter-set", default="wide", choices=("wide", "close", "walk"))
     a = p.parse_args(argv)
     if os.environ.get("RETAIL_GPU_RUN_GUARD_ACTIVE") != "1":
         raise SystemExit("Refused: run only inside gpu_run_guard.py run (teardown guaranteed)")

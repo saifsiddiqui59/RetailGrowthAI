@@ -379,7 +379,20 @@ PRESENTER_CLOSE_VARIANTS = (
     ("presenter-close-bedroom", "bedroom", PRESENTER_CLOSE_HEAD + "Calm, warm expression. "),
     ("presenter-close-kitchen", "kitchen", PRESENTER_CLOSE_HEAD + "Confident, warm expression. "),
 )
-PRESENTER_SETS = {"wide": PRESENTER_VARIANTS, "close": PRESENTER_CLOSE_VARIANTS}
+# Flat ad v5 (2026-12-07): the wide bedroom still had him standing on the bed
+# edge, so no walking clip could start from it. Start frames for a bedroom walk.
+PRESENTER_WALK_HEAD = (
+    "Image 1 is a bedroom of a flat for sale. Image 2 is a real photo of a man. Image 3 shows his "
+    "outfit. Add this same man to image 1 as a friendly real-estate presenter standing on the tiled "
+    "floor in the open space at the foot of the bed, a little away from it, full body visible from "
+    "head to shoes, both feet flat on the floor, facing the camera as if about to walk toward it, "
+    "arms relaxed at his sides. He is not on or touching the bed. ")
+PRESENTER_WALK_VARIANTS = (
+    ("presenter-walk-bedroom-1", "bedroom", PRESENTER_WALK_HEAD + "Warm smile. "),
+    ("presenter-walk-bedroom-2", "bedroom", PRESENTER_WALK_HEAD + "Friendly expression, one hand "
+     "slightly open toward the room. "),
+)
+PRESENTER_SETS = {"wide": PRESENTER_VARIANTS, "close": PRESENTER_CLOSE_VARIANTS, "walk": PRESENTER_WALK_VARIANTS}
 
 
 def presenter_variants(env):

@@ -223,3 +223,18 @@ class FlatAdV3(unittest.TestCase):
         self.assertGreaterEqual(sum(1 for p in tl if "walk" in p), 3)
         self.assertEqual(len(spec["lines"]), 6)
         self.assertLess(sum(len(x) for x in spec["lines"]), 760)  # ~60 s at Kokoro 1.1x with walks
+
+
+class FlatAdV5(unittest.TestCase):
+    def test_walk_start_set_and_two_camera_cut(self):
+        try:
+            import gpu_dev_session as g
+        except ImportError as exc:  # pragma: no cover
+            self.skipTest(str(exc))
+        walk = g.presenter_variants({"RGAI_PRESENTER_SET": "walk"})
+        self.assertTrue(all(r == "bedroom" and "not on or touching the bed" in h for _, r, h in walk))
+        import flat_ad_assemble_v2 as v2
+        import inspect
+        self.assertIn("stop_mode=clone", inspect.getsource(v2.xfade_chain))
+        import flat_ad_assemble_v3 as v3
+        self.assertIn("seg%02db.mp4", inspect.getsource(v3.assemble))

@@ -41,6 +41,23 @@ def part_walk(tmp, clip, out, cap=None, title=None, keep=None):
     return seconds
 
 
+def two_camera(tmp, a, b, cut, out, b_first=False):
+    """Owner 2026-12-07: keep the sharp still-based close-up (a, 3:4) and the
+    moving one with blinks (b, Wan 480x832) by cutting between them like a
+    two-camera shoot. Both are lip-synced to the same voice from t=0, so a cut
+    at the same timestamp stays in sync. Returns a 768x1024 clip, no audio."""
+    fa = "[0:v]fps=25,scale=768:1024:flags=lanczos,setsar=1[a]"
+    fb = ("[1:v]fps=25,scale=768:-2:flags=lanczos,crop=768:1024:0:'(ih-oh)*0.2',"
+          "cas=0.5,setsar=1[b]")
+    first, second = ("b", "a") if b_first else ("a", "b")
+    end = min(v2.duration(a), v2.duration(b))
+    fc = (f"{fa};{fb};[{first}]trim=0:{cut:.3f},setpts=PTS-STARTPTS[x];"
+          f"[{second}]trim={cut:.3f}:{end:.3f},setpts=PTS-STARTPTS[y];[x][y]concat=n=2:v=1:a=0[v]")
+    v2.ff(["-i", str(a), "-i", str(b), "-filter_complex", fc, "-map", "[v]", "-c:v", "libx264",
+           "-crf", "14", "-pix_fmt", "yuv420p", str(out)])
+    return out
+
+
 def check_spec(spec):
     tl = spec.get("timeline")
     if not isinstance(tl, list) or not tl:
@@ -72,7 +89,13 @@ def assemble(src, spec, out):
                 i = step["say"]
                 v = src / ("seg%02d.wav" % i)
                 d = v2.wav_seconds(v) + v2.T + v2.LEAD
-                v2.part_presenter(tmp, src / ("seg%02d.mp4" % i), d, p, spec["captions"][i - 1])
+                clip = src / ("seg%02d.mp4" % i)
+                alt = src / ("seg%02db.mp4" % i)
+                if alt.exists():
+                    # cut near the middle of the line; odd lines open on the moving camera
+                    clip = two_camera(tmp, clip, alt, round(v2.wav_seconds(v) * 0.5, 2),
+                                      tmp / ("two%02d.mp4" % i), b_first=bool(i % 2))
+                v2.part_presenter(tmp, clip, d, p, spec["captions"][i - 1])
                 parts.append(p); durs.append(d); voices.append(v)
             elif "tour" in step:
                 v = src / ("seg%02d.wav" % step["tour"])
@@ -101,7 +124,8 @@ def assemble(src, spec, out):
         v2.ff(["-i", str(video), "-i", str(audio), "-map", "0:v", "-map", "1:a", "-c:v", "copy",
                "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-shortest", "-movflags", "+faststart", str(out)])
         return {"seconds": round(v2.duration(out), 2), "parts": [round(x, 2) for x in durs],
-                "walks_used": sorted(p.name for p in src.glob("walk-*.mp4"))}
+                "walks_used": sorted(p.name for p in src.glob("walk-*.mp4")),
+                "two_camera": sorted(p.name for p in src.glob("seg0[1-4]b.mp4"))}
 
 
 def main(argv=None):

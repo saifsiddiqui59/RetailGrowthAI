@@ -47,7 +47,7 @@ on:
         description: "presenter only: wide (full-body tour stills) or close (head-and-shoulders, sharp face for lip-sync)"
         type: choice
         default: wide
-        options: [wide, close]
+        options: [wide, close, walk]
       walk_spec:
         description: 'walk only: JSON {"clips":[{"name":"walk-hall","image":"<session>/presenter-hall-1.png","prompt":"..."}]}'
         required: false
