@@ -15,7 +15,11 @@ import re
 CHECKPOINTS = {
     "flux": ("flux-2-klein-4b.safetensors", "qwen_3_4b.safetensors", "flux2-vae.safetensors"),
     "wan": ("wan2.2_ti2v_5B_fp16.safetensors", "umt5_xxl_fp8_e4m3fn_scaled.safetensors", "wan2.2_vae.safetensors"),
+    # Wan 2.2 S2V-14B (speech-to-video, A100): model, text encoder, VAE, audio encoder.
+    "s2v": ("wan2.2_s2v_14B_fp8_scaled.safetensors", "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+            "wan_2.1_vae.safetensors", "wav2vec2_large_english_fp16.safetensors"),
 }
+SAFE_AUDIO = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,128}\.wav$")
 SAFE_INPUT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,128}\.(?:png|jpg|jpeg|webp)$")
 SAFE_OUTPUT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_/-]{0,110}$")
 
@@ -127,6 +131,52 @@ def wan22_ti2v_5b(*, prompt, seed, approved_input_file=None, width=1280, height=
     _node(n, 11, "CreateVideo", images=["10",0], fps=fps)
     _node(n, 12, "SaveVideo", video=["11",0], filename_prefix=prefix, format={"format":"mp4","codec":{"codec":"h264"}})
     return {"prompt":n}
+
+
+# Owner 2026-12-07 "Lets start on A100": Wan 2.2 S2V-14B turns one presenter
+# still plus a voice line into a talking clip (mouth, head and body move with
+# the speech). Native ComfyUI nodes (WanSoundImageToVideo, AudioEncoderEncode)
+# of the pinned commit; one chunk of up to 77 frames at 16 fps (~4.8 s).
+# Defaults follow the Comfy-Org S2V template without the speed LoRA: 20 steps, cfg 6.
+S2V = {"fps": 16, "max_frames": 77, "steps": 20, "cfg": 6.0}
+
+
+def wan22_s2v_14b(*, prompt, seed, image_file, audio_file, width=480, height=832, frames=77,
+                  steps=20, output_prefix="rgai-s2v"):
+    prompt = _text(prompt)
+    seed = _seed(seed)
+    width = _dim(width, minimum=320, maximum=1280, multiple=16)
+    height = _dim(height, minimum=320, maximum=1280, multiple=16)
+    if type(frames) is not int or not 13 <= frames <= S2V["max_frames"] or (frames - 1) % 4:
+        raise WorkflowError("S2V length must be 4n+1 frames, at most 77")
+    if type(steps) is not int or not 4 <= steps <= 40:
+        raise WorkflowError("S2V steps outside reviewed range")
+    image_name = _filename(image_file)
+    if not isinstance(audio_file, str) or not SAFE_AUDIO.fullmatch(audio_file) or ".." in audio_file:
+        raise WorkflowError("S2V audio must be a validated private staging .wav basename")
+    prefix = _prefix(output_prefix)
+    model, clip, vae, audio_encoder = CHECKPOINTS["s2v"]
+    n = {}
+    _node(n, 1, "UNETLoader", unet_name=model, weight_dtype="default")
+    _node(n, 2, "CLIPLoader", clip_name=clip, type="wan", device="default")
+    _node(n, 3, "VAELoader", vae_name=vae)
+    _node(n, 4, "AudioEncoderLoader", audio_encoder_name=audio_encoder)
+    _node(n, 5, "LoadAudio", audio=audio_file)
+    _node(n, 6, "AudioEncoderEncode", audio_encoder=["4",0], audio=["5",0])
+    _node(n, 7, "LoadImage", image=image_name)
+    _node(n, 8, "CLIPTextEncode", clip=["2",0], text=prompt)
+    _node(n, 9, "CLIPTextEncode", clip=["2",0], text=(
+        "blurry face, distorted mouth, deformed teeth, extra fingers, deformed hands, flicker, "
+        "low quality, static image, frozen face, text, watermark"))
+    _node(n, 10, "WanSoundImageToVideo", positive=["8",0], negative=["9",0], vae=["3",0],
+          width=width, height=height, length=frames, batch_size=1,
+          audio_encoder_output=["6",0], ref_image=["7",0])
+    _node(n, 11, "ModelSamplingSD3", model=["1",0], shift=8)
+    _node(n, 12, "KSampler", model=["11",0], positive=["10",0], negative=["10",1], latent_image=["10",2],
+          seed=seed, steps=steps, cfg=S2V["cfg"], sampler_name="uni_pc", scheduler="simple", denoise=1)
+    _node(n, 13, "VAEDecode", samples=["12",0], vae=["3",0])
+    _node(n, 14, "SaveImage", images=["13",0], filename_prefix=prefix)
+    return {"prompt": n}
 
 
 # Owner-approved DEV T4 preview (2026-12-02): the native 1280x704x121 profile
