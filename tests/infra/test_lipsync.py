@@ -147,3 +147,36 @@ class FacePoints(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PresenterSets(unittest.TestCase):
+    def setUp(self):
+        try:
+            import gpu_dev_session as g
+        except ImportError as exc:  # pragma: no cover
+            self.skipTest(str(exc))
+        self.g = g
+
+    def test_close_set_is_head_and_shoulders_and_selected_by_env(self):
+        self.assertIs(self.g.presenter_variants({}), self.g.PRESENTER_VARIANTS)
+        close = self.g.presenter_variants({"RGAI_PRESENTER_SET": "close"})
+        self.assertEqual({r for _, r, _ in close}, {"hall", "bedroom", "kitchen"})
+        for name, _, head in close:
+            self.assertTrue(name.startswith("presenter-close-"))
+            self.assertIn("head-and-shoulders", head)
+            self.assertIn("looking straight into the camera", head)
+        with self.assertRaises(self.g.SessionError):
+            self.g.presenter_variants({"RGAI_PRESENTER_SET": "full"})
+
+
+class FlatAdV2(unittest.TestCase):
+    def test_v2_scripts_compile_and_voices_are_licensed(self):
+        import py_compile
+        for f in ("flat_ad_assemble_v2.py", "flat_ad_voice.py"):
+            py_compile.compile(str(ROOT / "scripts/ops" / f), doraise=True)
+        src = (ROOT / "scripts/ops/flat_ad_voice.py").read_text()
+        self.assertIn('"parler": "Apache-2.0"', src)
+        self.assertIn('"kokoro": "Apache-2.0"', src)
+        wf = (ROOT / ".github/workflows/retail-dev-flat-ad-once.yml").read_text()
+        self.assertIn("flat_ad_assemble_v2.py", wf)
+        self.assertIn("options: [v2, v1]", wf)

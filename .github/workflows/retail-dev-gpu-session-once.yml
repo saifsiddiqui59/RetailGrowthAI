@@ -43,6 +43,11 @@ on:
         required: false
         type: string
         default: ""
+      presenter_set:
+        description: "presenter only: wide (full-body tour stills) or close (head-and-shoulders, sharp face for lip-sync)"
+        type: choice
+        default: wide
+        options: [wide, close]
       lipsync_spec:
         description: 'lipsync only: JSON {"segments":[{"name":"seg01","face":"<session>/presenter-hall-1.png","audio":"voice/<ticket>/seg01.wav"}]}'
         required: false
@@ -179,6 +184,7 @@ jobs:
           SUB: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
           IMAGE: ${{ inputs.image }}
           MODE: ${{ inputs.mode }}
+          PRESENTER_SET: ${{ inputs.presenter_set }}
           RGAI_GHCR_TOKEN: ${{ secrets.RGAI_GHCR_TOKEN }}
         run: |
           set -euo pipefail
@@ -190,7 +196,9 @@ jobs:
           extra=()
           if [ "$MODE" = self_tryon ]; then
             extra=(--inputs-dir "$RUNNER_TEMP/self-inputs" --garment-b64 "$GARMENT_B64")
-          elif [ "$MODE" = presenter ] || [ "$MODE" = lipsync ]; then
+          elif [ "$MODE" = presenter ]; then
+            extra=(--inputs-dir "$RUNNER_TEMP/self-inputs" --presenter-set "$PRESENTER_SET")
+          elif [ "$MODE" = lipsync ]; then
             extra=(--inputs-dir "$RUNNER_TEMP/self-inputs")
           fi
           python3 scripts/ops/gpu_run_guard.py run --subscription "$SUB" --limit-minutes 60 -- \

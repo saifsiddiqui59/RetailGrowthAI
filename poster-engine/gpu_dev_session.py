@@ -349,6 +349,34 @@ PRESENTER_VARIANTS = (
 )
 
 
+# Owner feedback 2026-12-07 on v1: "lip sync failed". v1 stills were full
+# body (face ~60 px) and had to be cropped and upscaled 2.5x. The close set
+# renders a head-and-shoulders shot natively, face large and sharp, so
+# LatentSync gets a real ~250 px face. Hands stay out of frame.
+PRESENTER_CLOSE_HEAD = (
+    "Image 1 is a room of a flat for sale. Image 2 is a real photo of a man. Image 3 shows his "
+    "outfit. Make a sharp head-and-shoulders close-up of this same man as a friendly real-estate "
+    "presenter, framed from the middle of his chest up, his face large, centred in the upper "
+    "third of the frame and in crisp focus, looking straight into the camera. Behind him is "
+    "exactly the room of image 1, softly out of focus (shallow depth of field). His hands are "
+    "out of frame. ")
+PRESENTER_CLOSE_VARIANTS = (
+    ("presenter-close-hall-1", "hall", PRESENTER_CLOSE_HEAD + "Warm smile. "),
+    ("presenter-close-hall-2", "hall", PRESENTER_CLOSE_HEAD + "Slight three-quarter turn of the "
+     "shoulders, face still toward the camera, friendly expression. "),
+    ("presenter-close-bedroom", "bedroom", PRESENTER_CLOSE_HEAD + "Calm, warm expression. "),
+    ("presenter-close-kitchen", "kitchen", PRESENTER_CLOSE_HEAD + "Confident, warm expression. "),
+)
+PRESENTER_SETS = {"wide": PRESENTER_VARIANTS, "close": PRESENTER_CLOSE_VARIANTS}
+
+
+def presenter_variants(env):
+    name = env.get("RGAI_PRESENTER_SET") or "wide"
+    if name not in PRESENTER_SETS:
+        raise SessionError("Unknown presenter set")
+    return PRESENTER_SETS[name]
+
+
 def run_presenter(comfy, job_seed, up, receipt):
     from PIL import Image, ImageOps
     for role, blob in PRESENTER_INPUTS.items():
@@ -364,7 +392,7 @@ def run_presenter(comfy, job_seed, up, receipt):
             up.put("room-" + role + ".png", target.read_bytes(), "image/png")
     receipt["presenter_inputs"] = sorted(PRESENTER_INPUTS)
     done = 0
-    for i, (name, room, head) in enumerate(PRESENTER_VARIANTS):
+    for i, (name, room, head) in enumerate(presenter_variants(os.environ)):
         graph = build_self_tryon_graph(head + PRESENTER_KEEP, [room + ".png", "person.png", "outfit.png"],
                                        seed=job_seed + i, width=768, height=1024)
         for node in graph.values():
