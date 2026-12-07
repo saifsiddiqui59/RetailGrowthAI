@@ -31,6 +31,11 @@ VIDEO = ["-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv4
 GRADE = "eq=contrast=1.06:saturation=1.12:brightness=0.01,vignette=PI/5"
 TRANSITIONS = ("smoothleft", "fade", "slideup", "smoothright", "circleopen", "fade", "wipeleft")
 ROOMS = ("kitchen", "bedroom", "hall")
+# Voice polish: cut rumble, a little warmth and presence, gentle even compression,
+# soft de-ess. Keeps the TTS voice close and clear rather than thin.
+VOICE_POLISH = ("highpass=f=75,equalizer=f=180:t=q:w=1.0:g=1.5,equalizer=f=3200:t=q:w=1.4:g=2.0,"
+                "acompressor=threshold=-20dB:ratio=2.5:attack=8:release=160:makeup=2,"
+                "deesser=i=0.3")
 
 
 def ff(args):
@@ -99,7 +104,7 @@ def part_presenter(tmp, clip, seconds, out, cap):
     n = int(round(seconds * FPS))
     fc = (f"[0:v]fps={FPS},split[a][b];"
           f"[a]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},boxblur=24:2,eq=brightness=-0.15[bg];"
-          f"[b]scale={W}:-2,scale='trunc(iw*(1+0.04*n/{n})/2)*2':-2:eval=frame,crop={W}:'min(ih,{int(W * 4 / 3)})'[fg];"
+          f"[b]scale={W}:-2:flags=lanczos,unsharp=5:5:0.7:5:5:0.0,scale='trunc(iw*(1+0.04*n/{n})/2)*2':-2:eval=frame,crop={W}:'min(ih,{int(W * 4 / 3)})'[fg];"
           f"[bg][fg]overlay=(W-w)/2:110:eval=frame,{GRADE},"
           + caption(text(tmp, out.stem + "-c", cap), y="h-400", size=46) + "[v]")
     ff(["-i", str(clip), "-filter_complex", fc, "-map", "[v]", "-t", "%.3f" % seconds, *VIDEO, "-an", str(out)])
@@ -134,7 +139,7 @@ def audio_timeline(voices, starts, total, music, out):
     for i, (v, st) in enumerate(zip(voices, starts)):
         args += ["-i", str(v)]
         ms = int(round((st + 0.2) * 1000))
-        fc.append(f"[{i}:a]aresample=48000,aformat=channel_layouts=stereo,adelay={ms}|{ms}[v{i}]")
+        fc.append(f"[{i}:a]aresample=48000:resampler=soxr,{VOICE_POLISH},aformat=channel_layouts=stereo,adelay={ms}|{ms}[v{i}]")
         labs.append(f"[v{i}]")
     k = len(voices)
     args += ["-i", str(music)]
