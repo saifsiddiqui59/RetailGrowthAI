@@ -63,6 +63,19 @@ def groups(folder):
     return out
 
 
+def write_joins(files, out):
+    """segNN.joins: one line per join, seconds from the start of the line.
+    The assembler cuts to a room shot over each join (owner 2026-12-08: no
+    GPU, so the chunk resets are hidden by editing instead)."""
+    t, joins = 0.0, []
+    for f in files[:-1]:
+        probe = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
+                                str(f)], capture_output=True, text=True, timeout=60, check=True)
+        t += float(probe.stdout.strip())
+        joins.append("%.3f" % t)
+    Path(out).with_suffix(".joins").write_text("\n".join(joins) + ("\n" if joins else ""))
+
+
 def concat(files, out, smooth=True):
     gains = colour_gains(files) if len(files) > 1 else [(1.0, 1.0, 1.0)]
     args, parts = ["ffmpeg", "-nostdin", "-loglevel", "error", "-y"], []
@@ -92,6 +105,7 @@ def main(argv=None):
         raise SystemExit("No talk-sNN-x.mp4 chunks found")
     for seg, files in sorted(g.items()):
         concat(files, a.src / ("seg%s.mp4" % seg), smooth=not a.no_smooth)
+        write_joins(files, a.src / ("seg%s.mp4" % seg))
         print("seg%s.mp4 from %d chunks" % (seg, len(files)))
     return 0
 

@@ -19,6 +19,9 @@ U1 = "0a1b2c3d-1111-4222-8333-444455556666"
 U2 = "9f8e7d6c-1111-4222-8333-444455556666"
 
 
+ONCE_AD = ROOT / ".github/workflows/retail-dev-flat-ad-once.yml"
+
+
 class Spec(unittest.TestCase):
     def good(self):
         return {"segments": [{"name": "seg01", "face": U1 + "/presenter-hall-1.png",
@@ -346,6 +349,18 @@ class TalkContinuous(unittest.TestCase):
         self.assertIn("minterpolate=fps=30", c.SMOOTH)
         import flat_ad_assemble_v3 as v3
         self.assertTrue(callable(v3.part_talk_full))
+
+    def test_joins_are_covered_by_room_cutaways(self):
+        import flat_ad_assemble_v3 as v3
+        lead = v3.v2.LEAD
+        wins = v3.cut_windows([3.313, 6.626], 10.5)
+        self.assertEqual(len(wins), 2)
+        for (a, b), j in zip(wins, (3.313, 6.626)):
+            self.assertLess(a, lead + j)
+            self.assertGreater(b, lead + j)
+        self.assertEqual(v3.cut_windows([0.3, 10.0], 10.5), [])  # never at the very start/end
+        self.assertEqual(sorted(set(v3.CUTAWAY_ROOM.values())), ["bedroom", "hall", "kitchen"])
+        self.assertIn('seg$i.joins', ONCE_AD.read_text())
 
 
 class TalkConcat(unittest.TestCase):

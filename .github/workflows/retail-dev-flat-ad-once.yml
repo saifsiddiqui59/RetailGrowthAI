@@ -190,7 +190,7 @@ jobs:
               rm -rf "$src/t/dl"
             done
             python3 scripts/ops/flat_ad_talk_concat.py --in "$src/t"
-            for i in 01 02 03 04; do mv -f "$src/t/seg$i.mp4" "$src/seg$i.mp4"; done
+            for i in 01 02 03 04; do mv -f "$src/t/seg$i.mp4" "$src/seg$i.mp4"; mv -f "$src/t/seg$i.joins" "$src/seg$i.joins"; done
             rm -rf "$src/t"
           elif [ -n "$LB" ]; then
             [[ "$LB" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]]
