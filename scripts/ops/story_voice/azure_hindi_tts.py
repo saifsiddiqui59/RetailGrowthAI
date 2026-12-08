@@ -14,27 +14,32 @@ KEY, REGION = os.environ['SPEECH_KEY'], os.environ['SPEECH_REGION']
 BASE = f'https://{REGION}.tts.speech.microsoft.com/cognitiveservices'
 
 # character -> (preferred voices in order, pitch %, rate %)
+# Expressive MAI-Voice-2.1 voices first (native Hindi, emotion styles), plain neural as fallback.
 CAST = {
-    'sheru': (['hi-IN-ArjunNeural', 'hi-IN-MadhurNeural'], 0, 0),
-    'mishti': (['hi-IN-AnanyaNeural', 'hi-IN-SwaraNeural', 'hi-IN-AartiNeural'], 3, 2),
-    'chiku': (['hi-IN-RehaanNeural', 'hi-IN-KunalNeural', 'hi-IN-MadhurNeural'], 8, 6),
-    'grey': (['hi-IN-KunalNeural', 'hi-IN-MadhurNeural'], -6, -2),
-    'black': (['hi-IN-MadhurNeural', 'hi-IN-ArjunNeural'], 4, -4),
-    'tux': (['hi-IN-MadhurNeural', 'hi-IN-ArjunNeural'], -14, -12),
-    'fluffy': (['hi-IN-KunalNeural', 'hi-IN-MadhurNeural'], -12, -6),
-    'aunty': (['hi-IN-KavyaNeural', 'hi-IN-AartiNeural', 'hi-IN-SwaraNeural'], -4, 8),
-    'host': (['hi-IN-ArjunNeural', 'hi-IN-MadhurNeural'], 2, 10),
+    'sheru': (['hi-IN-Arjun:MAI-Voice-2.1', 'hi-IN-Arjun:MAI-Voice-2.1-Flash', 'hi-IN-ArjunNeural'], 0, 0),
+    'mishti': (['hi-IN-Priya:MAI-Voice-2.1', 'hi-IN-Priya:MAI-Voice-2.1-Flash', 'hi-IN-AnanyaNeural'], 2, 0),
+    'chiku': (['hi-IN-RehaanNeural', 'hi-IN-Dhruv:MAI-Voice-2.1-Flash'], 6, 6),
+    'grey': (['hi-IN-Dhruv:MAI-Voice-2.1', 'hi-IN-KunalNeural'], -5, -2),
+    'black': (['hi-IN-MadhurNeural', 'hi-IN-Dhruv:MAI-Voice-2.1-Flash'], 3, -4),
+    'tux': (['hi-IN-Dhruv:MAI-Voice-2.1-Flash', 'hi-IN-MadhurNeural'], -12, -10),
+    'fluffy': (['hi-IN-KunalNeural', 'hi-IN-AaravNeural'], -10, -6),
+    'aunty': (['hi-IN-Kavya:MAI-Voice-2.1', 'hi-IN-KavyaNeural'], -2, 6),
+    'host': (['hi-IN-AaravNeural', 'hi-IN-ArjunNeural'], 0, 8),
 }
 CHORUS = ['grey', 'black', 'fluffy', 'chiku']
 # emotion -> (styles to try, extra pitch %, extra rate %)
 EMO = {
-    'happy': (['cheerful', 'friendly'], 4, 4), 'laughing': (['cheerful', 'excited'], 6, 6),
-    'cheering': (['excited', 'cheerful'], 8, 8), 'sad': (['sad'], -5, -10), 'crying': (['sad'], -3, -12),
-    'angry': (['angry', 'unfriendly'], 3, 6), 'surprised': (['excited'], 8, 4),
-    'shy': (['gentle', 'friendly'], 2, -6), 'loving': (['gentle', 'friendly'], 1, -8),
-    'worried': (['fearful', 'sad'], 2, 4), 'smug': (['friendly'], -2, -3), 'serious': (['serious'], -3, -4),
-    'singing': (['cheerful'], 6, -12), 'busy_typing': ([], -2, 6), 'neutral': ([], 0, 0), 'sleepy': (['sad'], -6, -15),
+    'happy': (['happy', 'joyful', 'cheerful'], 3, 3), 'laughing': (['joyful', 'happy', 'cheerful'], 4, 5),
+    'cheering': (['excited', 'joyful', 'cheerful'], 5, 6), 'sad': (['sad', 'regretful'], -3, -8),
+    'crying': (['sad', 'regretful'], -2, -10), 'angry': (['angry', 'shouting'], 2, 5),
+    'surprised': (['surprised', 'excited'], 5, 3), 'shy': (['embarrassed', 'softvoice', 'empathetic'], 1, -5),
+    'loving': (['softvoice', 'hopeful', 'empathetic'], 0, -6), 'worried': (['fearful', 'confused'], 2, 3),
+    'smug': (['determined', 'happy'], -1, -2), 'serious': (['determined'], -2, -3),
+    'singing': (['joyful', 'cheerful'], 4, -10), 'busy_typing': ([], -1, 5), 'neutral': ([], 0, 0),
+    'sleepy': (['softvoice', 'sad'], -4, -12),
 }
+# HD voices carry emotion through the style; keep pitch/rate nudges smaller for them.
+HD_SCALE = 0.4
 
 
 def http(url, data=None, headers=None, tries=8):
@@ -45,8 +50,8 @@ def http(url, data=None, headers=None, tries=8):
             with urllib.request.urlopen(urllib.request.Request(url, data=data, headers=h), timeout=60) as r:
                 return r.read()
         except urllib.error.HTTPError as e:
-            if e.code in (429, 500, 502, 503) and k < tries - 1:
-                time.sleep(4 + 4 * k)
+            if e.code in (401, 429, 500, 502, 503) and k < tries - 1:
+                time.sleep((30 if e.code == 401 else 4) + 4 * k)  # 401: a new key can take minutes
                 continue
             raise SystemExit(f'HTTP {e.code} {e.read()[:200]!r}')
 
@@ -56,6 +61,10 @@ def main():
               if v.get('Locale') == 'hi-IN'}
     for n, v in sorted(voices.items()):
         print('VOICE', n, v.get('Gender'), v.get('VoiceType'), 'styles=', ','.join(v.get('StyleList') or []))
+    over = json.loads(os.environ.get('CAST_OVERRIDE') or '{}')
+    for c, v in over.items():
+        if c in CAST and isinstance(v, str) and v.startswith('hi-'):
+            CAST[c] = ([v] + CAST[c][0], CAST[c][1], CAST[c][2])
     pick = {}
     for c, (prefs, _, _) in CAST.items():
         pick[c] = next((p for p in prefs if p in voices), None) or next(iter(voices))
@@ -70,7 +79,9 @@ def main():
             styles, p1, r1 = EMO.get(ln['emotion'], EMO['neutral'])
             have = voices[name].get('StyleList') or []
             style = next((s for s in styles if s in have), None)
-            body = f'<prosody pitch="{p0 + p1:+d}%" rate="{r0 + r1:+d}%">{escape(ln["text"])}</prosody>'
+            k_ = HD_SCALE if (style and 'MAI-Voice' in name) else 1.0
+            p_, r_ = int(round(p0 + p1 * k_)), int(round(r0 + r1 * k_))
+            body = f'<prosody pitch="{p_:+d}%" rate="{r_:+d}%">{escape(ln["text"])}</prosody>'
             if style:
                 body = f'<mstts:express-as style="{style}" styledegree="1.4">{body}</mstts:express-as>'
             ssml = ('<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" '

@@ -14,6 +14,10 @@ on:
         description: Lines file in scripts/ops/story_voice
         required: true
         default: cats_v3_lines.json
+      cast:
+        description: Optional JSON map character -> hi-IN voice name to try first
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -36,6 +40,7 @@ jobs:
       SPEECH: rgai-dev-speech-d4e5ddbd
       SPEECH_REGION: centralindia
       LINES_FILE: ${{ inputs.lines }}
+      CAST_OVERRIDE: ${{ inputs.cast }}
     steps:
       - name: Check inputs
         shell: bash
