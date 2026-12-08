@@ -51,6 +51,9 @@ FX = ("hearts", "bulb", "sweat", "anger", "stars", "sparkle", "money", "confetti
 SFX = ("typing", "hop", "land", "whistle", "run", "skid", "cheer", "giggle", "boing", "slam", "kaching",
        "strum", "splash", "knock", "door", "drumroll", "crowd", "gasp", "crickets", "aww", "chime", "fail",
        "record", "idea", "glint", "fireworks", "steps", "huff")
+MOVES = ("none", "enter_left", "enter_right", "exit_left", "exit_right", "approach", "back_away", "jump",
+         "spin", "fall", "run_across", "hug", "nuzzle", "dance", "wave", "point", "facepalm", "hide", "peek",
+         "shiver", "sneeze", "shrug", "high_five", "kneel", "slip")
 MUSIC = ("theme", "sneak", "guitar", "drop", "piano", "dance", "stop")
 CAMERA = re.compile(r"^(wide|(cu|mcu):[a-z]+|two:[a-z]+,[a-z]+)$")
 CAST_LIBRARY = {
@@ -128,7 +131,17 @@ def _rules(b):
         "everyday spoken Hindi (Hinglish words like laptop, app, deadline are fine, written in Devanagari). "
         "Keep it kind and age-appropriate: no violence, injury, insults about bodies, alcohol, or anything "
         "sexual; romance means sweetness, blushing, hugs and a cheek nuzzle at most. Comedy comes from "
-        "character, timing, callbacks and running gags. Each spoken line must be short (under 15 words) "
+        "character, timing, callbacks and running gags. Write like a top Hindi comedy sketch writer for "
+        "Instagram and YouTube: the first 5 seconds must hook (a funny problem, not an introduction); build "
+        "on situations young couples instantly recognise (left on seen, phone vs partner, late replies, "
+        "'khana khaya?', couple selfies, jealousy over a pet or a laptop, forgotten dates); every joke is "
+        "setup, a reaction shot, then a punchline that twists expectation; escalate each running gag three "
+        "times and pay it off at the end; every character speaks in their own voice about THIS situation "
+        "(no generic catchphrase repeated scene after scene, never repeat a line, never write '...' or "
+        "filler); romance lands through small specific gestures and one honest line, not speeches; each "
+        "scene ends on a button (a final laugh or an 'aww'). Silent beats must show a physical action the "
+        "animation can perform (the move field), never an action only a narrator could describe. "
+        "Each spoken line must be short (under 15 words) "
         "so a voice can say it in 2-4 seconds. Only these characters exist (key: look): "
         + "; ".join(f"{k} = {v['name']}, {v['look']}, {v['role']}" for k, v in b["cast"].items())
         + ". Only these sets exist (key: description): "
@@ -158,7 +171,9 @@ def scene_prompt(b, outline, i):
         "silent action or reaction shots, together about 70 seconds. Vary the camera between shots. Return {\"beats\": [{\"speaker\": character key or "
         "\"all\" or \"\" for a silent beat, \"line\": Hindi line or \"\", \"emotion\": one of "
         + ", ".join(EMOTIONS) + ", \"camera\": \"wide\" or \"cu:<key>\" or \"mcu:<key>\" or "
-        "\"two:<key>,<key>\", \"action\": short English stage direction, \"seconds\": seconds for a silent "
+        "\"two:<key>,<key>\", \"move\": one of " + ", ".join(MOVES) + " (what the subject or speaker "
+        "physically does in this shot; use moves often, especially in silent shots), \"subject\": character "
+        "key doing the move, \"action\": short English stage direction, \"seconds\": seconds for a silent "
         "beat (1-6), \"fx\": [up to 2 of " + ", ".join(FX) + "], \"sfx\": [up to 2 of " + ", ".join(SFX)
         + "]}]}. Only use characters in this scene's cast."
     )
@@ -166,7 +181,8 @@ def scene_prompt(b, outline, i):
 
 REVIEW = (
     "You are the senior writer. Improve this scene: make the jokes land (setup, pause, punchline), add one "
-    "callback if natural, rewrite flat lines (do not delete them: the scene must keep at least as many spoken "
+    "callback if natural, cut any repeated or catchphrase-only line and replace it with a fresh joke about "
+    "this exact situation, give silent shots a real move, rewrite flat lines (do not delete them: the scene must keep at least as many spoken "
     "lines as the draft, add more if it has fewer than the target), keep every line under 15 words and in Devanagari Hindi, "
     "keep it kind and age-appropriate, keep continuity with the outline, and keep the same JSON shape "
     "({\"beats\": [...]}) and the same allowed values. Reply with JSON only."
@@ -224,6 +240,8 @@ def build_beats(raw, scene):
             "speaker": spk, "line": line,
             "emotion": bt.get("emotion") if bt.get("emotion") in EMOTIONS else "neutral",
             "camera": cam, "action": clean(bt.get("action"), 200),
+            "move": bt.get("move") if bt.get("move") in MOVES else "none",
+            "subject": bt.get("subject") if bt.get("subject") in cast else (spk if spk in cast else ""),
             "seconds": 0 if line else max(1.0, min(6.0, float(bt.get("seconds") or 2))),
             "fx": [f for f in (bt.get("fx") or []) if f in FX][:2],
             "sfx": [s for s in (bt.get("sfx") or []) if s in SFX][:2],

@@ -1,0 +1,54 @@
+name: RetailGrowthAI DEV Hindi voice test (CPU runner, no GPU)
+
+# Tests a more natural open Hindi voice (AI4Bharat IndicF5, MIT) on a
+# GitHub-hosted CPU runner for the cartoon story renderer. Fictional lines
+# only (scripts/ops/story_voice/test_lines.json). No GPU, no Azure, no
+# secrets, no retailer data. Clips are printed to the job log as base64.
+on:
+  push:
+    branches: ['claude/hindi-voice-*']
+    paths:
+      - 'scripts/ops/story_voice/**'
+      - '.github/workflows/retail-dev-hindi-voice-test.yml'
+  workflow_dispatch:
+    inputs:
+      refs:
+        description: JSON map voice -> {wav, text} of reference prompts
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: retailgrowth-dev-hindi-voice-test
+  cancel-in-progress: true
+
+jobs:
+  voice:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      REFS: ${{ inputs.refs || vars.HINDI_VOICE_REFS || '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install CPU-only packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+          python -m pip install -q --index-url https://download.pytorch.org/whl/cpu torch torchaudio
+          python -m pip install -q "git+https://github.com/ai4bharat/IndicF5.git" huggingface_hub soundfile "transformers<4.50" "pyarrow<17"
+          nproc; free -g | head -2
+      - name: Speak test lines
+        shell: bash
+        run: |
+          set -euo pipefail
+          REFS_FILE=scripts/ops/story_voice/refs.json
+          if [ -z "$REFS" ] && [ -f "$REFS_FILE" ]; then export REFS="$(cat "$REFS_FILE")"; fi
+          python scripts/ops/story_voice/hindi_voice_test.py
