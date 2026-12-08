@@ -1,0 +1,72 @@
+name: RetailGrowthAI DEV Hindi story voices (Azure AI Speech, no GPU)
+
+# Speaks a fictional cartoon story's Hindi lines with Azure neural hi-IN voices.
+# Owner approved 2026-12-08 (about INR 6-10 per 10-minute story). Creates the DEV
+# Speech resource on first use (free F0 tier, S0 if F0 is taken). No GPU, no
+# retailer data. Clips are printed to the job log as base64.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type YES-RGAI-DEV-HINDI-TTS
+        required: true
+      lines:
+        description: Lines file in scripts/ops/story_voice
+        required: true
+        default: cats_v3_lines.json
+
+permissions:
+  contents: read
+
+concurrency:
+  group: retailgrowth-dev-hindi-tts
+  cancel-in-progress: false
+
+jobs:
+  tts:
+    if: inputs.confirm == 'YES-RGAI-DEV-HINDI-TTS'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    environment: dev
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      RG: rg-retailgrowth-dev
+      SPEECH: rgai-dev-speech-d4e5ddbd
+      SPEECH_REGION: centralindia
+      LINES_FILE: ${{ inputs.lines }}
+    steps:
+      - name: Check inputs
+        shell: bash
+        run: |
+          [[ "$LINES_FILE" =~ ^[a-z0-9_]{1,60}\.json$ ]] || { echo "lines must be a file name"; exit 2; }
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Speak the lines
+        env:
+          SUB: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(az account show --query id -o tsv)" = "$SUB"
+          if ! az cognitiveservices account show -g "$RG" -n "$SPEECH" -o none 2>/dev/null; then
+            az cognitiveservices account create -g "$RG" -n "$SPEECH" -l "$SPEECH_REGION" --kind SpeechServices \
+              --sku F0 --yes -o none --tags purpose=story-voice env=dev 2>/tmp/f0.err \
+            || { cat /tmp/f0.err | head -3; az cognitiveservices account create -g "$RG" -n "$SPEECH" -l "$SPEECH_REGION" \
+                   --kind SpeechServices --sku S0 --yes -o none --tags purpose=story-voice env=dev; }
+          fi
+          az cognitiveservices account show -g "$RG" -n "$SPEECH" --query "{sku:sku.name,region:location}" -o tsv
+          key="$(az cognitiveservices account keys list -g "$RG" -n "$SPEECH" --query key1 -o tsv)"
+          echo "::add-mask::$key"
+          sku="$(az cognitiveservices account show -g "$RG" -n "$SPEECH" --query sku.name -o tsv)"
+          az logout >/dev/null 2>&1 || true
+          pause=0.2; [ "$sku" = F0 ] && pause=3.2
+          SPEECH_KEY="$key" TTS_PAUSE="$pause" LINES="scripts/ops/story_voice/$LINES_FILE" \
+            python3 scripts/ops/story_voice/azure_hindi_tts.py
