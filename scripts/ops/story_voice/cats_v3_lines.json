@@ -1,0 +1,1202 @@
+[
+{
+"id": "mishti_940e000d",
+"spk": "mishti",
+"text": "अरे, यह लैपटॉप मेरा तकिया क्यों बना है?",
+"emotion": "surprised"
+},
+{
+"id": "sheru_42e627b4",
+"spk": "sheru",
+"text": "बस एक लाइन और, मिष्टी।",
+"emotion": "busy_typing"
+},
+{
+"id": "mishti_0fcd81b4",
+"spk": "mishti",
+"text": "मैं यूज़र हूँ, बटन नहीं।",
+"emotion": "smug"
+},
+{
+"id": "sheru_c057ca2c",
+"spk": "sheru",
+"text": "तू भी तो गलत प्रोग्राम चलाती है।",
+"emotion": "smug"
+},
+{
+"id": "mishti_d3f5d491",
+"spk": "mishti",
+"text": "गलत? तेरे कोड ने मुझे बेकार समझा।",
+"emotion": "angry"
+},
+{
+"id": "sheru_4380591a",
+"spk": "sheru",
+"text": "नहीं, तू मेरा सबसे जरूरी debug है।",
+"emotion": "happy"
+},
+{
+"id": "mishti_24e62f9d",
+"spk": "mishti",
+"text": "तो फिर मुझे ध्यान कब मिलेगा?",
+"emotion": "worried"
+},
+{
+"id": "sheru_a1a207eb",
+"spk": "sheru",
+"text": "तू तो हमेशा पास ही है।",
+"emotion": "shy"
+},
+{
+"id": "mishti_cbfbac1a",
+"spk": "mishti",
+"text": "पास हूँ, इसलिए याद भी कर लेना।",
+"emotion": "sad"
+},
+{
+"id": "sheru_b6dfcf4d",
+"spk": "sheru",
+"text": "अरे, तू नाराज़ हो गई?",
+"emotion": "worried"
+},
+{
+"id": "mishti_c38ad7ff",
+"spk": "mishti",
+"text": "नाराज़ नहीं, खाली हूँ।",
+"emotion": "sad"
+},
+{
+"id": "sheru_10b9946e",
+"spk": "sheru",
+"text": "अरे, खाली तो मेरा laptop भी है।",
+"emotion": "smug"
+},
+{
+"id": "mishti_4781ac0a",
+"spk": "mishti",
+"text": "मेरा भी दिल खाली मत छोड़।",
+"emotion": "shy"
+},
+{
+"id": "sheru_010110b1",
+"spk": "sheru",
+"text": "अरे, यह तो भारी bug है।",
+"emotion": "worried"
+},
+{
+"id": "mishti_1211ab01",
+"spk": "mishti",
+"text": "हाँ, और तू उसका कारण है।",
+"emotion": "angry"
+},
+{
+"id": "sheru_a7f52097",
+"spk": "sheru",
+"text": "मैं बस थोड़ा जल्दी कर रहा था।",
+"emotion": "worried"
+},
+{
+"id": "mishti_87a61fdc",
+"spk": "mishti",
+"text": "जल्दी में प्यार ढूँढ नहीं पाओगे।",
+"emotion": "serious"
+},
+{
+"id": "sheru_3b048266",
+"spk": "sheru",
+"text": "तो क्या करूँ?",
+"emotion": "worried"
+},
+{
+"id": "mishti_24baa1ef",
+"spk": "mishti",
+"text": "पहले मुझे देख, फिर कोड देख।",
+"emotion": "loving"
+},
+{
+"id": "sheru_45aecc2c",
+"spk": "sheru",
+"text": "ओह, तो ये था असली input!",
+"emotion": "happy"
+},
+{
+"id": "mishti_a1a915c7",
+"spk": "mishti",
+"text": "तीन दिन हुए, और तू अभी भी पाँच मिनट में है?",
+"emotion": "angry"
+},
+{
+"id": "sheru_ce377a09",
+"spk": "sheru",
+"text": "बस एक build और, मिष्टी।",
+"emotion": "busy_typing"
+},
+{
+"id": "sheru_26bbe0f7",
+"spk": "sheru",
+"text": "अरे, स्क्रीन पर पूँछ क्यों आई?",
+"emotion": "surprised"
+},
+{
+"id": "mishti_82c641f4",
+"spk": "mishti",
+"text": "क्योंकि मैं यूज़र हूँ, तकिया नहीं।",
+"emotion": "smug"
+},
+{
+"id": "sheru_754e51d4",
+"spk": "sheru",
+"text": "तू ड्रामा कर रही है, मिष्टी।",
+"emotion": "smug"
+},
+{
+"id": "mishti_dd34871e",
+"spk": "mishti",
+"text": "ड्रामा? मैंने count भी कर लिया।",
+"emotion": "angry"
+},
+{
+"id": "mishti_cc531bab",
+"spk": "mishti",
+"text": "और मैं? मैं Wi‑Fi थी क्या?",
+"emotion": "angry"
+},
+{
+"id": "mishti_08df1acc",
+"spk": "mishti",
+"text": "मैं देख रही हूँ, तू बस क्लॉक को छू रहा है।",
+"emotion": "serious"
+},
+{
+"id": "sheru_19b95268",
+"spk": "sheru",
+"text": "मेरा मतलब... मैं बहुत करीब हूँ।",
+"emotion": "worried"
+},
+{
+"id": "mishti_75429fd1",
+"spk": "mishti",
+"text": "करीब? तेरी status भी मुझे छोड़ गई।",
+"emotion": "angry"
+},
+{
+"id": "mishti_9ca60386",
+"spk": "mishti",
+"text": "पैकेट बाद में, जवाब पहले।",
+"emotion": "serious"
+},
+{
+"id": "sheru_58f726af",
+"spk": "sheru",
+"text": "तू सच में नाराज़ है?",
+"emotion": "worried"
+},
+{
+"id": "sheru_e392a0a3",
+"spk": "sheru",
+"text": "खाली? मेरा laptop भी वही हाल है।",
+"emotion": "smug"
+},
+{
+"id": "mishti_b899f872",
+"spk": "mishti",
+"text": "मेरा दिल खाली मत छोड़।",
+"emotion": "shy"
+},
+{
+"id": "grey_b05d1689",
+"spk": "grey",
+"text": "कौन बुला रहा है? मैं तैयार हूँ।",
+"emotion": "cheering"
+},
+{
+"id": "black_b563d17e",
+"spk": "black",
+"text": "हाज़िर हूँ, शायरी का मौसम है।",
+"emotion": "smug"
+},
+{
+"id": "fluffy_0e2fa752",
+"spk": "fluffy",
+"text": "रोमांस बुलाया है क्या?",
+"emotion": "crying"
+},
+{
+"id": "mishti_c06cf106",
+"spk": "mishti",
+"text": "हाँ, नीचे आओ। मैं आज free हूँ।",
+"emotion": "happy"
+},
+{
+"id": "sheru_9c17fe52",
+"spk": "sheru",
+"text": "फ्री? इतने लोग भी?",
+"emotion": "surprised"
+},
+{
+"id": "grey_7f2e5593",
+"spk": "grey",
+"text": "हम तो सिर्फ स्वागत कर रहे हैं।",
+"emotion": "smug"
+},
+{
+"id": "black_c8dfe55f",
+"spk": "black",
+"text": "और मैं माहौल बना रहा हूँ।",
+"emotion": "smug"
+},
+{
+"id": "fluffy_b64597e7",
+"spk": "fluffy",
+"text": "और मैं भावनाएँ ले आया हूँ।",
+"emotion": "crying"
+},
+{
+"id": "sheru_630dd751",
+"spk": "sheru",
+"text": "पैसा है तो बड़ी बातें, बस यही समझो।",
+"emotion": "smug"
+},
+{
+"id": "mishti_81d406e6",
+"spk": "mishti",
+"text": "पैसा? मुझे तो बस तू चाहिए था।",
+"emotion": "sad"
+},
+{
+"id": "sheru_e1f3b842",
+"spk": "sheru",
+"text": "अरे, रुक... यह तो भारी bug है।",
+"emotion": "worried"
+},
+{
+"id": "mishti_b15ac684",
+"spk": "mishti",
+"text": "हाँ, और उसका कारण तू है।",
+"emotion": "angry"
+},
+{
+"id": "mishti_27ac1176",
+"spk": "mishti",
+"text": "जल्दी में प्यार नहीं मिलता, शेरू।",
+"emotion": "serious"
+},
+{
+"id": "mishti_e212dad6",
+"spk": "mishti",
+"text": "शेरू, नीचे देख। मैं कूद रही हूँ।",
+"emotion": "happy"
+},
+{
+"id": "grey_b542e176",
+"spk": "grey",
+"text": "वाह! लैंडिंग तो सीधी सुपरहिट।",
+"emotion": "cheering"
+},
+{
+"id": "black_5e266c11",
+"spk": "black",
+"text": "कुशन ने भी आज कमाल कर दिया।",
+"emotion": "smug"
+},
+{
+"id": "fluffy_a12799c4",
+"spk": "fluffy",
+"text": "अरे, रोमांस ने सॉफ्ट लैंडिंग ली!",
+"emotion": "crying"
+},
+{
+"id": "mishti_d9a0dc24",
+"spk": "mishti",
+"text": "देखा? मैं तो पार्टी हूँ।",
+"emotion": "smug"
+},
+{
+"id": "sheru_7ab6a2fc",
+"spk": "sheru",
+"text": "पार्टी? मेरे बिना भी?",
+"emotion": "surprised"
+},
+{
+"id": "grey_6839e1ed",
+"spk": "grey",
+"text": "हमने उसे पकड़ा नहीं, welcome किया है।",
+"emotion": "smug"
+},
+{
+"id": "black_5e8f8636",
+"spk": "black",
+"text": "मैंने बस माहौल पर शायरी छिड़की है।",
+"emotion": "smug"
+},
+{
+"id": "sheru_a9675f3f",
+"spk": "sheru",
+"text": "वाह, सबके सब सितारे बन गए।",
+"emotion": "angry"
+},
+{
+"id": "mishti_c3d5359b",
+"spk": "mishti",
+"text": "तू बोलेगा, या सिर्फ खिड़की खड़काएगा?",
+"emotion": "serious"
+},
+{
+"id": "sheru_9aa25878",
+"spk": "sheru",
+"text": "मैं तो यहाँ सबसे ज़रूरी था।",
+"emotion": "smug"
+},
+{
+"id": "grey_887d5075",
+"spk": "grey",
+"text": "ज़रूरी? उसका smile सबसे ज़रूरी था।",
+"emotion": "serious"
+},
+{
+"id": "fluffy_816babb6",
+"spk": "fluffy",
+"text": "और उसकी खुशी देखकर मेरी आँखें गीली हैं।",
+"emotion": "crying"
+},
+{
+"id": "sheru_b50c2fa6",
+"spk": "sheru",
+"text": "पैसा है तो बुरी बात थोड़ी है।",
+"emotion": "smug"
+},
+{
+"id": "mishti_42d77102",
+"spk": "mishti",
+"text": "पैसा है, पर मैं कहाँ हूँ?",
+"emotion": "angry"
+},
+{
+"id": "black_ce03734f",
+"spk": "black",
+"text": "भाई, जलन हवा में भी महसूस हो रही है।",
+"emotion": "smug"
+},
+{
+"id": "sheru_45bb66e0",
+"spk": "sheru",
+"text": "यह शो मेरा नहीं, फिर भी टिकट मुझे नहीं मिला।",
+"emotion": "angry"
+},
+{
+"id": "tux_b99d0488",
+"spk": "tux",
+"text": "समय दे।",
+"emotion": "serious"
+},
+{
+"id": "sheru_7e17c659",
+"spk": "sheru",
+"text": "अरे, तू बोलता भी है?",
+"emotion": "surprised"
+},
+{
+"id": "fluffy_54f0746e",
+"spk": "fluffy",
+"text": "मैं तो फिर रो दूँगा।",
+"emotion": "crying"
+},
+{
+"id": "mishti_0ccdb038",
+"spk": "mishti",
+"text": "मुझे बस तू चाहिए था, शेरू।",
+"emotion": "loving"
+},
+{
+"id": "sheru_4b7b42cd",
+"spk": "sheru",
+"text": "अच्छा... मैं थोड़ा ज़्यादा code में था।",
+"emotion": "shy"
+},
+{
+"id": "mishti_0afe847f",
+"spk": "mishti",
+"text": "तो अगली बार मुझे भी include करना।",
+"emotion": "happy"
+},
+{
+"id": "sheru_980a102e",
+"spk": "sheru",
+"text": "समझ गया। पैसा है तो ठीक है।",
+"emotion": "happy"
+},
+{
+"id": "mishti_69661cf1",
+"spk": "mishti",
+"text": "समय है तो बड़ी बात है।",
+"emotion": "loving"
+},
+{
+"id": "all_adac689d",
+"spk": "all",
+"text": "वाह! अब हुआ असली कुशन जंप!",
+"emotion": "cheering"
+},
+{
+"id": "chiku_d5483c72",
+"spk": "chiku",
+"text": "रोमांस में सुर नहीं, डर चाहिए।",
+"emotion": "smug"
+},
+{
+"id": "sheru_6095982a",
+"spk": "sheru",
+"text": "मैं डर के लिए नहीं, प्यार के लिए आया हूँ।",
+"emotion": "serious"
+},
+{
+"id": "mishti_27ce9a8c",
+"spk": "mishti",
+"text": "तुम दोनों नीचे ही शोर करोगे?",
+"emotion": "angry"
+},
+{
+"id": "chiku_26d9956d",
+"spk": "chiku",
+"text": "अब गाओ। आँखें बंद। दिल खोल।",
+"emotion": "cheering"
+},
+{
+"id": "sheru_7c1fc963",
+"spk": "sheru",
+"text": "तू सुन, मैंने खुद लिखा है।",
+"emotion": "busy_typing"
+},
+{
+"id": "sheru_845afa24",
+"spk": "sheru",
+"text": "मिष्टी, तू मेरी app की सबसे प्यारी bug है।",
+"emotion": "loving"
+},
+{
+"id": "chiku_3be894f9",
+"spk": "chiku",
+"text": "वाह! दर्द में भी मिठास है।",
+"emotion": "happy"
+},
+{
+"id": "sheru_548b2d55",
+"spk": "sheru",
+"text": "अरे, मैं तो ट्यून में था।",
+"emotion": "worried"
+},
+{
+"id": "aunty_30437ead",
+"spk": "aunty",
+"text": "अरे, तुम सब बेसुरा हो!",
+"emotion": "angry"
+},
+{
+"id": "sheru_0a126c29",
+"spk": "sheru",
+"text": "अरे! मेरा chord भी भीग गया!",
+"emotion": "worried"
+},
+{
+"id": "mishti_5e489298",
+"spk": "mishti",
+"text": "तुम्हारा thrill बस पड़ोसी की नाराज़गी है।",
+"emotion": "smug"
+},
+{
+"id": "sheru_66360804",
+"spk": "sheru",
+"text": "मैंने तो बस प्यार से गाया था।",
+"emotion": "sad"
+},
+{
+"id": "aunty_ce5f13af",
+"spk": "aunty",
+"text": "प्यार है, तो आवाज़ नीची रखो।",
+"emotion": "angry"
+},
+{
+"id": "mishti_269ed617",
+"spk": "mishti",
+"text": "गुलदस्ता है या डिलीवरी?",
+"emotion": "laughing"
+},
+{
+"id": "sheru_4175fb94",
+"spk": "sheru",
+"text": "अगर महँगा लगे, तो मान लेना special है।",
+"emotion": "smug"
+},
+{
+"id": "mishti_a90c35c1",
+"spk": "mishti",
+"text": "मुझे महँगा नहीं, तुम्हारा चेहरा चाहिए।",
+"emotion": "loving"
+},
+{
+"id": "aunty_c301480b",
+"spk": "aunty",
+"text": "अब जल्दी से खिसको, रोमियो टेक्निकल।",
+"emotion": "angry"
+},
+{
+"id": "sheru_bf317595",
+"spk": "sheru",
+"text": "ठीक है... अगली बार मैं सिर्फ सुनूँगा।",
+"emotion": "shy"
+},
+{
+"id": "mishti_ba83e610",
+"spk": "mishti",
+"text": "पहले सुनो, फिर गाओ।",
+"emotion": "loving"
+},
+{
+"id": "black_03aced3d",
+"spk": "black",
+"text": "मछली-सा प्यार, खुशबू में तैयार।",
+"emotion": "smug"
+},
+{
+"id": "chiku_32b9dfe6",
+"spk": "chiku",
+"text": "वाह, बदबू में भी रोमांस है।",
+"emotion": "smug"
+},
+{
+"id": "grey_a51f4f5a",
+"spk": "grey",
+"text": "सीधा बोल, ये गिफ्ट है या जाल?",
+"emotion": "serious"
+},
+{
+"id": "mishti_c3a9f217",
+"spk": "mishti",
+"text": "यह गुलदस्ता है या किचन की गलती?",
+"emotion": "laughing"
+},
+{
+"id": "black_30468096",
+"spk": "black",
+"text": "कविता सुनो। दिल की डोर पकी।",
+"emotion": "smug"
+},
+{
+"id": "black_1cf5f7ad",
+"spk": "black",
+"text": "मछली-सा प्यार, और खुशबू भी अच्छी।",
+"emotion": "smug"
+},
+{
+"id": "chiku_21cadfe4",
+"spk": "chiku",
+"text": "भाई, ये शायरी तो फ्रिज में रखो।",
+"emotion": "laughing"
+},
+{
+"id": "fluffy_629c529e",
+"spk": "fluffy",
+"text": "इतने प्यार पर मेरी आँखें भी गीली हैं!",
+"emotion": "crying"
+},
+{
+"id": "grey_b53b4fb0",
+"spk": "grey",
+"text": "रो मत, बिल्लू। अभी scene बाकी है।",
+"emotion": "serious"
+},
+{
+"id": "fluffy_b17196cd",
+"spk": "fluffy",
+"text": "अब मेरी नाक भी कहानी सुन रही है।",
+"emotion": "crying"
+},
+{
+"id": "black_2f5c9e06",
+"spk": "black",
+"text": "सुगंध है, साहिब। इसे कला कहते हैं।",
+"emotion": "smug"
+},
+{
+"id": "sheru_87ba52b8",
+"spk": "sheru",
+"text": "पैसा है तो बड़ी बातें भी हो सकती हैं।",
+"emotion": "smug"
+},
+{
+"id": "mishti_c96ebf45",
+"spk": "mishti",
+"text": "बड़ी बातें छोड़, छोटी यादें दिखा।",
+"emotion": "serious"
+},
+{
+"id": "chiku_d43a5684",
+"spk": "chiku",
+"text": "देख लिया? गिफ्ट से दिल नहीं खुलता।",
+"emotion": "serious"
+},
+{
+"id": "sheru_b425253e",
+"spk": "sheru",
+"text": "तो क्या मैं गलत था?",
+"emotion": "worried"
+},
+{
+"id": "mishti_42e80e85",
+"spk": "mishti",
+"text": "गलत नहीं, बस बहुत busy था।",
+"emotion": "sad"
+},
+{
+"id": "black_a685b7f6",
+"spk": "black",
+"text": "फिर सुनो, असली शायरी।",
+"emotion": "smug"
+},
+{
+"id": "black_1e0f3d42",
+"spk": "black",
+"text": "समय दिया तो दिल खिला, वरना मछली भी ठंडी पड़ी।",
+"emotion": "smug"
+},
+{
+"id": "mishti_e4eed2a1",
+"spk": "mishti",
+"text": "यह पहली बार सही लगा, थोड़ा सा।",
+"emotion": "happy"
+},
+{
+"id": "sheru_0d79c453",
+"spk": "sheru",
+"text": "मैं कल से फोन कम, तुम ज़्यादा।",
+"emotion": "shy"
+},
+{
+"id": "host_8fa418bf",
+"spk": "host",
+"text": "और विजेता हैं… शेरू!",
+"emotion": "cheering"
+},
+{
+"id": "host_92c49127",
+"spk": "host",
+"text": "यह रहा इनाम, और एक चमकदार बॉक्स भी!",
+"emotion": "cheering"
+},
+{
+"id": "sheru_2a97db0f",
+"spk": "sheru",
+"text": "देखो, मैं कुछ खास लाया हूँ!",
+"emotion": "smug"
+},
+{
+"id": "mishti_915e34e6",
+"spk": "mishti",
+"text": "इतनी चीज़ें? तुम दुकान चले थे क्या?",
+"emotion": "surprised"
+},
+{
+"id": "sheru_df51290e",
+"spk": "sheru",
+"text": "ये सब तेरे लिए है, शाइनी एडिशन!",
+"emotion": "smug"
+},
+{
+"id": "mishti_bba12701",
+"spk": "mishti",
+"text": "मुझे चीज़ें नहीं चाहिए थीं, शेरू।",
+"emotion": "sad"
+},
+{
+"id": "sheru_546d88c1",
+"spk": "sheru",
+"text": "अरे, फिर क्या चाहिए था?",
+"emotion": "worried"
+},
+{
+"id": "mishti_719d4bfa",
+"spk": "mishti",
+"text": "तू चाहिए था।",
+"emotion": "serious"
+},
+{
+"id": "sheru_dbcfc545",
+"spk": "sheru",
+"text": "मैं बस खुश करना चाहता था।",
+"emotion": "sad"
+},
+{
+"id": "mishti_6c5bcb7e",
+"spk": "mishti",
+"text": "खुशी चीज़ों से नहीं, साथ से आती है।",
+"emotion": "serious"
+},
+{
+"id": "sheru_56e94ea5",
+"spk": "sheru",
+"text": "मैंने सोचा, gifts सब ठीक कर देंगे।",
+"emotion": "sad"
+},
+{
+"id": "mishti_191b29cf",
+"spk": "mishti",
+"text": "अगर मैं खिलौना होती, तब ठीक कर देते?",
+"emotion": "angry"
+},
+{
+"id": "sheru_bdbca8be",
+"spk": "sheru",
+"text": "नहीं। तुम मेरी साथी हो।",
+"emotion": "loving"
+},
+{
+"id": "mishti_d69f1060",
+"spk": "mishti",
+"text": "फिर मुझे वक्त दो, सिर्फ पैकेट नहीं।",
+"emotion": "serious"
+},
+{
+"id": "sheru_0431b4ae",
+"spk": "sheru",
+"text": "कल से फोन कम, तुम ज़्यादा।",
+"emotion": "shy"
+},
+{
+"id": "mishti_e6d960b0",
+"spk": "mishti",
+"text": "ये सुनकर मेरा दिल ऑन हो गया।",
+"emotion": "happy"
+},
+{
+"id": "sheru_892d2d5a",
+"spk": "sheru",
+"text": "और मेरा कोड? अभी भी जरा अटका है।",
+"emotion": "smug"
+},
+{
+"id": "mishti_045824b4",
+"spk": "mishti",
+"text": "अटका रहने दो। पहले मुझे बैठाओ।",
+"emotion": "loving"
+},
+{
+"id": "host_4c07939d",
+"spk": "host",
+"text": "वाह! अब असली अपडेट आ गया!",
+"emotion": "cheering"
+},
+{
+"id": "grey_4448ee81",
+"spk": "grey",
+"text": "शेरू, तू यहाँ छुपा है क्या?",
+"emotion": "worried"
+},
+{
+"id": "sheru_e3d149f3",
+"spk": "sheru",
+"text": "मैं बस हवा देख रहा हूँ।",
+"emotion": "sad"
+},
+{
+"id": "black_3c36de75",
+"spk": "black",
+"text": "हवा भी आज उदास लग रही है, यार।",
+"emotion": "serious"
+},
+{
+"id": "fluffy_0d053f95",
+"spk": "fluffy",
+"text": "अरे नहीं... यह mood बहुत भारी है।",
+"emotion": "crying"
+},
+{
+"id": "sheru_e5b59c75",
+"spk": "sheru",
+"text": "मुझसे सब गड़बड़ हो गई, यार।",
+"emotion": "sad"
+},
+{
+"id": "grey_da3f98e2",
+"spk": "grey",
+"text": "गड़बड़? तूने तो पूरा अपडेट बिगाड़ दिया।",
+"emotion": "serious"
+},
+{
+"id": "black_a5d8291f",
+"spk": "black",
+"text": "शायरी भी आज छुट्टी पर है।",
+"emotion": "sad"
+},
+{
+"id": "fluffy_f912a696",
+"spk": "fluffy",
+"text": "मैं तो फिर रो दूँगा!",
+"emotion": "crying"
+},
+{
+"id": "sheru_761938e3",
+"spk": "sheru",
+"text": "अरे, रो मत।",
+"emotion": "worried"
+},
+{
+"id": "tux_c9d879b7",
+"spk": "tux",
+"text": "टाइम दे।",
+"emotion": "serious"
+},
+{
+"id": "grey_6b141314",
+"spk": "grey",
+"text": "हाँ, बड़ी बातें छोटी लाइन में आती हैं।",
+"emotion": "serious"
+},
+{
+"id": "black_b170646d",
+"spk": "black",
+"text": "मेरी शायरी में भी यही था, बस समझ कम थी।",
+"emotion": "smug"
+},
+{
+"id": "fluffy_5ffce17b",
+"spk": "fluffy",
+"text": "पैसा है तो पेट भरता है, दिल नहीं।",
+"emotion": "crying"
+},
+{
+"id": "sheru_85b03d32",
+"spk": "sheru",
+"text": "तो मैं अब क्या करूँ?",
+"emotion": "worried"
+},
+{
+"id": "tux_402632c3",
+"spk": "tux",
+"text": "सुन।",
+"emotion": "serious"
+},
+{
+"id": "grey_8db30d74",
+"spk": "grey",
+"text": "दिल का tab खोल।",
+"emotion": "serious"
+},
+{
+"id": "black_65bc1e4e",
+"spk": "black",
+"text": "बाकी tabs बंद कर।",
+"emotion": "smug"
+},
+{
+"id": "sheru_b2abbfa7",
+"spk": "sheru",
+"text": "ठीक है... आज मैं उसे चुनूँगा।",
+"emotion": "loving"
+},
+{
+"id": "fluffy_4145c088",
+"spk": "fluffy",
+"text": "वाह! अब दिल का नेटवर्क चल गया!",
+"emotion": "cheering"
+},
+{
+"id": "all_83d7e3ef",
+"spk": "all",
+"text": "अरे वाह! अब आया असली अपग्रेड!",
+"emotion": "cheering"
+},
+{
+"id": "sheru_9474a13e",
+"spk": "sheru",
+"text": "अरे, Project M में मिस्टी फोटो कहाँ से आई?",
+"emotion": "surprised"
+},
+{
+"id": "chiku_96eca81a",
+"spk": "chiku",
+"text": "खोल तो सही। सच भागता नहीं, खुलता है।",
+"emotion": "smug"
+},
+{
+"id": "grey_2017a443",
+"spk": "grey",
+"text": "अरे! नाम ही दिल वाला है।",
+"emotion": "surprised"
+},
+{
+"id": "black_50a0d8c6",
+"spk": "black",
+"text": "ये तो प्रेम का सॉफ्टवेयर लग रहा है।",
+"emotion": "smug"
+},
+{
+"id": "sheru_77ccff08",
+"spk": "sheru",
+"text": "अरे, इसमें हमारी छोटी-छोटी यादें हैं।",
+"emotion": "happy"
+},
+{
+"id": "chiku_82788194",
+"spk": "chiku",
+"text": "देखा? तू coder है, जासूस नहीं।",
+"emotion": "laughing"
+},
+{
+"id": "black_ee9a87c6",
+"spk": "black",
+"text": "अगर इसमें शायरी होती, मैं CEO होता।",
+"emotion": "smug"
+},
+{
+"id": "sheru_4ef23427",
+"spk": "sheru",
+"text": "यह हमारी हँसी की लाइब्रेरी है।",
+"emotion": "loving"
+},
+{
+"id": "fluffy_1cb51545",
+"spk": "fluffy",
+"text": "अरे वाह, मेरी आँखें भी लोड हो गईं।",
+"emotion": "crying"
+},
+{
+"id": "chiku_eafcab9d",
+"spk": "chiku",
+"text": "और यह देख, seen पर छोड़ी चोट।",
+"emotion": "smug"
+},
+{
+"id": "sheru_883a6252",
+"spk": "sheru",
+"text": "अरे, वो उस दिन की गलती थी।",
+"emotion": "sad"
+},
+{
+"id": "grey_eec7cfe2",
+"spk": "grey",
+"text": "गलती छोटी हो सकती है, असर बड़ा।",
+"emotion": "serious"
+},
+{
+"id": "black_52501d02",
+"spk": "black",
+"text": "मेरी शायरी भी इतनी गहरी नहीं थी।",
+"emotion": "sad"
+},
+{
+"id": "sheru_86c5b60b",
+"spk": "sheru",
+"text": "मैं प्रोजेक्ट में खो गया था।",
+"emotion": "sad"
+},
+{
+"id": "chiku_1869faea",
+"spk": "chiku",
+"text": "प्रोजेक्ट में? या बहानों में?",
+"emotion": "smug"
+},
+{
+"id": "sheru_88be4c66",
+"spk": "sheru",
+"text": "ठीक है, मैं छुप रहा था।",
+"emotion": "serious"
+},
+{
+"id": "sheru_83efc207",
+"spk": "sheru",
+"text": "काम के पीछे, डर के पीछे।",
+"emotion": "sad"
+},
+{
+"id": "fluffy_58716256",
+"spk": "fluffy",
+"text": "अरे, सच बोल दिया भाई ने!",
+"emotion": "cheering"
+},
+{
+"id": "grey_4a3bee05",
+"spk": "grey",
+"text": "अब आगे भी सच ही बोलना।",
+"emotion": "serious"
+},
+{
+"id": "black_a5eb95b1",
+"spk": "black",
+"text": "पैसा पेंट कर सकता है, प्यार नहीं।",
+"emotion": "smug"
+},
+{
+"id": "chiku_9a6bfb76",
+"spk": "chiku",
+"text": "वाह, आज तू समझदार लग रहा है।",
+"emotion": "laughing"
+},
+{
+"id": "sheru_45d39a62",
+"spk": "sheru",
+"text": "ये ऐप नहीं, हमारी यादों का album है।",
+"emotion": "loving"
+},
+{
+"id": "sheru_8a9971c8",
+"spk": "sheru",
+"text": "शायद मुझे बस समय देना सीखना है।",
+"emotion": "loving"
+},
+{
+"id": "fluffy_566abe25",
+"spk": "fluffy",
+"text": "और हमें भी एक-एक hug देना होगा।",
+"emotion": "happy"
+},
+{
+"id": "grey_ad85e604",
+"spk": "grey",
+"text": "पहले फोन बंद, फिर future ऑन।",
+"emotion": "serious"
+},
+{
+"id": "sheru_39c28a2d",
+"spk": "sheru",
+"text": "ठीक है, अभी दोनों बंद करता हूँ।",
+"emotion": "happy"
+},
+{
+"id": "all_0c354251",
+"spk": "all",
+"text": "वाह! अब आया असली अपडेट!",
+"emotion": "cheering"
+},
+{
+"id": "chiku_7a612cac",
+"spk": "chiku",
+"text": "आज फोन बंद। आज दिल ऑन।",
+"emotion": "smug"
+},
+{
+"id": "grey_a2d0000d",
+"spk": "grey",
+"text": "और शोर कम, वरना surprise भाग जाएगा।",
+"emotion": "serious"
+},
+{
+"id": "black_6e99a6fa",
+"spk": "black",
+"text": "मैंने शायरी भी हल्की रखी है।",
+"emotion": "smug"
+},
+{
+"id": "fluffy_d58d4eac",
+"spk": "fluffy",
+"text": "मैं तो हँसूँ या रोऊँ, तय नहीं।",
+"emotion": "crying"
+},
+{
+"id": "all_5c402af7",
+"spk": "all",
+"text": "शश्श!",
+"emotion": "cheering"
+},
+{
+"id": "mishti_2c96207e",
+"spk": "mishti",
+"text": "इतनी चुप्पी? कुछ तो गड़बड़ है।",
+"emotion": "surprised"
+},
+{
+"id": "sheru_6431bfcb",
+"spk": "sheru",
+"text": "नहीं, आज बस तुम्हारी नज़र ढूँढ रहा हूँ।",
+"emotion": "shy"
+},
+{
+"id": "mishti_5c4faf89",
+"spk": "mishti",
+"text": "वाह! ये सब मेरे लिए है?",
+"emotion": "happy"
+},
+{
+"id": "sheru_bee3e206",
+"spk": "sheru",
+"text": "हाँ, और सिर्फ तुम्हारे लिए।",
+"emotion": "loving"
+},
+{
+"id": "mishti_851c0d0f",
+"spk": "mishti",
+"text": "और फोन कहाँ है?",
+"emotion": "smug"
+},
+{
+"id": "sheru_dfa23210",
+"spk": "sheru",
+"text": "बंद। पूरी तरह बंद।",
+"emotion": "happy"
+},
+{
+"id": "grey_a3778245",
+"spk": "grey",
+"text": "देखा? समय ही सबसे बड़ा gift है।",
+"emotion": "serious"
+},
+{
+"id": "black_0419d533",
+"spk": "black",
+"text": "पैसा है तो बैकअप है।",
+"emotion": "smug"
+},
+{
+"id": "sheru_d2e99f08",
+"spk": "sheru",
+"text": "और पैसा? ठीक है, पर पहले तुम।",
+"emotion": "shy"
+},
+{
+"id": "mishti_6de0aff3",
+"spk": "mishti",
+"text": "अब ठीक है, क्योंकि अब मैं साथ हूँ।",
+"emotion": "loving"
+},
+{
+"id": "chiku_f475026c",
+"spk": "chiku",
+"text": "किसी ने कहा था, प्यार में समय चाहिए।",
+"emotion": "smug"
+},
+{
+"id": "grey_54bf18b2",
+"spk": "grey",
+"text": "और तुमने आखिर सुन लिया।",
+"emotion": "happy"
+},
+{
+"id": "fluffy_2a922902",
+"spk": "fluffy",
+"text": "अब मेरी आँखें खुशी से भीगी हैं!",
+"emotion": "crying"
+},
+{
+"id": "black_7db3d745",
+"spk": "black",
+"text": "मछली भी आज खुशबू से कम, भाव से भारी है।",
+"emotion": "smug"
+},
+{
+"id": "mishti_a2a5ccfc",
+"spk": "mishti",
+"text": "ये तो वही पुराना जुगाड़ू शेरू है।",
+"emotion": "laughing"
+},
+{
+"id": "sheru_59562601",
+"spk": "sheru",
+"text": "पर अब मेरा जुगाड़ तुम पर खत्म।",
+"emotion": "loving"
+},
+{
+"id": "all_158c7a78",
+"spk": "all",
+"text": "हैप्पी बर्थडे, मिष्टी!",
+"emotion": "cheering"
+}
+]
