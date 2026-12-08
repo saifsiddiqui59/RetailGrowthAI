@@ -13,3 +13,4 @@
 .rg-long-video label.rg-field { display: grid; gap: .35rem; margin: .8rem 0; }
 .rg-long-video label.rg-field > input[type="text"], .rg-long-video label.rg-field > textarea { width: 100%; font: inherit; }
 .rg-long-video .rg-guided-actions { display: flex; flex-wrap: wrap; gap: .6rem; margin: .6rem 0; }
+.rg-long-video-beat { display: grid; gap: .2rem; }

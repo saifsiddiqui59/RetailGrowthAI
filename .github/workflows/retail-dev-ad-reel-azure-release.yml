@@ -34,6 +34,8 @@ on:
       - 'supabase/functions/ad-reel-link/**'
       - 'scripts/ops/creative_director_v2.py'
       - 'ai-agents/src/ai_agents/feature2_creative_plan_v2.py'
+      - 'scripts/ops/creative_director_story.py'
+      - 'scripts/ops/story_video/**'
   workflow_dispatch:
     inputs:
       mode:

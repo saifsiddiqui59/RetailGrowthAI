@@ -290,6 +290,74 @@ class LongVideoTabTests(V1Writer, unittest.TestCase):
         self.assertIn("write_draft_once()", job)
 
 
+class CartoonStoryTests(unittest.TestCase):
+    """Long video "Cartoon story": story mode writes a Hindi cartoon the
+    retailer reviews; the worker draws the approved story on CPU."""
+
+    def transport(self, calls):
+        def fake(url, headers, body):
+            req = json.loads(body)
+            calls.append(req)
+            if "Write the outline" in req["messages"][0]["content"]:
+                obj = {"title": "मिष्टी और शेरू", "logline": "x", "scenes": [
+                    {"title": "मुलाकात", "set": "door", "music": "theme", "summary": "s", "cast": ["sheru", "mishti"]}]}
+            else:
+                obj = {"beats": [{"speaker": "sheru", "line": "अरे मिष्टी, कैसी हो?", "emotion": "happy",
+                                  "camera": "two:sheru,mishti"},
+                                 {"speaker": "mishti", "line": "मैं ठीक हूँ, शेरू!", "emotion": "happy", "camera": "wide"},
+                                 {"speaker": "sheru", "line": "चलो साड़ी देखने चलें।", "emotion": "happy", "camera": "wide"},
+                                 {"speaker": "mishti", "line": "हाँ, चलो!", "emotion": "happy", "camera": "wide"},
+                                 {"speaker": "mishti", "line": "", "action": "blushes", "emotion": "shy",
+                                  "camera": "cu:mishti"}]}
+            return {"choices": [{"message": {"content": json.dumps(obj, ensure_ascii=False)}}],
+                    "usage": {"prompt_tokens": 1000, "completion_tokens": 500}}
+        return fake
+
+    def test_story_draft_uses_ticked_cast_rewrite_and_saves_reviewable_scenes(self):
+        sys.path.insert(0, str(ROOT / "scripts/ops/story_video"))
+        import story_render
+        calls = []
+        draft = {"length_seconds": 60, "photos": [], "line": "Cats fall in love at our saree shop", "voice": "female",
+                 "options": {"video_type": "cartoon_story", "cast": ["sheru", "mishti", "dragon"], "mood": "fun",
+                             "language": "hindi", "notes": "end at the shop"},
+                 "feedback": "make Mishti funnier", "previous_script": {"parts": [{"title": "पुराना सीन"}]}}
+        with tempfile.TemporaryDirectory() as d:
+            usage = mk.write_draft(draft, d + "/parts", d + "/out.json", endpoint="https://rgai.openai.azure.com",
+                                   deployment="d", api_key="k" * 20, transport=self.transport(calls),
+                                   sleep=lambda s: None)
+            doc = json.loads(Path(d + "/out.json").read_text())
+        self.assertEqual(doc["kind"], "story")
+        self.assertEqual(usage["kind"], "story")
+        self.assertEqual(len(doc["parts"]), 1)
+        self.assertEqual(set(doc["cast"]), {"sheru", "mishti"})
+        self.assertEqual(doc["cast"]["sheru"]["name"], "शेरू")
+        self.assertEqual(doc["parts"][0]["lines"][0]["say"], "अरे मिष्टी, कैसी हो?")
+        self.assertGreater(doc["usd"], 0)
+        user = calls[0]["messages"][1]["content"]
+        self.assertIn("make Mishti funnier", user)
+        self.assertIn("पुराना सीन", user)
+        # The approved (edited) script goes back through the story checks: a
+        # non-Hindi edit is dropped to a silent beat, never drawn as text.
+        doc["parts"][0]["lines"][0]["say"] = "Buy now cheap cheap"
+        story = story_render.from_review(doc)
+        self.assertEqual(story["scenes"][0]["beats"][0]["line"], "")
+        with self.assertRaises(mk.MakeError):
+            mk.story_brief({**draft, "options": {"video_type": "cartoon_story", "cast": ["sheru"]}})
+
+    def test_queue_and_job_route_stories_to_the_cpu_story_renderer(self):
+        ok = {"claimed": True, "shop_id": SHOP, "video_id": REQ, "lease_token": LEASE, "length_seconds": 120,
+              "line": "Cats", "voice": "female", "options": {"video_type": "cartoon_story", "cast": ["sheru", "mishti"]},
+              "feedback": None, "photo_object_paths": [SHOP + "/uploads/9c200000-0000-4000-8000-000000000001.jpg"]}
+        self.assertIs(q.validate_draft(ok), ok)
+        job = (ROOT / "scripts/ops/ad_reel_job.py").read_text()
+        self.assertIn('"story_video" / "story_render.py"', job)
+        self.assertIn("return story_reel(", job)
+        body = job.split("def story_reel(", 1)[1].split("\ndef ", 1)[0]
+        self.assertNotIn("motion", body)
+        queue = (ROOT / "scripts/ops/ad_reel_queue.py").read_text()
+        self.assertIn('1 <= n <= 16 if story else n == d["length_seconds"] // 30', queue)
+
+
 class LongReelTests(V1Writer, unittest.TestCase):
     def test_lengths_are_thirty_second_parts(self):
         self.assertEqual([mk.parts_for(x) for x in (30, 60, 180, 300, 600, 900)], [1, 2, 6, 10, 20, 30])

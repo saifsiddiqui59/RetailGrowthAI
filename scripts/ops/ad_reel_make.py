@@ -1217,6 +1217,9 @@ def write_draft(draft, out_dir, out, *, endpoint, deployment, api_key, transport
     """Long video tab: the Creative Director writes the whole video (one
     script per 30-second part) for the retailer to read, edit or send back
     before anything is rendered. CPU only: no AI motion shots."""
+    if (draft.get("options") or {}).get("video_type") == "cartoon_story":
+        return write_story_draft(draft, out, endpoint=endpoint, deployment=deployment, api_key=api_key,
+                                 transport=transport, sleep=sleep)
     seconds = int(draft["length_seconds"])
     parts = parts_for(seconds)
     photos = draft["photos"]
@@ -1241,6 +1244,69 @@ def write_draft(draft, out_dir, out, *, endpoint, deployment, api_key, transport
            "usd": usage["usd"]}
     Path(out).write_text(json.dumps(doc, ensure_ascii=False))
     return {"parts": parts, "scenes": scenes, "usd": usage["usd"], "reviewed": usage["reviewed"]}
+
+
+# Long video "Cartoon story" type: the cast the retailer ticks (fixed
+# character library of the story renderer) with default Hindi names.
+STORY_CAST = {
+    "sheru": ("शेरू", "the hero, a sweet nerdy tomcat"),
+    "mishti": ("मिष्टी", "the heroine, kind and witty"),
+    "chiku": ("चीकू", "the hero's cheeky little friend"),
+    "grey": ("टाइगर", "leader of the friendly street gang"),
+    "black": ("कालू", "street gang member, loves gold"),
+    "tux": ("डॉन", "cool street gang member in sunglasses"),
+    "fluffy": ("भालू", "big soft street gang member"),
+    "aunty": ("आंटी", "nosy neighbour aunty"),
+    "host": ("होस्ट", "stage show host"),
+}
+STORY_AUDIENCE = {"young_adults": "teenagers and young adults", "families": "families with kids",
+                  "kids_parents": "kids and parents", "women": "women", "men": "men"}
+
+
+def story_brief(draft):
+    """The retailer's ticks, line and rewrite request -> a story-mode brief."""
+    o = draft.get("options") or {}
+    cast = {k: {"name": STORY_CAST[k][0], "role": STORY_CAST[k][1]}
+            for k in (o.get("cast") or []) if k in STORY_CAST}
+    if len(cast) < 2:
+        raise MakeError("STORY_CAST_INVALID")
+    premise = [clean(draft.get("line"), 300)]
+    notes = clean(o.get("notes"), 300)
+    if notes:
+        premise.append("Retailer notes: " + notes)
+    if draft.get("feedback"):
+        prev = draft.get("previous_script") or {}
+        titles = ", ".join(clean(x.get("title") or x.get("hook"), 40) for x in (prev.get("parts") or [])[:16]
+                           if isinstance(x, dict))
+        premise.append("REWRITE: the retailer read the earlier story" + (" (scenes: " + titles + ")" if titles else "")
+                       + " and asked for this change, apply it fully and keep the rest: "
+                       + clean(draft["feedback"], 500))
+    aud = [STORY_AUDIENCE[x] for x in (o.get("audience") or []) if x in STORY_AUDIENCE]
+    return {"minutes": int(draft["length_seconds"]) / 60, "language": "hi",
+            "audience": ", ".join(aud) or "families and young adults in India",
+            "tone": TONES.get(o.get("mood"), "funny, warm, happy ending"),
+            "premise": ". ".join(premise), "must_have": ["a happy ending"], "cast": cast}
+
+
+def write_story_draft(draft, out, *, endpoint, deployment, api_key, transport=None, sleep=time.sleep):
+    """Creative Director story mode writes a Hindi cartoon (scenes of dialogue
+    beats) that the retailer reviews like any script. No photo is used: the
+    shop's photo only appears on the end card at render time."""
+    import creative_director_story as cds
+    sys.path.insert(0, str(Path(__file__).resolve().parent / "story_video"))
+    import story_render
+    try:
+        story = cds.write_story(story_brief(draft), creds=(endpoint, deployment, api_key), transport=transport,
+                                sleep=sleep, log=lambda *_: None)
+    except cds.StoryError as exc:
+        raise MakeError("STORY_" + str(exc)[:40]) from None
+    u = story.get("usage") or {}
+    usd = round(u.get("prompt_tokens", 0) / 1e6 * 0.75 + u.get("completion_tokens", 0) / 1e6 * 4.5, 6)
+    doc = story_render.to_review(story)
+    doc["usd"] = usd
+    Path(out).write_text(json.dumps(doc, ensure_ascii=False))
+    return {"parts": len(doc["parts"]), "scenes": doc["scenes"], "usd": usd, "reviewed": u.get("calls", 0),
+            "kind": "story"}
 
 
 def approved_parts(approved, out_dir):

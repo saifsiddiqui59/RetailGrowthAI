@@ -24,6 +24,7 @@ from urllib.request import urlopen
 HERE = Path(__file__).resolve().parent
 QUEUE = [sys.executable, str(HERE / "ad_reel_queue.py")]
 MAKE = [sys.executable, str(HERE / "ad_reel_make.py")]
+STORY = [sys.executable, str(HERE / "story_video" / "story_render.py")]
 WAKE = [sys.executable, str(HERE / "ad_reel_wake.py")]
 INR_FLOOR = 95.0
 # Consumption pricing for the job's 4 vCPU + 8 GiB (USD 0.000024 per vCPU-s,
@@ -74,6 +75,8 @@ def long_reel(claim, work, photos, parts, allowed, started):
                                capture=True).strip() == "1"
         except subprocess.CalledProcessError:  # Long video not released on this database yet
             has_approved = False
+        if has_approved and (json.loads(approved.read_text()).get("script") or {}).get("kind") == "story":
+            return story_reel(claim, work, photos, parts, approved)
         if has_approved:
             usage = json.loads(run(MAKE + ["parts-approved", "--approved", str(approved), "--out-dir", str(pdir)],
                                    capture=True))
@@ -132,6 +135,31 @@ def long_reel(claim, work, photos, parts, allowed, started):
         return llm, False
     except (subprocess.CalledProcessError, ValueError, KeyError) as exc:
         raise LongReelFailed(step, llm, type(exc).__name__) from None
+
+
+def story_reel(claim, work, photos, parts, approved):
+    """Long video "Cartoon story": the approved Hindi story drawn on CPU
+    (cairo puppets, Kokoro voices, synthesised music), ending on the shop's
+    photo. Same steps and credits as any reel; never any GPU."""
+    mp4, step = work / "reel.mp4", "VOICE_FAILED"
+    try:
+        run(QUEUE + ["progress", "--claim", str(claim), "--step", "VOICE", "--charge", "prompt",
+                     "--charge", "campaign_copy"])
+        shop = str(json.loads(Path(claim).read_text()).get("shop_name") or "")[:40]
+        cmd = STORY + ["render", "--script", str(approved), "--photo", photos[0], "--out", str(mp4),
+                       "--shop-name", shop, "--work", str(work / "story")]
+        step = "RENDER_FAILED"
+        print("story render: " + run(cmd, capture=True).strip()[-2000:], flush=True)
+        run(QUEUE + ["progress", "--claim", str(claim), "--step", "MUSIC", "--charge", "voiceover"])
+        run(QUEUE + ["progress", "--claim", str(claim), "--step", "RENDER"])
+        if parts > 2:
+            print("stored: " + run(QUEUE + ["upload-blob", "--claim", str(claim), "--mp4", str(mp4)],
+                                   capture=True).strip(), flush=True)
+            return 0.0, True
+        run(QUEUE + ["upload", "--claim", str(claim), "--mp4", str(mp4)])
+        return 0.0, False
+    except (subprocess.CalledProcessError, ValueError, KeyError, IndexError) as exc:
+        raise LongReelFailed(step, 0.0, type(exc).__name__) from None
 
 
 def write_draft_once():

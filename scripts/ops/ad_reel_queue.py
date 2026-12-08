@@ -290,8 +290,12 @@ def main(argv=None):
             args["p_error"] = a.error
         else:
             script = json.loads(a.script.read_text())
+            story = (d.get("options") or {}).get("video_type") == "cartoon_story"
+            n = len(script.get("parts") or []) if isinstance(script, dict) else -1
+            # A product video has one part per 30 seconds; a cartoon story one per scene.
             if not isinstance(script, dict) or len(json.dumps(script)) > MAX_DRAFT \
-                    or len(script.get("parts") or []) != d["length_seconds"] // 30:
+                    or (script.get("kind") == "story") != story \
+                    or not (1 <= n <= 16 if story else n == d["length_seconds"] // 30):
                 raise QueueError("Draft script does not fit")
             args["p_script"] = script
         print(json.dumps(rpc("long_video_save", args, cfg)))
