@@ -24,33 +24,68 @@ def fetch():
     sys.exit('no IndicF5 repo reachable')
 
 
+def auto_refs(path, readme):
+    """Female 'happy' prompt shipped with IndicF5 + Hindi read-speech clips
+    from Google FLEURS (CC BY 4.0) with their transcripts."""
+    import re, csv, tarfile, urllib.request
+    refs = {}
+    m = re.search(r'PAN_F_HAPPY_00001\.wav.*?ref_text\s*=\s*\"([^\"]+)\"', readme, re.S)
+    if m:
+        refs['female_happy'] = {'wav': 'prompts/PAN_F_HAPPY_00001.wav', 'text': m.group(1)}
+    base = 'https://huggingface.co/datasets/google/fleurs/resolve/main/data/hi_in/'
+    os.makedirs('fleurs', exist_ok=True)
+    urllib.request.urlretrieve(base + 'dev.tsv', 'fleurs/dev.tsv')
+    urllib.request.urlretrieve(base + 'audio/dev.tar.gz', 'fleurs/dev.tar.gz')
+    rows = list(csv.reader(open('fleurs/dev.tsv', encoding='utf-8'), delimiter='\t'))
+    print('FLEURS_ROW', rows[0][:2], len(rows[0]), [c[:20] for c in rows[0]])
+    want = {'MALE': 2, 'FEMALE': 1}
+    pick = []
+    for r in rows:
+        g = r[-1].strip().upper()
+        n = int(r[-2]) if r[-2].isdigit() else 0
+        if want.get(g, 0) > 0 and 16000 * 5 <= n <= 16000 * 9:
+            want[g] -= 1; pick.append((g, r[1], r[2]))
+    names = {p[1] for p in pick}
+    with tarfile.open('fleurs/dev.tar.gz') as tf:
+        for mbr in tf.getmembers():
+            if os.path.basename(mbr.name) in names:
+                mbr.name = os.path.basename(mbr.name); tf.extract(mbr, 'fleurs')
+    cnt = {}
+    for g, fn, txt in pick:
+        k = ('male' if g == 'MALE' else 'female') + '_read' + str(cnt.setdefault(g, 0) + 1); cnt[g] += 1
+        refs[k] = {'wav': os.path.abspath('fleurs/' + fn), 'text': txt}
+    return refs
+
+
 def main():
     repo, path = fetch()
     for f in sorted(glob.glob(path + '/**', recursive=True)):
         if os.path.isfile(f):
             print('FILE', os.path.relpath(f, path), os.path.getsize(f))
     prompts = sorted(glob.glob(path + '/prompts/*.wav'))
+    readme = open(os.path.join(path, 'README.md'), encoding='utf-8').read()
+    print('README_REF_LINES', [l.strip() for l in readme.splitlines() if 'ref_' in l])
     import numpy as np, soundfile as sf, torch
     from transformers import AutoModel
     torch.set_num_threads(os.cpu_count() or 2)
     t = time.time()
     model = AutoModel.from_pretrained(path, trust_remote_code=True)
     print('load_s', round(time.time() - t, 1), flush=True)
-    refs = json.loads(os.environ.get('REFS', '{}'))
+    refs = json.loads(os.environ.get('REFS') or '{}') or auto_refs(path, readme)
+    print('REFS', json.dumps({k: v['text'][:60] for k, v in refs.items()}, ensure_ascii=False))
     os.makedirs('out', exist_ok=True)
-    for i, ln in enumerate(LINES):
-        ref = refs.get(ln['voice'])
-        if not ref:
-            print('no ref for', ln['voice'], 'prompts:', [os.path.basename(p) for p in prompts]); continue
+    jobs = [(ln, key) for ln in LINES for key in refs if key.startswith(ln['voice'])]
+    for i, (ln, key) in enumerate(jobs):
+        ref = refs[key]
         t = time.time()
-        audio = model(ln['text'], ref_audio_path=os.path.join(path, ref['wav']), ref_text=ref['text'])
+        audio = model(ln['text'], ref_audio_path=ref['wav'] if os.path.isabs(ref['wav']) else os.path.join(path, ref['wav']), ref_text=ref['text'])
         audio = np.asarray(audio, dtype=np.float32)
         if audio.dtype == np.int16 or np.abs(audio).max() > 1.5:
             audio = audio / 32768.0
-        wav = f'out/{i:02d}_{ln["voice"]}.wav'
+        wav = f'out/{i:02d}_{ln["speaker"]}_{key}.wav'
         sf.write(wav, audio, 24000)
         dur = len(audio) / 24000
-        print('SYNTH', i, ln['voice'], 'audio_s', round(dur, 2), 'cpu_s', round(time.time() - t, 1), flush=True)
+        print('SYNTH', i, ln['speaker'], key, 'audio_s', round(dur, 2), 'cpu_s', round(time.time() - t, 1), flush=True)
         mp3 = wav[:-4] + '.mp3'
         subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', wav, '-b:a', '64k', mp3], check=True)
         b = base64.b64encode(open(mp3, 'rb').read()).decode()
