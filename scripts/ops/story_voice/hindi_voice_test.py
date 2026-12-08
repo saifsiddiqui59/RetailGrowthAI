@@ -26,7 +26,7 @@ def fetch():
 
 def load_f5(path):
     """Load IndicF5 weights straight into the F5-TTS DiT (no remote code)."""
-    from safetensors.torch import load_file, save_file
+    from safetensors.torch import load_file
     from f5_tts.model import DiT
     from f5_tts.infer.utils_infer import load_vocoder, load_model, preprocess_ref_audio_text, infer_process
     sd = load_file(os.path.join(path, 'model.safetensors'))
@@ -37,9 +37,8 @@ def load_f5(path):
         for anchor in ('transformer.', 'mel_spec.'):
             i = k.find(anchor)
             if i >= 0:
-                norm['ema_model.' + k[i:]] = v
+                norm[k[i:]] = v
                 break
-    save_file(norm, '/tmp/indicf5_ema.safetensors')
     import inspect
 
     def kw(fn, **kws):
@@ -48,8 +47,14 @@ def load_f5(path):
         return fn(**{k: v for k, v in kws.items() if k in names})
     vocoder = kw(load_vocoder, vocoder_name='vocos', is_local=False, device='cpu')
     cfg = dict(dim=1024, depth=22, heads=16, ff_mult=2, text_dim=512, conv_layers=4)
-    ema = kw(load_model, model_cls=DiT, model_cfg=cfg, ckpt_path='/tmp/indicf5_ema.safetensors',
-             mel_spec_type='vocos', vocab_file=os.path.join(path, 'checkpoints', 'vocab.txt'), device='cpu')
+    ema = kw(load_model, model_cls=DiT, model_cfg=cfg, mel_spec_type='vocos',
+             vocab_file=os.path.join(path, 'checkpoints', 'vocab.txt'), device='cpu', use_ema=False)
+    res = ema.load_state_dict(norm, strict=False)
+    print('WEIGHTS missing', len(res.missing_keys), res.missing_keys[:4], 'unexpected', len(res.unexpected_keys),
+          res.unexpected_keys[:4], flush=True)
+    if len(res.missing_keys) > 2:
+        sys.exit('IndicF5 weights did not match the DiT')
+    ema.eval()
 
     def speak(text, ref_audio_path, ref_text):
         ra, rt = preprocess_ref_audio_text(ref_audio_path, ref_text)
