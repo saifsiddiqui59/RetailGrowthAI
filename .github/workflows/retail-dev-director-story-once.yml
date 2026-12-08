@@ -1,0 +1,104 @@
+name: RetailGrowthAI DEV Creative Director story script (AI text only, no GPU)
+
+# Writes a long cartoon story script (scenes -> shots -> Hindi dialogue) with
+# the Creative Director's story mode (scripts/ops/creative_director_story.py)
+# from a fictional brief in scripts/ops/story_briefs/. Only AI text tokens
+# are spent (GPT-5.4 mini, about INR 2-4 per scene). No GPU, no render, no
+# database, no retailer data. The script is kept as a run artifact.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type YES-RGAI-DEV-DIRECTOR-STORY
+        required: true
+      brief:
+        description: Brief file name in scripts/ops/story_briefs (without .json)
+        required: true
+        default: cats_mishti_mode
+      minutes:
+        description: Story length in minutes (0.5-15); blank keeps the brief's value
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: retailgrowth-dev-director-story
+  cancel-in-progress: false
+
+jobs:
+  story:
+    if: inputs.confirm == 'YES-RGAI-DEV-DIRECTOR-STORY'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    environment: dev
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      RG: rg-retailgrowth-dev
+      Y1_APP: rgai-dev-y1-p0249-d4e5ddbd
+      RGAI_DIRECTOR_DEPLOYMENT: rgai-cd-gpt-5-4-mini
+      BRIEF: ${{ inputs.brief }}
+      MINUTES: ${{ inputs.minutes }}
+    steps:
+      - name: Check inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$BRIEF" =~ ^[a-z0-9_]{1,60}$ ]] || { echo "brief must be a file name"; exit 2; }
+          [[ -z "$MINUTES" || "$MINUTES" =~ ^[0-9]{1,2}(\.[0-9])?$ ]] || { echo "minutes must be a number"; exit 2; }
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Prepare the brief
+        shell: bash
+        run: |
+          set -euo pipefail
+          pip install -q pillow==11.3.0
+          W="$RUNNER_TEMP/story"; mkdir -p "$W" && chmod 700 "$W"
+          python3 - "scripts/ops/story_briefs/$BRIEF.json" "$W/brief.json" "$MINUTES" <<'PY'
+          import json, sys
+          b = json.load(open(sys.argv[1], encoding="utf-8"))
+          if sys.argv[3]:
+              b["minutes"] = float(sys.argv[3])
+          json.dump(b, open(sys.argv[2], "w", encoding="utf-8"), ensure_ascii=False)
+          print("minutes", b["minutes"])
+          PY
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Write the story script with the director model
+        env:
+          SUB: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(az account show --query id -o tsv)" = "$SUB"
+          W="$RUNNER_TEMP/story"
+          az functionapp config appsettings list -g "$RG" -n "$Y1_APP" -o json > "$W/s.json"
+          get() { python3 -c "import json,sys; print(next((x['value'] for x in json.load(open(sys.argv[1])) if x['name']==sys.argv[2]), ''))" "$W/s.json" "$1"; }
+          key="$(get RETAIL_FOUNDRY_API_KEY)"; echo "::add-mask::$key"
+          endpoint="$(get RETAIL_FOUNDRY_ENDPOINT)"; deployment="$(get RETAIL_FOUNDRY_DEPLOYMENT)"
+          rm -f "$W/s.json"
+          az logout >/dev/null 2>&1 || true
+          export RGAI_FOUNDRY_ENDPOINT="$endpoint" RGAI_FOUNDRY_DEPLOYMENT="$deployment" RGAI_FOUNDRY_API_KEY="$key"
+          export RGAI_USD_INR="$(curl -fsS --max-time 20 https://open.er-api.com/v6/latest/USD | python3 -c 'import json,sys; print(json.load(sys.stdin)["rates"]["INR"])' || echo 0)"
+          python3 scripts/ops/creative_director_story.py write --brief "$W/brief.json" \
+            --out "$W/story.json" --md "$W/story.md" | tee -a "$GITHUB_STEP_SUMMARY"
+          unset RGAI_FOUNDRY_API_KEY
+          { echo; cat "$W/story.md"; } >> "$GITHUB_STEP_SUMMARY"
+          cp "$W/story.json" "$W/story.md" "$RUNNER_TEMP/"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: director-story
+          path: |
+            ${{ runner.temp }}/story.json
+            ${{ runner.temp }}/story.md
+          retention-days: 30
