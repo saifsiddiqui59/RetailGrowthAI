@@ -205,9 +205,97 @@ class ScriptTests(V1Writer, unittest.TestCase):
         self.assertEqual(mk.inr(0.01, 100), 1.0)
 
 
+class LongVideoTabTests(V1Writer, unittest.TestCase):
+    """Long video tab: the director writes the script first; the retailer's
+    ticks become rules; the approved (edited) script is re-validated."""
+
+    def test_ticks_become_director_rules_and_unknown_values_are_ignored(self):
+        rules = mk.brief_rules({"video_type": "festival_special", "audience": ["women", "hackers"], "mood": "fun",
+                                "style": "festive_glow", "language": "hinglish", "captions": False,
+                                "notes": "Free alteration\u0000 this week"}, feedback="Make part 2 funnier")
+        self.assertIn("festival special", rules)
+        self.assertIn("AUDIENCE: women.", rules)
+        self.assertNotIn("hackers", rules)
+        self.assertIn("Hinglish", rules)
+        self.assertIn("festive_glow", rules)
+        self.assertIn("no on-screen captions", rules)
+        self.assertIn("Free alteration this week", rules)
+        self.assertIn("REWRITE", rules)
+        self.assertIn("Make part 2 funnier", rules)
+        self.assertEqual(mk.brief_rules({"style": "auto", "language": "english"}), "")
+        self.assertEqual(mk.brief_rules({"style": "x; drop"}), "")
+
+    @unittest.skipUnless(HAS_PIL, "Pillow not installed")
+    def test_draft_is_one_script_per_part_with_scenes_and_the_rewrite_request(self):
+        from PIL import Image
+        calls = []
+
+        def transport(url, headers, body):
+            calls.append(json.loads(body))
+            return {"choices": [{"message": {"content": json.dumps(mk.PROBE_SCRIPT)}}],
+                    "usage": {"prompt_tokens": 100, "completion_tokens": 50}}
+        with tempfile.TemporaryDirectory() as d:
+            Image.new("RGB", (600, 900), (120, 0, 0)).save(d + "/a.png")
+            previous = {"parts": [{"lines": [{"say": "Old opening words"}]}, {"lines": [{"say": "Old part two"}]}]}
+            draft = {"length_seconds": 60, "photos": [d + "/a.png"], "line": "Festive sale", "voice": "female",
+                     "options": {"language": "hinglish", "mood": "fun"}, "feedback": "Shorter please",
+                     "previous_script": previous}
+            usage = mk.write_draft(draft, d + "/parts", d + "/out.json", endpoint="https://rgai.openai.azure.com",
+                                   deployment="d", api_key="k" * 20, transport=transport, sleep=lambda s: None)
+            doc = json.loads(Path(d + "/out.json").read_text())
+        self.assertEqual(usage["parts"], 2)
+        self.assertEqual(len(doc["parts"]), 2)
+        self.assertEqual(doc["schema"], "retailgrowthai.long_video_script.v1")
+        self.assertGreaterEqual(doc["scenes"], 2 * len(mk.PROBE_SCRIPT["lines"]))
+        self.assertEqual(doc["parts"][1]["from_seconds"], 30)
+        system = calls[0]["messages"][0]["content"]
+        self.assertIn("Hinglish", system)
+        self.assertIn("Shorter please", system)
+        self.assertIn("Old opening words", system)
+        self.assertIn("Old part two", calls[2]["messages"][0]["content"])
+        self.assertFalse(any(x["kind"] == "ai_motion" for p in doc["parts"] for x in p["lines"]))  # CPU only
+
+    def test_approved_script_is_revalidated_and_carries_caption_and_music_ticks(self):
+        part = dict(mk.PROBE_SCRIPT)
+        part["lines"] = [dict(x) for x in mk.PROBE_SCRIPT["lines"]]
+        part["lines"][1]["say"] = "My own words for this line"
+        part["lines"][1]["caption"] = ""
+        part["lines"][2]["kind"] = "ai_motion"  # never GPU from an approved script
+        with tempfile.TemporaryDirectory() as d:
+            info = mk.approved_parts({"script": {"parts": [part, part]}, "options": {"music": False},
+                                      "edited": True}, d)
+            got = mk.part_scripts(d)
+        self.assertEqual(info, {"parts": 2, "edited": True})
+        self.assertEqual(got[0]["lines"][1]["caption"], "My own words for this line"[:28])
+        self.assertEqual(got[0]["lines"][2]["kind"], "photo")
+        self.assertFalse(got[0]["music"])
+        self.assertTrue(got[0]["captions"])
+        too_long = dict(part, lines=[dict(x, say="word " * 30) for x in part["lines"]])
+        with tempfile.TemporaryDirectory() as d, self.assertRaises(mk.MakeError):
+            mk.approved_parts({"script": {"parts": [too_long]}}, d)
+
+    def test_queue_pins_draft_paths_and_job_uses_the_approved_script(self):
+        ok = {"claimed": True, "shop_id": SHOP, "video_id": REQ, "lease_token": LEASE, "length_seconds": 120,
+              "line": "Festive sale", "voice": "male", "options": {}, "feedback": None,
+              "photo_object_paths": [SHOP + "/uploads/9c200000-0000-4000-8000-000000000001.jpg"]}
+        self.assertIs(q.validate_draft(ok), ok)
+        for bad in ({"photo_object_paths": ["9c000000-0000-4000-8000-000000000009/uploads/x.png"]},
+                    {"length_seconds": 90}, {"length_seconds": 960}, {"voice": "robot"}, {"feedback": "x" * 501}):
+            with self.assertRaises(q.QueueError):
+                q.validate_draft({**ok, **bad})
+        self.assertTrue(q.valid_seconds(420) and not q.valid_seconds(45) and not q.valid_seconds(930))
+        job = (ROOT / "scripts/ops/ad_reel_job.py").read_text()
+        self.assertIn('"approved", "--claim"', job)
+        self.assertIn('"parts-approved"', job)
+        self.assertIn("write_draft_once()", job)
+
+
 class LongReelTests(V1Writer, unittest.TestCase):
     def test_lengths_are_thirty_second_parts(self):
-        self.assertEqual([mk.parts_for(x) for x in mk.LENGTHS], [1, 2, 6, 10, 20, 30])
+        self.assertEqual([mk.parts_for(x) for x in (30, 60, 180, 300, 600, 900)], [1, 2, 6, 10, 20, 30])
+        self.assertEqual(mk.parts_for(420), 14)  # Long video slider: any whole minute
+        with self.assertRaises(mk.MakeError):
+            mk.parts_for(930)
         with self.assertRaises(mk.MakeError):
             mk.parts_for(45)
         self.assertEqual([mk.part_photo(["a", "b"], k) for k in (1, 2, 3)], ["a", "b", "a"])

@@ -1,0 +1,257 @@
+// Long video tab (owner 2026-12-08): the same one-click ad reel pipeline on
+// CPU, 1 to 15 minutes. The Creative Director writes the whole script first
+// (free); the retailer reads it, edits lines or asks for a rewrite, and only
+// an approval queues the video and reserves its credits. Every call is a
+// database RPC that re-checks the caller's shop role; the worker re-validates
+// every edited line before it is voiced.
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+
+export const LONG_VIDEO_MIN_MINUTES = 1
+export const LONG_VIDEO_MAX_MINUTES = 15
+export const LONG_VIDEO_MAX_PHOTOS = 20
+export const LONG_VIDEO_REWRITES = 3
+export const LINE_MAX = 180
+export const CAPTION_MAX = 34
+// Words a 30-second part can hold when it is voiced (the worker refuses more).
+export const PART_WORD_LIMIT = 100
+
+// The tick-box options. Values must match retail_private.long_video_options_ok.
+export const VIDEO_TYPES = Object.freeze([
+  { id: 'product_showcase', label: 'Product showcase', hint: 'Every detail of your piece' },
+  { id: 'offer_sale', label: 'Offer / sale', hint: 'Leads with the offer you write' },
+  { id: 'festival_special', label: 'Festival special', hint: 'Festive mood and gifting' },
+  { id: 'style_guide', label: 'Style guide / lookbook', hint: 'Ways and occasions to wear it' },
+  { id: 'how_to_wear', label: 'How-to-wear tips', hint: 'Draping, pairing and fit tips' },
+  { id: 'shop_story', label: 'My shop story', hint: 'Why customers love your shop' },
+])
+export const AUDIENCES = Object.freeze([
+  { id: 'women', label: 'Women' }, { id: 'men', label: 'Men' }, { id: 'young_adults', label: 'Young adults (18-25)' },
+  { id: 'families', label: 'Families' }, { id: 'wedding_shoppers', label: 'Wedding & festive shoppers' },
+  { id: 'office_wear', label: 'Office-goers' }, { id: 'kids_parents', label: 'Parents buying for kids' },
+])
+export const MOODS = Object.freeze([
+  { id: 'fun', label: 'Fun' }, { id: 'emotional', label: 'Warm & emotional' }, { id: 'premium', label: 'Premium' },
+  { id: 'energetic', label: 'Energetic' }, { id: 'calm', label: 'Calm & friendly' },
+])
+// Creative Director style library (ai_agents.feature2_creative_plan_v2.STYLES).
+export const STYLES = Object.freeze([
+  { id: 'auto', label: 'Let the director choose' },
+  { id: 'festive_glow', label: 'Festive glow' }, { id: 'luxury_editorial', label: 'Luxury editorial' },
+  { id: 'bridal_cinematic', label: 'Bridal cinematic' }, { id: 'everyday_clean', label: 'Clean everyday' },
+  { id: 'bold_sale', label: 'Bold showcase' }, { id: 'street_trend', label: 'Street / trendy' },
+  { id: 'kids_playful', label: 'Kids playful' },
+])
+export const LANGUAGES = Object.freeze([
+  { id: 'english', label: 'English' },
+  { id: 'hinglish', label: 'Hinglish (Hindi in English letters)' },
+])
+export const DEFAULT_OPTIONS = Object.freeze({
+  video_type: 'product_showcase', audience: [], mood: 'fun', style: 'auto', language: 'english',
+  captions: true, music: true, notes: '',
+})
+
+const ids = list => new Set(list.map(x => x.id))
+const TYPE_IDS = ids(VIDEO_TYPES)
+const AUD_IDS = ids(AUDIENCES)
+const MOOD_IDS = ids(MOODS)
+const STYLE_IDS = ids(STYLES)
+const LANG_IDS = ids(LANGUAGES)
+
+export function clean(text, max = 300) {
+  return String(text ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max)
+}
+
+// Only known options leave the browser (the database refuses anything else).
+export function cleanOptions(o = {}) {
+  const out = {
+    video_type: TYPE_IDS.has(o.video_type) ? o.video_type : DEFAULT_OPTIONS.video_type,
+    audience: [...new Set((Array.isArray(o.audience) ? o.audience : []).filter(x => AUD_IDS.has(x)))].slice(0, 6),
+    mood: MOOD_IDS.has(o.mood) ? o.mood : DEFAULT_OPTIONS.mood,
+    style: STYLE_IDS.has(o.style) ? o.style : 'auto',
+    language: LANG_IDS.has(o.language) ? o.language : 'english',
+    captions: o.captions !== false,
+    music: o.music !== false,
+  }
+  const notes = clean(o.notes, 300)
+  if (notes) out.notes = notes
+  return out
+}
+
+// Rough numbers shown under the minutes slider (from real runs: about 8 to
+// 10 picture cuts per 30-second part; scripts take about 20 s per part).
+export function estimate(minutes) {
+  const m = Math.min(LONG_VIDEO_MAX_MINUTES, Math.max(LONG_VIDEO_MIN_MINUTES, Math.round(Number(minutes) || 1)))
+  const parts = m * 2
+  return {
+    minutes: m, seconds: m * 60, parts,
+    scenesLow: parts * 7, scenesHigh: parts * 10,
+    scriptMinutes: Math.max(2, Math.ceil(parts * 20 / 60) + 1),
+    renderMinutes: Math.max(10, Math.ceil(m * 9)),
+    photos: Math.min(LONG_VIDEO_MAX_PHOTOS, Math.max(1, Math.ceil(m * 60 / 30))),
+  }
+}
+
+// Credits once approved: "Improve your prompt" once, script, voice and render
+// once per 30-second part (same rates as the ad reel; the server reserves this).
+const PER_PART = new Set(['campaign_copy', 'voiceover', 'feature4_cpu_render'])
+export function videoQuote(quote, minutes) {
+  if (!quote || !Array.isArray(quote.steps)) return null
+  const parts = estimate(minutes).parts
+  const steps = quote.steps.map(s => ({ ...s, credits: PER_PART.has(s.operation) ? s.credits * parts : s.credits }))
+  const total = steps.reduce((sum, s) => sum + s.credits, 0)
+  return { ...quote, steps, total, parts, enough: quote.metered !== true || quote.balance == null || quote.balance >= total }
+}
+
+export function partWords(part) {
+  return (part?.lines || []).reduce((n, l) => n + clean(l.say, LINE_MAX).split(' ').filter(Boolean).length, 0) +
+    clean(part?.cta, 44).split(' ').filter(Boolean).length
+}
+
+// Edits as the database expects them: only lines that changed, checked here
+// the same way the server and the worker check them.
+export function editsFrom(script, draft) {
+  const out = []
+  const parts = script?.parts || []
+  for (const [key, value] of Object.entries(draft || {})) {
+    const m = /^(\d+):(\d+)$/.exec(key)
+    if (!m) continue
+    const p = Number(m[1]); const l = Number(m[2])
+    const line = parts[p]?.lines?.[l]
+    if (!line) continue
+    const say = clean(value?.say ?? line.say, LINE_MAX)
+    const caption = clean(value?.caption ?? line.caption, CAPTION_MAX)
+    if (say === line.say && caption === (line.caption || '')) continue
+    if (say.length < 3) throw new Error('Each spoken line needs at least 3 characters.')
+    out.push({ part: p, line: l, say, caption })
+  }
+  return out
+}
+
+// What the script would look like with the unsaved edits (for word counts).
+export function withEdits(script, draft) {
+  if (!script?.parts) return script
+  return {
+    ...script,
+    parts: script.parts.map((part, p) => ({
+      ...part,
+      lines: part.lines.map((line, l) => {
+        const d = draft?.[p + ':' + l]
+        return d ? { ...line, say: d.say ?? line.say, caption: d.caption ?? line.caption } : line
+      }),
+    })),
+  }
+}
+
+export function longVideoError(cause) {
+  const m = String(cause?.message || cause || '')
+  if (/already being written/i.test(m)) return 'A script is already being written for this business. Wait for it to finish.'
+  if (/daily long video script limit/i.test(m)) return 'You have asked for 10 scripts today. Try again tomorrow.'
+  if (/busy today/i.test(m)) return 'Long videos are busy today. Try again tomorrow.'
+  if (/no rewrites left/i.test(m)) return 'No rewrites left for this script. Edit the lines yourself or start a new script.'
+  if (/CREDITS_EXHAUSTED/i.test(m)) return 'Not enough credits left for this video this period.'
+  if (/SUBSCRIPTION_REQUIRED/i.test(m)) return 'This business’s trial or subscription is not active.'
+  if (/ad reel is already being made/i.test(m)) return 'A video is already being made for this business. Wait for it to finish.'
+  if (/daily ad reel limit/i.test(m)) return 'You have made 5 videos today. Try again tomorrow.'
+  if (/1 to 15 minutes/i.test(m)) return 'Choose 1 to 15 minutes.'
+  if (/1 to 20|uploaded photos/i.test(m)) return 'Choose 1 to 20 of your own uploaded photos.'
+  if (/3 to 300 characters/i.test(m)) return 'Describe your video in 3 to 300 characters.'
+  if (/3 to 500 characters/i.test(m)) return 'Say what to change in 3 to 500 characters.'
+  if (/3 to 180 characters|at least 3 characters/i.test(m)) return 'Each spoken line needs 3 to 180 characters (caption up to 34).'
+  if (/not ready/i.test(m)) return 'The script is not ready yet.'
+  if (/not allowed|permission|42501/i.test(m)) return 'Only an owner or editor of this business can make long videos.'
+  return 'That did not work. Try again in a moment.'
+}
+
+export function statusText(row) {
+  if (!row) return ''
+  if (row.status === 'QUEUED') {
+    return 'The Creative Director will start writing within about 2 minutes' +
+      (Number.isInteger(row.queue_position) && row.queue_position > 1 ? ' (' + row.queue_position + ' in line)' : '') + '.'
+  }
+  if (row.status === 'WRITING') return 'The Creative Director is writing your script. This takes a few minutes. You can leave this page.'
+  if (row.status === 'READY') {
+    return row.error_code ? 'The rewrite did not work, so your earlier script is shown. You can try again or edit it yourself.'
+      : 'Your script is ready. Read it, change anything you like, then make the video.'
+  }
+  if (row.status === 'FAILED') return 'The script could not be written. Nothing was charged. Please try again.'
+  if (row.status === 'APPROVED') {
+    const r = row.reel
+    if (!r || r.status === 'QUEUED') return 'Approved. Your video will start within about 2 minutes.'
+    if (r.status === 'RUNNING') return 'Making your video. A long video takes a while; you can leave this page.'
+    if (r.status === 'SUCCEEDED') return 'Your video is ready.'
+    return 'The video could not be finished. Credits for the unfinished steps were returned.'
+  }
+  return ''
+}
+
+function checkRows(rows) {
+  if (!Array.isArray(rows) || rows.length > 20) throw new Error('Long video list could not be verified')
+  return rows.map(r => {
+    if (!r || !UUID.test(r.id || '') || !['QUEUED', 'WRITING', 'READY', 'FAILED', 'APPROVED'].includes(r.status) ||
+        (r.reel != null && !UUID.test(r.reel.id || ''))) {
+      throw new Error('Long video list could not be verified')
+    }
+    return Object.freeze(r)
+  })
+}
+
+export function createLongVideoApi({ origin, publishableKey, tokenProvider, fetchImpl = globalThis.fetch }) {
+  const base = String(origin || '').replace(/\/+$/, '')
+  if (!/^https:\/\/[A-Za-z0-9.-]+(:\d+)?$/.test(base) || !publishableKey || typeof tokenProvider !== 'function') {
+    throw new Error('Long videos are not configured')
+  }
+  async function rpc(name, body) {
+    const token = await tokenProvider()
+    if (!token) throw new Error('Sign in again to continue')
+    const res = await fetchImpl(base + '/rest/v1/rpc/' + name, {
+      method: 'POST', redirect: 'error', cache: 'no-store',
+      headers: { apikey: publishableKey, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify(body),
+    })
+    const text = await res.text()
+    let data = null
+    try { data = text ? JSON.parse(text) : null } catch { data = null }
+    if (!res.ok) throw new Error(data?.message || 'Request failed')
+    return data
+  }
+  function need(id, what = 'business') { if (!UUID.test(id || '')) throw new Error('Invalid ' + what) }
+
+  async function draft(shopId, { photos, line, voice = 'female', minutes, options }) {
+    need(shopId)
+    const ids = Array.isArray(photos) ? photos : []
+    if (ids.length < 1 || ids.length > LONG_VIDEO_MAX_PHOTOS || !ids.every(x => UUID.test(x || '')) || new Set(ids).size !== ids.length) {
+      throw new Error('choose 1 to 20 of your uploaded photos')
+    }
+    const text = clean(line, 300)
+    if (text.length < 3) throw new Error('describe your video in 3 to 300 characters')
+    if (!['female', 'male'].includes(voice)) throw new Error('choose a female or male voice')
+    const m = Number(minutes)
+    if (!Number.isInteger(m) || m < LONG_VIDEO_MIN_MINUTES || m > LONG_VIDEO_MAX_MINUTES) throw new Error('choose 1 to 15 minutes')
+    const id = await rpc('long_video_draft', { p_shop: shopId, p_photos: ids, p_line: text, p_voice: voice,
+      p_seconds: m * 60, p_options: cleanOptions(options) })
+    if (!UUID.test(id || '')) throw new Error('Script request was not confirmed')
+    return id
+  }
+  async function list(shopId, limit = 5) {
+    need(shopId)
+    return checkRows(await rpc('long_videos', { p_shop: shopId, p_limit: limit }))
+  }
+  async function edit(videoId, lines) {
+    need(videoId, 'script')
+    if (!Array.isArray(lines) || lines.length < 1 || lines.length > 400) throw new Error('nothing to save')
+    return rpc('long_video_edit', { p_video: videoId, p_lines: lines })
+  }
+  async function revise(videoId, feedback) {
+    need(videoId, 'script')
+    const text = clean(feedback, 500)
+    if (text.length < 3) throw new Error('say what to change in 3 to 500 characters')
+    return rpc('long_video_revise', { p_video: videoId, p_feedback: text })
+  }
+  async function approve(videoId) {
+    need(videoId, 'script')
+    const id = await rpc('long_video_approve', { p_video: videoId })
+    if (!UUID.test(id || '')) throw new Error('Video request was not confirmed')
+    return id
+  }
+  return Object.freeze({ draft, list, edit, revise, approve })
+}

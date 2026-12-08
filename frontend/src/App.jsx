@@ -31,6 +31,8 @@ const RecentCampaignCalendar = lazy(() => import('./features/dashboard/RecentCam
 const BusinessSettings = lazy(() => import('./features/dashboard/BusinessSettings.jsx'))
 const GuidedCampaignFlow = lazy(() => import('./features/guided/GuidedCampaignFlow.jsx'))
 const QuickReel = lazy(() => import('./features/reel/QuickReel.jsx'))
+// Long video (1-15 min, script reviewed before rendering): database RPCs + the ad reel worker, no Y1 route.
+const LongVideo = lazy(() => import('./features/longvideo/LongVideo.jsx'))
 const MyModel = lazy(() => import('./features/model/MyModel.jsx'))
 // "My model" (owner's own consented try-on model): database RPCs only, no Y1 route.
 const selfModelEnabled = import.meta.env?.VITE_SELF_MODEL_ENABLED === 'true'
@@ -42,6 +44,7 @@ const socialPublishingEnabled = import.meta.env?.VITE_PART2_SOCIAL_ENABLED === '
 const links = [
   { to: '/', label: 'Home', icon: '▦', end: true, group: 'START HERE', feature: 'f1' },
   { to: '/reel', label: 'Make an ad reel', icon: '▶', feature: 'f4' },
+  { to: '/long-video', label: 'Long video', icon: '◫', feature: 'f4' },
   { to: '/guided', label: 'Plan a week of posts', icon: '➜' },
   { to: '/campaigns', label: 'Campaigns', icon: '▤', group: 'MY WORK', feature: 'f3' },
   { to: '/media-library', label: 'Media library', icon: '▧' },
@@ -61,7 +64,7 @@ const links = [
 // Route -> feature workspace scope used only for visual accents (no behaviour).
 const FEATURE_BY_ROUTE = [
   [/^\/(?:business)?$/, 'f1'], [/^\/subscription/, 'f1'], [/^\/(?:trends|guided)/, 'f2'],
-  [/^\/campaigns/, 'f3'], [/^\/(?:creative-studio|reel)/, 'f4'], [/^\/(?:calendar|connections|publishing|social)/, 'f6'],
+  [/^\/campaigns/, 'f3'], [/^\/(?:creative-studio|reel|long-video)/, 'f4'], [/^\/(?:calendar|connections|publishing|social)/, 'f6'],
 ]
 function featureFor(pathname) {
   return FEATURE_BY_ROUTE.find(([pattern]) => pattern.test(pathname))?.[1] || 'shell'
@@ -226,6 +229,7 @@ function AppShell() {
             <Route path="/business" element={<DashboardOverview />} />
             <Route path="/guided" element={<GuidedCampaignFlow />} />
             <Route path="/reel" element={<QuickReel />} />
+            <Route path="/long-video" element={<LongVideo />} />
             <Route path="/campaigns" element={<CampaignDashboard />} />
             <Route path="/trends" element={<TrendWorkspace />} />
             <Route path="/testing-chat" element={<TestingConsole />} />

@@ -1,0 +1,320 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { useRetailAuth } from '../../auth/AuthProvider.jsx'
+import { useAuthorizedShops } from '../dashboard/useAuthorizedShops.js'
+import { useSelectedShop } from '../dashboard/useSelectedShop.js'
+import { Button } from '../../components/ui/button.jsx'
+import { Card } from '../../components/ui/card.jsx'
+import { createAdReelApi, eligibleAdReelImages } from '../reel/ad-reel-api.mjs'
+import {
+  AUDIENCES, CAPTION_MAX, DEFAULT_OPTIONS, LANGUAGES, LINE_MAX, LONG_VIDEO_MAX_MINUTES, LONG_VIDEO_MAX_PHOTOS,
+  LONG_VIDEO_MIN_MINUTES, MOODS, PART_WORD_LIMIT, STYLES, VIDEO_TYPES, clean, createLongVideoApi, editsFrom,
+  estimate, longVideoError, partWords, statusText, videoQuote, withEdits,
+} from './long-video-api.mjs'
+import '../reel/quick-reel.css'
+import './long-video.css'
+
+const env = import.meta.env || {}
+// Same switch as the one-click ad reel: the Long video tab uses its worker.
+export const LONG_VIDEO_ENABLED = env.VITE_AD_REEL_ENABLED === 'true'
+const POLL_MS = 20000
+const mmss = s => Math.floor(s / 60) + ':' + String(Math.round(s % 60)).padStart(2, '0')
+
+// Long video (1 to 15 minutes, CPU only): pick the length on a minutes
+// slider, tick what you want, read the Creative Director's script, change it
+// or ask for a rewrite, then approve. Nothing is rendered or charged before
+// the approval.
+export default function LongVideo() {
+  const { client, user, configured } = useRetailAuth()
+  const shopsQuery = useAuthorizedShops({ client, user, configured })
+  const shops = (shopsQuery.data || []).filter(shop => ['OWNER', 'EDITOR'].includes(shop.membership?.role))
+  const { shopId, selectShop } = useSelectedShop({ user, shops })
+  const [assets, setAssets] = useState([])
+  const [thumbs, setThumbs] = useState({})
+  const [minutes, setMinutes] = useState(3)
+  const [picked, setPicked] = useState([])
+  const [line, setLine] = useState('')
+  const [voice, setVoice] = useState('female')
+  const [options, setOptions] = useState({ ...DEFAULT_OPTIONS })
+  const [rows, setRows] = useState([])
+  const [quote, setQuote] = useState(null)
+  const [edits, setEdits] = useState({})
+  const [feedback, setFeedback] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [video, setVideo] = useState('')
+  const [tick, setTick] = useState(0)
+  const shopRef = useRef(shopId)
+
+  const api = useMemo(() => {
+    if (!LONG_VIDEO_ENABLED) return null
+    try {
+      return createLongVideoApi({ origin: env.VITE_SUPABASE_URL, publishableKey: env.VITE_SUPABASE_PUBLISHABLE_KEY,
+        tokenProvider: () => client.getAccessToken() })
+    } catch { return null }
+  }, [client])
+  const reelApi = useMemo(() => {
+    if (!LONG_VIDEO_ENABLED) return null
+    try {
+      return createAdReelApi({ origin: env.VITE_SUPABASE_URL, publishableKey: env.VITE_SUPABASE_PUBLISHABLE_KEY,
+        tokenProvider: () => client.getAccessToken() })
+    } catch { return null }
+  }, [client])
+
+  const uploads = useMemo(() => eligibleAdReelImages(assets, shopId).slice(0, 40), [assets, shopId])
+  const latest = rows[0] || null
+  const writing = latest && ['QUEUED', 'WRITING'].includes(latest.status)
+  const making = latest?.status === 'APPROVED' && latest.reel && ['QUEUED', 'RUNNING'].includes(latest.reel.status)
+
+  // Shop switch: forget the previous business.
+  useEffect(() => {
+    shopRef.current = shopId
+    setAssets([]); setPicked([]); setRows([]); setEdits({}); setFeedback(''); setVideo(''); setError(''); setNotice(''); setQuote(null)
+    if (!user || !shopId || !configured) return
+    let cancelled = false
+    client.listMediaAssets(shopId).then(list => { if (!cancelled) setAssets(list) })
+      .catch(cause => { if (!cancelled) setError(cause?.message || 'Your photos could not be loaded.') })
+    reelApi?.quote(shopId).then(q => { if (!cancelled) setQuote(q) }).catch(() => {})
+    return () => { cancelled = true }
+  }, [client, reelApi, user?.id, shopId, configured])
+
+  // Small previews through the private-media gateway; revoked on switch/unmount.
+  useEffect(() => {
+    let cancelled = false
+    const made = []
+    setThumbs({})
+    for (const image of uploads) {
+      client.downloadPrivateImage(shopId, image.id).then(({ blob }) => {
+        if (cancelled) return
+        const url = URL.createObjectURL(blob)
+        made.push(url)
+        setThumbs(prev => ({ ...prev, [image.id]: url }))
+      }).catch(() => {})
+    }
+    return () => { cancelled = true; made.forEach(url => URL.revokeObjectURL(url)) }
+  }, [client, shopId, uploads])
+
+  // The latest scripts; poll while one is being written or its video is being made.
+  useEffect(() => {
+    if (!api || !shopId) return
+    let cancelled = false
+    let timer = null
+    async function load() {
+      try {
+        const next = await api.list(shopId, 5)
+        if (cancelled || shopRef.current !== shopId) return
+        setRows(next)
+        const top = next[0]
+        if (top && (['QUEUED', 'WRITING'].includes(top.status) ||
+            (top.status === 'APPROVED' && (!top.reel || ['QUEUED', 'RUNNING'].includes(top.reel.status))))) {
+          timer = setTimeout(load, POLL_MS)
+        } else if (top?.reel?.status === 'SUCCEEDED' && reelApi) {
+          reelApi.reelLink(shopId, top.reel).then(url => { if (!cancelled) setVideo(url) }).catch(() => {})
+        }
+      } catch (cause) {
+        if (!cancelled) setError(cause?.message || 'Your scripts could not be loaded.')
+      }
+    }
+    load()
+    return () => { cancelled = true; if (timer) clearTimeout(timer) }
+  }, [api, reelApi, shopId, tick])
+
+  const refresh = () => setTick(t => t + 1)
+  async function act(fn, done) {
+    if (busy) return
+    setBusy(true); setError(''); setNotice('')
+    try { await fn(); if (done) setNotice(done); refresh() } catch (cause) { setError(longVideoError(cause)) } finally { setBusy(false) }
+  }
+
+  if (!LONG_VIDEO_ENABLED) {
+    return <div className="rg-workspace-page rg-long-video"><Card className="panel"><p role="status">Long videos are not switched on in this build yet.</p></Card></div>
+  }
+  const est = estimate(minutes)
+  const priced = quote ? videoQuote(quote, minutes) : null
+  const canWrite = Boolean(api && shopId && picked.length > 0 && clean(line).length >= 3 && !writing && !busy)
+  const set = (key, value) => setOptions(o => ({ ...o, [key]: value }))
+  const toggleAudience = id => setOptions(o => ({ ...o, audience: o.audience.includes(id) ? o.audience.filter(x => x !== id) : [...o.audience, id] }))
+  const togglePhoto = id => setPicked(now => now.includes(id) ? now.filter(x => x !== id) : now.length >= LONG_VIDEO_MAX_PHOTOS ? now : [...now, id])
+
+  const ready = latest?.status === 'READY' && latest.script?.parts ? latest : null
+  const shown = ready ? withEdits(ready.script, edits) : null
+  const overLimit = shown ? shown.parts.some(p => partWords(p) > PART_WORD_LIMIT) : false
+  const dirty = Object.keys(edits).length > 0
+  const readyQuote = ready && quote ? videoQuote(quote, ready.length_seconds / 60) : null
+
+  return <div className="rg-workspace-page rg-long-video">
+    <div className="page-heading">
+      <div><div className="eyebrow">CREATE</div><h1>Long video</h1>
+        <p className="lead">A 1 to 15 minute video from your own photos. Our Creative Director writes the full script first.
+          You read it, change anything you like, and the video is made only after you approve it.</p>
+      </div>
+    </div>
+
+    {configured && !user && <p role="status"><Link to="/account">Sign in</Link> to make a long video.</p>}
+    {configured && user && <label className="rg-creative-shop">Business
+      <select aria-label="Long video business" value={shopId} disabled={busy} onChange={event => selectShop(event.target.value)}>
+        {!shopId && <option value="">No accessible business</option>}
+        {shops.map(shop => <option key={shop.id} value={shop.id}>{shop.name}</option>)}
+      </select>
+    </label>}
+    {configured && user && shopsQuery.isSuccess && !shops.length && <p role="status">No business yet. <Link to="/account">Create a business first.</Link></p>}
+
+    {shopId && !writing && !ready && !making && <>
+      <Card className="panel" aria-label="Video length">
+        <h2>1. How long?</h2>
+        <label className="rg-field rg-long-video-minutes">
+          <span><strong>{est.minutes} {est.minutes === 1 ? 'minute' : 'minutes'}</strong></span>
+          <input type="range" min={LONG_VIDEO_MIN_MINUTES} max={LONG_VIDEO_MAX_MINUTES} step={1} value={minutes}
+            aria-label="Video length in minutes" onChange={event => setMinutes(Number(event.target.value))} />
+          <span className="rg-subtle rg-long-video-scale"><span>1 min</span><span>5</span><span>10</span><span>15 min</span></span>
+        </label>
+        <p className="rg-subtle">About {est.scenesLow} to {est.scenesHigh} scenes. The script takes about {est.scriptMinutes} minutes to write;
+          the video about {est.renderMinutes} minutes or more to make after you approve it.</p>
+      </Card>
+
+      <Card className="panel" aria-label="Photos for the video">
+        <h2>2. Your photos</h2>
+        {uploads.length === 0
+          ? <p role="status">Upload a photo you own in the <Link to="/media-library">Media library</Link> first.</p>
+          : <>
+            <p className="rg-subtle">Pick up to {LONG_VIDEO_MAX_PHOTOS}, in the order they should appear. About {est.photos} works well
+              for {est.minutes} {est.minutes === 1 ? 'minute' : 'minutes'}; one is enough. {picked.length > 0 && picked.length + ' picked.'}</p>
+            <ul className="rg-quick-reel-images">
+              {uploads.map((image, index) => <li key={image.id}>
+                <label>
+                  <input type="checkbox" checked={picked.includes(image.id)} onChange={() => togglePhoto(image.id)} />
+                  {thumbs[image.id] && <img src={thumbs[image.id]} alt="" />}
+                  Photo {index + 1}{picked.includes(image.id) ? ' (#' + (picked.indexOf(image.id) + 1) + ')' : ''}
+                </label>
+              </li>)}
+            </ul>
+          </>}
+      </Card>
+
+      <Card className="panel" aria-label="What the video is about">
+        <h2>3. What is the video about?</h2>
+        <label className="rg-field">One line for the director
+          <input type="text" maxLength={300} value={line} placeholder="New Banarasi silk sarees for the wedding season, free fall and pico, MG Road store"
+            onChange={event => setLine(event.target.value)} />
+        </label>
+        <fieldset className="rg-field rg-long-video-choices"><legend>Voice</legend>
+          {[['female', 'Female'], ['male', 'Male']].map(([id, label]) => <label key={id}>
+            <input type="radio" name="rg-lv-voice" checked={voice === id} onChange={() => setVoice(id)} /> {label}</label>)}
+        </fieldset>
+      </Card>
+
+      <Card className="panel" aria-label="Video choices">
+        <h2>4. Tick what you want</h2>
+        <fieldset className="rg-field rg-long-video-choices"><legend>Type of video</legend>
+          {VIDEO_TYPES.map(x => <label key={x.id} title={x.hint}>
+            <input type="radio" name="rg-lv-type" checked={options.video_type === x.id} onChange={() => set('video_type', x.id)} /> {x.label}
+            <span className="rg-subtle"> ({x.hint})</span></label>)}
+        </fieldset>
+        <fieldset className="rg-field rg-long-video-choices"><legend>Who is it for? (tick any)</legend>
+          {AUDIENCES.map(x => <label key={x.id}>
+            <input type="checkbox" checked={options.audience.includes(x.id)} onChange={() => toggleAudience(x.id)} /> {x.label}</label>)}
+        </fieldset>
+        <fieldset className="rg-field rg-long-video-choices"><legend>Mood</legend>
+          {MOODS.map(x => <label key={x.id}>
+            <input type="radio" name="rg-lv-mood" checked={options.mood === x.id} onChange={() => set('mood', x.id)} /> {x.label}</label>)}
+        </fieldset>
+        <fieldset className="rg-field rg-long-video-choices"><legend>Look (style library)</legend>
+          {STYLES.map(x => <label key={x.id}>
+            <input type="radio" name="rg-lv-style" checked={options.style === x.id} onChange={() => set('style', x.id)} /> {x.label}</label>)}
+        </fieldset>
+        <fieldset className="rg-field rg-long-video-choices"><legend>Language</legend>
+          {LANGUAGES.map(x => <label key={x.id}>
+            <input type="radio" name="rg-lv-lang" checked={options.language === x.id} onChange={() => set('language', x.id)} /> {x.label}</label>)}
+        </fieldset>
+        <fieldset className="rg-field rg-long-video-choices"><legend>Extras</legend>
+          <label><input type="checkbox" checked={options.captions} onChange={e => set('captions', e.target.checked)} /> Captions on screen</label>
+          <label><input type="checkbox" checked={options.music} onChange={e => set('music', e.target.checked)} /> Background music</label>
+        </fieldset>
+        <label className="rg-field">Anything the director must say or avoid? (optional)
+          <textarea rows={2} maxLength={300} value={options.notes} placeholder="Free alteration this week. Don't mention prices."
+            onChange={e => set('notes', e.target.value)} />
+        </label>
+      </Card>
+
+      <div className="rg-guided-actions">
+        <Button type="button" disabled={!canWrite}
+          onClick={() => act(async () => {
+            await api.draft(shopId, { photos: picked, line, voice, minutes, options })
+            setEdits({}); setFeedback('')
+          }, 'The Creative Director is writing your script.')}>Write my script (free)</Button>
+      </div>
+      {priced && <p className="rg-subtle">The video itself will cost {priced.metered ? <strong>{priced.total} credits</strong> : 'nothing extra on your trial'} once
+        you approve the script{priced.metered && priced.balance != null ? ' (you have ' + priced.balance + ')' : ''}.</p>}
+    </>}
+
+    {latest && <Card className="panel rg-long-video-status" aria-label="Your script">
+      <h2>{ready ? 'Your script' : latest.status === 'APPROVED' ? 'Your video' : 'Your script'}</h2>
+      <p role="status">{statusText(latest)}</p>
+      {writing && <p className="rg-subtle">{latest.length_seconds / 60} minutes · {latest.feedback ? 'Rewriting with your changes' : 'First draft'}</p>}
+
+      {ready && shown && <>
+        <p className="rg-subtle">{ready.length_seconds / 60} minutes · {ready.script.scenes} scenes · {ready.script.parts.length} parts of 30 seconds
+          {ready.edited ? ' · includes your edits' : ''}. Change any spoken line or caption below.</p>
+        <ol className="rg-long-video-parts">
+          {shown.parts.map((part, p) => {
+            const words = partWords(part)
+            return <li key={p} className="rg-long-video-part">
+              <h3>{mmss(p * 30)}–{mmss(p * 30 + 30)} · {part.hook} <span className="rg-subtle">({part.scenes} scenes)</span></h3>
+              <ol>{part.lines.map((l, i) => <li key={i}>
+                <textarea aria-label={'Part ' + (p + 1) + ' line ' + (i + 1)} rows={2} maxLength={LINE_MAX} value={l.say}
+                  onChange={e => setEdits(d => ({ ...d, [p + ':' + i]: { ...d[p + ':' + i], say: e.target.value } }))} />
+                <input type="text" aria-label={'Part ' + (p + 1) + ' caption ' + (i + 1)} maxLength={CAPTION_MAX} value={l.caption || ''}
+                  placeholder="Caption" onChange={e => setEdits(d => ({ ...d, [p + ':' + i]: { ...d[p + ':' + i], caption: e.target.value } }))} />
+              </li>)}</ol>
+              <p className="rg-subtle">{p === shown.parts.length - 1 ? 'Ends with: ' : 'Leads on: '}{part.cta}
+                {' · '}<span className={words > PART_WORD_LIMIT ? 'rg-quick-reel-error' : ''}>{words}/{PART_WORD_LIMIT} words</span></p>
+            </li>
+          })}
+        </ol>
+        {overLimit && <p role="alert">A part has too many words to fit in 30 seconds. Shorten it before you save or approve.</p>}
+        <div className="rg-guided-actions">
+          <Button type="button" variant="outline" disabled={!dirty || busy || overLimit}
+            onClick={() => act(async () => {
+              const lines = editsFrom(ready.script, edits)
+              if (lines.length) await api.edit(ready.id, lines)
+              setEdits({})
+            }, 'Your changes are saved.')}>Save my changes</Button>
+        </div>
+
+        <label className="rg-field">Ask the director to change something ({ready.rewrites_left} {ready.rewrites_left === 1 ? 'rewrite' : 'rewrites'} left)
+          <textarea rows={2} maxLength={500} value={feedback} disabled={ready.rewrites_left < 1}
+            placeholder="Make part 3 funnier, mention the free fall-pico, end with our WhatsApp number"
+            onChange={e => setFeedback(e.target.value)} />
+        </label>
+        <div className="rg-guided-actions">
+          <Button type="button" variant="outline" disabled={busy || ready.rewrites_left < 1 || clean(feedback).length < 3 || dirty}
+            onClick={() => act(async () => { await api.revise(ready.id, feedback); setFeedback('') },
+              'The Creative Director is rewriting your script.')}>Rewrite script</Button>
+          <Button type="button" disabled={busy || dirty || overLimit || (readyQuote && !readyQuote.enough)}
+            onClick={() => act(async () => { await api.approve(ready.id) }, 'Approved. Your video is on its way.')}>
+            Looks good, make my video</Button>
+        </div>
+        {dirty && <p className="rg-subtle">Save your changes first.</p>}
+        {readyQuote && <p className="rg-subtle">{readyQuote.metered
+          ? <>Making this video uses <strong>{readyQuote.total} credits</strong>{readyQuote.balance != null && <> (you have {readyQuote.balance})</>}. Credits for steps that do not finish come back automatically.</>
+          : 'Included in your trial.'}</p>}
+        {readyQuote && !readyQuote.enough && <p role="alert">Not enough credits left for this video this period.</p>}
+        <p><Button type="button" variant="outline" disabled={busy} onClick={() => setRows([])}>Start a new script instead</Button></p>
+      </>}
+
+      {latest.status === 'APPROVED' && latest.reel?.status === 'SUCCEEDED' && <>
+        {video && <video className="rg-ad-reel-video" src={video} controls playsInline preload="metadata" />}
+        <div className="rg-guided-actions">
+          <Button type="button" onClick={() => act(async () => { window.location.assign(await reelApi.reelLink(shopId, latest.reel, true)) })}>Download MP4</Button>
+          <Button type="button" variant="outline" onClick={() => { setRows([]); setVideo('') }}>Make another long video</Button>
+        </div>
+      </>}
+      {(latest.status === 'FAILED' || (latest.status === 'APPROVED' && latest.reel?.status === 'FAILED')) &&
+        <Button type="button" variant="outline" onClick={() => setRows([])}>Try again</Button>}
+    </Card>}
+
+    {notice && <p role="status">{notice}</p>}
+    {error && <p role="alert" className="rg-quick-reel-error">{error}</p>}
+  </div>
+}

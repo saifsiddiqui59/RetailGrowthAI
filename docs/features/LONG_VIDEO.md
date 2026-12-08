@@ -1,0 +1,34 @@
+# Long video tab (owner request 2026-12-08)
+
+Website page `/long-video` ("Long video" in the nav, behind `VITE_AD_REEL_ENABLED`).
+CPU only: no GPU path exists on this page or in its database functions.
+
+## Flow
+1. The retailer picks the length on a **minutes slider (any whole minute, 1-15)**, 1-20 of the shop's own
+   uploaded photos, one line, voice, and tick-box options: video type, audience, mood, style (Creative
+   Director style library), language (English / Hinglish), captions, background music, notes.
+2. **Write my script (free)** -> `long_video_draft` (OWNER/EDITOR, 10 a day per shop, 100 a day in all, one
+   being written per shop). The ad reel worker (Azure job, woken by the 2-minute timer; `ad_reel_pending`
+   now counts waiting scripts too) claims it (`long_video_claim`), the Creative Director v2 writes one
+   script per 30-second part with the ticks as rules (`ad_reel_make.py draft`), and saves it
+   (`long_video_save`) with the scene count per part.
+3. The retailer reads it, **edits any spoken line or caption** (`long_video_edit`; 3-180 / 34 chars; the page
+   keeps each 30-second part under 100 words) or **asks for a rewrite in their own words**
+   (`long_video_revise`, 3 at most; the director gets the request and what each part said before; a failed
+   rewrite keeps the earlier script).
+4. **Looks good, make my video** -> `long_video_approve`: only now is an ad reel of that length queued
+   through `ad_reel_request` (same credits reserved up front, caps, refunds, Azure Blob storage over 1
+   minute). The worker reads the approved script with the reel's lease (`long_video_for_reel`),
+   re-validates every part (`ad_reel_make.py parts-approved`) and renders it; unticked captions / music are
+   honoured by the renderer.
+
+## Release
+DB stage `long_video` (`supabase/candidates/long_video_20261208.sql`, v20261208080000) via
+`retail-dev-long-video-release.yml`, normally run by the automatic DEV release after green main CI.
+Security rehearsal: `tests/security/long_video_negative.sql`. The worker image redeploys on push to main
+(`retail-dev-ad-reel-azure-release.yml`) and tolerates a database without the stage.
+
+## Cost (to us, INR, rate floor 95)
+Script: director model ~INR 0.7 per call, ~2 calls per 30-second part, plus the worker's CPU time while it
+waits -> about INR 3-4 per minute of video (a 15-minute script ~INR 50-60), each rewrite the same again.
+Video: the ad reel's CPU render, ~20 min of the 4 vCPU job per minute of video -> about INR 14 per minute.

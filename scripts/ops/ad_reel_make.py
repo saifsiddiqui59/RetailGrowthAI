@@ -103,7 +103,7 @@ def grade_fn(style):
     return apply
 MAX_POSTERS = 2
 MAX_MOTION = 1  # GPU shots per reel today (one Wan clip per GPU run)
-LENGTHS = (30, 60, 180, 300, 600, 900)  # seconds the retailer can choose
+LENGTHS = tuple(range(30, 901, 30))  # 30 s parts up to 15 minutes (Long video: any whole minute)
 PART_SECONDS = 30
 MAX_PARTS = max(LENGTHS) // PART_SECONDS
 # Parts are encoded with a bitrate cap so a 1-minute reel stays well under the
@@ -440,7 +440,7 @@ def _parse(data, max_motion):
 
 
 def write_script(photo, line, out, *, endpoint, deployment, api_key, transport=None, sleep=time.sleep,
-                 max_motion=0, review=True, part=None):
+                 max_motion=0, review=True, part=None, brief=""):
     """Plan the reel in two passes: a draft, then a senior review that
     checks the story, the facts and the shot choices and fixes them. If the
     review fails, the valid draft is kept."""
@@ -452,14 +452,14 @@ def write_script(photo, line, out, *, endpoint, deployment, api_key, transport=N
     if os.environ.get("RGAI_AD_REEL_DIRECTOR", "v2") == "v2":
         try:
             return write_script_v2(photo, line, out, endpoint=endpoint, deployment=deployment, api_key=api_key,
-                                   transport=transport, sleep=sleep, max_motion=max_motion, part=part)
+                                   transport=transport, sleep=sleep, max_motion=max_motion, part=part, brief=brief)
         except (MakeError, ValueError, KeyError, ImportError) as exc:
             # The v1 writer below is the safety net: a reel is never lost
             # because the v2 director failed.
             print("director v2 unavailable (%s); using the v1 script writer" % type(exc).__name__, file=sys.stderr)
     image = {"type": "image_url", "image_url": {"url": photo_data_url(photo), "detail": "high"}}
     ask = {"type": "text", "text": json.dumps({"retailer_line": clean(line, 300)}, ensure_ascii=False)}
-    system = SYSTEM + motion_rule(max_motion) + part_rule(part)
+    system = SYSTEM + motion_rule(max_motion) + part_rule(part) + (" " + brief if brief else "")
     script, pin, pout = _parse(_chat(endpoint, deployment, api_key,
                                      [{"role": "system", "content": system},
                                       {"role": "user", "content": [ask, image]}], transport, sleep), max_motion)
@@ -483,7 +483,8 @@ def write_script(photo, line, out, *, endpoint, deployment, api_key, transport=N
 BRIDGE = "There is more to see, keep watching."
 
 
-def write_script_v2(photo, line, out, *, endpoint, deployment, api_key, transport, sleep, max_motion=0, part=None):
+def write_script_v2(photo, line, out, *, endpoint, deployment, api_key, transport, sleep, max_motion=0, part=None,
+                    brief=""):
     """Creative Director v2 (ai_agents.feature2_creative_plan_v2): brief, shoot
     and an 8-12 shot storyboard with per-shot sources, projected to the script
     this reel maker renders. The full plan is kept next to the script
@@ -499,6 +500,8 @@ def write_script_v2(photo, line, out, *, endpoint, deployment, api_key, transpor
         rules = ("This is part %d of %d of ONE longer reel about the same product(s), using the photo you get now. "
                  "Cover NEW details, styling ideas and occasions; never repeat an earlier hook or line. "
                  "Earlier parts said: %s." % (k, n, earlier or "nothing yet"))
+    if brief:
+        rules = (rules + " " + brief).strip()
     plan, usage = cd.make_plan(
         [photo], line, retailer={"business_name": "the shop"},
         options={"allow_gpu": max_motion > 0, "gpu_sources": ["ai_video"], "part": {"index": k, "count": n},
@@ -942,8 +945,11 @@ def overlay(frame, script, plan, t, shop_name, words_at, end_style="cta", bar=No
             tw = d.textlength(shop_name, font=f2)
             d.text(((W - tw) / 2, y + 10), shop_name, font=f2, fill=(255, 230, 160, int(230 * a)))
     segs = plan["segments"]
+    show = script.get("captions", True) is not False  # Long video tab: "Captions" can be unticked
     for i, seg in enumerate(segs[:-1]):
         line = script["lines"][i]
+        if not show:
+            continue
         if seg["start"] - 0.1 <= t <= seg["end"] + 0.25 and line.get("kind") == "poster":
             subtitle(d, line["say"], seg, t, words_at, st["highlight"])  # the card carries the title
         elif seg["start"] - 0.1 <= t <= seg["end"] + 0.25:
@@ -975,7 +981,7 @@ def overlay(frame, script, plan, t, shop_name, words_at, end_style="cta", bar=No
     # CTA end card (a part that is not the last ends on a bridge line instead).
     cta_seg = segs[-1]
     if end_style == "bridge":
-        if t >= cta_seg["start"] - 0.1:
+        if show and t >= cta_seg["start"] - 0.1:
             subtitle(d, script["cta"], cta_seg, t, words_at, st["highlight"])
     elif t >= cta_seg["start"] - 0.3:
         k = ease((t - cta_seg["start"] + 0.3) / 0.5)
@@ -1107,7 +1113,7 @@ def part_photo(photos, k):
 
 
 def write_parts(photos, line, out_dir, parts, *, endpoint, deployment, api_key, transport=None,
-                sleep=time.sleep, max_motion=0):
+                sleep=time.sleep, max_motion=0, brief="", part_brief=None):
     """One script per 30-second part, each told what earlier parts said so the
     story moves on. Part 1 may plan the GPU motion shot. The senior review
     runs on the first and last part (and every part of a 1-minute reel)."""
@@ -1123,7 +1129,8 @@ def write_parts(photos, line, out_dir, parts, *, endpoint, deployment, api_key, 
                              deployment=deployment, api_key=api_key, transport=transport, sleep=sleep,
                              max_motion=max_motion if k == 1 else 0,
                              review=parts <= 2 or k in (1, parts),
-                             part={"index": k, "count": parts, "earlier": earlier})
+                             part={"index": k, "count": parts, "earlier": earlier},
+                             brief=(brief + " " + (part_brief(k) if part_brief else "")).strip())
         script = json.loads((out_dir / f"part{k:02d}.json").read_text())
         earlier += [script["hook"]] + [x["caption"] for x in script["lines"]]
         for key in ("prompt_tokens", "completion_tokens", "usd"):
@@ -1134,6 +1141,129 @@ def write_parts(photos, line, out_dir, parts, *, endpoint, deployment, api_key, 
     total["usd"] = round(total["usd"], 6)
     total["parts"] = parts
     return total
+
+
+# ---------------------------------------------------------------- Long video tab
+
+VIDEO_TYPES = {
+    "product_showcase": "a product showcase: walk the viewer through the piece(s) in detail",
+    "offer_sale": "an offer / sale video: lead with the offer the retailer wrote, never invent a discount",
+    "shop_story": "a shop story: why this shop, its care and service, then the products",
+    "style_guide": "a style guide / lookbook: several ways and occasions to wear the piece(s)",
+    "festival_special": "a festival special: the festive mood, gifting and celebration looks",
+    "how_to_wear": "how-to-wear tips: practical styling, draping, pairing and fit tips",
+}
+AUDIENCES = {"young_adults": "young adults 18-25", "women": "women", "men": "men", "families": "families",
+             "wedding_shoppers": "wedding and festive shoppers", "office_wear": "office-goers",
+             "kids_parents": "parents buying for kids"}
+TONES = {"fun": "fun and light, a little humour", "premium": "premium and calm, few words",
+         "emotional": "warm and emotional", "energetic": "energetic and fast", "calm": "calm and friendly"}
+LANGUAGES = {
+    "english": "",
+    "hinglish": ("LANGUAGE: write every spoken line (say), caption, hook and cta in Hinglish: everyday Hindi "
+                 "written in English letters mixed with simple English, the way Indian shop ads talk (for example "
+                 "'Yeh saree dekho, ekdum festive look!'). Keep product and brand words in English. No Devanagari."),
+}
+
+
+def brief_rules(options, feedback=None, previous=None):
+    """The retailer's tick-box choices (and rewrite request) as director rules."""
+    o = options if isinstance(options, dict) else {}
+    out = []
+    if o.get("video_type") in VIDEO_TYPES:
+        out.append("VIDEO TYPE: " + VIDEO_TYPES[o["video_type"]] + ".")
+    aud = [AUDIENCES[x] for x in (o.get("audience") or []) if x in AUDIENCES][:6]
+    if aud:
+        out.append("AUDIENCE: " + ", ".join(aud) + ".")
+    if o.get("mood") in TONES:
+        out.append("TONE: " + TONES[o["mood"]] + ".")
+    style = o.get("style")
+    if isinstance(style, str) and style not in ("", "auto") and re.fullmatch(r"[a-z_]{3,30}", style):
+        out.append("STYLE: use the style library entry '" + style + "' for every part.")
+    if LANGUAGES.get(o.get("language") or "english"):
+        out.append(LANGUAGES[o["language"]])
+    if o.get("captions") is False:
+        out.append("The video has no on-screen captions, so the spoken lines must carry the whole message.")
+    notes = clean(o.get("notes"), 300)
+    if notes:
+        out.append("RETAILER NOTES (facts and wishes to follow, never invent beyond them): " + notes + ".")
+    if feedback:
+        out.append("REWRITE: the retailer read the earlier script and asked for this change, apply it fully: "
+                   + clean(feedback, 500) + ".")
+    return " ".join(out)
+
+
+def previous_part_rule(previous, k):
+    """For a rewrite: what this part said before (so the change is a change)."""
+    try:
+        part = previous["parts"][k - 1]
+        said = "; ".join(clean(x.get("say"), 90) for x in part["lines"][:8])
+    except (KeyError, IndexError, TypeError, AttributeError):
+        return ""
+    return ("The earlier version of this part said: " + clean(said, 700) + ". Keep what the retailer did not ask "
+            "to change.") if said else ""
+
+
+def part_scenes(out_dir, k, script):
+    """Scenes (picture cuts) in part k: the director's storyboard if kept, else lines + silent sub-shots."""
+    plan = Path(out_dir) / f"part{k:02d}.plan.json"
+    try:
+        return len(json.loads(plan.read_text())["storyboard"]["shots"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return sum(1 + len(x.get("sub_shots") or []) for x in script["lines"])
+
+
+def write_draft(draft, out_dir, out, *, endpoint, deployment, api_key, transport=None, sleep=time.sleep):
+    """Long video tab: the Creative Director writes the whole video (one
+    script per 30-second part) for the retailer to read, edit or send back
+    before anything is rendered. CPU only: no AI motion shots."""
+    seconds = int(draft["length_seconds"])
+    parts = parts_for(seconds)
+    photos = draft["photos"]
+    previous = draft.get("previous_script") if draft.get("feedback") else None
+    usage = write_parts(photos, draft["line"], out_dir, parts, endpoint=endpoint, deployment=deployment,
+                        api_key=api_key, transport=transport, sleep=sleep, max_motion=0,
+                        brief=brief_rules(draft.get("options"), draft.get("feedback")),
+                        part_brief=(lambda k: previous_part_rule(previous, k)) if previous else None)
+    scripts = part_scripts(out_dir)
+    keep = ("say", "caption", "shot", "kind", "sub_shots", "poster_title", "poster_sub")
+    out_parts, scenes = [], 0
+    for k, script in enumerate(scripts, 1):
+        n = part_scenes(out_dir, k, script)
+        scenes += n
+        out_parts.append({"index": k, "from_seconds": (k - 1) * PART_SECONDS, "scenes": n,
+                          "hook": script["hook"], "cta": script["cta"], "product": script.get("product", ""),
+                          "music_mood": script["music_mood"], "style": script.get("style"),
+                          "director": script.get("director", "v1"),
+                          "lines": [{key: x[key] for key in keep if key in x} for x in script["lines"]]})
+    doc = {"schema": "retailgrowthai.long_video_script.v1", "seconds": seconds, "parts": out_parts,
+           "scenes": scenes, "words": sum(len(x["say"].split()) for p in out_parts for x in p["lines"]),
+           "usd": usage["usd"]}
+    Path(out).write_text(json.dumps(doc, ensure_ascii=False))
+    return {"parts": parts, "scenes": scenes, "usd": usage["usd"], "reviewed": usage["reviewed"]}
+
+
+def approved_parts(approved, out_dir):
+    """The approved (maybe edited) script -> partNN.json for the reel maker.
+    Every part is re-validated exactly like a written script; the ticks for
+    captions and music travel with it."""
+    script, options = approved["script"], approved.get("options") or {}
+    parts = script.get("parts") if isinstance(script, dict) else None
+    if not isinstance(parts, list) or not 1 <= len(parts) <= MAX_PARTS:
+        raise MakeError("SCRIPT_INVALID")
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for k, part in enumerate(parts, 1):
+        if not isinstance(part, dict):
+            raise MakeError("SCRIPT_INVALID")
+        lines = [dict(x, caption=x.get("caption") or "") for x in part.get("lines") or [] if isinstance(x, dict)]
+        checked = validate_script({**part, "lines": lines}, 0)
+        if part.get("director") in ("v1", "v2"):
+            checked["director"] = part["director"]
+        checked["captions"] = options.get("captions", True) is not False
+        checked["music"] = options.get("music", True) is not False
+        (out_dir / f"part{k:02d}.json").write_text(json.dumps(checked, ensure_ascii=False))
+    return {"parts": len(parts), "edited": bool(approved.get("edited"))}
 
 
 def part_scripts(out_dir):
@@ -1194,6 +1324,9 @@ def render_parts(photos, out_dir, out, shop_name="", ffmpeg="ffmpeg", motion=Non
     out_dir = Path(out_dir)
     scripts, plans, whole = plan_parts(out_dir)
     make_music(scripts[0]["music_mood"], whole["total"] + 2, out_dir / "music_all.wav")
+    if scripts[0].get("music") is False:  # Long video tab: "Background music" unticked
+        audio, rate = read_wav(out_dir / "music_all.wav")
+        write_wav(out_dir / "music_all.wav", audio * 0, rate)
     started, files, frames = time.time(), [], 0
     for k, (script, plan) in enumerate(zip(scripts, plans), 1):
         vdir = out_dir / f"voice{k:02d}"
@@ -1394,6 +1527,13 @@ def main(argv=None):
     prr.add_argument("--claim")
     prr.add_argument("--motion")
     pq = sub.add_parser("parts-qa")
+    dr = sub.add_parser("draft", help="Long video tab: write the script for the retailer to review")
+    dr.add_argument("--draft", required=True)
+    dr.add_argument("--out-dir", required=True)
+    dr.add_argument("--out", required=True)
+    pa_ = sub.add_parser("parts-approved", help="Long video tab: the approved script as part files")
+    pa_.add_argument("--approved", required=True)
+    pa_.add_argument("--out-dir", required=True)
     pq.add_argument("--mp4", required=True)
     pq.add_argument("--dir", required=True)
     a = p.parse_args(argv)
@@ -1443,6 +1583,12 @@ def main(argv=None):
     if a.cmd == "parts-script":
         claim = json.loads(Path(a.claim).read_text())
         print(json.dumps(write_parts(a.photos, claim["line"], a.out_dir, a.parts, max_motion=a.max_motion, **llm)))
+        return 0
+    if a.cmd == "draft":
+        print(json.dumps(write_draft(json.loads(Path(a.draft).read_text()), a.out_dir, a.out, **llm)))
+        return 0
+    if a.cmd == "parts-approved":
+        print(json.dumps(approved_parts(json.loads(Path(a.approved).read_text()), a.out_dir)))
         return 0
     if a.cmd == "parts-voice":
         voice = json.loads(Path(a.claim).read_text())["voice"]

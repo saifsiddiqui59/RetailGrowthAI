@@ -66,9 +66,22 @@ def long_reel(claim, work, photos, parts, allowed, started):
     pdir, mp4, shown, clip = work / "parts", work / "reel.mp4", work / "shown.json", work / "motion.mp4"
     step, llm = "SCRIPT_FAILED", 0.0
     try:
-        usage = json.loads(run(MAKE + ["parts-script", "--photos", *photos, "--claim", str(claim), "--parts",
-                                       str(parts), "--out-dir", str(pdir), "--max-motion", "1" if allowed else "0"],
-                               capture=True))
+        # Long video tab: the retailer already read (and maybe edited) and
+        # approved the Creative Director's script, so it is used as is.
+        approved = work / "approved.json"
+        try:
+            has_approved = run(QUEUE + ["approved", "--claim", str(claim), "--out", str(approved)],
+                               capture=True).strip() == "1"
+        except subprocess.CalledProcessError:  # Long video not released on this database yet
+            has_approved = False
+        if has_approved:
+            usage = json.loads(run(MAKE + ["parts-approved", "--approved", str(approved), "--out-dir", str(pdir)],
+                                   capture=True))
+            usage["approved_script"] = True
+        else:
+            usage = json.loads(run(MAKE + ["parts-script", "--photos", *photos, "--claim", str(claim), "--parts",
+                                           str(parts), "--out-dir", str(pdir), "--max-motion",
+                                           "1" if allowed else "0"], capture=True))
         llm = float(usage.get("usd") or 0)
         print("step 1 script (%d parts): %s" % (parts, json.dumps(usage)), flush=True)
         planned_motion = False
@@ -121,6 +134,43 @@ def long_reel(claim, work, photos, parts, allowed, started):
         raise LongReelFailed(step, llm, type(exc).__name__) from None
 
 
+def write_draft_once():
+    """Long video tab: write one waiting script (the retailer reviews it
+    before any video is made). Never raises: a failure is saved on the
+    draft (an earlier script stays) and the reel queue still runs."""
+    work = Path(tempfile.mkdtemp(prefix="lvdraft-"))
+    os.chmod(work, 0o700)
+    draft, out = work / "draft.json", work / "script.json"
+    try:
+        try:
+            summary = json.loads(run(QUEUE + ["draft-claim", "--out-dir", str(work)], capture=True))
+        except (subprocess.CalledProcessError, ValueError):  # Long video not released on this database yet
+            return False
+        print("long video script: " + json.dumps(summary), flush=True)
+        if not summary.get("claimed"):
+            return False
+        started = time.time()
+        try:
+            usage = json.loads(run(MAKE + ["draft", "--draft", str(draft), "--out-dir", str(work / "parts"),
+                                           "--out", str(out)], capture=True))
+            print("script written: " + json.dumps(usage), flush=True)
+            print(run(QUEUE + ["draft-save", "--draft", str(draft), "--script", str(out)], capture=True).strip(),
+                  flush=True)
+            cost = cost_inr(float(usage.get("usd") or 0), time.time() - started, usd_inr())
+            print("script cost to us: INR %.2f" % cost, flush=True)
+        except (subprocess.CalledProcessError, ValueError, KeyError) as exc:
+            print("script failed (%s)" % type(exc).__name__, flush=True)
+            try:
+                run(QUEUE + ["draft-save", "--draft", str(draft), "--error", "SCRIPT_FAILED"])
+            except subprocess.CalledProcessError:
+                pass  # the 40-minute sweep frees it
+        return True
+    finally:
+        for p in sorted(work.rglob("*"), reverse=True):
+            p.unlink() if p.is_file() else p.rmdir()
+        work.rmdir()
+
+
 def main():
     work = Path(tempfile.mkdtemp(prefix="adreel-"))
     os.chmod(work, 0o700)
@@ -128,6 +178,7 @@ def main():
                                         work / "voice", work / "reel.mp4")
     if os.environ.get("RGAI_AD_REEL_QUEUE_URL"):
         run(WAKE + ["take"])  # best effort: stops KEDA starting a 2nd worker for this reel
+    write_draft_once()  # Long video scripts are short work: do one first, then a reel
     summary = json.loads(run(QUEUE + ["claim", "--out", str(claim)], capture=True))
     print(json.dumps(summary), flush=True)
     if not summary.get("claimed"):
