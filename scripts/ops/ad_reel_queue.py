@@ -25,6 +25,12 @@ Azure compute. Subcommands:
                                    reels container in Azure Blob (RGAI_REELS_SAS_URL)
   parts --claim F --out-dir D      the reel's length; download its extra photos
                                    (photo02.png ...) and write parts.json
+  draft-claim --out-dir D          Long video tab: claim the oldest script to write;
+                                   writes D/draft.json (0600) and D/photo01.png ...
+  draft-save --draft F (--script J | --error CODE)
+                                   save the written script (READY) or the failure
+  approved --claim F --out J       the approved Long video script of this reel
+                                   (prints 1 and writes J), else prints 0
 
 Env: RGAI_SUPABASE_URL (https://<ref>.supabase.co), RGAI_SUPABASE_SERVICE_KEY.
 The key is never printed. Nothing about the retailer (photo, line, script) is
@@ -54,6 +60,35 @@ REELS_SAS_URL = re.compile(r"https://[a-z0-9]{3,24}\.blob\.core\.windows\.net/[a
 MAX_SIDE = 1600
 STEPS = ("SCRIPT", "VOICE", "MUSIC", "RENDER")
 CHARGES = ("prompt", "campaign_copy", "voiceover", "feature4_cpu_render")
+MAX_DRAFT = 400_000
+
+
+def valid_seconds(seconds, low=30):
+    """Any whole number of 30-second parts up to 15 minutes (Long video slider)."""
+    return isinstance(seconds, int) and low <= seconds <= 900 and seconds % 30 == 0
+
+
+def validate_draft(c):
+    if not isinstance(c, dict) or c.get("claimed") is not True:
+        raise QueueError("Not a draft claim")
+    shop, vid = c.get("shop_id", ""), c.get("video_id", "")
+    if not (re.fullmatch(UUID, shop) and re.fullmatch(UUID, vid) and re.fullmatch(UUID, c.get("lease_token", ""))):
+        raise QueueError("Draft ids invalid")
+    if not valid_seconds(c.get("length_seconds"), 60) or c["length_seconds"] % 60:
+        raise QueueError("Draft length invalid")
+    paths = c.get("photo_object_paths")
+    if not isinstance(paths, list) or not 1 <= len(paths) <= 20 or not all(
+            isinstance(x, str) and re.fullmatch(shop + r"/uploads/" + UUID + r"\.(png|jpg|jpeg|webp)", x, re.I)
+            for x in paths):
+        raise QueueError("Draft photo outside the shop's uploads")
+    if not isinstance(c.get("line"), str) or not 3 <= len(c["line"]) <= 300 or c.get("voice") not in ("female", "male"):
+        raise QueueError("Draft line or voice invalid")
+    if not isinstance(c.get("options"), dict) or len(json.dumps(c["options"])) > 2000:
+        raise QueueError("Draft options invalid")
+    fb = c.get("feedback")
+    if fb is not None and (not isinstance(fb, str) or len(fb) > 500):
+        raise QueueError("Draft feedback invalid")
+    return c
 
 
 def validate_claim(c):
@@ -187,6 +222,16 @@ def main(argv=None):
     pa.add_argument("--out-dir", required=True, type=Path)
     r = sub.add_parser("report")
     r.add_argument("--limit", type=int, default=10)
+    dc = sub.add_parser("draft-claim")
+    dc.add_argument("--out-dir", required=True, type=Path)
+    ds = sub.add_parser("draft-save")
+    ds.add_argument("--draft", required=True, type=Path)
+    dm = ds.add_mutually_exclusive_group(required=True)
+    dm.add_argument("--script", type=Path)
+    dm.add_argument("--error")
+    ap = sub.add_parser("approved")
+    ap.add_argument("--claim", required=True)
+    ap.add_argument("--out", required=True, type=Path)
     a = p.parse_args(argv)
     cfg = config()
 
@@ -213,8 +258,56 @@ def main(argv=None):
             print(json.dumps({k: row.get(k) for k in ("status", "step", "error_code", "credits_quoted",
                                                      "cost_inr", "created_at", "finished_at")}))
         return 0
+    if a.cmd == "draft-claim":
+        res = rpc("long_video_claim", {}, cfg)
+        if not isinstance(res, dict):
+            raise QueueError("Unexpected draft claim response")
+        if res.get("claimed") is not True:
+            print(json.dumps({"claimed": False, "reason": str(res.get("reason"))[:40]}))
+            return 0
+        validate_draft(res)
+        origin, key = cfg
+        a.out_dir.mkdir(parents=True, exist_ok=True)
+        photos = []
+        for i, src in enumerate(res["photo_object_paths"], 1):
+            path = "/".join(quote(x) for x in src.split("/"))
+            data = http("GET", f"{origin}/storage/v1/object/{BUCKET}/{path}", key, limit=MAX_SOURCE, timeout=120)
+            out = a.out_dir / f"photo{i:02d}.png"
+            out.write_bytes(normalise(data))
+            os.chmod(out, 0o600)
+            photos.append(str(out))
+        res["photos"] = photos
+        write_private(a.out_dir / "draft.json", res)
+        print(json.dumps({"claimed": True, "video": res["video_id"][:8], "seconds": res["length_seconds"],
+                          "photos": len(photos), "rewrite": res.get("feedback") is not None}))
+        return 0
+    if a.cmd == "draft-save":
+        d = validate_draft(json.loads(a.draft.read_text()))
+        args = {"p_video": d["video_id"], "p_lease": d["lease_token"], "p_script": None, "p_error": None}
+        if a.error is not None:
+            if not re.fullmatch(r"[A-Z0-9_]{3,64}", a.error):
+                raise QueueError("Bad error code")
+            args["p_error"] = a.error
+        else:
+            script = json.loads(a.script.read_text())
+            if not isinstance(script, dict) or len(json.dumps(script)) > MAX_DRAFT \
+                    or len(script.get("parts") or []) != d["length_seconds"] // 30:
+                raise QueueError("Draft script does not fit")
+            args["p_script"] = script
+        print(json.dumps(rpc("long_video_save", args, cfg)))
+        return 0
     claim = load_claim(a.claim)
     origin, key = cfg
+    if a.cmd == "approved":
+        res = rpc("long_video_for_reel", {"p_request": claim["request_id"], "p_lease": claim["lease_token"]}, cfg)
+        if not isinstance(res, dict) or not isinstance(res.get("script"), dict):
+            print(0)
+            return 0
+        if len(json.dumps(res)) > MAX_DRAFT + 4000:
+            raise QueueError("Approved script too large")
+        write_private(a.out, res)
+        print(1)
+        return 0
     if a.cmd == "source":
         path = "/".join(quote(x) for x in claim["source_object_path"].split("/"))
         data = http("GET", f"{origin}/storage/v1/object/{BUCKET}/{path}", key, limit=MAX_SOURCE, timeout=120)
@@ -225,7 +318,7 @@ def main(argv=None):
     if a.cmd == "parts":
         res = rpc("ad_reel_parts", {"p_request": claim["request_id"], "p_lease": claim["lease_token"]}, cfg) or {}
         seconds, paths = res.get("length_seconds"), res.get("photo_object_paths") or []
-        if seconds not in (30, 60, 180, 300, 600, 900) or res.get("parts") != seconds // 30 \
+        if not valid_seconds(seconds) or res.get("parts") != seconds // 30 \
                 or not isinstance(paths, list) or len(paths) > 19:
             raise QueueError("Unexpected parts response")
         photos = []

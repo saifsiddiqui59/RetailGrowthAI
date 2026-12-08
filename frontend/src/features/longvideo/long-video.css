@@ -1,0 +1,15 @@
+/* Long video tab: minutes slider, tick-box choices and the editable script. */
+.rg-long-video-minutes { display: grid; gap: .4rem; max-width: 36rem; }
+.rg-long-video-minutes input[type="range"] { width: 100%; accent-color: var(--rg-accent, #7c3aed); }
+.rg-long-video-scale { display: flex; justify-content: space-between; font-size: .8rem; }
+.rg-long-video-choices { display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; border: 0; padding: 0; margin: .6rem 0; }
+.rg-long-video-choices legend { font-weight: 600; margin-bottom: .3rem; width: 100%; }
+.rg-long-video-parts { display: grid; gap: 1rem; padding-left: 0; list-style: none; }
+.rg-long-video-part { border: 1px solid var(--rg-border, rgba(127, 127, 127, .3)); border-radius: .75rem; padding: .8rem 1rem; }
+.rg-long-video-part h3 { font-size: 1rem; margin: 0 0 .5rem; }
+.rg-long-video-part ol { display: grid; gap: .5rem; padding-left: 1.2rem; }
+.rg-long-video-part textarea { width: 100%; resize: vertical; }
+.rg-long-video-part input[type="text"] { width: 100%; max-width: 20rem; margin-top: .2rem; font-size: .85rem; }
+.rg-long-video label.rg-field { display: grid; gap: .35rem; margin: .8rem 0; }
+.rg-long-video label.rg-field > input[type="text"], .rg-long-video label.rg-field > textarea { width: 100%; font: inherit; }
+.rg-long-video .rg-guided-actions { display: flex; flex-wrap: wrap; gap: .6rem; margin: .6rem 0; }

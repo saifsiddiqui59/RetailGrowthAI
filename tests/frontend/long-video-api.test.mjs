@@ -1,0 +1,102 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import {
+  DEFAULT_OPTIONS, PART_WORD_LIMIT, cleanOptions, createLongVideoApi, editsFrom, estimate, longVideoError,
+  partWords, statusText, videoQuote, withEdits,
+} from '../../frontend/src/features/longvideo/long-video-api.mjs'
+
+const ORIGIN = 'https://jeearzffnjbvghwjjjrf.supabase.co'
+const SHOP = '9c000000-0000-4000-8000-000000000001'
+const P1 = '9c200000-0000-4000-8000-000000000001'
+const P2 = '9c200000-0000-4000-8000-000000000002'
+const VID = '9c500000-0000-4000-8000-000000000001'
+const REEL = '9c300000-0000-4000-8000-000000000001'
+const QUOTE = { metered: true, total: 39, balance: 1000, steps: [
+  { operation: 'prompt', credits: 2 }, { operation: 'campaign_copy', credits: 2 },
+  { operation: 'voiceover', credits: 5 }, { operation: 'feature4_cpu_render', credits: 30 }] }
+
+function fake(responses) {
+  const calls = []
+  const fetchImpl = async (url, init) => {
+    calls.push({ url, body: JSON.parse(init.body), init })
+    const r = responses.shift()
+    return { ok: r.status < 300, status: r.status, text: async () => JSON.stringify(r.body) }
+  }
+  return { calls, api: createLongVideoApi({ origin: ORIGIN, publishableKey: 'sb_publishable_x', tokenProvider: async () => 'jwt', fetchImpl }) }
+}
+
+test('minutes slider: any whole minute 1-15, scenes and credits per 30-second part', () => {
+  assert.deepEqual([estimate(0).minutes, estimate(7.4).minutes, estimate(40).minutes], [1, 7, 15])
+  const e = estimate(3)
+  assert.equal(e.seconds, 180); assert.equal(e.parts, 6); assert.ok(e.scenesLow >= 40 && e.scenesHigh <= 60)
+  // prompt once (2) + (2 + 5 + 30) per part
+  assert.equal(videoQuote(QUOTE, 3).total, 2 + 37 * 6)
+  assert.equal(videoQuote({ ...QUOTE, balance: 50 }, 2).enough, false)
+})
+
+test('only known tick-box options leave the browser', () => {
+  const o = cleanOptions({ video_type: 'hack', audience: ['women', 'women', 'robots'], mood: 'fun', style: 'neon',
+    language: 'klingon', captions: false, music: true, notes: ' free\u0000 alteration ', allow_gpu: true })
+  assert.deepEqual(o, { video_type: DEFAULT_OPTIONS.video_type, audience: ['women'], mood: 'fun', style: 'auto',
+    language: 'english', captions: false, music: true, notes: 'free alteration' })
+  assert.equal('notes' in cleanOptions({}), false)
+})
+
+test('script request: photos, minutes and options go to the draft RPC only', async () => {
+  const { calls, api } = fake([{ status: 200, body: VID }])
+  const id = await api.draft(SHOP, { photos: [P1, P2], line: ' Silk  sarees ', voice: 'male', minutes: 7,
+    options: { language: 'hinglish', audience: ['women'] } })
+  assert.equal(id, VID)
+  assert.equal(calls[0].url, ORIGIN + '/rest/v1/rpc/long_video_draft')
+  assert.equal(calls[0].body.p_seconds, 420)
+  assert.equal(calls[0].body.p_line, 'Silk sarees')
+  assert.equal(calls[0].body.p_options.language, 'hinglish')
+  assert.equal(calls[0].init.redirect, 'error')
+  await assert.rejects(api.draft(SHOP, { photos: [P1], line: 'ok video', minutes: 16 }), /1 to 15/)
+  await assert.rejects(api.draft(SHOP, { photos: [P1, P1], line: 'ok video', minutes: 2 }), /1 to 20/)
+  await assert.rejects(api.draft(SHOP, { photos: [], line: 'ok video', minutes: 2 }), /1 to 20/)
+  assert.equal(calls.length, 1)
+})
+
+test('edits send only changed lines, checked like the server', () => {
+  const script = { parts: [{ cta: 'Keep watching', lines: [{ say: 'Hello friends', caption: 'Hello' }, { say: 'Look here', caption: 'Look' }] }] }
+  const draft = { '0:0': { say: 'Hello friends' }, '0:1': { say: '  My   own words ' }, '5:0': { say: 'ghost line' } }
+  assert.deepEqual(editsFrom(script, draft), [{ part: 0, line: 1, say: 'My own words', caption: 'Look' }])
+  assert.throws(() => editsFrom(script, { '0:0': { say: 'x' } }), /at least 3/)
+  assert.equal(withEdits(script, draft).parts[0].lines[1].say, '  My   own words ')
+  assert.equal(partWords(script.parts[0]), 6)
+  assert.ok(PART_WORD_LIMIT <= 110)
+})
+
+test('rewrite, edit and approve call their own RPCs', async () => {
+  const { calls, api } = fake([{ status: 200, body: { saved: 1 } }, { status: 200, body: { status: 'QUEUED' } }, { status: 200, body: REEL }])
+  await api.edit(VID, [{ part: 0, line: 0, say: 'abc', caption: '' }])
+  await api.revise(VID, 'Make it funnier')
+  assert.equal(await api.approve(VID), REEL)
+  assert.deepEqual(calls.map(c => c.url.split('/').pop()), ['long_video_edit', 'long_video_revise', 'long_video_approve'])
+  await assert.rejects(api.revise(VID, 'no'), /3 to 500/)
+  await assert.rejects(api.approve('nope'), /Invalid script/)
+})
+
+test('list is verified and statuses read plainly', async () => {
+  const row = { id: VID, status: 'APPROVED', reel: { id: REEL, status: 'RUNNING' } }
+  const { api } = fake([{ status: 200, body: [row] }, { status: 200, body: [{ id: 'x', status: 'READY' }] }])
+  assert.equal((await api.list(SHOP))[0].id, VID)
+  await assert.rejects(api.list(SHOP), /could not be verified/)
+  assert.match(statusText({ status: 'READY' }), /change anything/)
+  assert.match(statusText({ status: 'READY', error_code: 'SCRIPT_FAILED' }), /earlier script/)
+  assert.match(statusText(row), /Making your video/)
+  assert.match(longVideoError(new Error('no rewrites left')), /No rewrites left/)
+  assert.match(longVideoError(new Error('a script is already being written')), /already being written/)
+})
+
+test('Long video tab is routed, in the nav and never offers GPU', () => {
+  const app = readFileSync(new URL('../../frontend/src/App.jsx', import.meta.url), 'utf8')
+  assert.match(app, /path="\/long-video" element={<LongVideo \/>}/)
+  assert.match(app, /to: '\/long-video', label: 'Long video'/)
+  const page = readFileSync(new URL('../../frontend/src/features/longvideo/LongVideo.jsx', import.meta.url), 'utf8')
+  assert.doesNotMatch(page, /GPU|motion/i)
+  assert.match(page, /type="range"/)
+  assert.match(page, /Looks good, make my video/)
+})
