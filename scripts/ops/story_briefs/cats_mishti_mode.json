@@ -1,0 +1,25 @@
+{
+  "minutes": 10,
+  "language": "hi",
+  "audience": "young teen couples in India, watching on phones (Instagram Reels, YouTube Shorts, WhatsApp)",
+  "tone": "very funny slapstick and banter, sweet romance, happy ending",
+  "premise": "Sheru, a workaholic college coder cat, is building a secret hackathon app called Project M and ignores his girlfriend Mishti three days before her birthday. She teases him (tail on the screen, sits on his keyboard: jjjjjj). Ignored, she whistles from the window and the friendly gully gang (Tiger, Kalu the bad poet, Don who never takes off his sunglasses and never speaks, Bhalu who cries at every love story) comes running; she happily jumps down onto their cushions. Sheru is jealous and boasts 'paisa hai to badi baatein'. His best friend Chiku coaches him: Plan A a terrible guitar serenade (a neighbour aunty splashes water), Plan B a bouquet of fish with Kalu's awful shayari. Sheru wins the hackathon prize money and offers Mishti expensive gifts; she says she wants his time, not money, and leaves. On the rooftop the gang comforts him (Don speaks for the first time: 'time de'). Project M was secretly 'Mishti Mode', an app of their memories. Plan C: a rooftop birthday surprise with fairy lights and golgappe, phone and laptop switched off. Happy ending with dancing.",
+  "must_have": [
+    "the line 'paisa hai to badi baatein' as a running joke that becomes the lesson at the end",
+    "Mishti sitting on the keyboard (jjjjjj) at the start and again lovingly at the end",
+    "Don's first words 'time de'",
+    "Bhalu crying happily",
+    "no window throwing: nobody gets hurt"
+  ],
+  "cast": {
+    "sheru": {"name": "शेरू", "role": "hero, workaholic coder, sweet but clueless"},
+    "mishti": {"name": "मिष्टी", "role": "heroine, playful dancer, wants his time"},
+    "chiku": {"name": "चीकू", "role": "Sheru's best friend and self-declared love guru"},
+    "grey": {"name": "टाइगर", "role": "gully gang leader, tough outside, soft inside"},
+    "black": {"name": "कालू", "role": "gang poet with terrible shayari"},
+    "tux": {"name": "डॉन", "role": "silent cool cat in sunglasses"},
+    "fluffy": {"name": "भालू", "role": "gentle giant who cries at love stories"},
+    "aunty": {"name": "आंटी", "role": "grumpy neighbour upstairs"},
+    "host": {"name": "होस्ट", "role": "hackathon stage host"}
+  }
+}

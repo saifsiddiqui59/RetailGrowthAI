@@ -130,3 +130,14 @@ GPT-4.1 mini ~INR 0.6, generic. Reels now use `RGAI_DIRECTOR_DEPLOYMENT=rgai-cd-
 the Y1 GPT-4.1 mini deployment. Campaign text (F2 API) is unchanged. Cost is computed from the
 model that answered (`ad_reel_make.MODEL_USD`). gpt-5.2 and gpt-5.5 deployments are kept (no idle
 cost); switching is a one-line change of `RGAI_DIRECTOR_DEPLOYMENT`.
+
+## Story mode (long cartoon scripts, 2026-12-08)
+
+`scripts/ops/creative_director_story.py write --brief <brief.json> --out story.json --md story.md`
+writes a multi-minute cartoon story (Hindi dialogue) for the CPU-only 2D renderer:
+outline (one scene per ~70 s) -> one call per scene (14-20 shots of 3-5 s) -> senior
+review per scene. All model output is checked against fixed sets, cameras, emotions,
+fx, sfx and the cast library, so the renderer only sees what it can draw. Briefs live in
+`scripts/ops/story_briefs/`. Run it with `retail-dev-director-story-once.yml`
+(confirm `YES-RGAI-DEV-DIRECTOR-STORY`); cost is AI text only, about INR 2-4 per scene.
+No GPU, no database, no retailer data.

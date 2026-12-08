@@ -1,0 +1,341 @@
+#!/usr/bin/env python3
+"""Creative Director story mode: write a long cartoon story script
+(several minutes, many scenes, character dialogue) for a CPU-only 2D video.
+
+  write   brief JSON -> story JSON + Markdown script, in passes:
+          1. outline   - title, logline, one scene per ~70 s, each with a
+                         set, music mood, summary and comic beats;
+          2. scene     - one call per scene: beats of dialogue and action
+                         (speaker, line, emotion, camera, fx, sfx);
+          3. review    - one call per scene: a senior writer punches up the
+                         jokes, keeps it kind and age-appropriate, keeps
+                         continuity, and fixes line length.
+          A failed review keeps the valid draft. Everything the model returns
+          is checked against fixed lists (sets, cameras, emotions, fx, sfx,
+          cast), so the renderer only ever sees things it can draw.
+  sample  offline example story (no model, no network).
+
+No GPU and no images: the only cost is AI text tokens (about INR 2-4 per
+scene on GPT-5.4 mini). Uses the existing DEV Foundry deployment and the
+transport from ad_reel_make.py (RGAI_FOUNDRY_ENDPOINT / _DEPLOYMENT /
+_API_KEY, optional RGAI_DIRECTOR_DEPLOYMENT). Logs hold counts, tokens and
+cost only. The brief is fiction written by the owner, not retailer data.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import sys
+import time
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+SCHEMA = "retailgrowthai.story_script.v1"
+SETS = {
+    "room": "a cosy flat: desk with laptop by a window, golden hour",
+    "room_night": "the same flat at night, curtains closed, lamp light",
+    "lane": "the lane below the flat: brick wall, the flat's window above, a pile of soft cushions",
+    "mwindow": "night street under the heroine's window, a grumpy neighbour's window above",
+    "door": "the heroine's front door and doorstep, daytime",
+    "stage": "a college stage with spotlights, a host's podium and an audience",
+    "roof": "a rooftop terrace at night under stars and a city skyline",
+    "roof_party": "the same rooftop decorated: fairy lights, cushions, snacks, a projector screen",
+}
+EMOTIONS = ("neutral", "happy", "sad", "angry", "surprised", "shy", "smug", "crying", "laughing", "singing",
+            "dancing", "cheering", "worried", "sleepy", "loving", "serious", "busy_typing")
+FX = ("hearts", "bulb", "sweat", "anger", "stars", "sparkle", "money", "confetti", "fireworks", "notes",
+      "splash", "drips", "bigheart", "drama", "flash")
+SFX = ("typing", "hop", "land", "whistle", "run", "skid", "cheer", "giggle", "boing", "slam", "kaching",
+       "strum", "splash", "knock", "door", "drumroll", "crowd", "gasp", "crickets", "aww", "chime", "fail",
+       "record", "idea", "glint", "fireworks", "steps", "huff")
+MUSIC = ("theme", "sneak", "guitar", "drop", "piano", "dance", "stop")
+CAMERA = re.compile(r"^(wide|(cu|mcu):[a-z]+|two:[a-z]+,[a-z]+)$")
+CAST_LIBRARY = {
+    "sheru": "orange tabby tomcat, round glasses, navy hoodie",
+    "mishti": "fluffy white she-cat, pink bow, pearl collar",
+    "chiku": "small ginger cat in a red cap",
+    "grey": "grey tomcat with a red bandana (gang leader)",
+    "black": "black cat with a gold chain",
+    "tux": "tuxedo cat in sunglasses",
+    "fluffy": "big fluffy brown cat",
+    "aunty": "lilac neighbour aunty cat with hair curlers",
+    "host": "beige cat in a red bow tie (stage host)",
+}
+SECONDS_PER_SCENE = 70
+MAX_LINE = 140
+
+
+class StoryError(ValueError):
+    pass
+
+
+def clean(s, n):
+    s = re.sub(r"\s+", " ", str(s or "")).strip()
+    return s[:n]
+
+
+def devanagari_ratio(s):
+    letters = [c for c in s if c.isalpha()]
+    if not letters:
+        return 1.0
+    return sum(1 for c in letters if "ऀ" <= c <= "ॿ") / len(letters)
+
+
+def scene_count(minutes):
+    return max(1, min(16, round(minutes * 60 / SECONDS_PER_SCENE)))
+
+
+def validate_brief(brief):
+    if not isinstance(brief, dict):
+        raise StoryError("BRIEF_INVALID")
+    minutes = float(brief.get("minutes") or 0)
+    if not 0.5 <= minutes <= 15:
+        raise StoryError("MINUTES_OUT_OF_RANGE")
+    cast = brief.get("cast") or {}
+    if not isinstance(cast, dict) or not cast or any(k not in CAST_LIBRARY for k in cast):
+        raise StoryError("CAST_INVALID")
+    return {
+        "minutes": minutes,
+        "language": clean(brief.get("language") or "hi", 8),
+        "audience": clean(brief.get("audience"), 200),
+        "tone": clean(brief.get("tone"), 200),
+        "premise": clean(brief.get("premise"), 2500),
+        "must_have": [clean(x, 200) for x in (brief.get("must_have") or [])][:12],
+        "cast": {k: {"name": clean(v.get("name"), 40), "role": clean(v.get("role"), 200),
+                     "look": CAST_LIBRARY[k]} for k, v in cast.items()},
+    }
+
+
+# ------------------------------------------------------------------ prompts
+def _rules(b):
+    return (
+        "You are the Creative Director of a cartoon studio writing a funny, warm 2D cartoon for social media. "
+        f"Audience: {b['audience']}. Tone: {b['tone']}. Language of all dialogue: Hindi in Devanagari script, "
+        "everyday spoken Hindi (Hinglish words like laptop, app, deadline are fine, written in Devanagari). "
+        "Keep it kind and age-appropriate: no violence, injury, insults about bodies, alcohol, or anything "
+        "sexual; romance means sweetness, blushing, hugs and a cheek nuzzle at most. Comedy comes from "
+        "character, timing, callbacks and running gags. Each spoken line must be short (under 15 words) "
+        "so a voice can say it in 2-4 seconds. Only these characters exist (key: look): "
+        + "; ".join(f"{k} = {v['name']}, {v['look']}, {v['role']}" for k, v in b["cast"].items())
+        + ". Only these sets exist (key: description): "
+        + "; ".join(f"{k}: {v}" for k, v in SETS.items())
+        + ". Reply with JSON only."
+    )
+
+
+def outline_prompt(b):
+    n = scene_count(b["minutes"])
+    return _rules(b) + (
+        f" Write the outline of a {b['minutes']:g}-minute story in exactly {n} scenes. Return "
+        '{"title": str (Hindi), "logline": str (one sentence, English), "callback_line": str (Hindi, the '
+        'running joke line), "scenes": [{"title": str (Hindi, 1-4 words), "set": one set key, "music": one of '
+        + ", ".join(MUSIC) + ', "summary": str (English, 2 sentences), "jokes": [str], "cast": [character keys '
+        'in the scene]}]}. Give the story a clear beginning, a funny middle with escalating failures, a sad '
+        "turn near three-quarters, and a happy ending. Every must-have item must appear somewhere."
+    )
+
+
+def scene_prompt(b, outline, i):
+    sc = outline["scenes"][i]
+    lines = max(8, round(SECONDS_PER_SCENE / 3.2))
+    return _rules(b) + (
+        f" Write scene {i + 1} of {len(outline['scenes'])} as beats. Each beat is one shot (a camera cut), "
+        f"so a scene has 14-20 shots of 3-5 seconds: about {lines} spoken lines plus 3-5 "
+        "silent action or reaction shots, together about 70 seconds. Vary the camera between shots. Return {\"beats\": [{\"speaker\": character key or "
+        "\"all\" or \"\" for a silent beat, \"line\": Hindi line or \"\", \"emotion\": one of "
+        + ", ".join(EMOTIONS) + ", \"camera\": \"wide\" or \"cu:<key>\" or \"mcu:<key>\" or "
+        "\"two:<key>,<key>\", \"action\": short English stage direction, \"seconds\": seconds for a silent "
+        "beat (1-6), \"fx\": [up to 2 of " + ", ".join(FX) + "], \"sfx\": [up to 2 of " + ", ".join(SFX)
+        + "]}]}. Only use characters in this scene's cast."
+    )
+
+
+REVIEW = (
+    "You are the senior writer. Improve this scene: make the jokes land (setup, pause, punchline), add one "
+    "callback if natural, cut lines that are flat, keep every line under 15 words and in Devanagari Hindi, "
+    "keep it kind and age-appropriate, keep continuity with the outline, and keep the same JSON shape "
+    "({\"beats\": [...]}) and the same allowed values. Reply with JSON only."
+)
+
+
+# ------------------------------------------------------------------ validation
+def build_outline(raw, b):
+    if not isinstance(raw, dict) or not isinstance(raw.get("scenes"), list) or not raw["scenes"]:
+        raise StoryError("OUTLINE_INVALID")
+    scenes = []
+    for sc in raw["scenes"][:16]:
+        if not isinstance(sc, dict):
+            continue
+        cast = [k for k in (sc.get("cast") or []) if k in b["cast"]] or list(b["cast"])[:2]
+        scenes.append({
+            "title": clean(sc.get("title"), 40) or f"सीन {len(scenes) + 1}",
+            "set": sc.get("set") if sc.get("set") in SETS else "room",
+            "music": sc.get("music") if sc.get("music") in MUSIC else "theme",
+            "summary": clean(sc.get("summary"), 400),
+            "jokes": [clean(j, 200) for j in (sc.get("jokes") or [])][:6],
+            "cast": cast,
+        })
+    if not scenes:
+        raise StoryError("OUTLINE_INVALID")
+    return {"title": clean(raw.get("title"), 80), "logline": clean(raw.get("logline"), 300),
+            "callback_line": clean(raw.get("callback_line"), MAX_LINE), "scenes": scenes}
+
+
+def build_beats(raw, scene):
+    if not isinstance(raw, dict) or not isinstance(raw.get("beats"), list):
+        raise StoryError("SCENE_INVALID")
+    cast = set(scene["cast"])
+    beats = []
+    for bt in raw["beats"][:60]:
+        if not isinstance(bt, dict):
+            continue
+        spk = bt.get("speaker") or ""
+        line = clean(bt.get("line"), MAX_LINE)
+        if spk and spk != "all" and spk not in cast:
+            spk, line = "", ""
+        if line and devanagari_ratio(line) < 0.6:
+            line = ""
+        if not line:
+            spk = ""
+        cam = str(bt.get("camera") or "wide")
+        names = re.split(r"[:,]", cam)[1:]
+        if not CAMERA.match(cam) or any(n not in cast for n in names):
+            cam = f"cu:{spk}" if spk and spk != "all" else "wide"
+        beats.append({
+            "speaker": spk, "line": line,
+            "emotion": bt.get("emotion") if bt.get("emotion") in EMOTIONS else "neutral",
+            "camera": cam, "action": clean(bt.get("action"), 200),
+            "seconds": 0 if line else max(1.0, min(6.0, float(bt.get("seconds") or 2))),
+            "fx": [f for f in (bt.get("fx") or []) if f in FX][:2],
+            "sfx": [s for s in (bt.get("sfx") or []) if s in SFX][:2],
+        })
+    if sum(1 for x in beats if x["line"]) < 3:
+        raise StoryError("SCENE_TOO_SHORT")
+    return beats
+
+
+# ------------------------------------------------------------------ model passes
+def _call(arm, system, user, *, transport, sleep, creds, max_tokens):
+    endpoint, deployment, key = creds
+    old = arm.LLM_MAX_TOKENS
+    arm.LLM_MAX_TOKENS = max_tokens
+    try:
+        data = arm._chat(endpoint, deployment, key, [{"role": "system", "content": system},
+                                                     {"role": "user", "content": user}],
+                         transport or arm._urllib_transport, sleep)
+    finally:
+        arm.LLM_MAX_TOKENS = old
+    try:
+        obj = json.loads(data["choices"][0]["message"]["content"])
+    except (KeyError, IndexError, TypeError, ValueError):
+        raise StoryError("MODEL_REPLY_INVALID") from None
+    u = data.get("usage") or {}
+    return obj, int(u.get("prompt_tokens") or 0), int(u.get("completion_tokens") or 0)
+
+
+def write_story(brief, *, transport=None, sleep=time.sleep, creds=None, review=True, log=print):
+    import ad_reel_make as arm
+    b = validate_brief(brief)
+    creds = creds or (os.environ.get("RGAI_FOUNDRY_ENDPOINT", ""), os.environ.get("RGAI_FOUNDRY_DEPLOYMENT", ""),
+                      os.environ.get("RGAI_FOUNDRY_API_KEY", ""))
+    if not creds[0] or not creds[1] or len(creds[2]) < 8:
+        raise StoryError("LLM_NOT_CONFIGURED")
+    usage = {"calls": 0, "prompt_tokens": 0, "completion_tokens": 0, "review_failed": 0}
+
+    def call(system, user, max_tokens):
+        obj, pin, pout = _call(arm, system, user, transport=transport, sleep=sleep, creds=creds,
+                               max_tokens=max_tokens)
+        usage["calls"] += 1
+        usage["prompt_tokens"] += pin
+        usage["completion_tokens"] += pout
+        return obj
+
+    brief_text = json.dumps({"premise": b["premise"], "must_have": b["must_have"]}, ensure_ascii=False)
+    outline = build_outline(call(outline_prompt(b), brief_text, 3000), b)
+    log(f"outline: {len(outline['scenes'])} scenes")
+    for i, sc in enumerate(outline["scenes"]):
+        ctx = json.dumps({"premise": b["premise"], "outline": outline, "this_scene": sc}, ensure_ascii=False)
+        last = None
+        for attempt in range(2):
+            try:
+                beats = build_beats(call(scene_prompt(b, outline, i), ctx, 3500), sc)
+                break
+            except StoryError as exc:
+                last = exc
+        else:
+            raise StoryError(f"SCENE_{i + 1}_FAILED_{last}")
+        if review:
+            try:
+                rv = json.dumps({"outline": outline, "this_scene": sc, "draft": {"beats": beats}}, ensure_ascii=False)
+                beats = build_beats(call(REVIEW + " " + scene_prompt(b, outline, i), rv, 3500), sc)
+            except StoryError:
+                usage["review_failed"] += 1
+        sc["beats"] = beats
+        log(f"scene {i + 1}: {sum(1 for x in beats if x['line'])} lines, {len(beats)} beats")
+    usd = usage["prompt_tokens"] / 1e6 * 0.75 + usage["completion_tokens"] / 1e6 * 4.5
+    usage["est_inr"] = round(usd * max(arm.INR_PER_USD_FLOOR, float(os.environ.get("RGAI_USD_INR", "0") or 0)), 2)
+    return {"schema": SCHEMA, "brief": b, **outline, "usage": usage,
+            "model": getattr(arm, "LAST_MODEL", "") or creds[1]}
+
+
+def to_markdown(story):
+    total = sum(len(sc.get("beats", [])) for sc in story["scenes"])
+    out = [f"# {story['title']}", "", story.get("logline", ""), "",
+           f"{len(story['scenes'])} scenes, {total} shots (each beat is one shot: a camera cut)", ""]
+    names = {k: v["name"] for k, v in story["brief"]["cast"].items()}
+    names["all"] = "सब"
+    for i, sc in enumerate(story["scenes"], 1):
+        shots = len(sc.get("beats", []))
+        out += [f"## {i}. {sc['title']} ({sc['set']}, music: {sc['music']}, {shots} shots)", "", sc["summary"], ""]
+        for bt in sc.get("beats", []):
+            if bt["line"]:
+                out.append(f"- **{names.get(bt['speaker'], bt['speaker'])}** ({bt['emotion']}): {bt['line']}")
+            elif bt["action"]:
+                out.append(f"- _{bt['action']}_")
+        out.append("")
+    return "\n".join(out)
+
+
+def sample_story():
+    brief = {"minutes": 1, "audience": "young couples", "tone": "funny, sweet", "premise": "busy cat, bored girlfriend",
+             "cast": {"sheru": {"name": "शेरू", "role": "busy coder"}, "mishti": {"name": "मिष्टी", "role": "girlfriend"}}}
+    b = validate_brief(brief)
+    outline = build_outline({"title": "मिष्टी मोड", "scenes": [{"title": "डेडलाइन", "set": "room",
+                                                              "cast": ["sheru", "mishti"]}]}, b)
+    outline["scenes"][0]["beats"] = build_beats({"beats": [
+        {"speaker": "mishti", "line": "शेरू, सुनो ना!", "emotion": "happy", "camera": "cu:mishti"},
+        {"speaker": "sheru", "line": "अभी नहीं, डेडलाइन है.", "emotion": "busy_typing", "camera": "cu:sheru"},
+        {"speaker": "mishti", "line": "मैं भी तो डेडलाइन हूँ!", "emotion": "angry", "camera": "two:sheru,mishti"},
+    ]}, outline["scenes"][0])
+    return {"schema": SCHEMA, "brief": b, **outline, "usage": {"calls": 0}}
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    w = sub.add_parser("write")
+    w.add_argument("--brief", required=True)
+    w.add_argument("--out", required=True)
+    w.add_argument("--md")
+    w.add_argument("--no-review", action="store_true")
+    s = sub.add_parser("sample")
+    s.add_argument("--out", required=True)
+    a = ap.parse_args(argv)
+    if a.cmd == "sample":
+        story = sample_story()
+    else:
+        story = write_story(json.loads(Path(a.brief).read_text(encoding="utf-8")), review=not a.no_review)
+    Path(a.out).write_text(json.dumps(story, ensure_ascii=False, indent=1), encoding="utf-8")
+    if getattr(a, "md", None):
+        Path(a.md).write_text(to_markdown(story), encoding="utf-8")
+    u = story["usage"]
+    print(f"story: {len(story['scenes'])} scenes, {sum(1 for sc in story['scenes'] for x in sc.get('beats', []) if x['line'])} lines; "
+          f"calls={u.get('calls')} tokens in={u.get('prompt_tokens', 0)} out={u.get('completion_tokens', 0)} "
+          f"est INR {u.get('est_inr', 0)}")
+
+
+if __name__ == "__main__":
+    main()
