@@ -297,7 +297,9 @@ def contact_shadow(ctx):
 def blur_surface(surf, r):
     from PIL import Image, ImageFilter
     buf = np.ndarray((H, surf.get_stride() // 4, 4), np.uint8, buffer=surf.get_data())[:, :W]
-    im = Image.fromarray(np.ascontiguousarray(buf[:, :, :3])).filter(ImageFilter.GaussianBlur(r))
+    # Blur at half size and scale back: looks the same on a soft background, much cheaper on CPU.
+    im = Image.fromarray(np.ascontiguousarray(buf[:, :, :3]))
+    im = im.resize((W // 2, H // 2), Image.BILINEAR).filter(ImageFilter.GaussianBlur(r / 2)).resize((W, H), Image.BILINEAR)
     buf[:, :, :3] = np.asarray(im)
     surf.mark_dirty()
 
