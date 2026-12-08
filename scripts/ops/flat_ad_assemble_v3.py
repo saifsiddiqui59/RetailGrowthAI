@@ -65,6 +65,14 @@ def two_camera(tmp, a, b, cut, out, b_first=False):
 # join while the voice carries on, then come back to the presenter.
 CUTAWAY_ROOM = {1: "hall", 2: "hall", 3: "bedroom", 4: "kitchen"}
 CUT_BEFORE, CUT_AFTER = 0.55, 0.75
+# Owner 2026-12-08 "more real, CPU only": a locked-off AI frame reads as
+# synthetic. Talking shots get a slow, small handheld drift (two slow sines,
+# about 1% of the frame), computed at 2x size so it moves by sub-pixels instead
+# of whole-pixel steps; the finished ad gets fine moving film grain so AI
+# shots and photos look like one camera.
+DRIFT_X = "22*sin(2*PI*t/6.1)+9*sin(2*PI*t/2.3+1.1)"
+DRIFT_Y = "16*sin(2*PI*t/5.3+0.7)+6*sin(2*PI*t/1.9)"
+GRAIN = "noise=c0s=9:c1s=3:c2s=3:allf=t+u"
 # (zoom from, zoom to, pan): a different detail framing for each cutaway
 CUT_MOVES = ((1.30, 1.42, -0.06), (1.35, 1.25, 0.06), (1.25, 1.38, 0.0))
 
@@ -98,8 +106,9 @@ def part_talk_full(tmp, clip, seconds, out, cap, room=None):
     wins = cut_windows(joins_for(clip), seconds) if room is not None and Path(room).exists() else []
     inputs = ["-i", str(clip)]
     fc = (f"[0:v]fps={v2.FPS},tpad=start_duration={v2.LEAD}:start_mode=clone,"
-          f"scale={W}:{H}:flags=lanczos:force_original_aspect_ratio=increase,crop={W}:{H},"
-          f"cas=0.45,setsar=1,{v2.GRADE}[b0]")
+          f"scale={2 * W + 144}:{2 * H + 256}:flags=lanczos:force_original_aspect_ratio=increase,"
+          f"crop={2 * W}:{2 * H}:x='(iw-ow)/2+2*({DRIFT_X})':y='(ih-oh)/2+2*({DRIFT_Y})',"
+          f"scale={W}:{H}:flags=lanczos,cas=0.4,setsar=1,{v2.GRADE}[b0]")
     for k, (a, b) in enumerate(wins):
         z0, z1, pan = CUT_MOVES[k % len(CUT_MOVES)]
         inputs += ["-i", str(room)]
@@ -186,8 +195,8 @@ def assemble(src, spec, out):
         make_music(spec.get("music_mood", "upbeat"), total + 1, bed)
         pairs = [(v, s) for v, s in zip(voices, starts) if v is not None]
         audio = tmp / "audio.wav"
-        v2.audio_timeline([v for v, _ in pairs], [s for _, s in pairs], total, bed, audio)
-        v2.ff(["-i", str(video), "-i", str(audio), "-map", "0:v", "-map", "1:a", "-c:v", "copy",
+        v2.audio_timeline([v for v, _ in pairs], [s for _, s in pairs], total, bed, audio, room=True)
+        v2.ff(["-i", str(video), "-i", str(audio), "-map", "0:v", "-map", "1:a", "-vf", GRAIN, *v2.VIDEO,
                "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-shortest", "-movflags", "+faststart", str(out)])
         return {"seconds": round(v2.duration(out), 2), "parts": [round(x, 2) for x in durs],
                 "walks_used": sorted(p.name for p in src.glob("walk-*.mp4")),

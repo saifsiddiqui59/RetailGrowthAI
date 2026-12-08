@@ -362,6 +362,14 @@ class TalkContinuous(unittest.TestCase):
         self.assertEqual(sorted(set(v3.CUTAWAY_ROOM.values())), ["bedroom", "hall", "kitchen"])
         self.assertIn('seg$i.joins', ONCE_AD.read_text())
 
+    def test_filmed_look_cpu_only(self):
+        import flat_ad_assemble_v3 as v3
+        self.assertIn("noise=", v3.GRAIN)
+        self.assertIn("sin(", v3.DRIFT_X)
+        self.assertIn("aecho", v3.v2.ROOM_VOICE)
+        import inspect
+        self.assertIn("room=True", inspect.getsource(v3.assemble))
+
 
 class TalkConcat(unittest.TestCase):
     def test_chunks_group_per_line_and_gaps_refuse(self):
