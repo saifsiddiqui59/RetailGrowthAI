@@ -5,12 +5,6 @@ name: RetailGrowthAI DEV Hindi story voices (Azure AI Speech, no GPU)
 # Speech resource on first use (free F0 tier, S0 if F0 is taken). No GPU, no
 # retailer data. Clips are printed to the job log as base64.
 on:
-  push:
-    branches: ['claude/hindi-voice-azure-*']
-    paths:
-      - 'scripts/ops/story_voice/azure_hindi_tts.py'
-      - 'scripts/ops/story_voice/*_lines.json'
-      - '.github/workflows/retail-dev-hindi-tts-azure.yml'
   workflow_dispatch:
     inputs:
       confirm:
@@ -30,7 +24,7 @@ concurrency:
 
 jobs:
   tts:
-    if: github.event_name == 'push' || inputs.confirm == 'YES-RGAI-DEV-HINDI-TTS'
+    if: inputs.confirm == 'YES-RGAI-DEV-HINDI-TTS'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     environment: dev
@@ -41,7 +35,7 @@ jobs:
       RG: rg-retailgrowth-dev
       SPEECH: rgai-dev-speech-d4e5ddbd
       SPEECH_REGION: centralindia
-      LINES_FILE: ${{ inputs.lines || 'cats_v3_lines.json' }}
+      LINES_FILE: ${{ inputs.lines }}
     steps:
       - name: Check inputs
         shell: bash
