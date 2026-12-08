@@ -24,6 +24,35 @@ def fetch():
     sys.exit('no IndicF5 repo reachable')
 
 
+def load_f5(path):
+    """Load IndicF5 weights straight into the F5-TTS DiT (no remote code)."""
+    from safetensors.torch import load_file, save_file
+    from f5_tts.model import DiT
+    from f5_tts.infer.utils_infer import load_vocoder, load_model, preprocess_ref_audio_text, infer_process
+    sd = load_file(os.path.join(path, 'model.safetensors'))
+    keys = list(sd)
+    print('KEYS', len(keys), keys[:3], flush=True)
+    norm = {}
+    for k, v in sd.items():
+        for anchor in ('transformer.', 'mel_spec.'):
+            i = k.find(anchor)
+            if i >= 0:
+                norm['ema_model.' + k[i:]] = v
+                break
+    save_file(norm, '/tmp/indicf5_ema.safetensors')
+    vocoder = load_vocoder(vocoder_name='vocos', is_local=False)
+    cfg = dict(dim=1024, depth=22, heads=16, ff_mult=2, text_dim=512, conv_layers=4)
+    ema = load_model(DiT, cfg, '/tmp/indicf5_ema.safetensors', mel_spec_type='vocos',
+                     vocab_file=os.path.join(path, 'checkpoints', 'vocab.txt'), device='cpu')
+
+    def speak(text, ref_audio_path, ref_text):
+        ra, rt = preprocess_ref_audio_text(ref_audio_path, ref_text)
+        wave, sr, _ = infer_process(ra, rt, text, ema, vocoder, mel_spec_type='vocos', nfe_step=32,
+                                    speed=1.0, device='cpu')
+        return wave if sr == 24000 else __import__('librosa').resample(wave, orig_sr=sr, target_sr=24000)
+    return speak
+
+
 def auto_refs(path, readme):
     """Female 'happy' prompt shipped with IndicF5 + Hindi read-speech clips
     from Google FLEURS (CC BY 4.0) with their transcripts."""
@@ -66,10 +95,9 @@ def main():
     readme = open(os.path.join(path, 'README.md'), encoding='utf-8').read()
     print('README_REF_LINES', [l.strip() for l in readme.splitlines() if 'ref_' in l])
     import numpy as np, soundfile as sf, torch
-    from transformers import AutoModel
     torch.set_num_threads(os.cpu_count() or 2)
     t = time.time()
-    model = AutoModel.from_pretrained(path, trust_remote_code=True)
+    model = load_f5(path)
     print('load_s', round(time.time() - t, 1), flush=True)
     refs = json.loads(os.environ.get('REFS') or '{}') or auto_refs(path, readme)
     print('REFS', json.dumps({k: v['text'][:60] for k, v in refs.items()}, ensure_ascii=False))

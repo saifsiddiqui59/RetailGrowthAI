@@ -52,6 +52,17 @@ class StoryTests(unittest.TestCase):
                                 {"cast": ["tux"]})
         self.assertEqual([(b["speaker"], b["line"]) for b in beats[3:]], [("", ""), ("", "")])
 
+    def test_moves_are_validated(self):
+        scene = {"cast": ["sheru", "mishti"]}
+        raw = {"beats": [{"speaker": "mishti", "line": "सुनो ना, एक मिनट!", "move": "approach"},
+                         {"speaker": "", "line": "", "move": "facepalm", "subject": "sheru"},
+                         {"speaker": "sheru", "line": "बस दो मिनट और.", "move": "moonwalk"},
+                         {"speaker": "mishti", "line": "फिर से दो मिनट?", "subject": "tux"}]}
+        beats = cds.build_beats(raw, scene)
+        self.assertEqual([b["move"] for b in beats], ["approach", "facepalm", "none", "none"])
+        self.assertEqual([b["subject"] for b in beats], ["mishti", "sheru", "sheru", "mishti"])
+        self.assertIn("move", cds.scene_prompt(cds.validate_brief(BRIEF), {"scenes": [{"title": "x", "cast": ["sheru"]}]}, 0))
+
     def test_brief_and_scene_count(self):
         b = cds.validate_brief(BRIEF)
         self.assertEqual(cds.scene_count(b["minutes"]), 9)
