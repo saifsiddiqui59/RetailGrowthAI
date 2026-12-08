@@ -59,18 +59,57 @@ def two_camera(tmp, a, b, cut, out, b_first=False):
     return out
 
 
-def part_talk_full(tmp, clip, seconds, out, cap):
+# Owner 2026-12-08 "No gpu going forward": the talking takes were rendered in
+# 3-4 s pieces, and each join resets the presenter a little. Like a property
+# video editor would, cut away to a slow detail shot of the room over every
+# join while the voice carries on, then come back to the presenter.
+CUTAWAY_ROOM = {1: "hall", 2: "hall", 3: "bedroom", 4: "kitchen"}
+CUT_BEFORE, CUT_AFTER = 0.55, 0.75
+# (zoom from, zoom to, pan): a different detail framing for each cutaway
+CUT_MOVES = ((1.30, 1.42, -0.06), (1.35, 1.25, 0.06), (1.25, 1.38, 0.0))
+
+
+def joins_for(clip):
+    f = Path(clip).with_suffix(".joins")
+    if not f.exists():
+        return []
+    return [float(x) for x in f.read_text().split() if x.strip()]
+
+
+def cut_windows(joins, seconds):
+    """Cutaway [start, end] in part time (voice starts at LEAD); skips windows
+    that would touch the first/last 0.8 s or overlap the one before."""
+    out = []
+    for j in joins:
+        a, b = v2.LEAD + j - CUT_BEFORE, v2.LEAD + j + CUT_AFTER
+        if a < 0.8 or b > seconds - 0.8 or (out and a < out[-1][1] + 0.6):
+            continue
+        out.append((round(a, 3), round(b, 3)))
+    return out
+
+
+def part_talk_full(tmp, clip, seconds, out, cap, room=None):
     """Owner 2026-12-07 ("smooth and realistic"): a 9:16 talking take (Wan S2V)
     fills the whole frame. No 3:4 box on a blurred copy and no per-frame
     push-in: that zoom rounds to whole pixels every frame and reads as a
-    wobble. Lanczos upscale, light sharpening, the same grade as the rest."""
+    wobble. Lanczos upscale, light sharpening, the same grade as the rest.
+    With a room photo, joins between rendered pieces are covered by cutaways."""
     W, H = v2.W, v2.H
+    wins = cut_windows(joins_for(clip), seconds) if room is not None and Path(room).exists() else []
+    inputs = ["-i", str(clip)]
     fc = (f"[0:v]fps={v2.FPS},tpad=start_duration={v2.LEAD}:start_mode=clone,"
           f"scale={W}:{H}:flags=lanczos:force_original_aspect_ratio=increase,crop={W}:{H},"
-          f"cas=0.45,setsar=1,{v2.GRADE},"
-          + v2.caption(v2.text(tmp, out.stem + "-c", cap), y="h-400", size=46) + "[v]")
-    v2.ff(["-i", str(clip), "-filter_complex", fc, "-map", "[v]", "-t", "%.3f" % seconds, *v2.VIDEO,
+          f"cas=0.45,setsar=1,{v2.GRADE}[b0]")
+    for k, (a, b) in enumerate(wins):
+        z0, z1, pan = CUT_MOVES[k % len(CUT_MOVES)]
+        inputs += ["-i", str(room)]
+        fc += (f";[{k + 1}:v]{v2.photo_move(room, b - a, z0, z1, pan)},{v2.GRADE},"
+               f"fade=t=in:st=0:d=0.12,setpts=PTS-STARTPTS+{a}/TB[c{k}];"
+               f"[b{k}][c{k}]overlay=0:0:eof_action=pass:enable='between(t,{a},{b})'[b{k + 1}]")
+    fc += (f";[b{len(wins)}]" + v2.caption(v2.text(tmp, out.stem + "-c", cap), y="h-400", size=46) + "[v]")
+    v2.ff([*inputs, "-filter_complex", fc, "-map", "[v]", "-t", "%.3f" % seconds, *v2.VIDEO,
            "-an", str(out)])
+    return wins
 
 
 def is_tall(clip):
@@ -119,7 +158,8 @@ def assemble(src, spec, out):
                     clip = two_camera(tmp, clip, alt, round(v2.wav_seconds(v) * 0.5, 2),
                                       tmp / ("two%02d.mp4" % i), b_first=bool(i % 2))
                 if not alt.exists() and is_tall(clip):
-                    part_talk_full(tmp, clip, d, p, spec["captions"][i - 1])
+                    part_talk_full(tmp, clip, d, p, spec["captions"][i - 1],
+                                   room=src / ("room-%s.png" % CUTAWAY_ROOM[i]))
                 else:
                     v2.part_presenter(tmp, clip, d, p, spec["captions"][i - 1])
                 parts.append(p); durs.append(d); voices.append(v)
