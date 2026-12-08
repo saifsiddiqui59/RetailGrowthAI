@@ -10,3 +10,6 @@
 .rg-long-video-part ol { display: grid; gap: .5rem; padding-left: 1.2rem; }
 .rg-long-video-part textarea { width: 100%; resize: vertical; }
 .rg-long-video-part input[type="text"] { width: 100%; max-width: 20rem; margin-top: .2rem; font-size: .85rem; }
+.rg-long-video label.rg-field { display: grid; gap: .35rem; margin: .8rem 0; }
+.rg-long-video label.rg-field > input[type="text"], .rg-long-video label.rg-field > textarea { width: 100%; font: inherit; }
+.rg-long-video .rg-guided-actions { display: flex; flex-wrap: wrap; gap: .6rem; margin: .6rem 0; }
