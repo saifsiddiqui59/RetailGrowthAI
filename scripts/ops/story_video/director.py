@@ -91,10 +91,13 @@ def build(path=STORY_JSON):
     story = []
     for si, sc in enumerate(data['scenes'], 1):
         setk = sc['set']
+        if setk == 'door' and 'aunty' in sc['cast']:
+            setk = 'mwindow'   # aunty shouts from her window above the street
         set_, opts = SET_MAP.get(setk, SET_MAP['room'])
         cast = [c for c in sc['cast'] if c != 'all']
         placed = stage_cast(setk, cast)
         beats = []
+        cur_pos = {}
         screen_on = False
         for bt in sc.get('beats', []):
             spk, line = bt['speaker'], bt['line']
@@ -120,6 +123,33 @@ def build(path=STORY_JSON):
             if bt['emotion'] in ('dancing', 'cheering') and not spk:
                 for n in placed:
                     pose[n] = dict(RESET, **EMO[bt['emotion']])
+            mv = {}
+            move_k, subj_k = bt.get('move', 'none'), bt.get('subject') or who
+            cur = {n: tuple(cur_pos.get(n, (a['x'], a['y'], a['s']))) for n, a in placed.items()}
+            if move_k != 'none' and subj_k in placed and placed[subj_k].get('layer', 1) != 0:
+                others = [n for n in placed if n != subj_k and placed[n].get('layer', 1) != 0]
+                mate = min(others, key=lambda n: (n not in ('sheru', 'mishti'), abs(cur[n][0] - cur[subj_k][0]))) if others else None
+                x0, y0, s0 = cur[subj_k]
+                if move_k in ('approach', 'hug', 'nuzzle') and mate:
+                    mx = cur[mate][0]
+                    gap = 170 if move_k != 'approach' else 300
+                    nx = mx - gap if x0 < mx else mx + gap
+                    mv[subj_k] = (nx, y0, s0)
+                elif move_k == 'back_away':
+                    mv[subj_k] = (max(120, min(960, x0 + (-180 if (mate and cur[mate][0] > x0) else 180))), y0, s0)
+                elif move_k in ('exit_left', 'exit_right'):
+                    mv[subj_k] = (-450 if move_k == 'exit_left' else 1530, y0, s0)
+                elif move_k in ('enter_left', 'enter_right') and not (0 < x0 < 1080):
+                    mv[subj_k] = (placed[subj_k]['x'], y0, s0)
+                ps = pose.setdefault(subj_k, dict(RESET))
+                if not mv.get(subj_k) or move_k in ('hug', 'nuzzle', 'approach', 'back_away'):
+                    ps['act'] = move_k if move_k not in ('approach', 'back_away') else None
+                if move_k in ('hug', 'nuzzle') and mate:
+                    pm = pose.setdefault(mate, dict(RESET))
+                    pm.update(act=move_k, _lean=-1 if cur[mate][0] > x0 else 1)
+                    ps['_lean'] = 1 if cur[mate][0] > x0 else -1
+                for n, v in mv.items():
+                    cur_pos[n] = v
             o = {}
             if setk == 'roof_party' and not screen_on and re.search('मोड|यादें|प्रोजेक्ट|स्क्रीन', line or ''):
                 o['screen'] = 'memories'
@@ -132,10 +162,13 @@ def build(path=STORY_JSON):
                 if spk == 'all':
                     beats.append(B(chorus=[('all', line, 0.1)], cam=cam, pose=pose, fx=fx, sfx=sfx, opts=o))
                 else:
-                    beats.append(B(say=(spk, line), cam=cam, pose=pose, fx=fx, sfx=sfx, opts=o,
+                    beats.append(B(say=(spk, line), cam=cam, pose=pose, fx=fx, sfx=sfx, opts=o, move=mv,
                                    sing=bt['emotion'] == 'singing'))
             else:
-                beats.append(B(dur=bt['seconds'] or 2.0, cam=cam, pose=pose, fx=fx, sfx=sfx, opts=o))
+                dur = bt['seconds'] or 2.0
+                if move_k in ('run_across', 'enter_left', 'enter_right', 'exit_left', 'exit_right'):
+                    dur = max(dur, 1.6)
+                beats.append(B(dur=dur, cam=cam, pose=pose, fx=fx, sfx=sfx, opts=o, move=mv))
         story.append(Scene(f"{si}. {sc['title']}", set_, dict(opts), placed, beats, music=sc['music']))
     return story, data
 

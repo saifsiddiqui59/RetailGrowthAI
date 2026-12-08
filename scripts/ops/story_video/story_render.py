@@ -58,7 +58,8 @@ def to_review(story):
         for bt in sc.get("beats", []):
             lines.append({"speaker": bt["speaker"], "say": bt["line"], "emotion": bt["emotion"],
                           "camera": bt["camera"], "action": bt["action"], "seconds": bt["seconds"],
-                          "fx": bt["fx"], "sfx": bt["sfx"]})
+                          "fx": bt["fx"], "sfx": bt["sfx"], "move": bt.get("move", "none"),
+                          "subject": bt.get("subject", "")})
             words += len(bt["line"].split())
         beats_n += len(lines)
         parts.append({"index": i, "hook": sc["title"], "title": sc["title"], "set": sc["set"], "music": sc["music"],
@@ -91,7 +92,8 @@ def from_review(doc):
               "summary": cds.clean(part.get("summary"), 400), "cast": sc_cast}
         raw = {"beats": [{"speaker": x.get("speaker") or "", "line": x.get("say") or "", "emotion": x.get("emotion"),
                           "camera": x.get("camera"), "action": x.get("action"), "seconds": x.get("seconds") or 2,
-                          "fx": x.get("fx") or [], "sfx": x.get("sfx") or []}
+                          "fx": x.get("fx") or [], "sfx": x.get("sfx") or [],
+                          "move": x.get("move") or "none", "subject": x.get("subject") or ""}
                          for x in (part.get("lines") or [])[:60] if isinstance(x, dict)]}
         try:
             sc["beats"] = cds.build_beats(raw, sc)
