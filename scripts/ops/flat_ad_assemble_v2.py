@@ -138,13 +138,21 @@ def xfade_chain(parts, durations, out):
     return starts
 
 
-def audio_timeline(voices, starts, total, music, out):
+# Owner 2026-12-08 (CPU only, more real): a dry TTS voice over dead silence
+# sounds like a booth. A few short early reflections place it in a small room,
+# and a very quiet room tone fills the gaps the way a real recording does.
+ROOM_VOICE = "aecho=0.85:0.55:19|31|47:0.09|0.06|0.04"
+ROOM_TONE_DB = -54
+
+
+def audio_timeline(voices, starts, total, music, out, room=False):
     """Voice lines at their part start (+0.2 s), music ducked under them, mastered."""
     args, fc, labs = [], [], []
+    polish = VOICE_POLISH + ("," + ROOM_VOICE if room else "")
     for i, (v, st) in enumerate(zip(voices, starts)):
         args += ["-i", str(v)]
         ms = int(round((st + LEAD) * 1000))
-        fc.append(f"[{i}:a]aresample=48000:resampler=soxr,{VOICE_POLISH},aformat=channel_layouts=stereo,adelay={ms}|{ms}[v{i}]")
+        fc.append(f"[{i}:a]aresample=48000:resampler=soxr,{polish},aformat=channel_layouts=stereo,adelay={ms}|{ms}[v{i}]")
         labs.append(f"[v{i}]")
     k = len(voices)
     args += ["-i", str(music)]
@@ -152,7 +160,12 @@ def audio_timeline(voices, starts, total, music, out):
     fc.append(f"[{k}:a]aresample=48000,aformat=channel_layouts=stereo,volume=-12dB,atrim=0:{total:.3f},"
               f"afade=t=in:d=0.8,afade=t=out:st={max(0, total - 2):.3f}:d=2[mu]")
     fc.append("[mu][sc]sidechaincompress=threshold=0.03:ratio=8:attack=20:release=350[duck]")
-    fc.append("[vo][duck]amix=inputs=2:normalize=0,loudnorm=I=-14:TP=-1.5:LRA=9[a]")
+    if room:
+        fc.append(f"anoisesrc=color=brown:sample_rate=48000:amplitude=1,lowpass=f=900,highpass=f=60,"
+                  f"volume={ROOM_TONE_DB}dB,aformat=channel_layouts=stereo,atrim=0:{total:.3f}[rt]")
+        fc.append("[vo][duck][rt]amix=inputs=3:normalize=0,loudnorm=I=-14:TP=-1.5:LRA=9[a]")
+    else:
+        fc.append("[vo][duck]amix=inputs=2:normalize=0,loudnorm=I=-14:TP=-1.5:LRA=9[a]")
     ff([*args, "-filter_complex", ";".join(fc), "-map", "[a]", "-c:a", "pcm_s16le", "-ar", "48000", str(out)])
 
 
