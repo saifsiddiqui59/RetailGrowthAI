@@ -91,6 +91,8 @@ class Timeline:
                 self.beats.append(dict(t0=t, dur=d, scene=si, bi=bi, b=b, frm=frm, to=dict(pos),
                                        pose={k: dict(v) for k, v in pose.items()}, layer=dict(layer),
                                        opts=dict(opts), lines=lines, set=sc.set))
+                for v in pose.values():
+                    v.pop('act', None); v.pop('_lean', None)
                 t += d
             self.scenes.append(dict(t0=sc_start, t1=t, title=sc.title, music=sc.music, set=sc.set))
         self.total = t
@@ -189,6 +191,132 @@ def speaker_x(bt, t):
     return None, None
 
 
+PRO = os.environ.get('PRO_LOOK', '1') == '1'
+GESTURES = [None, [(-125, 150), (40, 330)], [(-40, 330), (125, 145)], [(-112, 195), (112, 195)],
+            [(-50, 270), (135, 85)]]
+
+
+def _mix(a, b, k):
+    return [(lerp(p[0], q[0], k), lerp(p[1], q[1], k)) for p, q in zip(a, b)]
+
+
+def act(st, n, t, seed, speaking):
+    """Secondary acting: talking gestures, head nods, idle sway, ear flicks."""
+    amp = st.get('talk', 0.0)
+    rest = [(-40, 330), (40, 330)]
+    if speaking and 'arms' not in st:
+        ph = (t + seed * 3) / 1.3
+        i0, k = int(ph), ph - int(ph)
+        g0 = GESTURES[int((i0 * 7 + seed * 10)) % len(GESTURES)] or rest
+        g1 = GESTURES[int(((i0 + 1) * 7 + seed * 10)) % len(GESTURES)] or rest
+        st['arms'] = _mix(g0, g1, ease(clamp((k - 0.75) / 0.25)))
+    hx_, hy_ = st.get('head_off', (0, 0))
+    if speaking:
+        hy_ += 9 * amp * math.sin(t * 8.5 + seed)
+        st['tilt'] = st.get('tilt', 0.0) + 0.07 * math.sin(t * 1.9 + seed) + 0.04 * amp
+    else:
+        st['tilt'] = st.get('tilt', 0.0) + 0.035 * math.sin(t * 0.8 + seed * 2)
+    st['head_off'] = (hx_ + 4 * math.sin(t * 0.6 + seed), hy_)
+    if 'ear_flick' not in st and ((t * 0.37 + seed) % 2.9) < 0.18:
+        st['ear_flick'] = math.sin(((t * 0.37 + seed) % 2.9) / 0.18 * PI)
+    if 'tail_wave' not in st:
+        st['tail_wave'] = 0.5 * math.sin(t * 1.7 + seed)
+
+
+def perform(st, a, tl, dur, x, y, s, seed):
+    """Physical moves the Creative Director can ask for (one per shot)."""
+    k = clamp(tl / max(min(dur, 1.6), 0.3))
+    rot = 0.0
+    if a == 'jump':
+        y -= math.sin(PI * clamp(tl / 0.8)) * 260 * s
+        st.update(arms=[(-130, 40), (130, 40)], eyes='wide', mouth='open')
+        st['squash'] = 0.85 if tl < 0.12 or 0.8 < tl < 0.95 else 1.08
+    elif a == 'spin':
+        rot = 2 * PI * ease(clamp(tl / 0.9)); y -= math.sin(PI * clamp(tl / 0.9)) * 80 * s
+    elif a in ('fall', 'slip'):
+        rot = (1.25 if a == 'fall' else -1.1) * back_out(clamp(tl / 0.45), 1.2)
+        y += 90 * s * ease(clamp(tl / 0.45)); st.update(eyes='closed' if a == 'fall' else 'wide', mouth='o')
+    elif a == 'run_across':
+        x = lerp(-500, 1580, ease(clamp(tl / max(dur, 0.5)))); y -= abs(math.sin(tl * 18)) * 30 * s; rot = 0.12
+    elif a in ('enter_left', 'enter_right'):
+        sgn = -1 if a == 'enter_left' else 1
+        x += sgn * 900 * (1 - ease(clamp(tl / 0.9))); y -= abs(math.sin(tl * 16)) * 22 * s * (tl < 0.9)
+    elif a in ('exit_left', 'exit_right'):
+        sgn = -1 if a == 'exit_left' else 1
+        x += sgn * 1000 * ease(clamp((tl - max(dur - 1.0, 0)) / 0.9)); y -= abs(math.sin(tl * 16)) * 22 * s
+    elif a == 'shiver':
+        x += 6 * math.sin(tl * 60); st.update(eyes='wide', brows='sad')
+    elif a == 'sneeze':
+        if tl < 0.6:
+            st.update(eyes='closed', mouth='o', head_off=(0, -20 * ease(tl / 0.6)))
+        else:
+            st.update(eyes='closed', mouth='open', head_off=(0, 30 * math.exp(-(tl - 0.6) * 6)))
+            x += 8 * math.sin(tl * 50) * math.exp(-(tl - 0.6) * 5)
+    elif a == 'shrug':
+        up = math.sin(PI * clamp(tl / 0.8))
+        st.update(arms=[(-150, 120 - 60 * up), (150, 120 - 60 * up)], brows='raised', mouth='flat')
+        st['head_off'] = (0, 15 * up)
+    elif a == 'facepalm':
+        st.update(arms=[(-10, -10 + 20 * (1 - ease(k))), (40, 330)], eyes='closed', brows='sad', mouth='flat')
+        st['tilt'] = st.get('tilt', 0) + 0.12
+    elif a == 'point':
+        st.update(arms=[(-40, 330), (230, 60)])
+    elif a == 'wave':
+        st['arms'] = [(-150, -60 + 40 * math.sin(tl * 9)), (40, 330)]
+    elif a == 'dance':
+        ph = tl * 2 * PI + seed
+        st['arms'] = [(-120, -20 + 60 * math.sin(ph)), (120, -20 - 60 * math.sin(ph))]
+        x += 25 * math.sin(ph) * s; y -= abs(math.sin(ph)) * 30 * s; rot = 0.12 * math.sin(ph)
+    elif a == 'high_five':
+        st.update(arms=[(-40, 330), (160, -90 + 40 * (1 - ease(k)))], eyes='happy', mouth='open')
+    elif a == 'kneel':
+        y += 70 * s * ease(k); st.update(arms=[(-130, 120), (130, 120)], eyes='happy', blush=True)
+    elif a == 'hide':
+        y += 420 * s * ease(k)
+    elif a == 'peek':
+        y += 420 * s * (1 - ease(k)) * 0.7
+        st['look'] = (0.7 * math.sin(tl * 2), 0)
+    elif a in ('hug', 'nuzzle'):
+        st.update(arms=[(-150, 170), (150, 170)] if a == 'hug' else st.get('arms'), eyes='happy', blush=True,
+                  mouth='smile')
+        rot = (0.10 if a == 'hug' else 0.16) * ease(k) * st.pop('_lean', 1)
+    return x, y, rot
+
+
+def contact_shadow(ctx):
+    g = cairo.RadialGradient(0, 352, 10, 0, 352, 170)
+    g.add_color_stop_rgba(0, 0, 0, 0.08, 0.32)
+    g.add_color_stop_rgba(1, 0, 0, 0.08, 0)
+    ctx.save()
+    ctx.translate(0, 352); ctx.scale(1, 0.17); ctx.translate(0, -352)
+    ctx.arc(0, 352, 170, 0, 2 * PI)
+    ctx.set_source(g); ctx.fill()
+    ctx.restore()
+
+
+def blur_surface(surf, r):
+    from PIL import Image, ImageFilter
+    buf = np.ndarray((H, surf.get_stride() // 4, 4), np.uint8, buffer=surf.get_data())[:, :W]
+    # Blur at half size and scale back: looks the same on a soft background, much cheaper on CPU.
+    im = Image.fromarray(np.ascontiguousarray(buf[:, :, :3]))
+    im = im.resize((W // 2, H // 2), Image.BILINEAR).filter(ImageFilter.GaussianBlur(r / 2)).resize((W, H), Image.BILINEAR)
+    buf[:, :, :3] = np.asarray(im)
+    surf.mark_dirty()
+
+
+def grade(ctx, night):
+    ctx.save()
+    ctx.set_operator(cairo.OPERATOR_SOFT_LIGHT)
+    g = cairo.LinearGradient(0, 0, W * 0.4, H)
+    if night:
+        g.add_color_stop_rgba(0, 0.75, 0.8, 1.0, 0.45); g.add_color_stop_rgba(1, 0.2, 0.22, 0.45, 0.55)
+    else:
+        g.add_color_stop_rgba(0, 1.0, 0.93, 0.78, 0.5); g.add_color_stop_rgba(1, 0.45, 0.4, 0.55, 0.45)
+    ctx.set_source(g); ctx.paint()
+    ctx.restore()
+    vignette(ctx, 0.32)
+
+
 SEEDS = {'sheru': 0.4, 'mishti': 1.7, 'chiku': 2.3, 'grey': 0.9, 'black': 2.9, 'tux': 1.3, 'fluffy': 0.2,
          'aunty': 1.1, 'host': 2.0}
 
@@ -213,6 +341,8 @@ def draw_actor(ctx, TL, bt, n, t, tl):
         else:
             st['look'] = (0.0, 0.1)
     st['talk'] = talk_amp(TL, bt, n, t)
+    if PRO:
+        act(st, n, t, seed, spk == n)
     if st.pop('typing', False):
         st['arms'] = old.typing_arms(t)
         st['head_off'] = (0, 3 * math.sin(t * 25))
@@ -231,18 +361,24 @@ def draw_actor(ctx, TL, bt, n, t, tl):
         st['arms'] = [(-20, 200 + 15 * math.sin(t * 12)), (120, 140)]
     if st.pop('cry', False):
         st['tear'] = True
+    a_ = st.pop('act', None)
+    if a_:
+        x, y, rot_a = perform(st, a_, tl, bt['dur'], x, y, s, seed)
+        st['_rot'] = rot_a
     bob = st.pop('bob', 0.0)
     y += bob * math.sin(t * 6 + seed) * 10
     sq = 1 + 0.012 * math.sin(t * 2.5 + seed)
     st.setdefault('squash', sq)
     pr = st.pop('prop', None)
     flip = st.pop('flip', False)
-    rot = st.pop('rot', 0.0)
+    rot = st.pop('rot', 0.0) + st.pop('_rot', 0.0)
     style = STYLE_OF.get(n, n)
     ctx.save()
     ctx.translate(x, y)
     ctx.rotate(rot)
     ctx.scale(-s if flip else s, s)
+    if PRO and not st.get('only_arms'):
+        contact_shadow(ctx)
     if pr == 'laptop_small':
         S.prop(ctx, pr, t)
     draw_cat(ctx, style, st, t)
@@ -371,9 +507,21 @@ def frame(TL, story, t):
     if special:
         special(ctx, TL, bt, t, tl)
         return surf
+    cx, cy, z = cam_for(bt, t, tl)
+    if PRO and z > 1.05:
+        cx += 5 * math.sin(t * 0.7); cy += 4 * math.sin(t * 0.53 + 1)
     ctx.save()
-    apply_cam(ctx, *cam_for(bt, t, tl))
-    setfn(ctx, t, o, 'bg')
+    if PRO and z > 1.2:
+        bs = cairo.ImageSurface(cairo.FORMAT_RGB24, W, H)
+        bc = cairo.Context(bs); bc.set_line_join(cairo.LINE_JOIN_ROUND)
+        apply_cam(bc, cx, cy, z)
+        setfn(bc, t, o, 'bg')
+        blur_surface(bs, min(9.0, (z - 1.0) * 7))
+        ctx.set_source_surface(bs, 0, 0); ctx.paint()
+        apply_cam(ctx, cx, cy, z)
+    else:
+        apply_cam(ctx, cx, cy, z)
+        setfn(ctx, t, o, 'bg')
     apos = {}
     names = list(bt['to'].keys())
     for n in names:
@@ -390,6 +538,8 @@ def frame(TL, story, t):
     for fx in bt['b'].fx:
         do_fx(ctx, TL, bt, fx, t, tl, apos)
     ctx.restore()
+    if PRO:
+        grade(ctx, bool(o.get('night')) or bt['set'] in ('roof', 'stage'))
     subtitle(ctx, bt, t)
     title_banner(ctx, TL, t)
     # scene dip-to-black
