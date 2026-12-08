@@ -69,8 +69,10 @@ class StoryTests(unittest.TestCase):
                 self.assertLessEqual(bt["seconds"], 6)
                 if bt["line"]:
                     self.assertGreaterEqual(cds.devanagari_ratio(bt["line"]), 0.6)
-        # outline + (scene + review) per scene
-        self.assertEqual(len(fake.calls), 1 + 2 * 4)
+        # outline + (draft, one longer retry because the fake scene is short, review) per scene
+        self.assertEqual(len(fake.calls), 1 + 3 * 4)
+        retry = json.loads(fake.calls[2]["messages"][1]["content"])
+        self.assertIn("too short", retry["note"])
         self.assertGreater(story["usage"]["est_inr"], 0)
         self.assertIn("मिष्टी", cds.to_markdown(story))
 
