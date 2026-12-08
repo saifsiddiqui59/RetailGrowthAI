@@ -84,6 +84,17 @@ def devanagari_ratio(s):
     return sum(1 for c in letters if "ऀ" <= c <= "ॿ") / len(letters)
 
 
+def speakable(s):
+    """A line a Hindi voice can say: mostly Devanagari, at least two
+    Devanagari letters (so "..." or "!!" is a silent beat), and no letter
+    run like "jjjjjj" or "ाााा" that the voice reads as noise."""
+    letters = [c for c in s if c.isalpha() or "\u0900" <= c <= "\u097f"]
+    deva = sum(1 for c in letters if "\u0900" <= c <= "\u097f")
+    if deva < 2 or devanagari_ratio(s) < 0.6:
+        return False
+    return not re.search(r"(.)\1{3,}", "".join(letters))
+
+
 def scene_count(minutes):
     return max(1, min(16, round(minutes * 60 / SECONDS_PER_SCENE)))
 
@@ -201,7 +212,7 @@ def build_beats(raw, scene):
         line = clean(bt.get("line"), MAX_LINE)
         if spk and spk != "all" and spk not in cast:
             spk, line = "", ""
-        if line and devanagari_ratio(line) < 0.6:
+        if line and not speakable(line):
             line = ""
         if not line:
             spk = ""

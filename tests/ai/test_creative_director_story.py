@@ -42,6 +42,16 @@ class FakeTransport:
 
 
 class StoryTests(unittest.TestCase):
+    def test_silent_dots_and_letter_runs_are_never_voiced(self):
+        for bad in ("...", "!!", "jjjjjj", "जजजजज", "अरे jjjjjj", "हा"[:1]):
+            self.assertFalse(cds.speakable(bad), bad)
+        for ok in ("अरे मिष्टी!", "हाँ", "हम्म....", "चलो, लैपटॉप बंद करो!"):
+            self.assertTrue(cds.speakable(ok), ok)
+        good = [{"speaker": "tux", "line": "अरे भाई, सुनो तो!"}] * 3
+        beats = cds.build_beats({"beats": good + [{"speaker": "tux", "line": "..."}, {"speaker": "tux", "line": "jjjjjj"}]},
+                                {"cast": ["tux"]})
+        self.assertEqual([(b["speaker"], b["line"]) for b in beats[3:]], [("", ""), ("", "")])
+
     def test_brief_and_scene_count(self):
         b = cds.validate_brief(BRIEF)
         self.assertEqual(cds.scene_count(b["minutes"]), 9)
