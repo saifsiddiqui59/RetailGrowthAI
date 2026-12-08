@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
-  DEFAULT_OPTIONS, PART_WORD_LIMIT, cleanOptions, createLongVideoApi, editsFrom, estimate, longVideoError,
+  CAST, DEFAULT_OPTIONS, PART_WORD_LIMIT, cleanOptions, isStory, storyScenes, createLongVideoApi, editsFrom, estimate, longVideoError,
   partWords, statusText, videoQuote, withEdits,
 } from '../../frontend/src/features/longvideo/long-video-api.mjs'
 
@@ -99,4 +99,30 @@ test('Long video tab is routed, in the nav and never offers GPU', () => {
   assert.doesNotMatch(page, /GPU|motion/i)
   assert.match(page, /type="range"/)
   assert.match(page, /Looks good, make my video/)
+})
+
+test('cartoon story: Hindi only, 2-9 known characters, no style library', () => {
+  const o = cleanOptions({ video_type: 'cartoon_story', cast: ['sheru', 'sheru', 'dragon', 'mishti'], language: 'english',
+    style: 'festive_glow', audience: ['families'] })
+  assert.deepEqual(o.cast, ['sheru', 'mishti'])
+  assert.equal(o.language, 'hindi')
+  assert.equal(o.style, 'auto')
+  assert.deepEqual(cleanOptions({ video_type: 'cartoon_story', cast: ['sheru'] }).cast, ['sheru', 'mishti', 'chiku'])
+  // Hindi and a cast never go with a product video.
+  const p = cleanOptions({ video_type: 'offer_sale', cast: ['sheru', 'mishti'], language: 'hindi' })
+  assert.equal('cast' in p, false)
+  assert.equal(p.language, 'english')
+  assert.equal(CAST.length, 9)
+  assert.equal(storyScenes(1), 1)
+  assert.equal(storyScenes(10), 9)
+  assert.equal(storyScenes(15), 13)
+})
+
+test('cartoon story edits send the spoken Hindi line only', () => {
+  const script = { kind: 'story', cast: { sheru: { name: 'शेरू' } }, parts: [{ title: 'मुलाकात', lines: [
+    { speaker: 'sheru', say: 'अरे मिष्टी, कैसी हो?' }, { speaker: 'mishti', say: '', action: 'blushes' }] }] }
+  assert.equal(isStory(script), true)
+  assert.deepEqual(editsFrom(script, { '0:0': { say: 'अरे मिष्टी, आज बहुत सुंदर लग रही हो!' } }),
+    [{ part: 0, line: 0, say: 'अरे मिष्टी, आज बहुत सुंदर लग रही हो!', caption: '' }])
+  assert.deepEqual(editsFrom(script, { '0:0': { say: 'अरे मिष्टी, कैसी हो?' } }), [])
 })

@@ -7,7 +7,7 @@ import { Button } from '../../components/ui/button.jsx'
 import { Card } from '../../components/ui/card.jsx'
 import { createAdReelApi, eligibleAdReelImages } from '../reel/ad-reel-api.mjs'
 import {
-  AUDIENCES, CAPTION_MAX, DEFAULT_OPTIONS, LANGUAGES, LINE_MAX, LONG_VIDEO_MAX_MINUTES, LONG_VIDEO_MAX_PHOTOS,
+  AUDIENCES, CAPTION_MAX, CAST, CAST_MAX, CAST_MIN, DEFAULT_CAST, DEFAULT_OPTIONS, STORY_TYPE, isStory, storyScenes, LANGUAGES, LINE_MAX, LONG_VIDEO_MAX_MINUTES, LONG_VIDEO_MAX_PHOTOS,
   LONG_VIDEO_MIN_MINUTES, MOODS, PART_WORD_LIMIT, STYLES, VIDEO_TYPES, clean, createLongVideoApi, editsFrom,
   estimate, longVideoError, partWords, statusText, videoQuote, withEdits,
 } from './long-video-api.mjs'
@@ -35,7 +35,7 @@ export default function LongVideo() {
   const [picked, setPicked] = useState([])
   const [line, setLine] = useState('')
   const [voice, setVoice] = useState('female')
-  const [options, setOptions] = useState({ ...DEFAULT_OPTIONS })
+  const [options, setOptions] = useState({ ...DEFAULT_OPTIONS, cast: [...DEFAULT_CAST] })
   const [rows, setRows] = useState([])
   const [quote, setQuote] = useState(null)
   const [edits, setEdits] = useState({})
@@ -132,14 +132,20 @@ export default function LongVideo() {
   }
   const est = estimate(minutes)
   const priced = quote ? videoQuote(quote, minutes) : null
-  const canWrite = Boolean(api && shopId && picked.length > 0 && clean(line).length >= 3 && !writing && !busy)
+  const story = options.video_type === STORY_TYPE
+  const canWrite = Boolean(api && shopId && picked.length > 0 && clean(line).length >= 3 && !writing && !busy &&
+    (!story || options.cast.length >= CAST_MIN))
+  const toggleCast = id => setOptions(o => ({ ...o, cast: o.cast.includes(id) ? o.cast.filter(x => x !== id)
+    : o.cast.length >= CAST_MAX ? o.cast : [...o.cast, id] }))
   const set = (key, value) => setOptions(o => ({ ...o, [key]: value }))
   const toggleAudience = id => setOptions(o => ({ ...o, audience: o.audience.includes(id) ? o.audience.filter(x => x !== id) : [...o.audience, id] }))
   const togglePhoto = id => setPicked(now => now.includes(id) ? now.filter(x => x !== id) : now.length >= LONG_VIDEO_MAX_PHOTOS ? now : [...now, id])
 
   const ready = latest?.status === 'READY' && latest.script?.parts ? latest : null
   const shown = ready ? withEdits(ready.script, edits) : null
-  const overLimit = shown ? shown.parts.some(p => partWords(p) > PART_WORD_LIMIT) : false
+  const storyReady = isStory(ready?.script)
+  const overLimit = shown && !storyReady ? shown.parts.some(p => partWords(p) > PART_WORD_LIMIT) : false
+  const castName = key => ready?.script?.cast?.[key]?.name || key
   const dirty = Object.keys(edits).length > 0
   const readyQuote = ready && quote ? videoQuote(quote, ready.length_seconds / 60) : null
 
@@ -169,8 +175,11 @@ export default function LongVideo() {
             aria-label="Video length in minutes" onChange={event => setMinutes(Number(event.target.value))} />
           <span className="rg-subtle rg-long-video-scale"><span>1 min</span><span>5</span><span>10</span><span>15 min</span></span>
         </label>
-        <p className="rg-subtle">About {est.scenesLow} to {est.scenesHigh} scenes. The script takes about {est.scriptMinutes} minutes to write;
-          the video about {est.renderMinutes} minutes or more to make after you approve it.</p>
+        {story
+          ? <p className="rg-subtle">About {storyScenes(est.minutes)} cartoon {storyScenes(est.minutes) === 1 ? 'scene' : 'scenes'} of about a minute each. The story takes a few
+            minutes to write; the video about {est.renderMinutes} minutes or more to make after you approve it.</p>
+          : <p className="rg-subtle">About {est.scenesLow} to {est.scenesHigh} scenes. The script takes about {est.scriptMinutes} minutes to write;
+            the video about {est.renderMinutes} minutes or more to make after you approve it.</p>}
       </Card>
 
       <Card className="panel" aria-label="Photos for the video">
@@ -178,6 +187,7 @@ export default function LongVideo() {
         {uploads.length === 0
           ? <p role="status">Upload a photo you own in the <Link to="/media-library">Media library</Link> first.</p>
           : <>
+            {story && <p className="rg-subtle">A cartoon story ends on your first picked photo with your shop name.</p>}
             <p className="rg-subtle">Pick up to {LONG_VIDEO_MAX_PHOTOS}, in the order they should appear. About {est.photos} works well
               for {est.minutes} {est.minutes === 1 ? 'minute' : 'minutes'}; one is enough. {picked.length > 0 && picked.length + ' picked.'}</p>
             <ul className="rg-quick-reel-images">
@@ -198,10 +208,10 @@ export default function LongVideo() {
           <input type="text" maxLength={300} value={line} placeholder="New Banarasi silk sarees for the wedding season, free fall and pico, MG Road store"
             onChange={event => setLine(event.target.value)} />
         </label>
-        <fieldset className="rg-field rg-long-video-choices"><legend>Voice</legend>
+        {!story && <fieldset className="rg-field rg-long-video-choices"><legend>Voice</legend>
           {[['female', 'Female'], ['male', 'Male']].map(([id, label]) => <label key={id}>
             <input type="radio" name="rg-lv-voice" checked={voice === id} onChange={() => setVoice(id)} /> {label}</label>)}
-        </fieldset>
+        </fieldset>}
       </Card>
 
       <Card className="panel" aria-label="Video choices">
@@ -211,6 +221,12 @@ export default function LongVideo() {
             <input type="radio" name="rg-lv-type" checked={options.video_type === x.id} onChange={() => set('video_type', x.id)} /> {x.label}
             <span className="rg-subtle"> ({x.hint})</span></label>)}
         </fieldset>
+        {story && <fieldset className="rg-field rg-long-video-choices"><legend>Characters (tick {CAST_MIN} to {CAST_MAX})</legend>
+          {CAST.map(x => <label key={x.id} title={x.hint}>
+            <input type="checkbox" checked={options.cast.includes(x.id)} onChange={() => toggleCast(x.id)} /> {x.label}
+            <span className="rg-subtle"> ({x.hint})</span></label>)}
+        </fieldset>}
+        {story && options.cast.length < CAST_MIN && <p role="alert">Tick at least {CAST_MIN} characters.</p>}
         <fieldset className="rg-field rg-long-video-choices"><legend>Who is it for? (tick any)</legend>
           {AUDIENCES.map(x => <label key={x.id}>
             <input type="checkbox" checked={options.audience.includes(x.id)} onChange={() => toggleAudience(x.id)} /> {x.label}</label>)}
@@ -219,6 +235,7 @@ export default function LongVideo() {
           {MOODS.map(x => <label key={x.id}>
             <input type="radio" name="rg-lv-mood" checked={options.mood === x.id} onChange={() => set('mood', x.id)} /> {x.label}</label>)}
         </fieldset>
+        {story ? <p className="rg-subtle">The characters talk in Hindi with their own cartoon voices, with music and sound effects.</p> : <>
         <fieldset className="rg-field rg-long-video-choices"><legend>Look (style library)</legend>
           {STYLES.map(x => <label key={x.id}>
             <input type="radio" name="rg-lv-style" checked={options.style === x.id} onChange={() => set('style', x.id)} /> {x.label}</label>)}
@@ -231,6 +248,7 @@ export default function LongVideo() {
           <label><input type="checkbox" checked={options.captions} onChange={e => set('captions', e.target.checked)} /> Captions on screen</label>
           <label><input type="checkbox" checked={options.music} onChange={e => set('music', e.target.checked)} /> Background music</label>
         </fieldset>
+        </>}
         <label className="rg-field">Anything the director must say or avoid? (optional)
           <textarea rows={2} maxLength={300} value={options.notes} placeholder="Free alteration this week. Don't mention prices."
             onChange={e => set('notes', e.target.value)} />
@@ -253,7 +271,28 @@ export default function LongVideo() {
       <p role="status">{statusText(latest)}</p>
       {writing && <p className="rg-subtle">{latest.length_seconds / 60} minutes · {latest.feedback ? 'Rewriting with your changes' : 'First draft'}</p>}
 
-      {ready && shown && <>
+      {ready && shown && storyReady && <>
+        <h3>{ready.script.title}</h3>
+        {ready.script.logline && <p className="rg-subtle">{ready.script.logline}</p>}
+        <p className="rg-subtle">About {ready.length_seconds / 60} minutes · {shown.parts.length} {shown.parts.length === 1 ? 'scene' : 'scenes'} ·
+          {' '}{Object.values(ready.script.cast || {}).map(c => c.name).join(', ')}{ready.edited ? ' · includes your edits' : ''}.
+          Change any spoken line below (in Hindi).</p>
+        <ol className="rg-long-video-parts">
+          {shown.parts.map((part, p) => <li key={p} className="rg-long-video-part">
+            <h3>Scene {p + 1} · {part.title || part.hook}</h3>
+            {part.summary && <p className="rg-subtle">{part.summary}</p>}
+            <ol>{part.lines.map((l, i) => <li key={i}>
+              {ready.script.parts[p]?.lines?.[i]?.say
+                ? <label className="rg-long-video-beat"><strong>{castName(l.speaker)}</strong>
+                  <textarea aria-label={'Scene ' + (p + 1) + ' line ' + (i + 1)} rows={2} maxLength={LINE_MAX} value={l.say} lang="hi"
+                    onChange={e => setEdits(d => ({ ...d, [p + ':' + i]: { say: e.target.value } }))} /></label>
+                : <em className="rg-subtle">{castName(l.speaker)}: {l.action || 'pause'}</em>}
+            </li>)}</ol>
+          </li>)}
+        </ol>
+      </>}
+
+      {ready && shown && !storyReady && <>
         <p className="rg-subtle">{ready.length_seconds / 60} minutes · {ready.script.scenes} scenes · {ready.script.parts.length} parts of 30 seconds
           {ready.edited ? ' · includes your edits' : ''}. Change any spoken line or caption below.</p>
         <ol className="rg-long-video-parts">
@@ -272,6 +311,9 @@ export default function LongVideo() {
             </li>
           })}
         </ol>
+      </>}
+
+      {ready && shown && <>
         {overLimit && <p role="alert">A part has too many words to fit in 30 seconds. Shorten it before you save or approve.</p>}
         <div className="rg-guided-actions">
           <Button type="button" variant="outline" disabled={!dirty || busy || overLimit}

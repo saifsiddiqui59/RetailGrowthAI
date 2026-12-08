@@ -1,0 +1,5 @@
+# Cartoon story video (Long video tab), CPU only. Installed into the ad reel
+# worker image next to scripts/ops/ad_reel_requirements.txt.
+pycairo==1.29.0
+kokoro-onnx==0.6.1
+scipy==1.15.3

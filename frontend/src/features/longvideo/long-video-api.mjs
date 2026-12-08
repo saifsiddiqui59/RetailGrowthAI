@@ -23,7 +23,24 @@ export const VIDEO_TYPES = Object.freeze([
   { id: 'style_guide', label: 'Style guide / lookbook', hint: 'Ways and occasions to wear it' },
   { id: 'how_to_wear', label: 'How-to-wear tips', hint: 'Draping, pairing and fit tips' },
   { id: 'shop_story', label: 'My shop story', hint: 'Why customers love your shop' },
+  { id: 'cartoon_story', label: 'Cartoon story (Hindi)', hint: 'Talking cartoon cats, ends on your shop' },
 ])
+export const STORY_TYPE = 'cartoon_story'
+// Cartoon story characters (story renderer library). Values must match the database.
+export const CAST = Object.freeze([
+  { id: 'sheru', label: 'Sheru (शेरू)', hint: 'Hero tomcat in glasses' },
+  { id: 'mishti', label: 'Mishti (मिष्टी)', hint: 'Heroine with a pink bow' },
+  { id: 'chiku', label: 'Chiku (चीकू)', hint: 'Cheeky little friend' },
+  { id: 'grey', label: 'Tiger (टाइगर)', hint: 'Street gang leader' },
+  { id: 'black', label: 'Kalu (कालू)', hint: 'Gang member, gold chain' },
+  { id: 'tux', label: 'Don (डॉन)', hint: 'Cool cat in sunglasses' },
+  { id: 'fluffy', label: 'Bhalu (भालू)', hint: 'Big soft gang member' },
+  { id: 'aunty', label: 'Aunty (आंटी)', hint: 'Nosy neighbour' },
+  { id: 'host', label: 'Host (होस्ट)', hint: 'Stage show host' },
+])
+export const DEFAULT_CAST = Object.freeze(['sheru', 'mishti', 'chiku'])
+export const CAST_MIN = 2
+export const CAST_MAX = 9
 export const AUDIENCES = Object.freeze([
   { id: 'women', label: 'Women' }, { id: 'men', label: 'Men' }, { id: 'young_adults', label: 'Young adults (18-25)' },
   { id: 'families', label: 'Families' }, { id: 'wedding_shoppers', label: 'Wedding & festive shoppers' },
@@ -56,6 +73,9 @@ const AUD_IDS = ids(AUDIENCES)
 const MOOD_IDS = ids(MOODS)
 const STYLE_IDS = ids(STYLES)
 const LANG_IDS = ids(LANGUAGES)
+const CAST_IDS = ids(CAST)
+
+export const isStory = script => script?.kind === 'story'
 
 export function clean(text, max = 300) {
   return String(text ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max)
@@ -74,6 +94,13 @@ export function cleanOptions(o = {}) {
   }
   const notes = clean(o.notes, 300)
   if (notes) out.notes = notes
+  if (out.video_type === STORY_TYPE) {
+    // A cartoon story is always Hindi (Devanagari) with 2 to 9 characters; no style library.
+    const cast = [...new Set((Array.isArray(o.cast) ? o.cast : []).filter(x => CAST_IDS.has(x)))].slice(0, CAST_MAX)
+    out.cast = cast.length >= CAST_MIN ? cast : [...DEFAULT_CAST]
+    out.language = 'hindi'
+    out.style = 'auto'
+  }
   return out
 }
 
@@ -102,6 +129,11 @@ export function videoQuote(quote, minutes) {
   return { ...quote, steps, total, parts, enough: quote.metered !== true || quote.balance == null || quote.balance >= total }
 }
 
+// A cartoon story: about 70 seconds a scene (Creative Director story mode).
+export function storyScenes(minutes) {
+  return Math.max(1, Math.min(16, Math.round(Number(minutes || 1) * 60 / 70)))
+}
+
 export function partWords(part) {
   return (part?.lines || []).reduce((n, l) => n + clean(l.say, LINE_MAX).split(' ').filter(Boolean).length, 0) +
     clean(part?.cta, 44).split(' ').filter(Boolean).length
@@ -119,8 +151,8 @@ export function editsFrom(script, draft) {
     const line = parts[p]?.lines?.[l]
     if (!line) continue
     const say = clean(value?.say ?? line.say, LINE_MAX)
-    const caption = clean(value?.caption ?? line.caption, CAPTION_MAX)
-    if (say === line.say && caption === (line.caption || '')) continue
+    const caption = isStory(script) ? '' : clean(value?.caption ?? line.caption, CAPTION_MAX)
+    if (say === line.say && caption === (isStory(script) ? caption : (line.caption || ''))) continue
     if (say.length < 3) throw new Error('Each spoken line needs at least 3 characters.')
     out.push({ part: p, line: l, say, caption })
   }

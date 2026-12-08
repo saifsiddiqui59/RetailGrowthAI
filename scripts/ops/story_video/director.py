@@ -1,0 +1,143 @@
+"""Convert a Creative Director story JSON (retailgrowthai.story_script.v1) into engine Scenes."""
+import json, os, re
+from engine import B, Scene
+
+STORY_JSON = os.environ.get('STORY_JSON', '')
+SET_MAP = {'room': ('room', dict(win=1, curtain=0)), 'room_night': ('room', dict(night=True, win=0, curtain=1)),
+           'lane': ('lane', {}), 'mwindow': ('mwindow', dict(aunty_lit=True)), 'door': ('door', dict(door=1)),
+           'stage': ('stage', dict(spot=None, cheer=0)), 'roof': ('roof', {}),
+           'roof_party': ('roof', dict(party=True, lanterns=True, screen='title'))}
+RESET = dict(eyes='open', mouth='neutral', brows=None, blush=None, cry=None, tear=None, sing=None, dance=None,
+             cheer=None, typing=None, arms=None, look=None, prop=None, tilt=None)
+EMO = {
+    'neutral': {}, 'happy': dict(mouth='smile'), 'sad': dict(eyes='half', brows='sad', mouth='frown'),
+    'angry': dict(eyes='half', brows='angry', mouth='frown'),
+    'surprised': dict(eyes='wide', brows='raised', mouth='o'),
+    'shy': dict(eyes='happy', blush=True, mouth='smile', tilt=0.12),
+    'smug': dict(eyes='smug', brows='one_up', mouth='smug'),
+    'crying': dict(cry=True, eyes='closed', mouth='frown', brows='sad'),
+    'laughing': dict(eyes='happy', mouth='giggle'), 'singing': dict(sing=True, eyes='closed', mouth='smile', prop='guitar'),
+    'dancing': dict(dance=True, eyes='happy', mouth='open'), 'cheering': dict(cheer=True, eyes='happy', mouth='open'),
+    'worried': dict(eyes='wide', brows='sad', mouth='frown'), 'sleepy': dict(eyes='half'),
+    'loving': dict(eyes='happy', blush=True, mouth='smile'), 'serious': dict(eyes='narrow', brows='flat', mouth='flat'),
+    'busy_typing': dict(typing=True, look=(0, 0.6), mouth='flat', brows='flat'),
+}
+SFX_EXTRA = {'typing': 'typing'}
+
+
+def gy(s, feet=1800):
+    return feet - 342 * s
+
+
+def stage_cast(setk, cast):
+    """Positions: name -> dict(x, y, s, layer, st)."""
+    out = {}
+    rest = list(cast)
+    def put(n, x, y, s, layer=1, **st):
+        out[n] = dict(x=x, y=y, s=s, layer=layer, st=st)
+        rest.remove(n)
+    if setk in ('room', 'room_night'):
+        if 'sheru' in rest:
+            put('sheru', 720, 900, 1.0, 0, tail_len=10)
+        xs = [380, 230, 520]
+        for i, n in enumerate(list(rest)[:3]):
+            s = 0.85 if n == 'mishti' else 0.68
+            put(n, xs[i], 1305 - 342 * s, s, 1)
+        for n in list(rest):
+            put(n, -400, 1100, 0.6)
+        return out
+    if setk == 'mwindow':
+        if 'mishti' in rest:
+            put('mishti', 490, 720, 0.6, 0, tail_len=10)
+        if 'aunty' in rest:
+            put('aunty', 830, 330, 0.5, 0, tail_len=10)
+    if setk == 'door' and 'mishti' in rest:
+        put('mishti', 540, gy(0.8, 1500), 0.8, 0, tail_len=10)
+    if setk == 'stage' and 'host' in rest:
+        put('host', 905, 1200, 0.62, 0)
+    # ground row: leads in the middle
+    order = sorted(rest, key=lambda n: (n not in ('sheru', 'mishti'), n))
+    leads = [n for n in order if n in ('sheru', 'mishti')]
+    others = [n for n in order if n not in ('sheru', 'mishti')]
+    front = others[:4]
+    back = others[4:]
+    row = front[:len(front) // 2] + leads + front[len(front) // 2:]
+    xmax = 800 if setk == 'stage' else 1000
+    n = len(row)
+    for i, name in enumerate(row):
+        x = 540 if n == 1 else 100 + (xmax - 100) * i / (n - 1)
+        if setk == 'door' and name != 'mishti':
+            x = [300, 820, 160, 950][min(i, 3)]
+        s = 0.85 if name in ('sheru', 'mishti') else 0.7
+        put(name, x, gy(s), s, 1)
+    for i, name in enumerate(back):
+        put(name, 200 + i * 220, gy(0.62, 1700), 0.62, 0)
+    return out
+
+
+def to_fx(fx, spk, subj, cast):
+    tgt = spk if spk and spk != 'all' else (subj or (cast[0] if cast else 'sheru'))
+    if fx in ('money', 'confetti', 'fireworks', 'drama', 'flash'):
+        return fx
+    if fx == 'bigheart':
+        return 'bigheart:sheru,mishti' if 'sheru' in cast and 'mishti' in cast else f'hearts:{tgt}'
+    if fx == 'notes':
+        return f'notes:{tgt}'
+    return f'{fx}:{tgt}'
+
+
+def build(path=STORY_JSON):
+    data = json.load(open(path, encoding='utf-8'))
+    story = []
+    for si, sc in enumerate(data['scenes'], 1):
+        setk = sc['set']
+        set_, opts = SET_MAP.get(setk, SET_MAP['room'])
+        cast = [c for c in sc['cast'] if c != 'all']
+        placed = stage_cast(setk, cast)
+        beats = []
+        screen_on = False
+        for bt in sc.get('beats', []):
+            spk, line = bt['speaker'], bt['line']
+            cam = bt['camera']
+            names = [n for n in re.split(r'[:,]', cam)[1:]]
+            if any(n not in placed for n in names):
+                cam = 'wide'
+            if cam == 'wide' and set_ in ('roof', 'lane', 'stage') and len(placed) > 1:
+                cam = 'group:' + ','.join(placed)
+            subj = names[0] if names else None
+            who = spk if spk in placed else subj
+            pose = {}
+            if who in placed:
+                p = dict(RESET)
+                p.update(EMO.get(bt['emotion'], {}))
+                if p.get('typing') and not (who == 'sheru' and set_ == 'room'):
+                    p['typing'] = None
+                if p.get('prop') == 'guitar' and who != 'sheru':
+                    p['prop'] = None
+                if who == 'sheru' and set_ == 'room':
+                    p['tail_len'] = 10
+                pose[who] = {k: v for k, v in p.items()}
+            if bt['emotion'] in ('dancing', 'cheering') and not spk:
+                for n in placed:
+                    pose[n] = dict(RESET, **EMO[bt['emotion']])
+            o = {}
+            if setk == 'roof_party' and not screen_on and re.search('मोड|यादें|प्रोजेक्ट|स्क्रीन', line or ''):
+                o['screen'] = 'memories'
+                screen_on = True
+            if set_ == 'stage' and 'money' in bt['fx']:
+                o.update(spot=placed.get('sheru', {}).get('x', 430), cheer=1)
+            fx = [to_fx(f, spk, subj, list(placed)) for f in bt['fx']]
+            sfx = [(s, 0.15) for s in bt['sfx']]
+            if line:
+                if spk == 'all':
+                    beats.append(B(chorus=[('all', line, 0.1)], cam=cam, pose=pose, fx=fx, sfx=sfx, opts=o))
+                else:
+                    beats.append(B(say=(spk, line), cam=cam, pose=pose, fx=fx, sfx=sfx, opts=o,
+                                   sing=bt['emotion'] == 'singing'))
+            else:
+                beats.append(B(dur=bt['seconds'] or 2.0, cam=cam, pose=pose, fx=fx, sfx=sfx, opts=o))
+        story.append(Scene(f"{si}. {sc['title']}", set_, dict(opts), placed, beats, music=sc['music']))
+    return story, data
+
+
+STORY, DATA = build() if os.path.exists(STORY_JSON) else ([], None)
