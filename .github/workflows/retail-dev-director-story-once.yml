@@ -93,6 +93,9 @@ jobs:
           python3 scripts/ops/creative_director_story.py write --brief "$W/brief.json" \
             --out "$W/story.json" --md "$W/story.md" | tee -a "$GITHUB_STEP_SUMMARY"
           unset RGAI_FOUNDRY_API_KEY
+          # The script is fiction from the owner's brief; also print it (gzip+base64) so it can be read
+          # from the job log where artifact storage is not reachable.
+          echo "STORY_JSON_GZ_B64_BEGIN"; gzip -9c "$W/story.json" | base64 -w 0; echo; echo "STORY_JSON_GZ_B64_END"
           { echo; cat "$W/story.md"; } >> "$GITHUB_STEP_SUMMARY"
           cp "$W/story.json" "$W/story.md" "$RUNNER_TEMP/"
       - uses: actions/upload-artifact@v4

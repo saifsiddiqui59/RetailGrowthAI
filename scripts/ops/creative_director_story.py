@@ -143,7 +143,7 @@ def scene_prompt(b, outline, i):
     lines = max(8, round(SECONDS_PER_SCENE / 3.2))
     return _rules(b) + (
         f" Write scene {i + 1} of {len(outline['scenes'])} as beats. Each beat is one shot (a camera cut), "
-        f"so a scene has 14-20 shots of 3-5 seconds: about {lines} spoken lines plus 3-5 "
+        f"so a scene has 20-26 shots of 3-5 seconds: AT LEAST {lines} spoken lines (count them) plus 3-5 "
         "silent action or reaction shots, together about 70 seconds. Vary the camera between shots. Return {\"beats\": [{\"speaker\": character key or "
         "\"all\" or \"\" for a silent beat, \"line\": Hindi line or \"\", \"emotion\": one of "
         + ", ".join(EMOTIONS) + ", \"camera\": \"wide\" or \"cu:<key>\" or \"mcu:<key>\" or "
@@ -155,7 +155,8 @@ def scene_prompt(b, outline, i):
 
 REVIEW = (
     "You are the senior writer. Improve this scene: make the jokes land (setup, pause, punchline), add one "
-    "callback if natural, cut lines that are flat, keep every line under 15 words and in Devanagari Hindi, "
+    "callback if natural, rewrite flat lines (do not delete them: the scene must keep at least as many spoken "
+    "lines as the draft, add more if it has fewer than the target), keep every line under 15 words and in Devanagari Hindi, "
     "keep it kind and age-appropriate, keep continuity with the outline, and keep the same JSON shape "
     "({\"beats\": [...]}) and the same allowed values. Reply with JSON only."
 )
@@ -182,6 +183,10 @@ def build_outline(raw, b):
         raise StoryError("OUTLINE_INVALID")
     return {"title": clean(raw.get("title"), 80), "logline": clean(raw.get("logline"), 300),
             "callback_line": clean(raw.get("callback_line"), MAX_LINE), "scenes": scenes}
+
+
+def min_lines():
+    return max(8, round(SECONDS_PER_SCENE / 3.2 * 0.8))
 
 
 def build_beats(raw, scene):
@@ -258,19 +263,28 @@ def write_story(brief, *, transport=None, sleep=time.sleep, creds=None, review=T
     log(f"outline: {len(outline['scenes'])} scenes")
     for i, sc in enumerate(outline["scenes"]):
         ctx = json.dumps({"premise": b["premise"], "outline": outline, "this_scene": sc}, ensure_ascii=False)
-        last = None
+        last, beats = None, None
         for attempt in range(2):
             try:
-                beats = build_beats(call(scene_prompt(b, outline, i), ctx, 3500), sc)
-                break
+                got = build_beats(call(scene_prompt(b, outline, i), ctx, 3500), sc)
             except StoryError as exc:
                 last = exc
-        else:
+                continue
+            if beats is None or sum(1 for x in got if x["line"]) > sum(1 for x in beats if x["line"]):
+                beats = got
+            if sum(1 for x in beats if x["line"]) >= min_lines():
+                break
+            ctx = ctx[:-1] + ', "note": "The last draft was too short. Write at least ' + str(min_lines() + 4) + ' spoken lines."}'
+        if beats is None:
             raise StoryError(f"SCENE_{i + 1}_FAILED_{last}")
         if review:
             try:
                 rv = json.dumps({"outline": outline, "this_scene": sc, "draft": {"beats": beats}}, ensure_ascii=False)
-                beats = build_beats(call(REVIEW + " " + scene_prompt(b, outline, i), rv, 3500), sc)
+                better = build_beats(call(REVIEW + " " + scene_prompt(b, outline, i), rv, 3500), sc)
+                if sum(1 for x in better if x["line"]) >= 0.9 * sum(1 for x in beats if x["line"]):
+                    beats = better
+                else:
+                    usage["review_failed"] += 1
             except StoryError:
                 usage["review_failed"] += 1
         sc["beats"] = beats
