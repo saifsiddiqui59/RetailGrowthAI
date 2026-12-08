@@ -40,15 +40,21 @@ def load_f5(path):
                 norm['ema_model.' + k[i:]] = v
                 break
     save_file(norm, '/tmp/indicf5_ema.safetensors')
-    vocoder = load_vocoder(vocoder_name='vocos', is_local=False)
+    import inspect
+
+    def kw(fn, **kws):
+        names = inspect.signature(fn).parameters
+        print('SIG', fn.__name__, list(names), flush=True)
+        return fn(**{k: v for k, v in kws.items() if k in names})
+    vocoder = kw(load_vocoder, vocoder_name='vocos', is_local=False, device='cpu')
     cfg = dict(dim=1024, depth=22, heads=16, ff_mult=2, text_dim=512, conv_layers=4)
-    ema = load_model(DiT, cfg, '/tmp/indicf5_ema.safetensors', mel_spec_type='vocos',
-                     vocab_file=os.path.join(path, 'checkpoints', 'vocab.txt'), device='cpu')
+    ema = kw(load_model, model_cls=DiT, model_cfg=cfg, ckpt_path='/tmp/indicf5_ema.safetensors',
+             mel_spec_type='vocos', vocab_file=os.path.join(path, 'checkpoints', 'vocab.txt'), device='cpu')
 
     def speak(text, ref_audio_path, ref_text):
         ra, rt = preprocess_ref_audio_text(ref_audio_path, ref_text)
-        wave, sr, _ = infer_process(ra, rt, text, ema, vocoder, mel_spec_type='vocos', nfe_step=32,
-                                    speed=1.0, device='cpu')
+        wave, sr, _ = kw(infer_process, ref_audio=ra, ref_text=rt, gen_text=text, model_obj=ema,
+                         vocoder=vocoder, mel_spec_type='vocos', nfe_step=32, speed=1.0, device='cpu')
         return wave if sr == 24000 else __import__('librosa').resample(wave, orig_sr=sr, target_sr=24000)
     return speak
 
@@ -106,7 +112,7 @@ def main():
     for i, (ln, key) in enumerate(jobs):
         ref = refs[key]
         t = time.time()
-        audio = model(ln['text'], ref_audio_path=ref['wav'] if os.path.isabs(ref['wav']) else os.path.join(path, ref['wav']), ref_text=ref['text'])
+        audio = model(ln['text'], ref['wav'] if os.path.isabs(ref['wav']) else os.path.join(path, ref['wav']), ref['text'])
         audio = np.asarray(audio, dtype=np.float32)
         if audio.dtype == np.int16 or np.abs(audio).max() > 1.5:
             audio = audio / 32768.0
