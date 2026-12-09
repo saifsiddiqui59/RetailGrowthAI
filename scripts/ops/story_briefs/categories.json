@@ -1,0 +1,213 @@
+{
+  "schema": "retailgrowthai.story_categories.v1",
+  "note": "Story categories for the Creative Director's story mode. Every reference story here is original, written for this project. The director must follow the beat sheet's cause-and-effect chain, and the story check compares the script with the reference for structure only (never copy its events).",
+  "categories": {
+    "rooth_manana": {
+      "name": "Rooth-manana (sulk and win back)",
+      "promise": "A small, relatable couple fight that grows funnier with each failed apology, then one honest gesture fixes it.",
+      "beat_sheet": [
+        "HOOK: open in the middle of the small offence, shown not told (5 seconds).",
+        "THE OFFENCE: the partner feels ignored or forgotten; we understand both sides.",
+        "THE SULK: she goes silent/cold; he does not notice at first (comic irony).",
+        "FIRST FIX FAILS: a lazy apology makes it worse, BECAUSE it shows he still does not get it.",
+        "ADVICE: a friend gives terrible advice, BECAUSE he is desperate.",
+        "SECOND FIX FAILS BIGGER: the advice backfires in public, BECAUSE it is about show, not feeling.",
+        "LOW POINT: she says the real reason in one honest line; he finally understands.",
+        "THE REAL GESTURE: small, specific, costs time and attention, not money; pays off an early detail.",
+        "MAKE-UP: she forgives with a callback joke to the opening; final laugh button."
+      ],
+      "reference": {
+        "title": "Seen at 9:02",
+        "scenes": [
+          "He leaves her message on seen at 9:02 while gaming; she sees the two blue ticks.",
+          "BECAUSE of that she replies only 'hmm' to everything; he thinks she is sleepy.",
+          "BECAUSE his friend says 'hmm' means danger, he sends 40 sorry stickers; she mutes him.",
+          "BECAUSE muting hurts his pride, he tries a public apology song at college; it is off-key and the canteen claps sarcastically.",
+          "BECAUSE everyone saw, she is embarrassed and walks off; he realises she only wanted him to ask about her exam result.",
+          "BECAUSE he finally listens, he waits outside the exam hall with her favourite chai at exactly 9:02 and asks 'kaisa gaya?'.",
+          "She laughs, shows the result (topper), and sets his gaming status to 'seen at 9:02' as punishment; they share the chai."
+        ],
+        "voice_sample": [
+          "मिष्टी: hmm.",
+          "शेरू: (दोस्त से) hmm का मतलब नींद है ना?",
+          "दोस्त: भाई, hmm का मतलब तूफ़ान है।"
+        ]
+      }
+    },
+    "jealousy_comedy": {
+      "name": "Jealousy comedy",
+      "promise": "He misreads an innocent situation, his jealous plans escalate into chaos, and the truth is sweeter than he imagined.",
+      "beat_sheet": [
+        "HOOK: he sees something that looks suspicious out of context.",
+        "MISREAD: his imagination makes it bigger (show a funny wrong imagination beat).",
+        "SPY PLAN: he and a friend investigate, BECAUSE he is too proud to ask.",
+        "ESCALATION 1: the spying causes a small disaster.",
+        "ESCALATION 2: he tries to out-do the 'rival', BECAUSE he still believes the misread; public embarrassment.",
+        "REVEAL: the 'rival' was helping her plan something for HIM.",
+        "SHAME AND SORRY: he apologises honestly.",
+        "PAYOFF: the surprise happens anyway, funnier because of his chaos; callback button."
+      ],
+      "reference": {
+        "title": "The Gym Guy",
+        "scenes": [
+          "He sees her laughing on a call with 'Gym Wala Rocky' and drops his samosa.",
+          "BECAUSE he imagines Rocky as a superhero, he decides to 'get fit' overnight; pulls a muscle doing one push-up.",
+          "BECAUSE he cannot ask her, he and his friend follow her to the gym in disguise; the disguise is a plant.",
+          "BECAUSE the plant gets watered, he sneezes and is caught by Rocky, who is... her cousin, a sweet giant.",
+          "BECAUSE Rocky was training her to lift him for a birthday 'lift-hug' surprise, the surprise is ruined; he feels terrible.",
+          "BECAUSE he says sorry truthfully, she does the lift-hug anyway; Rocky cries happily; samosa callback."
+        ],
+        "voice_sample": [
+          "शेरू: Rocky? नाम से ही protein की बदबू आ रही है।",
+          "चीकू: भाई, तू बिल्ली है। तू बस sniff कर सकता है।"
+        ]
+      }
+    },
+    "surprise_gone_wrong": {
+      "name": "Surprise gone wrong",
+      "promise": "A secret surprise plan causes misunderstandings; everything that can go wrong does, and the messy surprise becomes the best memory.",
+      "beat_sheet": [
+        "HOOK: the planner hides something suspicious just as the partner walks in.",
+        "THE SECRET MAKES IT LOOK BAD: partner feels ignored or lied to, BECAUSE the planner cannot tell.",
+        "PREP CHAOS 1: friends help, badly.",
+        "PARTNER'S COUNTER-MOVE: partner gets upset or plans their own move, BECAUSE of the misunderstanding.",
+        "PREP CHAOS 2: the big element breaks at the last minute.",
+        "LOW POINT: the partner leaves or nearly leaves; planner almost gives up.",
+        "IMPROVISED SURPRISE: the broken plan is replaced by something simple and personal.",
+        "PAYOFF: the partner reveals she had noticed a small earlier detail; laugh + aww button."
+      ],
+      "reference": {
+        "title": "The Cake That Walked",
+        "scenes": [
+          "He shoves a box under the bed as she enters; a muffled 'meow' comes from the box.",
+          "BECAUSE he says 'nothing!' too fast, she thinks he adopted another cat.",
+          "BECAUSE his friends hide a cake in the box with a toy cat on top, the cake gets carried around the flat by the real kitten next door.",
+          "BECAUSE she follows the kitten, she finds icing paw prints leading to his laptop with a half-made birthday video.",
+          "BECAUSE the power goes off, the video cannot play; he panics.",
+          "BECAUSE there is no light, he lights the birthday candle and tells the video's story live, badly but honestly.",
+          "She reveals she knew since the paw prints; the kitten eats the last slice; button."
+        ],
+        "voice_sample": [
+          "मिष्टी: डिब्बे से म्याऊँ क्यों आ रहा है?",
+          "शेरू: वो... डिब्बा emotional है।"
+        ]
+      }
+    },
+    "first_date_disaster": {
+      "name": "First date disaster",
+      "promise": "A nervous first date where every attempt to impress fails, until being himself works.",
+      "beat_sheet": [
+        "HOOK: last-minute panic getting ready.",
+        "BAD ADVICE: a friend's 'pro tips' (fake confidence).",
+        "DATE START: first tip backfires immediately.",
+        "ESCALATION: each new tip makes it worse, BECAUSE he is not being himself.",
+        "LOW POINT: total embarrassment; he admits he is nervous.",
+        "TURN: honesty makes her laugh WITH him; she shares her own nervous secret.",
+        "REAL CONNECTION: small shared moment (food, song, sunset).",
+        "BUTTON: callback to the first panic."
+      ],
+      "reference": {
+        "title": "Golgappa Strategy",
+        "scenes": [
+          "He irons his only shirt and burns a hole shaped like a heart.",
+          "BECAUSE his friend says 'order fancy', he orders pasta he cannot pronounce at the cafe.",
+          "BECAUSE the pasta is spicy he cries, and claims he is 'emotional about art'.",
+          "BECAUSE she offers water he knocks it on her shoes; he confesses it is his first date ever.",
+          "BECAUSE he is honest she admits it is hers too and that she hates the cafe; they leave for golgappe.",
+          "They have a golgappa-eating contest; he wins and shows the heart-shaped hole as his 'medal'."
+        ],
+        "voice_sample": [
+          "दोस्त: menu पढ़ना मत, बस बोलना 'chef's special'।",
+          "शेरू: (waiter से) एक chef... को special बनाइए।"
+        ]
+      }
+    },
+    "busy_vs_love": {
+      "name": "Busy vs love (work, phone or exams take over)",
+      "promise": "One partner is lost in work or phone; the other's playful attempts for attention escalate; a lesson about time, then a heartfelt payoff.",
+      "beat_sheet": [
+        "HOOK: she tries something cute; he says 'bas 2 minute' without looking.",
+        "RUNNING GAG SET-UP: the '2 minute' promise, counted on screen.",
+        "ATTENTION ATTEMPT 1: playful (sits on keyboard), he gets annoyed.",
+        "ATTENTION ATTEMPT 2: bigger, involves friends; he notices only when it is too late.",
+        "HIS BIG WIN: he succeeds at the work and thinks money/gifts will fix it, BECAUSE he misunderstood what she wanted.",
+        "LOW POINT: she says one honest line about time; leaves.",
+        "FRIENDS' TRUTH: friends show him what he missed (callback to attempts 1 and 2).",
+        "REAL GESTURE: he gives her undivided time, phone off; the 'work' was secretly about her.",
+        "BUTTON: '2 minute' gag flips: now she says it, and he waits happily."
+      ],
+      "reference": {
+        "title": "Do Minute",
+        "scenes": [
+          "She holds up two concert tickets; he says 'do minute' while coding. The counter on screen starts: 1.",
+          "BECAUSE the '2 minutes' become 2 hours, she tapes the tickets to his screen; he moves them without reading.",
+          "BECAUSE he does not read them, she asks the lane cats to sing outside the window; he shuts the window to focus.",
+          "BECAUSE he finishes his app he buys her an expensive watch; she sees the concert was tonight and it is over.",
+          "She says: 'Watch se time nahi milta.' She leaves.",
+          "BECAUSE the lane cats replay the songs she planned, he realises she had planned the whole evening for him.",
+          "He books a rooftop with the same songs, phone in a box. His app reveal: a timer that locks his laptop at 8 pm for her.",
+          "She says 'do minute' while fixing her bow; he waits, smiling. Counter: 2."
+        ],
+        "voice_sample": [
+          "मिष्टी: शेरू, देखो ना!",
+          "शेरू: बस दो मिनट।",
+          "मिष्टी: ये तुम्हारा सातवाँ दो मिनट है।"
+        ]
+      }
+    },
+    "meet_the_family": {
+      "name": "Meet the family / neighbours",
+      "promise": "He tries to impress her strict family or a nosy neighbour; cultural comedy, then he wins them over by being kind.",
+      "beat_sheet": [
+        "HOOK: the invitation and his panic.",
+        "PREPARATION: over-preparing with wrong info from a friend.",
+        "ARRIVAL: first impression goes wrong.",
+        "TESTS: the family/neighbour tests him (food, quiz, chores), each going comically wrong.",
+        "LOW POINT: he gives up trying to impress and helps with something real.",
+        "WIN: the family sees his kindness; the strictest one softens.",
+        "BUTTON: the strict one uses his clumsy line from the hook."
+      ],
+      "reference": {
+        "title": "Aunty Ka Test",
+        "scenes": [
+          "Her aunty invites him for chai; he practises 'namaste' in a mirror for an hour.",
+          "BECAUSE his friend said aunty loves poetry, he recites shayari at the door; aunty closes the door.",
+          "BECAUSE he does not give up, he climbs in to fix aunty's leaking tap, floods the kitchen.",
+          "BECAUSE everyone is wet, he makes hot pakoras for all; they are burnt but he laughs at himself.",
+          "BECAUSE aunty sees he cares, she gives him her secret pakora recipe; button: aunty says his 'namaste' line."
+        ],
+        "voice_sample": [
+          "आंटी: कौन हो तुम?",
+          "शेरू: जी, मैं... आपका future pakora partner।"
+        ]
+      }
+    },
+    "festival_special": {
+      "name": "Festival special (Diwali, Holi, Valentine's, birthday)",
+      "promise": "A festival plan with a ticking clock; chaos with friends and family, ending in a warm celebration.",
+      "beat_sheet": [
+        "HOOK: the deadline is set (festival is tonight/tomorrow).",
+        "GOAL: what he wants to give or do.",
+        "OBSTACLE 1: money/time/skill problem.",
+        "TEAM UP: friends join, each adds chaos.",
+        "OBSTACLE 2: the plan breaks near the deadline.",
+        "LOW POINT: nothing is ready.",
+        "TURN: the partner joins and the fixing becomes the celebration.",
+        "BUTTON: festival image (lights, colours, cake) with a callback joke."
+      ],
+      "reference": {
+        "title": "Rangoli Rescue",
+        "scenes": [
+          "Two hours to Diwali; he promised her a rangoli but cannot draw a circle.",
+          "BECAUSE he cannot draw, his friends bring a stencil of a tiger instead of a diya.",
+          "BECAUSE the fan is on, the colour flies onto everyone; they look like a rainbow gang.",
+          "BECAUSE they look ridiculous, she laughs and they make the rangoli together with paw prints.",
+          "Button: the tiger stencil becomes the 'family photo frame'."
+        ],
+        "voice_sample": [
+          "दोस्त: rangoli में tiger? भाई, ये Diwali है, zoo नहीं।"
+        ]
+      }
+    }
+  }
+}
