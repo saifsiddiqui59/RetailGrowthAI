@@ -1,0 +1,141 @@
+name: RetailGrowthAI DEV Story room - plot then dialogue (AI text only, no GPU)
+
+# Top-down story writer (scripts/ops/story_room.py), after Dramatron's method:
+# stage "plot" writes the idea, characters, a story-spine plot and a script-editor
+# check (GPT-5.2) for the owner to read and approve; stage "dialogue" writes the
+# shots and Hindi lines from that approved plot run (GPT-5.4 mini). Fiction from
+# the owner's brief only. No GPU, no render, no database, no retailer data.
+# Cost: about INR 10-20 for a plot, INR 20-40 for 10 minutes of dialogue.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type YES-RGAI-DEV-STORY-ROOM
+        required: true
+      stage:
+        description: plot (idea, characters, plot, check) or dialogue (from an approved plot run)
+        required: true
+        default: plot
+      brief:
+        description: Brief file name in scripts/ops/story_briefs (without .json); plot stage
+        required: true
+        default: cats_mishti_mode
+      category:
+        description: Category key from scripts/ops/story_briefs/categories.json; plot stage
+        required: true
+        default: busy_vs_love
+      minutes:
+        description: Story length in minutes (0.5-15); blank keeps the brief's value
+        required: false
+        default: ''
+      plot_run:
+        description: Dialogue stage only - the run id of the approved plot run
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: retailgrowth-dev-story-room
+  cancel-in-progress: false
+
+jobs:
+  room:
+    if: inputs.confirm == 'YES-RGAI-DEV-STORY-ROOM'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: dev
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    env:
+      RG: rg-retailgrowth-dev
+      Y1_APP: rgai-dev-y1-p0249-d4e5ddbd
+      RGAI_DIRECTOR_DEPLOYMENT: rgai-cd-gpt-5-4-mini
+      RGAI_DIRECTOR_PLOT_DEPLOYMENT: rgai-cd-gpt-5-2
+      STAGE: ${{ inputs.stage }}
+      BRIEF: ${{ inputs.brief }}
+      CATEGORY: ${{ inputs.category }}
+      MINUTES: ${{ inputs.minutes }}
+      PLOT_RUN: ${{ inputs.plot_run }}
+    steps:
+      - name: Check inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$STAGE" == plot || "$STAGE" == dialogue ]] || { echo "stage must be plot or dialogue"; exit 2; }
+          [[ "$BRIEF" =~ ^[a-z0-9_]{1,60}$ ]] || { echo "brief must be a file name"; exit 2; }
+          [[ "$CATEGORY" =~ ^[a-z0-9_]{1,40}$ ]] || { echo "category must be a key"; exit 2; }
+          [[ -z "$MINUTES" || "$MINUTES" =~ ^[0-9]{1,2}(\.[0-9])?$ ]] || { echo "minutes must be a number"; exit 2; }
+          if [ "$STAGE" = dialogue ]; then [[ "$PLOT_RUN" =~ ^[0-9]{6,20}$ ]] || { echo "plot_run must be a run id"; exit 2; }; fi
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Prepare the brief
+        shell: bash
+        run: |
+          set -euo pipefail
+          pip install -q pillow==11.3.0
+          W="$RUNNER_TEMP/story"; mkdir -p "$W" && chmod 700 "$W"
+          python3 - "scripts/ops/story_briefs/$BRIEF.json" "$W/brief.json" "$MINUTES" <<'PY'
+          import json, sys
+          b = json.load(open(sys.argv[1], encoding="utf-8"))
+          if sys.argv[3]:
+              b["minutes"] = float(sys.argv[3])
+          json.dump(b, open(sys.argv[2], "w", encoding="utf-8"), ensure_ascii=False)
+          print("minutes", b["minutes"])
+          PY
+      - name: Fetch the approved plot
+        if: inputs.stage == 'dialogue'
+        uses: actions/download-artifact@v4
+        with:
+          name: story-plot
+          run-id: ${{ inputs.plot_run }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/story
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Write with the story room
+        env:
+          SUB: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(az account show --query id -o tsv)" = "$SUB"
+          W="$RUNNER_TEMP/story"
+          az functionapp config appsettings list -g "$RG" -n "$Y1_APP" -o json > "$W/s.json"
+          get() { python3 -c "import json,sys; print(next((x['value'] for x in json.load(open(sys.argv[1])) if x['name']==sys.argv[2]), ''))" "$W/s.json" "$1"; }
+          key="$(get RETAIL_FOUNDRY_API_KEY)"; echo "::add-mask::$key"
+          endpoint="$(get RETAIL_FOUNDRY_ENDPOINT)"; deployment="$(get RETAIL_FOUNDRY_DEPLOYMENT)"
+          rm -f "$W/s.json"
+          az logout >/dev/null 2>&1 || true
+          export RGAI_FOUNDRY_ENDPOINT="$endpoint" RGAI_FOUNDRY_DEPLOYMENT="$deployment" RGAI_FOUNDRY_API_KEY="$key"
+          export RGAI_USD_INR="$(curl -fsS --max-time 20 https://open.er-api.com/v6/latest/USD | python3 -c 'import json,sys; print(json.load(sys.stdin)["rates"]["INR"])' || echo 0)"
+          if [ "$STAGE" = plot ]; then
+            python3 scripts/ops/story_room.py plot --brief "$W/brief.json" --category "$CATEGORY" \
+              --out "$W/plot.json" --md "$W/plot.md" | tee -a "$GITHUB_STEP_SUMMARY"
+            OUT=plot
+          else
+            python3 scripts/ops/story_room.py dialogue --plot "$W/plot.json" \
+              --out "$W/story.json" --md "$W/story.md" | tee -a "$GITHUB_STEP_SUMMARY"
+            OUT=story
+          fi
+          unset RGAI_FOUNDRY_API_KEY
+          # Fiction from the owner's brief; printed (gzip+base64) because artifact storage is not
+          # reachable from the build sandbox.
+          echo "STORY_JSON_GZ_B64_BEGIN"; gzip -9c "$W/$OUT.json" | base64 -w 0; echo; echo "STORY_JSON_GZ_B64_END"
+          { echo; cat "$W/$OUT.md"; } >> "$GITHUB_STEP_SUMMARY"
+          mkdir -p "$RUNNER_TEMP/out" && cp "$W/$OUT.json" "$W/$OUT.md" "$RUNNER_TEMP/out/"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: story-${{ inputs.stage }}
+          path: ${{ runner.temp }}/out/
+          retention-days: 30
