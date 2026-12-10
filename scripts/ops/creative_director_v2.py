@@ -153,6 +153,81 @@ def quality(plan, photo, frames, *, transport=None, sleep=time.sleep, attempts=N
         verdicts = {"verdicts": []}  # unreviewed GPU shots are swapped, never shipped blind
     return v2.apply_quality_review(plan, verdicts, attempts=attempts, drift=drift)
 
+# ---------------------------------------------------------------- narrative mode
+# Reuse the V2 director / senior-review architecture, not its product-photo,
+# advertising CTA or short-reel schema. The caller owns story schema, renderer,
+# bounded transport and billing. All data here is untrusted model output.
+STORY_DIMENSIONS = ("plot_fidelity", "causality", "continuity", "dialogue", "characters", "pacing", "renderability")
+STORY_REVIEW = (
+    "You are Creative Director V2's senior narrative editor. Review the ORIGINAL user premise against the ENTIRE "
+    "screenplay, not merely the scene summaries. The premise and requested ending override mood defaults. "
+    "Check each mandatory event for actual spoken or visible evidence, actor agency and consequence. "
+    "A character suffering because of another person's lies is not the same as losing trust through their own lies. "
+    "Check ordering, flashback boundaries, specific stakes, unique characters, natural colloquial Hindi dialogue, "
+    "emotional progression, no redundant apologies or forced jokes, and actions achievable with the listed renderer moves. "
+    "Do not accept vague loss, unsupported off-screen action, or dialogue claiming a missing event occurred. "
+    "Score every dimension as integer 0-100; 85 means genuinely ready for human editorial review, not mere JSON validity. "
+    "Return JSON only: {scores:{plot_fidelity:int,causality:int,continuity:int,dialogue:int,characters:int,pacing:int,"
+    "renderability:int},events:[{id:string,scene:int,quote:string,pass:boolean}],"
+    "issues:[{scene:int,reason:string,fix:string}],pass:boolean}. Scene indices are 1-based. "
+    "For each event give an exact nonempty quotation from spoken dialogue or a supported visible action in that scene. "
+    "If any event is missing or contradicted, mark it false and add an actionable repair. "
+    "Use scene 0 for a global defect. Never silently pass an unreviewed story."
+)
+
+
+def review_story_quality(call, premise, events, cast, scenes, deterministic_issues=()):
+    """V2 narrative senior review. Return a strict review receipt, not a product plan.
+
+    Compact input contains every dialogue/action beat and the actual set/cast.
+    The model's assessment is advisory and must also pass structural evidence
+    validation. No model scores are represented as objective publication proof.
+    """
+    payload = {"premise": premise, "mandatory_events": events, "characters": cast,
+               "scenes": scenes, "deterministic_issues": list(deterministic_issues)}
+    raw = call(STORY_REVIEW, json.dumps(payload, ensure_ascii=False), 3200)
+    if not isinstance(raw, dict):
+        raise ValueError("STORY_REVIEW_INVALID")
+    scores = raw.get("scores")
+    if not isinstance(scores, dict) or set(scores) != set(STORY_DIMENSIONS) or any(
+            type(v) is not int or not 0 <= v <= 100 for v in scores.values()):
+        raise ValueError("STORY_REVIEW_INVALID")
+    evidence = raw.get("events")
+    if not isinstance(evidence, list) or len(evidence) != len(events):
+        raise ValueError("STORY_REVIEW_INVALID")
+    by_id = {e["id"]: e for e in events}
+    seen, accepted, issues = set(), [], []
+    for e in evidence:
+        if not isinstance(e, dict) or e.get("id") not in by_id or e["id"] in seen:
+            raise ValueError("STORY_REVIEW_INVALID")
+        seen.add(e["id"])
+        index, quote = e.get("scene"), e.get("quote")
+        valid = type(index) is int and 1 <= index <= len(scenes)
+        quotes = [] if not valid else [b.get("line", "") for b in scenes[index - 1]["beats"]]
+        # A free-text action is not evidence unless it has an actual supported move.
+        if valid:
+            quotes += [b.get("action", "") for b in scenes[index - 1]["beats"] if b.get("move") not in (None, "none")]
+        verified = (e.get("pass") is True and valid and index in by_id[e["id"]]["scenes"]
+                    and isinstance(quote, str) and len(quote.strip()) >= 5
+                    and any(quote.strip() in q for q in quotes))
+        accepted.append({"id": e["id"], "scene": index if valid else 0, "verified": verified})
+        if not verified:
+            issues.append({"scene": by_id[e["id"]]["scenes"][0], "fix": "Show required event: " + by_id[e["id"]]["event"]})
+    raw_issues = raw.get("issues")
+    if not isinstance(raw_issues, list) or len(raw_issues) > 32:
+        raise ValueError("STORY_REVIEW_INVALID")
+    for i in raw_issues:
+        if not isinstance(i, dict) or type(i.get("scene")) is not int or not 0 <= i["scene"] <= len(scenes):
+            raise ValueError("STORY_REVIEW_INVALID")
+        fix = i.get("fix")
+        if not isinstance(fix, str) or not fix.strip():
+            raise ValueError("STORY_REVIEW_INVALID")
+        issues.append({"scene": i["scene"], "fix": fix[:600]})
+    for i in deterministic_issues:
+        issues.append({"scene": i["scene"], "fix": i["fix"][:600]})
+    passed = raw.get("pass") is True and not issues and all(v >= 85 for v in scores.values()) and all(e["verified"] for e in accepted)
+    return {"passed": passed, "scores": scores, "events": accepted, "issues": issues}
+
 
 # ---------------------------------------------------------------- samples
 
