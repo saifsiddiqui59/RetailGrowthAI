@@ -13,14 +13,14 @@
     "main_merge": "manual-integration only"
   },
   "summary": {
-    "open_prs": 24,
+    "open_prs": 25,
     "by_feature": {
       "issue249": 12,
       "shared": 5,
       "F7": 2,
       "F3": 1,
       "F2-F4": 3,
-      "F4": 1
+      "F4": 2
     }
   },
   "entries": [
@@ -519,6 +519,28 @@
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1430"
+    },
+    {
+      "pr": 1431,
+      "title": "Custom Story: photo-free educational and narrative animation",
+      "feature": "F4",
+      "head_sha": "8626168f07bf885e4e02b7178e015c19c3c8ff59",
+      "base_branch": "main",
+      "work_owner": "manual-integration",
+      "priority": "P1",
+      "phase": "in-progress",
+      "claim": {
+        "owner": "manual-integration-chat-custom-story1431",
+        "head_sha": "8626168f07bf885e4e02b7178e015c19c3c8ff59",
+        "claimed_at": "2026-12-10T20:46:53.259Z",
+        "expires_at": "2026-12-10T22:16:53.259Z"
+      },
+      "checkpoint": {
+        "owner": "manual-integration-chat-custom-story1431",
+        "next_action": "Complete standalone protected release wiring, verify rehearsal and CI; owner requests DEV",
+        "feature_done": false
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1431"
     }
   ],
   "last_inventory_checked_at": "2026-11-30T19:56:21Z"
