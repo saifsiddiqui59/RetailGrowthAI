@@ -281,7 +281,7 @@ grant execute on function public.long_video_claim() to service_role;
 revoke all on function public.ad_reel_claim() from public, anon, authenticated;
 grant execute on function public.ad_reel_claim() to service_role;
 
--- Feature discovery is read-only, no tenant data returned; no security definer.
+-- Feature discovery is read-only, returns no tenant data and runs with caller privileges.
 create function public.long_video_standalone_available()
 returns boolean language sql stable security invoker set search_path to ''
 as $$ select true $$;
