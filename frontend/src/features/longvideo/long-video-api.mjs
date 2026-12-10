@@ -23,7 +23,7 @@ export const VIDEO_TYPES = Object.freeze([
   { id: 'style_guide', label: 'Style guide / lookbook', hint: 'Ways and occasions to wear it' },
   { id: 'how_to_wear', label: 'How-to-wear tips', hint: 'Draping, pairing and fit tips' },
   { id: 'shop_story', label: 'My shop story', hint: 'Why customers love your shop' },
-  { id: 'cartoon_story', label: 'Cartoon story (Hindi)', hint: 'Talking cartoon cats, ends on your shop' },
+  { id: 'cartoon_story', label: 'Custom Story (AI Creative Director)', hint: 'Your own plot, human or cat characters, Hindi animation' },
 ])
 export const STORY_TYPE = 'cartoon_story'
 // Cartoon story characters (story renderer library). Values must match the database.
