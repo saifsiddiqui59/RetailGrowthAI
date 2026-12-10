@@ -476,7 +476,7 @@ def do_fx(ctx, TL, bt, fx, t, tl, apos):
 def subtitle(ctx, bt, t):
     for l in bt['lines']:
         if l['t0'] - 0.05 <= t <= l['t0'] + l['dur'] + 0.25:
-            name = NAMES_HI.get(l['spk'], l['spk'])
+            name = bt['pose'].get(l['spk'], {}).get('character_name') or NAMES_HI.get(l['spk'], l['spk'])
             S.hindi_text(ctx, f'{name}: {l["text"]}', 540, 1730, 54, col=(1, 1, 1), stroke=(0.1, 0.05, 0.05),
                          sw=7, maxw=1020)
             break

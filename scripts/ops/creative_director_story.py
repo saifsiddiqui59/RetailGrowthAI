@@ -67,6 +67,59 @@ CAST_LIBRARY = {
     "aunty": "lilac neighbour aunty cat with hair curlers",
     "host": "beige cat in a red bow tie (stage host)",
 }
+# Stable actor IDs are transport slots, not character identities. Only bounded
+# renderer values from model-created character designs survive validation.
+APPEARANCE_VALUES = {
+    "species": ("human", "cat"),
+    "skin": ("light", "medium", "deep"),
+    "hair": ("short", "long", "bun", "curly", "bald"),
+    "hair_color": ("black", "brown", "grey"),
+    "outfit": ("casual", "formal", "traditional"),
+    "color": ("blue", "red", "green", "purple", "gold", "teal"),
+    "accessory": ("none", "glasses"),
+    "voice": ("male", "female"),
+}
+SLOT_NAMES = {"sheru": "आरव", "mishti": "मीरा", "chiku": "कबीर", "grey": "रोहन",
+              "black": "अमन", "tux": "विवान", "fluffy": "राज", "aunty": "कविता", "host": "अर्जुन"}
+
+
+def character_appearance(raw, slot):
+    if not isinstance(raw, dict):
+        return None
+    if raw.get("species") not in APPEARANCE_VALUES["species"]:
+        return None
+    female = slot in ("mishti", "aunty")
+    defaults = {"species": "human", "skin": "medium", "hair": "long" if female else "short",
+                "hair_color": "black", "outfit": "casual", "color": "teal" if female else "blue",
+                "accessory": "none", "voice": "female" if female else "male"}
+    return {key: raw[key] if raw.get(key) in values else defaults[key]
+            for key, values in APPEARANCE_VALUES.items()}
+
+
+def design_cast(raw, b):
+    """Apply outline-supplied character designs to the existing safe actor slots."""
+    supplied = raw.get("characters") if isinstance(raw, dict) else None
+    supplied = supplied if isinstance(supplied, dict) else {}
+    cats_requested = bool(re.search(r"\b(cats?|kittens?|feline)\b|बिल्ली|बिल्लियाँ", b["premise"], re.I))
+    result = {}
+    for slot, original in b["cast"].items():
+        candidate = supplied.get(slot)
+        candidate = candidate if isinstance(candidate, dict) else {}
+        appearance = character_appearance(candidate.get("appearance"), slot)
+        if appearance is None and not cats_requested:
+            appearance = character_appearance({"species": "human"}, slot)
+        if appearance is None:
+            result[slot] = original
+            continue
+        name = clean(candidate.get("name"), 40)
+        if not name:
+            name = SLOT_NAMES[slot] if appearance["species"] == "human" else original["name"]
+        role = clean(candidate.get("role"), 200) or ("story character" if appearance["species"] == "human" else original["role"])
+        result[slot] = {"name": name, "role": role, "appearance": appearance,
+                        "look": ", ".join(appearance.values())}
+    return result
+
+
 SECONDS_PER_SCENE = 70
 MAX_LINE = 140
 
@@ -113,6 +166,7 @@ def validate_brief(brief):
         raise StoryError("CAST_INVALID")
     return {
         "minutes": minutes,
+        "auto_cast": brief.get("auto_cast") is True,
         "language": clean(brief.get("language") or "hi", 8),
         "audience": clean(brief.get("audience"), 200),
         "tone": clean(brief.get("tone"), 200),
@@ -143,7 +197,8 @@ def _rules(b):
         "animation can perform (the move field), never an action only a narrator could describe. "
         "Each spoken line must be short (under 15 words) "
         "so a voice can say it in 2-4 seconds. Only these characters exist (key: look): "
-        + "; ".join(f"{k} = {v['name']}, {v['look']}, {v['role']}" for k, v in b["cast"].items())
+        + ("; ".join(b["cast"]) if b.get("auto_cast") and not b.get("cast_designed") else
+           "; ".join(f"{k} = {v['name']}, {v['look']}, {v['role']}" for k, v in b["cast"].items()))
         + ". Only these sets exist (key: description): "
         + "; ".join(f"{k}: {v}" for k, v in SETS.items())
         + ". Reply with JSON only."
@@ -152,7 +207,15 @@ def _rules(b):
 
 def outline_prompt(b):
     n = scene_count(b["minutes"])
-    return _rules(b) + (
+    design = ""
+    if b.get("auto_cast"):
+        design = (" The keys above are internal actor slots, not fixed cats. Invent characters that fit the retailer's actual premise: "
+                  "human, cat or mixed. Prefer humans for ordinary retail stories unless the premise suggests animals. "
+                  "Give each slot a fresh Hindi name, distinct role and consistent visual design. "
+                  "Include a top-level characters object mapping each slot to {name, role, appearance: {"
+                  + ", ".join(k + ": " + "/".join(v) for k, v in APPEARANCE_VALUES.items())
+                  + "}}. Match voice and wardrobe to the character. Never invent extra slot keys. ")
+    return _rules(b) + design + (
         f" Write the outline of a {b['minutes']:g}-minute story in exactly {n} scenes. Return "
         '{"title": str (Hindi), "logline": str (one sentence, English), "callback_line": str (Hindi, the '
         'running joke line), "scenes": [{"title": str (Hindi, 1-4 words), "set": one set key, "music": one of '
@@ -288,7 +351,11 @@ def write_story(brief, *, transport=None, sleep=time.sleep, creds=None, review=T
         return obj
 
     brief_text = json.dumps({"premise": b["premise"], "must_have": b["must_have"]}, ensure_ascii=False)
-    outline = build_outline(call(outline_prompt(b), brief_text, 3000), b)
+    raw_outline = call(outline_prompt(b), brief_text, 3000)
+    if b.get("auto_cast"):
+        b["cast"] = design_cast(raw_outline, b)
+        b["cast_designed"] = True
+    outline = build_outline(raw_outline, b)
     log(f"outline: {len(outline['scenes'])} scenes")
     for i, sc in enumerate(outline["scenes"]):
         ctx = json.dumps({"premise": b["premise"], "outline": outline, "this_scene": sc}, ensure_ascii=False)

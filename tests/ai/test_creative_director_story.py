@@ -109,5 +109,75 @@ class StoryTests(unittest.TestCase):
         self.assertEqual(len(s["scenes"][0]["beats"]), 3)
 
 
+class DynamicCastTests(unittest.TestCase):
+    def test_model_designs_new_human_and_cat_characters(self):
+        b = cds.validate_brief({**BRIEF, "minutes": 1, "premise": "Shopkeeper helps customer choose a festive outfit",
+                                "auto_cast": True})
+        model = {"characters": {
+            "sheru": {"name": "रवि", "role": "shopkeeper",
+                       "appearance": {"species": "human", "hair": "curly", "skin": "deep",
+                                      "outfit": "traditional", "color": "gold", "voice": "male",
+                                      "accessory": "glasses", "file": "/tmp/not-an-asset"}},
+            "mishti": {"name": "चांदनी", "role": "friendly cat",
+                        "appearance": {"species": "cat", "color": "purple", "voice": "female"}},
+            "ghost": {"name": "Not an allowed slot", "appearance": {"species": "human"}},
+        }}
+        cast = cds.design_cast(model, b)
+        self.assertEqual(set(cast), set(b["cast"]))
+        self.assertEqual(cast["sheru"]["name"], "रवि")
+        self.assertEqual(cast["sheru"]["appearance"]["hair"], "curly")
+        self.assertEqual(cast["sheru"]["appearance"]["outfit"], "traditional")
+        self.assertEqual(cast["mishti"]["appearance"]["species"], "cat")
+        self.assertNotIn("file", cast["sheru"]["appearance"])
+        self.assertNotIn("ghost", cast)
+        self.assertIn("internal actor slots", cds.outline_prompt(b))
+
+    def test_cast_fallback_is_bounded_and_preserves_explicit_cat_story(self):
+        b = cds.validate_brief({**BRIEF, "premise": "A shopkeeper and customer", "auto_cast": True})
+        human = cds.design_cast({}, b)
+        self.assertTrue(all(v["appearance"]["species"] == "human" for v in human.values()))
+        cat = cds.design_cast({}, {**b, "premise": "Two cats visit a shop"})
+        self.assertTrue(all("appearance" not in v for v in cat.values()))
+        a = cds.character_appearance({"species": "human", "color": ["bad"], "hair": "unsupported"}, "sheru")
+        self.assertEqual(a["color"], "blue")
+        self.assertEqual(a["hair"], "short")
+
+    def test_review_round_trip_preserves_designs_and_legacy_cast(self):
+        sys.path.insert(0, str(ROOT / "scripts/ops/story_video"))
+        import story_render
+        story = cds.sample_story()
+        b = story["brief"]
+        b["cast"]["sheru"]["name"] = "रवि"
+        b["cast"]["sheru"]["appearance"] = cds.character_appearance(
+            {"species": "human", "outfit": "formal", "hair": "bun", "voice": "female"}, "sheru")
+        doc = story_render.to_review(story)
+        restored = story_render.from_review(doc)
+        self.assertEqual(restored["brief"]["cast"]["sheru"]["name"], "रवि")
+        self.assertEqual(restored["brief"]["cast"]["sheru"]["appearance"], doc["cast"]["sheru"]["appearance"])
+        self.assertNotIn("appearance", restored["brief"]["cast"]["mishti"])
+        doc["cast"]["sheru"]["appearance"]["species"] = "unknown"
+        with self.assertRaises(story_render.RenderError):
+            story_render.from_review(doc)
+
+    def test_cpu_puppet_draws_human_and_cat_if_cairo_available(self):
+        try:
+            import cairo
+        except ImportError:
+            self.skipTest("Cairo is installed in the CPU worker image")
+        sys.path.insert(0, str(ROOT / "scripts/ops/story_video"))
+        import catlib
+        def pixels(species, hair, color):
+            surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, 400, 560)
+            context = cairo.Context(surface)
+            context.translate(200, 170)
+            design = cds.character_appearance({"species": species, "hair": hair, "color": color}, "sheru")
+            catlib.draw_cat(context, "sheru", {"appearance": design, "talk": .6})
+            surface.flush()
+            return bytes(surface.get_data())
+        human = pixels("human", "short", "blue")
+        self.assertNotEqual(human, pixels("human", "long", "gold"))
+        self.assertNotEqual(human, pixels("cat", "short", "blue"))
+
+
 if __name__ == "__main__":
     unittest.main()

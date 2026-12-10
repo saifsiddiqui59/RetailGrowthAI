@@ -7,7 +7,7 @@ import { Button } from '../../components/ui/button.jsx'
 import { Card } from '../../components/ui/card.jsx'
 import { createAdReelApi, eligibleAdReelImages } from '../reel/ad-reel-api.mjs'
 import {
-  AUDIENCES, CAPTION_MAX, CAST, CAST_MAX, CAST_MIN, DEFAULT_CAST, DEFAULT_OPTIONS, STORY_TYPE, isStory, storyScenes, LANGUAGES, LINE_MAX, LONG_VIDEO_MAX_MINUTES, LONG_VIDEO_MAX_PHOTOS,
+  AUDIENCES, CAPTION_MAX, DEFAULT_OPTIONS, draftBlockers, STORY_TYPE, isStory, storyScenes, LANGUAGES, LINE_MAX, LONG_VIDEO_MAX_MINUTES, LONG_VIDEO_MAX_PHOTOS,
   LONG_VIDEO_MIN_MINUTES, MOODS, PART_WORD_LIMIT, STYLES, VIDEO_TYPES, clean, createLongVideoApi, editsFrom,
   estimate, longVideoError, partWords, statusText, videoQuote, withEdits,
 } from './long-video-api.mjs'
@@ -35,12 +35,14 @@ export default function LongVideo() {
   const [picked, setPicked] = useState([])
   const [line, setLine] = useState('')
   const [voice, setVoice] = useState('female')
-  const [options, setOptions] = useState({ ...DEFAULT_OPTIONS, cast: [...DEFAULT_CAST] })
+  const [options, setOptions] = useState({ ...DEFAULT_OPTIONS })
   const [rows, setRows] = useState([])
   const [quote, setQuote] = useState(null)
   const [edits, setEdits] = useState({})
   const [feedback, setFeedback] = useState('')
   const [busy, setBusy] = useState(false)
+  const [pending, setPending] = useState(null)
+  const actionRef = useRef(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [video, setVideo] = useState('')
@@ -70,7 +72,7 @@ export default function LongVideo() {
   // Shop switch: forget the previous business.
   useEffect(() => {
     shopRef.current = shopId
-    setAssets([]); setPicked([]); setRows([]); setEdits({}); setFeedback(''); setVideo(''); setError(''); setNotice(''); setQuote(null)
+    setAssets([]); setPicked([]); setRows([]); setPending(null); setEdits({}); setFeedback(''); setVideo(''); setError(''); setNotice(''); setQuote(null)
     if (!user || !shopId || !configured) return
     let cancelled = false
     client.listMediaAssets(shopId).then(list => { if (!cancelled) setAssets(list) })
@@ -104,6 +106,12 @@ export default function LongVideo() {
       try {
         const next = await api.list(shopId, 5)
         if (cancelled || shopRef.current !== shopId) return
+        if (pending && !next.some(row => row.id === pending.id)) {
+          setRows([pending, ...next].slice(0, 5))
+          timer = setTimeout(load, POLL_MS)
+          return
+        }
+        if (pending) setPending(null)
         setRows(next)
         const top = next[0]
         if (top && (['QUEUED', 'WRITING'].includes(top.status) ||
@@ -118,13 +126,20 @@ export default function LongVideo() {
     }
     load()
     return () => { cancelled = true; if (timer) clearTimeout(timer) }
-  }, [api, reelApi, shopId, tick])
+  }, [api, reelApi, shopId, tick, pending])
 
   const refresh = () => setTick(t => t + 1)
   async function act(fn, done) {
-    if (busy) return
+    if (actionRef.current) return
+    actionRef.current = true
+    const actingShop = shopId
     setBusy(true); setError(''); setNotice('')
-    try { await fn(); if (done) setNotice(done); refresh() } catch (cause) { setError(longVideoError(cause)) } finally { setBusy(false) }
+    try {
+      await fn()
+      if (shopRef.current === actingShop) { if (done) setNotice(done); refresh() }
+    } catch (cause) {
+      if (shopRef.current === actingShop) setError(longVideoError(cause))
+    } finally { actionRef.current = false; setBusy(false) }
   }
 
   if (!LONG_VIDEO_ENABLED) {
@@ -133,10 +148,8 @@ export default function LongVideo() {
   const est = estimate(minutes)
   const priced = quote ? videoQuote(quote, minutes) : null
   const story = options.video_type === STORY_TYPE
-  const canWrite = Boolean(api && shopId && picked.length > 0 && clean(line).length >= 3 && !writing && !busy &&
-    (!story || options.cast.length >= CAST_MIN))
-  const toggleCast = id => setOptions(o => ({ ...o, cast: o.cast.includes(id) ? o.cast.filter(x => x !== id)
-    : o.cast.length >= CAST_MAX ? o.cast : [...o.cast, id] }))
+  const blockers = draftBlockers({ api, shopId, picked, line, writing, busy, pending })
+  const canWrite = blockers.length === 0
   const set = (key, value) => setOptions(o => ({ ...o, [key]: value }))
   const toggleAudience = id => setOptions(o => ({ ...o, audience: o.audience.includes(id) ? o.audience.filter(x => x !== id) : [...o.audience, id] }))
   const togglePhoto = id => setPicked(now => now.includes(id) ? now.filter(x => x !== id) : now.length >= LONG_VIDEO_MAX_PHOTOS ? now : [...now, id])
@@ -221,12 +234,7 @@ export default function LongVideo() {
             <input type="radio" name="rg-lv-type" checked={options.video_type === x.id} onChange={() => set('video_type', x.id)} /> {x.label}
             <span className="rg-subtle"> ({x.hint})</span></label>)}
         </fieldset>
-        {story && <fieldset className="rg-field rg-long-video-choices"><legend>Characters (tick {CAST_MIN} to {CAST_MAX})</legend>
-          {CAST.map(x => <label key={x.id} title={x.hint}>
-            <input type="checkbox" checked={options.cast.includes(x.id)} onChange={() => toggleCast(x.id)} /> {x.label}
-            <span className="rg-subtle"> ({x.hint})</span></label>)}
-        </fieldset>}
-        {story && options.cast.length < CAST_MIN && <p role="alert">Tick at least {CAST_MIN} characters.</p>}
+        {story && <p className="rg-subtle">Characters and their appearance are selected automatically based on your story, audience and mood. The director can create human or cat characters. Review the cast before approving the video.</p>}
         <fieldset className="rg-field rg-long-video-choices"><legend>Who is it for? (tick any)</legend>
           {AUDIENCES.map(x => <label key={x.id}>
             <input type="checkbox" checked={options.audience.includes(x.id)} onChange={() => toggleAudience(x.id)} /> {x.label}</label>)}
@@ -255,12 +263,17 @@ export default function LongVideo() {
         </label>
       </Card>
 
+      {blockers.length > 0 && <div role="status" aria-label="Script requirements" className="rg-subtle">
+        {blockers.map(reason => <p key={reason}>{reason}</p>)}
+      </div>}
       <div className="rg-guided-actions">
         <Button type="button" disabled={!canWrite}
           onClick={() => act(async () => {
-            await api.draft(shopId, { photos: picked, line, voice, minutes, options })
-            setEdits({}); setFeedback('')
-          }, 'The Creative Director is writing your script.')}>Write my script (free)</Button>
+            const id = await api.draft(shopId, { photos: picked, line, voice, minutes, options })
+            if (shopRef.current !== shopId) return
+            const queued = { id, status: 'QUEUED', length_seconds: minutes * 60 }
+            setPending(queued); setRows([queued]); setEdits({}); setFeedback('')
+          }, 'Your script request was accepted.')}>{busy ? 'Submitting script…' : 'Write my script (free)'}</Button>
       </div>
       {priced && <p className="rg-subtle">The video itself will cost {priced.metered ? <strong>{priced.total} credits</strong> : 'nothing extra on your trial'} once
         you approve the script{priced.metered && priced.balance != null ? ' (you have ' + priced.balance + ')' : ''}.</p>}
@@ -277,6 +290,16 @@ export default function LongVideo() {
         <p className="rg-subtle">About {ready.length_seconds / 60} minutes · {shown.parts.length} {shown.parts.length === 1 ? 'scene' : 'scenes'} ·
           {' '}{Object.values(ready.script.cast || {}).map(c => c.name).join(', ')}{ready.edited ? ' · includes your edits' : ''}.
           Change any spoken line below (in Hindi).</p>
+        <ul className="rg-long-video-cast">
+          {Object.entries(ready.script.cast || {}).map(([key, character]) => <li key={key}>
+            <strong>{character.name || key}</strong>{character.role && <> — {character.role}</>}
+            {character.appearance && <p className="rg-subtle">
+              {character.appearance.species === 'human' ? 'Human' : 'Cartoon cat'}
+              {' · '}{character.appearance.outfit}{' · '}{character.appearance.color}
+              {character.appearance.species === 'human' && <> · {character.appearance.hair} hair</>}
+            </p>}
+          </li>)}
+        </ul>
         <ol className="rg-long-video-parts">
           {shown.parts.map((part, p) => <li key={p} className="rg-long-video-part">
             <h3>Scene {p + 1} · {part.title || part.hook}</h3>
@@ -358,5 +381,6 @@ export default function LongVideo() {
 
     {notice && <p role="status">{notice}</p>}
     {error && <p role="alert" className="rg-quick-reel-error">{error}</p>}
+    {(error || writing || pending) && api && shopId && <Button type="button" variant="outline" disabled={busy} onClick={() => { setError(''); refresh() }}>Refresh script status</Button>}
   </div>
 }

@@ -65,7 +65,13 @@ def to_review(story):
         parts.append({"index": i, "hook": sc["title"], "title": sc["title"], "set": sc["set"], "music": sc["music"],
                       "summary": sc.get("summary", ""), "cast": sc["cast"], "scenes": len(lines), "cta": "",
                       "lines": lines})
-    cast = {k: {"name": v["name"], "role": v.get("role", "")} for k, v in story["brief"]["cast"].items()}
+    import creative_director_story as cds
+    cast = {}
+    for k, v in story["brief"]["cast"].items():
+        cast[k] = {"name": v["name"], "role": v.get("role", "")}
+        appearance = cds.character_appearance(v.get("appearance"), k)
+        if appearance is not None:
+            cast[k]["appearance"] = appearance
     return {"kind": "story", "schema": REVIEW_SCHEMA, "title": story.get("title", ""),
             "logline": story.get("logline", ""), "cast": cast, "parts": parts, "scenes": beats_n, "words": words,
             "usd": round(float((story.get("usage") or {}).get("usd") or 0), 6)}
@@ -80,7 +86,10 @@ def from_review(doc):
     if not isinstance(doc, dict) or doc.get("kind") != "story" or not isinstance(doc.get("parts"), list) \
             or not 1 <= len(doc["parts"]) <= 16:
         raise RenderError("STORY_INVALID")
-    cast = {k: v for k, v in (doc.get("cast") or {}).items() if k in cds.CAST_LIBRARY}
+    source_cast = doc.get("cast")
+    if not isinstance(source_cast, dict):
+        raise RenderError("STORY_INVALID")
+    cast = {k: v for k, v in source_cast.items() if k in cds.CAST_LIBRARY and isinstance(v, dict)}
     if not cast:
         raise RenderError("STORY_INVALID")
     scenes = []
@@ -100,9 +109,18 @@ def from_review(doc):
         except cds.StoryError:
             raise RenderError("STORY_SCENE_INVALID") from None
         scenes.append(sc)
+    validated_cast = {}
+    for k, v in cast.items():
+        appearance = cds.character_appearance(v.get("appearance"), k)
+        if "appearance" in v and appearance is None:
+            raise RenderError("STORY_APPEARANCE_INVALID")
+        validated_cast[k] = {"name": cds.clean(v.get("name"), 40), "role": cds.clean(v.get("role"), 200),
+                             "look": cds.CAST_LIBRARY[k]}
+        if appearance is not None:
+            validated_cast[k]["appearance"] = appearance
+            validated_cast[k]["look"] = ", ".join(appearance.values())
     return {"schema": cds.SCHEMA, "title": cds.clean(doc.get("title"), 80), "scenes": scenes,
-            "brief": {"cast": {k: {"name": cds.clean(v.get("name"), 40), "role": cds.clean(v.get("role"), 200),
-                                   "look": cds.CAST_LIBRARY[k]} for k, v in cast.items()}}}
+            "brief": {"cast": validated_cast}}
 
 
 # ------------------------------------------------------------------ voices
@@ -112,9 +130,14 @@ def kokoro():
     return Kokoro(str(d / "kokoro-v1.0.onnx"), str(d / "voices-v1.0.bin"))
 
 
-def synth(k, spk, text, sing, out):
+def synth(k, spk, text, sing, out, appearance=None):
     import soundfile as sf
     voice, pitch, speed = VOICE.get(spk, VOICE["sheru"])
+    if appearance and appearance.get("voice") in ("male", "female"):
+        if appearance["voice"] == "female":
+            voice = "hf_beta" if spk in ("aunty", "chiku", "tux") else "hf_alpha"
+        else:
+            voice = "hm_psi" if spk in ("grey", "host", "chiku", "mishti") else "hm_omega"
     if sing:
         speed *= 0.85
     s, sr = k.create(text, voice=voice, speed=speed, lang="hi")
@@ -150,6 +173,8 @@ def make_voices(story_scenes, k=None):
     k = k or kokoro()
     durs = {}
     lines = engine.all_lines(story_scenes)
+    appearances = {slot: actor.get("st", {}).get("appearance")
+                   for scene in story_scenes for slot, actor in scene.cast.items()}
     for spk, text, sing in lines:
         lid = engine.line_id(spk, text)
         out = f"{engine.VO}/{lid}.wav"
@@ -169,7 +194,7 @@ def make_voices(story_scenes, k=None):
                 for p in parts:
                     os.remove(p)
             else:
-                synth(k, spk, text, sing, out)
+                synth(k, spk, text, sing, out, appearances.get(spk))
         y, sr = sf.read(out)
         durs[lid] = round(len(y) / sr, 3)
         np.save(f"{engine.VO}/{lid}.env.npy", envelope(out))
