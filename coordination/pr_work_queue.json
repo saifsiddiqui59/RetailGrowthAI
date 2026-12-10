@@ -528,18 +528,14 @@
       "base_branch": "main",
       "work_owner": "manual-integration",
       "priority": "P1",
-      "phase": "in-progress",
-      "claim": {
-        "owner": "manual-integration-chat-custom-story1431",
-        "head_sha": "084b701d397fd621e7f31cc1e883f49f5b63dd12",
-        "claimed_at": "2026-12-10T21:00:30.927Z",
-        "expires_at": "2026-12-10T22:30:30.927Z"
-      },
+      "phase": "review",
+      "claim": null,
       "checkpoint": {
         "owner": "manual-integration-chat-custom-story1431",
-        "head_sha": "95b904522104ac89b62ecb5b73d4354de86d08cd",
-        "ci": "Prior 8626168 disposable SQL rehearsal 48643642722 includes LONG_VIDEO_STANDALONE_NEGATIVE_PASS; new exact-head CI required",
-        "next_action": "Verify all exact-head CI + protected standalone release rehearsal and substantive review; merge expected head; postmerge CI + exact-main CPU worker deploy + automatic backed-up DEV migration; authenticated E2E.",
+        "head_sha": "084b701d397fd621e7f31cc1e883f49f5b63dd12",
+        "merge_sha": "c8507a24e8a095fcb6f4c339b2add34337f12c21",
+        "ci": "PR exact head 48644979807 4/4 passed; standalone release 48644979809 plan/rehearsal passed; postmerge not yet verified",
+        "next_action": "Verify postmerge main CI, CPU worker deploy, automatic backed-up protected DB activation, signed browser story-to-MP4; update canonical docs only after acceptance.",
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1431"
