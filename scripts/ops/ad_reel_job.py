@@ -144,14 +144,23 @@ def story_reel(claim, work, photos, parts, approved):
     (cairo puppets, Kokoro voices, synthesised music), ending on the shop's
     photo. Same steps and credits as any reel; never any GPU."""
     mp4, step = work / "reel.mp4", "VOICE_FAILED"
+    from ad_reel_queue import progress_reporter
+    report = progress_reporter(json.loads(Path(claim).read_text()), "render")
     try:
         run(QUEUE + ["progress", "--claim", str(claim), "--step", "VOICE", "--charge", "prompt",
                      "--charge", "campaign_copy"])
-        cmd = STORY + ["render", "--script", str(approved), "--out", str(mp4), "--work", str(work / "story")]
+        cmd = STORY + ["render", "--script", str(approved), "--out", str(mp4), "--work", str(work / "story"), "--claim", str(claim)]
         step = "RENDER_FAILED"
-        print("story render: " + run(cmd, capture=True).strip()[-2000:], flush=True)
+        meta = json.loads(run(cmd, capture=True))
+        print("story render: " + json.dumps(meta)[-2000:], flush=True)
+        report("checking", 0, 0, int(meta["seconds"]), int(meta["seconds"]))
+        # Verify actual output streams before storage, not visual quality.
+        probe = json.loads(run(["ffprobe", "-v", "error", "-show_streams", "-of", "json", str(mp4)], capture=True))
+        if not {"video", "audio"}.issubset({s.get("codec_type") for s in probe.get("streams", [])}):
+            raise ValueError("missing output streams")
         run(QUEUE + ["progress", "--claim", str(claim), "--step", "MUSIC", "--charge", "voiceover"])
         run(QUEUE + ["progress", "--claim", str(claim), "--step", "RENDER"])
+        report("uploading", 0, 0, int(meta["seconds"]), int(meta["seconds"]))
         if parts > 2:
             print("stored: " + run(QUEUE + ["upload-blob", "--claim", str(claim), "--mp4", str(mp4)],
                                    capture=True).strip(), flush=True)
