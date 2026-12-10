@@ -323,6 +323,15 @@ export default function LongVideo() {
 
       {ready && shown && storyReady && <>
         <h3>{ready.script.title}</h3>
+        {ready.script.quality?.passed && !ready.edited && !dirty ? <div className="rg-job-progress" aria-label="Creative Director V2 narrative review">
+          <strong>Creative Director V2 · automated narrative review passed</strong>
+          <p className="rg-subtle">Estimated screenplay: {mmss(ready.script.quality.estimated_seconds)} / {mmss(ready.length_seconds)} requested. Actual duration depends on voices and animation.</p>
+          <ul>{Object.entries(ready.script.quality.scores || {}).map(([dimension,score]) => <li key={dimension}>{dimension.replaceAll("_"," ")}: {score}/100</li>)}</ul>
+          <p className="rg-subtle">AI editorial assessment, not a guarantee of YouTube quality. Read and approve the story yourself.</p>
+        </div> : <div className="rg-job-progress"><strong>{ready.script.quality?.passed ? "Script changed after automated review" : "Earlier script — not reviewed by Narrative V2"}</strong>
+          <p>For a full plot, continuity and Hindi dialogue review, ask Creative Director V2 to rewrite it. Your previous script remains if the rewrite fails.</p>
+          <Button type="button" variant="outline" disabled={busy || dirty || ready.rewrites_left < 1} onClick={() => act(async () => { await api.revise(ready.id, "Rewrite using the original premise. Preserve every event, natural Hindi dialogue, clear cause and consequence, consistent characters and a non-repetitive ending."); setFeedback(""); }, "Rewrite requested.")}>Rewrite with Creative Director V2</Button>
+        </div>
         {ready.script.logline && <p className="rg-subtle">{ready.script.logline}</p>}
         <p className="rg-subtle">About {ready.length_seconds / 60} minutes · {shown.parts.length} {shown.parts.length === 1 ? 'scene' : 'scenes'} ·
           {' '}{Object.values(ready.script.cast || {}).map(c => c.name).join(', ')}{ready.edited ? ' · includes your edits' : ''}.
@@ -340,7 +349,7 @@ export default function LongVideo() {
         <ol className="rg-long-video-parts">
           {shown.parts.map((part, p) => <li key={p} className="rg-long-video-part">
             <h3>Scene {p + 1} · {part.title || part.hook}</h3>
-            {part.summary && <p className="rg-subtle">{part.summary}</p>}
+            {part.summary && <p className="rg-subtle">{part.summary}{part.target_seconds ? " · planned " + mmss(part.target_seconds) : ""}</p>}
             <ol>{part.lines.map((l, i) => <li key={i}>
               {ready.script.parts[p]?.lines?.[i]?.say
                 ? <label className="rg-long-video-beat"><strong>{castName(l.speaker)}</strong>
