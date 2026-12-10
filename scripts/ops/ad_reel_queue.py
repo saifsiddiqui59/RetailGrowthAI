@@ -438,11 +438,15 @@ def progress_reporter(claim, phase):
             return
         last[:] = [stage, now]
         try:
-            ok = rpc("long_video_report_progress", {
+            args = {
                 "p_job": job, "p_lease": lease, "p_phase": phase, "p_stage": stage,
                 "p_done": int(done), "p_total": int(total),
                 "p_seconds_done": int(seconds_done), "p_seconds_total": int(seconds_total),
-            }, config())
+            }
+            origin, key = config()
+            ok = json.loads(http("POST", f"{origin}/rest/v1/rpc/long_video_report_progress", key,
+                                 json.dumps(args).encode(), {"Content-Type": "application/json", "Accept": "application/json"},
+                                 timeout=3, limit=1024))
             if ok is not True:
                 disabled[0] = True
         except Exception:
