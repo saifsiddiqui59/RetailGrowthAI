@@ -173,7 +173,7 @@ def validate_brief(brief):
         "language": clean(brief.get("language") or "hi", 8),
         "audience": clean(brief.get("audience"), 200),
         "tone": clean(brief.get("tone"), 200),
-        "premise": clean(brief.get("premise"), 2500),
+        "premise": clean(brief.get("premise"), 4000),
         "must_have": [clean(x, 200) for x in (brief.get("must_have") or [])][:12],
         "cast": {k: {"name": clean(v.get("name"), 40), "role": clean(v.get("role"), 200),
                      "look": CAST_LIBRARY[k]} for k, v in cast.items()},
@@ -374,7 +374,7 @@ def plot_contract(raw, b):
             raise StoryError("PLOT_CONTRACT_INVALID")
         seen.add(eid)
         events.append({"id": eid, "event": clean(event, 350)})
-    bible = clean(raw.get("story_bible"), 1800)
+    bible = clean(raw.get("story_bible"), 1800) if isinstance(raw.get("story_bible"), str) else ""
     if not bible:
         raise StoryError("PLOT_CONTRACT_INVALID")
     return {"events": events, "story_bible": bible}
@@ -383,7 +383,7 @@ def plot_contract(raw, b):
 def bind_plot(contract, raw, outline, target):
     """Every mandatory event must be explicitly scheduled; no silent fallback."""
     src = raw.get("scenes", [])
-    if len(src) != len(outline["scenes"]):
+    if len(src) != len(outline["scenes"]) or not all(isinstance(x, dict) for x in src):
         raise StoryError("PLOT_OUTLINE_INVALID")
     known = {e["id"] for e in contract["events"]}
     mapping = {k: [] for k in known}
@@ -470,7 +470,7 @@ def narrative_issues(scenes, cast, target):
                 duration += max(1.3, words / 2.0 + 0.3)
                 if words > 15:
                     issue(i, "Split overlong dialogue into natural spoken turns.")
-                normal = re.sub(r"[\\W_]+", "", line, flags=re.UNICODE)
+                normal = re.sub(r"[\s.,!?।॥\-]+", "", line, flags=re.UNICODE)
                 if words >= 5 and normal in seen:
                     issue(i, "Replace repeated substantive dialogue from scene " + str(seen[normal]) + ": " + line)
                 elif words >= 5:
@@ -500,8 +500,10 @@ def write_narrative_v2(b, call, progress, log):
     contract = plot_contract(call(ARCHITECT, json.dumps(premise, ensure_ascii=False), 2000), b)
     outline_input = {**premise, "plot_contract": contract}
     outline = None
+    original_cast = b["cast"]
     for attempt in range(2):
         try:
+            b["cast"] = original_cast
             raw = call(story_outline_prompt(b), json.dumps(outline_input, ensure_ascii=False), 3800)
             b["cast"] = design_cast(raw, b)
             outline = build_outline(raw, b)
@@ -587,6 +589,44 @@ def _call(arm, system, user, *, transport, sleep, creds, max_tokens):
     u = data.get("usage") or {}
     return obj, int(u.get("prompt_tokens") or 0), int(u.get("completion_tokens") or 0)
 
+class StoryBudgetTransport:
+    """Conservative per-draft transport budget, including provider fallback/retries.
+
+    Reserve for UTF-8 request bytes (a conservative input-token estimate)
+    and the actual wire output cap before each send. Reconcile successful
+    usage at the reservation price; unknown/failed responses retain reserve.
+    Prices come from the existing model table or configured prices.
+    """
+    def __init__(self, arm, transport, minutes):
+        self.arm = arm
+        self.transport = transport or arm._urllib_transport
+        self.limit = min(5.0, max(1.5, 0.5 + 0.30 * minutes))
+        self.reserved = 0.0
+        self.attempts = 0
+
+    def __call__(self, url, headers, body):
+        req = json.loads(body)
+        name = str(req.get("model") or "").lower()
+        prices = [self.arm.MODEL_USD[k] for k in sorted(self.arm.MODEL_USD, key=len, reverse=True)
+                  if name == k or name.startswith(k + "-2")]
+        price = prices[0] if prices else (max(p[0] for p in self.arm.MODEL_USD.values()),
+                                         max(p[1] for p in self.arm.MODEL_USD.values()))
+        pin, pout = max(price[0], self.arm.LLM_IN_USD), max(price[1], self.arm.LLM_OUT_USD)
+        input_bound = len(json.dumps(req, ensure_ascii=False).encode("utf-8")) + 1024
+        output_bound = int(req.get("max_completion_tokens") or req.get("max_tokens") or 0)
+        reserve = (pin * input_bound + pout * output_bound) / 1e6
+        if self.attempts >= 48 or not 0 < reserve <= self.limit - self.reserved:
+            raise self.arm.MakeError("STORY_COST_BUDGET_EXCEEDED")
+        self.reserved += reserve
+        self.attempts += 1
+        response = self.transport(url, headers, body)
+        usage = response.get("usage") if isinstance(response, dict) else None
+        if isinstance(usage, dict) and all(type(usage.get(k)) is int and usage[k] >= 0
+                                           for k in ("prompt_tokens", "completion_tokens")):
+            used = (pin * usage["prompt_tokens"] + pout * usage["completion_tokens"]) / 1e6
+            self.reserved += used - reserve
+        return response
+
 
 def write_story(brief, *, transport=None, sleep=time.sleep, creds=None, review=True, log=print, progress=lambda *args: None):
     import ad_reel_make as arm
@@ -596,12 +636,20 @@ def write_story(brief, *, transport=None, sleep=time.sleep, creds=None, review=T
     if not creds[0] or not creds[1] or len(creds[2]) < 8:
         raise StoryError("LLM_NOT_CONFIGURED")
     usage = {"calls": 0, "prompt_tokens": 0, "completion_tokens": 0, "review_failed": 0, "usd": 0.0}
+    budget = StoryBudgetTransport(arm, transport, b["minutes"]) if b.get("auto_cast") else None
+    if budget is not None:
+        transport = budget
 
     def call(system, user, max_tokens):
         if b.get("auto_cast") and usage["calls"] >= 36:
             raise StoryError("STORY_CALL_BUDGET_EXCEEDED")
-        obj, pin, pout = _call(arm, system, user, transport=transport, sleep=sleep, creds=creds,
-                               max_tokens=max_tokens)
+        try:
+            obj, pin, pout = _call(arm, system, user, transport=transport, sleep=sleep, creds=creds,
+                                   max_tokens=max_tokens)
+        except arm.MakeError as exc:
+            if b.get("auto_cast"):
+                raise StoryError(str(exc) if str(exc) == "STORY_COST_BUDGET_EXCEEDED" else "STORY_PROVIDER_UNAVAILABLE") from None
+            raise
         usage["calls"] += 1
         usage["prompt_tokens"] += pin
         usage["completion_tokens"] += pout
@@ -609,7 +657,10 @@ def write_story(brief, *, transport=None, sleep=time.sleep, creds=None, review=T
         return obj
 
     if b.get("auto_cast"):
-        outline = write_narrative_v2(b, call, progress, log)
+        try:
+            outline = write_narrative_v2(b, call, progress, log)
+        finally:
+            log(f"narrative provider attempts: {budget.attempts}; metered/reserved USD: {budget.reserved:.4f}")
         count = len(outline["scenes"])
     else:
         brief_text = json.dumps({"premise": b["premise"], "must_have": b["must_have"]}, ensure_ascii=False)
