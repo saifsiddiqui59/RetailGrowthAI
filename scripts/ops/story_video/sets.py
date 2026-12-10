@@ -68,6 +68,43 @@ def ground(ctx, col='9AA0B4', y=1500):
 
 
 # ---------------------------------------------------------------- sets
+def set_classroom(ctx, t, o, layer):
+    if layer != 'bg':
+        return
+    sky(ctx, 'D6EAF0', 'F6E7C8')
+    ground(ctx, 'B9AAA0', 1250)
+    rrect(ctx, 115, 250, 850, 520, 18)
+    fill_stroke(ctx, hx('34594B'), 10)
+    ctx.set_source_rgb(0.83, 0.9, 0.85)
+    ctx.set_line_width(5)
+    for y in (400, 470, 540):
+        ctx.move_to(220, y); ctx.line_to(660, y); ctx.stroke()
+    # Back-row desks leave the foreground free for a teacher and students.
+    for x in (80, 435, 790):
+        rrect(ctx, x, 1000, 210, 72, 12)
+        fill_stroke(ctx, hx('A77A4F'), 6)
+        for dx in (15, 175):
+            rrect(ctx, x + dx, 1072, 19, 150, 5)
+            fill_stroke(ctx, hx('655349'), 3)
+
+
+def set_village(ctx, t, o, layer):
+    if layer != 'bg':
+        return
+    sky(ctx, '9CD5E9', 'FBE8C0')
+    ground(ctx, 'C9B17E', 1250)
+    for x in (90, 650):
+        ctx.rectangle(x, 780, 340, 450)
+        fill_stroke(ctx, hx('E0B98A'), 7)
+        ctx.move_to(x - 30, 800); ctx.line_to(x + 170, 570)
+        ctx.line_to(x + 370, 800); ctx.close_path()
+        fill_stroke(ctx, hx('AD6B4C'), 7)
+        rrect(ctx, x + 120, 1000, 100, 230, 8)
+        fill_stroke(ctx, hx('6F5142'), 5)
+    for x in (30, 520, 1040):
+        thick_line(ctx, [(x, 1200), (x, 740)], 30, hx('826344'), 6)
+        ellipse(ctx, x, 670, 100, 150); fill_stroke(ctx, hx('719C5D'), 6)
+
 def set_room(ctx, t, o, layer):
     if layer == 'bg':
         old.room_bg(ctx, t, o.get('win', 1.0), o.get('curtain', 0.0), o.get('rays', 0.0), night=o.get('night', False))
