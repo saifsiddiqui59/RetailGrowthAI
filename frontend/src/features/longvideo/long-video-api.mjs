@@ -306,6 +306,12 @@ export function createLongVideoApi({ origin, publishableKey, tokenProvider, fetc
     need(shopId)
     return checkRows(await rpc('long_videos', { p_shop: shopId, p_limit: limit }))
   }
+  async function recentEvents(shopId) {
+    need(shopId)
+    const data = await rpc('long_video_recent_events', { p_shop: shopId })
+    if (!Array.isArray(data) || data.length > 5) return []
+    return data.filter(e => UUID.test(e?.video_id || '') && ['SCRIPT_READY','SCRIPT_FAILED','VIDEO_READY','VIDEO_FAILED'].includes(e.event) && Number.isFinite(Date.parse(e.updated_at)))
+  }
   async function progress(shopId, videoId) {
     need(shopId); need(videoId, 'script')
     return validateProgress(await rpc('long_video_progress', { p_shop: shopId, p_video: videoId }), videoId)
@@ -327,5 +333,5 @@ export function createLongVideoApi({ origin, publishableKey, tokenProvider, fetc
     if (!UUID.test(id || '')) throw new Error('Video request was not confirmed')
     return id
   }
-  return Object.freeze({ draft, list, edit, revise, approve, standaloneAvailable, progress })
+  return Object.freeze({ draft, list, edit, revise, approve, standaloneAvailable, progress, recentEvents })
 }
