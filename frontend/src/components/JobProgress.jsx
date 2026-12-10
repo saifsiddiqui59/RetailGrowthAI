@@ -15,7 +15,7 @@ export default function JobProgress({row, telemetry, eta, disconnected = false})
   return <section className="rg-job-progress" aria-label={v.render ? 'Video generation progress' : 'Script generation progress'}>
     <div className="rg-job-progress-heading">
       <strong>{v.complete ? (v.render ? 'Video ready' : 'Script ready for approval') : v.queued ? 'Waiting for worker' : v.render ? 'Creating your video' : 'Writing your script'}</strong>
-      {v.percent != null && <strong>{v.percent}%</strong>}
+      {v.percent != null && <strong>{v.percent}%{!v.complete && <small> of stage</small>}</strong>}
     </div>
     {v.percent != null ? <progress max={100} value={v.percent} aria-label={v.complete ? 'Completed' : 'Current stage progress'}/>
       : !v.terminal && !v.queued && <progress aria-label="Working; measured percentage not yet available"/>}
@@ -23,7 +23,7 @@ export default function JobProgress({row, telemetry, eta, disconnected = false})
     {v.duration && <p>{v.duration.estimated ? 'Approx. script coverage' : 'Animated footage'}: <strong>{duration(v.duration.done)} / {duration(v.duration.total)}</strong></p>}
     {!v.terminal && <div className="rg-job-progress-metrics">
       <div><small>{v.queued ? 'Waiting time' : 'Elapsed time'}</small><strong>{time(v.elapsed)}</strong></div>
-      <div><small>Remaining animation (estimate)</small><strong>{eta != null && !v.stale && v.stage==='animating' ? time(eta) : 'Calculating / unavailable'}</strong></div>
+      <div><small>Remaining current stage (estimate)</small><strong>{eta != null && !v.stale && ['animating','writing','reviewing'].includes(v.stage) ? time(eta) : 'Calculating / unavailable'}</strong></div>
     </div>}
     <ol className="rg-job-progress-steps">
       <li data-state="done"><span aria-hidden="true">✓</span> Request accepted</li>
