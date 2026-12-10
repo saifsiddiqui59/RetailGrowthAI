@@ -1300,7 +1300,7 @@ def write_story_draft(draft, out, *, endpoint, deployment, api_key, transport=No
     import story_render
     try:
         story = cds.write_story(story_brief(draft), creds=(endpoint, deployment, api_key), transport=transport,
-                                sleep=sleep, log=lambda *_: None, progress=progress)
+                                sleep=sleep, log=lambda m: print(m, file=sys.stderr), progress=progress)
     except cds.StoryError as exc:
         code = str(exc)[:60]
         raise MakeError(code if code.startswith("STORY_") else "STORY_" + code) from None
