@@ -77,6 +77,8 @@ def long_reel(claim, work, photos, parts, allowed, started):
             has_approved = False
         if has_approved and (json.loads(approved.read_text()).get("script") or {}).get("kind") == "story":
             return story_reel(claim, work, photos, parts, approved)
+        if not photos:
+            raise LongReelFailed("SCRIPT_FAILED", 0.0, "STANDALONE_APPROVAL_REQUIRED")
         if has_approved:
             usage = json.loads(run(MAKE + ["parts-approved", "--approved", str(approved), "--out-dir", str(pdir)],
                                    capture=True))
@@ -145,9 +147,7 @@ def story_reel(claim, work, photos, parts, approved):
     try:
         run(QUEUE + ["progress", "--claim", str(claim), "--step", "VOICE", "--charge", "prompt",
                      "--charge", "campaign_copy"])
-        shop = str(json.loads(Path(claim).read_text()).get("shop_name") or "")[:40]
-        cmd = STORY + ["render", "--script", str(approved), "--photo", photos[0], "--out", str(mp4),
-                       "--shop-name", shop, "--work", str(work / "story")]
+        cmd = STORY + ["render", "--script", str(approved), "--out", str(mp4), "--work", str(work / "story")]
         step = "RENDER_FAILED"
         print("story render: " + run(cmd, capture=True).strip()[-2000:], flush=True)
         run(QUEUE + ["progress", "--claim", str(claim), "--step", "MUSIC", "--charge", "voiceover"])
@@ -215,12 +215,16 @@ def main():
     per_second = float(os.environ.get("RGAI_COMPUTE_USD_PER_SECOND") or COMPUTE_USD_PER_SECOND)
     rate, llm, fail, uploaded, blob = INR_FLOOR, 0.0, "SCRIPT_FAILED", False, False
     try:
-        run(QUEUE + ["source", "--claim", str(claim), "--out", str(photo)])
+        standalone = json.loads(claim.read_text()).get("standalone_story") is True
+        if not standalone:
+            run(QUEUE + ["source", "--claim", str(claim), "--out", str(photo)])
         rate = usd_inr()
         # Reel length (30 s, or 1-15 min made as 30-second parts) and extra photos.
         try:
             parts = json.loads(run(QUEUE + ["parts", "--claim", str(claim), "--out-dir", str(work)], capture=True))
         except (subprocess.CalledProcessError, ValueError):  # lengths not released on this database yet
+            if standalone:
+                raise
             parts = {"parts": 1}
         print("length: " + json.dumps(parts), flush=True)
         # The retailer's "Allow AI motion (GPU)" lets the plan use one GPU shot.
@@ -230,10 +234,12 @@ def main():
             allowed = False
         if int(parts.get("parts") or 1) > 1:
             meta = json.loads((work / "parts.json").read_text())
-            photos = [str(photo)] + [str(work / n) for n in meta["photos"]]
+            photos = ([] if standalone else [str(photo)]) + [str(work / n) for n in meta["photos"]]
             llm, blob = long_reel(claim, work, photos, int(meta["parts"]), allowed, started)
             uploaded = True
             return 0
+        if standalone:
+            raise LongReelFailed("SCRIPT_FAILED", 0.0, "STANDALONE_LENGTH_INVALID")
         usage = json.loads(run(MAKE + ["script", "--photo", str(photo), "--claim", str(claim), "--out", str(script),
                                        "--max-motion", "1" if allowed else "0"], capture=True))
         llm = float(usage.get("usd") or 0)
