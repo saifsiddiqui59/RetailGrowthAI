@@ -63,3 +63,12 @@ script writer. Still CPU only: no GPU start path exists for it.
 - **Cost:** the story text costs us about INR 2 to 4 per scene (GPT text at
   the INR 95/USD floor); the render is CPU time on the existing worker.
   Credits are the same as any long video of that length.
+
+
+## Custom Story (AI Creative Director) — 2026-12-11
+
+Follow-up to merged PR #1430. The creation-mode selector is shown before the brief. The previous Cartoon story label is now Custom Story (AI Creative Director); it retains the database-supported `cartoon_story` value and existing CPU story pipeline. Users enter their own plot (up to 300 characters) and optional extra instructions (300 characters), then review the generated script and automatically designed human, cat or mixed cast before approval.
+
+The automatic-cast writer now treats the requested plot, genre, character names and ending as authoritative rather than requiring comedy, romance or a happy ending. The same intent is carried into outline generation, scene writing and review. Legacy non-auto-cast writer behavior is retained. Existing age-appropriate-content and bounded renderer constraints remain. No new RPC, database migration, GPU, or additional model call is introduced.
+
+Current limitations: Hindi animated dialogue; one owned photo is still required for the closing shop card by the existing server/render contract; the current frontend automatically allocates three actor slots. Standalone, unbranded, photo-free stories and other languages need separate contract work. Source changes require CI, normal DEV deployment and authenticated live validation before being described as live.
