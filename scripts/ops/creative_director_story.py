@@ -35,6 +35,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 SCHEMA = "retailgrowthai.story_script.v1"
 SETS = {
+    "classroom": "a daytime school classroom with blackboard, desks and chairs",
+    "village": "a sunny village courtyard with houses and trees, suitable for a narrated flashback",
     "room": "a cosy flat: desk with laptop by a window, golden hour",
     "room_night": "the same flat at night, curtains closed, lamp light",
     "lane": "the lane below the flat: brick wall, the flat's window above, a pile of soft cushions",
@@ -71,10 +73,11 @@ CAST_LIBRARY = {
 # renderer values from model-created character designs survive validation.
 APPEARANCE_VALUES = {
     "species": ("human", "cat"),
+    "age": ("child", "teen", "adult", "older"),
     "skin": ("light", "medium", "deep"),
     "hair": ("short", "long", "bun", "curly", "bald"),
     "hair_color": ("black", "brown", "grey"),
-    "outfit": ("casual", "formal", "traditional"),
+    "outfit": ("casual", "formal", "traditional", "school_uniform"),
     "color": ("blue", "red", "green", "purple", "gold", "teal"),
     "accessory": ("none", "glasses"),
     "voice": ("male", "female"),
@@ -89,7 +92,7 @@ def character_appearance(raw, slot):
     if raw.get("species") not in APPEARANCE_VALUES["species"]:
         return None
     female = slot in ("mishti", "aunty")
-    defaults = {"species": "human", "skin": "medium", "hair": "long" if female else "short",
+    defaults = {"species": "human", "age": "adult", "skin": "medium", "hair": "long" if female else "short",
                 "hair_color": "black", "outfit": "casual", "color": "teal" if female else "blue",
                 "accessory": "none", "voice": "female" if female else "male"}
     return {key: raw[key] if raw.get(key) in values else defaults[key]
@@ -193,6 +196,8 @@ def _rules(b):
             "Open with a compelling story moment; develop a coherent beginning, middle and ending. "
             "Give each character a distinct voice. Keep continuity, avoid repeated dialogue, "
             "and use physical actions the animation can perform. Keep spoken lines under 15 words. "
+            "Use age and school uniforms when appropriate, and keep identities consistent across scenes. "
+            "For a story within a story, clearly establish the narrator, show the flashback as separate scenes, then return to the framing story. "
             "Only these actor keys exist: " + cast
             + ". Only these sets exist (key: description): "
             + "; ".join(f"{k}: {v}" for k, v in SETS.items())
@@ -231,7 +236,8 @@ def outline_prompt(b):
         design = (" The keys above are internal actor slots, not fixed cats. Invent characters that fit the retailer's actual premise: "
                   "human, cat or mixed. Choose humans unless the premise calls for animals; honor the user's stated cast. "
                   "Give each slot a distinct role and consistent visual design; preserve any names specified in the premise. "
-                  "Include a top-level characters object mapping each slot to {name, role, appearance: {"
+                  "Use only as many actors as needed; scenes may use different subsets for flashbacks or a story within a story. "
+                  "Include a top-level characters object mapping each used slot to {name, role, appearance: {"
                   + ", ".join(k + ": " + "/".join(v) for k, v in APPEARANCE_VALUES.items())
                   + "}}. Match voice and wardrobe to the character. Never invent extra slot keys. ")
     arc = ("Give the story a clear beginning, development and ending that follow the requested plot and genre. "
@@ -386,6 +392,9 @@ def write_story(brief, *, transport=None, sleep=time.sleep, creds=None, review=T
         b["cast"] = design_cast(raw_outline, b)
         b["cast_designed"] = True
     outline = build_outline(raw_outline, b)
+    if b.get("auto_cast"):
+        used = {key for scene in outline["scenes"] for key in scene["cast"]}
+        b["cast"] = {key: value for key, value in b["cast"].items() if key in used}
     log(f"outline: {len(outline['scenes'])} scenes")
     for i, sc in enumerate(outline["scenes"]):
         ctx = json.dumps({"premise": b["premise"], "outline": outline, "this_scene": sc}, ensure_ascii=False)
