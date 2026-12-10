@@ -155,7 +155,7 @@ test('write button explains every unmet prerequisite and never requires manual c
   assert.match(draftBlockers({ ...valid, busy: true })[0], /Submitting/)
   const page = readFileSync(new URL('../../frontend/src/features/longvideo/LongVideo.jsx', import.meta.url), 'utf8')
   assert.doesNotMatch(page, /toggleCast|Tick at least .*characters/)
-  assert.match(page, /Characters are selected automatically/)
+  assert.match(page, /Characters and their appearance are selected automatically/)
   assert.match(page, /Script requirements/)
   assert.match(page, /Submitting script/)
   assert.match(page, /Refresh script status/)
