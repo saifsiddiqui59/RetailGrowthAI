@@ -1113,7 +1113,7 @@ def part_photo(photos, k):
 
 
 def write_parts(photos, line, out_dir, parts, *, endpoint, deployment, api_key, transport=None,
-                sleep=time.sleep, max_motion=0, brief="", part_brief=None):
+                sleep=time.sleep, max_motion=0, brief="", part_brief=None, progress=lambda *args: None):
     """One script per 30-second part, each told what earlier parts said so the
     story moves on. Part 1 may plan the GPU motion shot. The senior review
     runs on the first and last part (and every part of a 1-minute reel)."""
@@ -1123,6 +1123,7 @@ def write_parts(photos, line, out_dir, parts, *, endpoint, deployment, api_key, 
     out_dir.mkdir(parents=True, exist_ok=True)
     earlier, total = [], {"prompt_tokens": 0, "completion_tokens": 0, "usd": 0.0, "reviewed": 0, "kinds": []}
     for k in range(1, parts + 1):
+        progress("writing", k - 1, parts, (k - 1) * 30, parts * 30)
         if k > 1:
             sleep(PART_PACE)
         usage = write_script(part_photo(photos, k), line, out_dir / f"part{k:02d}.json", endpoint=endpoint,
@@ -1138,6 +1139,7 @@ def write_parts(photos, line, out_dir, parts, *, endpoint, deployment, api_key, 
         total["reviewed"] += int(usage["reviewed"])
         total["kinds"] += [x["kind"] for x in script["lines"]]
         total.setdefault("directors", []).append(script.get("director", "v1"))
+        progress("writing", k, parts, k * 30, parts * 30)
     total["usd"] = round(total["usd"], 6)
     total["parts"] = parts
     return total
@@ -1213,13 +1215,13 @@ def part_scenes(out_dir, k, script):
         return sum(1 + len(x.get("sub_shots") or []) for x in script["lines"])
 
 
-def write_draft(draft, out_dir, out, *, endpoint, deployment, api_key, transport=None, sleep=time.sleep):
+def write_draft(draft, out_dir, out, *, endpoint, deployment, api_key, transport=None, sleep=time.sleep, progress=lambda *args: None):
     """Long video tab: the Creative Director writes the whole video (one
     script per 30-second part) for the retailer to read, edit or send back
     before anything is rendered. CPU only: no AI motion shots."""
     if (draft.get("options") or {}).get("video_type") == "cartoon_story":
         return write_story_draft(draft, out, endpoint=endpoint, deployment=deployment, api_key=api_key,
-                                 transport=transport, sleep=sleep)
+                                 transport=transport, sleep=sleep, progress=progress)
     seconds = int(draft["length_seconds"])
     parts = parts_for(seconds)
     photos = draft["photos"]
@@ -1227,7 +1229,7 @@ def write_draft(draft, out_dir, out, *, endpoint, deployment, api_key, transport
     usage = write_parts(photos, draft["line"], out_dir, parts, endpoint=endpoint, deployment=deployment,
                         api_key=api_key, transport=transport, sleep=sleep, max_motion=0,
                         brief=brief_rules(draft.get("options"), draft.get("feedback")),
-                        part_brief=(lambda k: previous_part_rule(previous, k)) if previous else None)
+                        part_brief=(lambda k: previous_part_rule(previous, k)) if previous else None, progress=progress)
     scripts = part_scripts(out_dir)
     keep = ("say", "caption", "shot", "kind", "sub_shots", "poster_title", "poster_sub")
     out_parts, scenes = [], 0
@@ -1239,6 +1241,7 @@ def write_draft(draft, out_dir, out, *, endpoint, deployment, api_key, transport
                           "music_mood": script["music_mood"], "style": script.get("style"),
                           "director": script.get("director", "v1"),
                           "lines": [{key: x[key] for key in keep if key in x} for x in script["lines"]]})
+    progress("saving", parts, parts, seconds, seconds)
     doc = {"schema": "retailgrowthai.long_video_script.v1", "seconds": seconds, "parts": out_parts,
            "scenes": scenes, "words": sum(len(x["say"].split()) for p in out_parts for x in p["lines"]),
            "usd": usage["usd"]}
@@ -1288,7 +1291,7 @@ def story_brief(draft):
             "premise": ". ".join(premise), "must_have": [], "cast": cast, "auto_cast": True}
 
 
-def write_story_draft(draft, out, *, endpoint, deployment, api_key, transport=None, sleep=time.sleep):
+def write_story_draft(draft, out, *, endpoint, deployment, api_key, transport=None, sleep=time.sleep, progress=lambda *args: None):
     """Creative Director story mode writes a Hindi cartoon (scenes of dialogue
     beats) that the retailer reviews like any script. No photo is used: the
     shop's photo only appears on the end card at render time."""
@@ -1297,7 +1300,7 @@ def write_story_draft(draft, out, *, endpoint, deployment, api_key, transport=No
     import story_render
     try:
         story = cds.write_story(story_brief(draft), creds=(endpoint, deployment, api_key), transport=transport,
-                                sleep=sleep, log=lambda *_: None)
+                                sleep=sleep, log=lambda *_: None, progress=progress)
     except cds.StoryError as exc:
         raise MakeError("STORY_" + str(exc)[:40]) from None
     u = story.get("usage") or {}
@@ -1651,7 +1654,9 @@ def main(argv=None):
         print(json.dumps(write_parts(a.photos, claim["line"], a.out_dir, a.parts, max_motion=a.max_motion, **llm)))
         return 0
     if a.cmd == "draft":
-        print(json.dumps(write_draft(json.loads(Path(a.draft).read_text()), a.out_dir, a.out, **llm)))
+        from ad_reel_queue import progress_reporter
+        draft = json.loads(Path(a.draft).read_text())
+        print(json.dumps(write_draft(draft, a.out_dir, a.out, **llm, progress=progress_reporter(draft, "script"))))
         return 0
     if a.cmd == "parts-approved":
         print(json.dumps(approved_parts(json.loads(Path(a.approved).read_text()), a.out_dir)))
