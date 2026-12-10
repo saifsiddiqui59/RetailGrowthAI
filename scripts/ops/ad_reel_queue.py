@@ -421,6 +421,39 @@ def main(argv=None):
     return 2
 
 
+
+def progress_reporter(claim, phase):
+    """Best-effort, bounded telemetry; never changes billing or retries jobs.
+    A missing RPC on an older deployment does not fail generation.
+    """
+    job = claim.get("video_id" if phase == "script" else "request_id")
+    lease = claim.get("lease_token")
+    last = [None, 0.0]
+    disabled = [False]
+    def report(stage, done=0, total=0, seconds_done=0, seconds_total=0):
+        if disabled[0] or not job or not lease:
+            return
+        now = time.monotonic()
+        if last[0] == stage and now - last[1] < 10 and done != total:
+            return
+        last[:] = [stage, now]
+        try:
+            args = {
+                "p_job": job, "p_lease": lease, "p_phase": phase, "p_stage": stage,
+                "p_done": int(done), "p_total": int(total),
+                "p_seconds_done": int(seconds_done), "p_seconds_total": int(seconds_total),
+            }
+            origin, key = config()
+            ok = json.loads(http("POST", f"{origin}/rest/v1/rpc/long_video_report_progress", key,
+                                 json.dumps(args).encode(), {"Content-Type": "application/json", "Accept": "application/json"},
+                                 timeout=3, limit=1024))
+            if ok is not True:
+                disabled[0] = True
+        except Exception:
+            # No exception details: may contain provider configuration.
+            disabled[0] = True
+    return report
+
 if __name__ == "__main__":
     try:
         sys.exit(main())

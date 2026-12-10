@@ -5,6 +5,8 @@ import { useAuthorizedShops } from '../dashboard/useAuthorizedShops.js'
 import { useSelectedShop } from '../dashboard/useSelectedShop.js'
 import { Button } from '../../components/ui/button.jsx'
 import { Card } from '../../components/ui/card.jsx'
+import JobProgress from '../../components/JobProgress.jsx'
+import { remainingSeconds } from '../../components/job-progress.mjs'
 import { createAdReelApi, eligibleAdReelImages } from '../reel/ad-reel-api.mjs'
 import {
   AUDIENCES, CAPTION_MAX, DEFAULT_OPTIONS, draftBlockers, STORY_BRIEF_MAX, STORY_TYPE, isStory, storyScenes, LANGUAGES, LINE_MAX, LONG_VIDEO_MAX_MINUTES, LONG_VIDEO_MAX_PHOTOS,
@@ -17,7 +19,7 @@ import './long-video.css'
 const env = import.meta.env || {}
 // Same switch as the one-click ad reel: the Long video tab uses its worker.
 export const LONG_VIDEO_ENABLED = env.VITE_AD_REEL_ENABLED === 'true'
-const POLL_MS = 20000
+const POLL_MS = 10000
 const mmss = s => Math.floor(s / 60) + ':' + String(Math.round(s % 60)).padStart(2, '0')
 
 // Long video (1 to 15 minutes, CPU only): pick the length on a minutes
@@ -38,6 +40,10 @@ export default function LongVideo() {
   const [voice, setVoice] = useState('female')
   const [options, setOptions] = useState({ ...DEFAULT_OPTIONS })
   const [rows, setRows] = useState([])
+  const [telemetry, setTelemetry] = useState(null)
+  const [eta, setEta] = useState(null)
+  const [disconnected, setDisconnected] = useState(false)
+  const previousProgress = useRef(null)
   const [quote, setQuote] = useState(null)
   const [edits, setEdits] = useState({})
   const [feedback, setFeedback] = useState('')
@@ -80,7 +86,7 @@ export default function LongVideo() {
   // Shop switch: forget the previous business.
   useEffect(() => {
     shopRef.current = shopId
-    setAssets([]); setPicked([]); setRows([]); setPending(null); setEdits({}); setFeedback(''); setVideo(''); setError(''); setNotice(''); setQuote(null)
+    setAssets([]); setPicked([]); setRows([]); setTelemetry(null); setEta(null); setDisconnected(false); previousProgress.current = null; setPending(null); setEdits({}); setFeedback(''); setVideo(''); setError(''); setNotice(''); setQuote(null)
     if (!user || !shopId || !configured) return
     let cancelled = false
     client.listMediaAssets(shopId).then(list => { if (!cancelled) setAssets(list) })
@@ -122,6 +128,20 @@ export default function LongVideo() {
         if (pending) setPending(null)
         setRows(next)
         const top = next[0]
+        setDisconnected(false)
+        if (top) {
+          try {
+            const p = await api.progress(shopId, top.id)
+            if (cancelled || shopRef.current !== shopId) return
+            const prev = previousProgress.current
+            setEta(old => prev?.video_id !== top.id || !p || !prev || p.stage !== prev.stage ? null : remainingSeconds(prev, p) ?? (p.completed === prev.completed ? old : null))
+            if (!prev || prev.video_id !== top.id || p?.stage !== prev.stage || p?.completed !== prev.completed) previousProgress.current = p
+            setTelemetry(p)
+          } catch {
+            if (cancelled || shopRef.current !== shopId) return
+            setTelemetry(null); setEta(null); previousProgress.current = null
+          }
+        } else { setTelemetry(null); setEta(null); previousProgress.current = null }
         if (top && (['QUEUED', 'WRITING'].includes(top.status) ||
             (top.status === 'APPROVED' && (!top.reel || ['QUEUED', 'RUNNING'].includes(top.reel.status))))) {
           timer = setTimeout(load, POLL_MS)
@@ -129,7 +149,7 @@ export default function LongVideo() {
           reelApi.reelLink(shopId, top.reel).then(url => { if (!cancelled) setVideo(url) }).catch(() => {})
         }
       } catch (cause) {
-        if (!cancelled) setError(cause?.message || 'Your scripts could not be loaded.')
+        if (!cancelled && shopRef.current === shopId) { setDisconnected(true); timer = setTimeout(load, POLL_MS) }
       }
     }
     load()
@@ -297,6 +317,8 @@ export default function LongVideo() {
     {latest && <Card className="panel rg-long-video-status" aria-label="Your script">
       <h2>{ready ? 'Your script' : latest.status === 'APPROVED' ? 'Your video' : 'Your script'}</h2>
       <p role="status">{statusText(latest)}</p>
+      <JobProgress row={latest} telemetry={telemetry?.video_id === latest.id ? telemetry : null} eta={telemetry?.video_id === latest.id ? eta : null} disconnected={disconnected} />
+      {(latest.error_code || latest.reel?.error_code) && <p role="alert" className="rg-quick-reel-error">Failure reason: {latest.reel?.error_code || latest.error_code}</p>}
       {writing && <p className="rg-subtle">{latest.length_seconds / 60} minutes · {latest.feedback ? 'Rewriting with your changes' : 'First draft'}</p>}
 
       {ready && shown && storyReady && <>
@@ -391,11 +413,12 @@ export default function LongVideo() {
         </div>
       </>}
       {(latest.status === 'FAILED' || (latest.status === 'APPROVED' && latest.reel?.status === 'FAILED')) &&
-        <Button type="button" variant="outline" onClick={() => setRows([])}>Try again</Button>}
+        <Button type="button" variant="outline" onClick={() => { setLine(latest.line || ""); setMinutes(latest.length_seconds / 60); setOptions({...DEFAULT_OPTIONS,...(latest.options || {})}); setVoice(latest.voice || "female"); setPicked(latest.photo_asset_ids || []); setRows([]); setTelemetry(null); setEta(null) }}>Try again</Button>}
     </Card>}
 
+    {disconnected && !latest && <p role="status">Status connection interrupted. Reconnecting automatically.</p>}
     {notice && <p role="status">{notice}</p>}
     {error && <p role="alert" className="rg-quick-reel-error">{error}</p>}
-    {(error || writing || pending) && api && shopId && <Button type="button" variant="outline" disabled={busy} onClick={() => { setError(''); refresh() }}>Refresh script status</Button>}
+    {(error || disconnected || writing || making || pending) && api && shopId && <Button type="button" variant="outline" disabled={busy} onClick={() => { setError(''); refresh() }}>Refresh script status</Button>}
   </div>
 }

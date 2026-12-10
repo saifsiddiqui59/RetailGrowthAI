@@ -369,7 +369,7 @@ def _call(arm, system, user, *, transport, sleep, creds, max_tokens):
     return obj, int(u.get("prompt_tokens") or 0), int(u.get("completion_tokens") or 0)
 
 
-def write_story(brief, *, transport=None, sleep=time.sleep, creds=None, review=True, log=print):
+def write_story(brief, *, transport=None, sleep=time.sleep, creds=None, review=True, log=print, progress=lambda *args: None):
     import ad_reel_make as arm
     b = validate_brief(brief)
     creds = creds or (os.environ.get("RGAI_FOUNDRY_ENDPOINT", ""), os.environ.get("RGAI_FOUNDRY_DEPLOYMENT", ""),
@@ -387,6 +387,7 @@ def write_story(brief, *, transport=None, sleep=time.sleep, creds=None, review=T
         return obj
 
     brief_text = json.dumps({"premise": b["premise"], "must_have": b["must_have"]}, ensure_ascii=False)
+    progress("planning")
     raw_outline = call(outline_prompt(b), brief_text, 3000)
     if b.get("auto_cast"):
         b["cast"] = design_cast(raw_outline, b)
@@ -396,7 +397,9 @@ def write_story(brief, *, transport=None, sleep=time.sleep, creds=None, review=T
         used = {key for scene in outline["scenes"] for key in scene["cast"]}
         b["cast"] = {key: value for key, value in b["cast"].items() if key in used}
     log(f"outline: {len(outline['scenes'])} scenes")
+    count = len(outline["scenes"])
     for i, sc in enumerate(outline["scenes"]):
+        progress("writing", i, count)
         ctx = json.dumps({"premise": b["premise"], "outline": outline, "this_scene": sc}, ensure_ascii=False)
         last, beats = None, None
         for attempt in range(2):
@@ -413,6 +416,7 @@ def write_story(brief, *, transport=None, sleep=time.sleep, creds=None, review=T
         if beats is None:
             raise StoryError(f"SCENE_{i + 1}_FAILED_{last}")
         if review:
+            progress("reviewing", i, count)
             try:
                 rv = json.dumps({"outline": outline, "this_scene": sc, "draft": {"beats": beats}}, ensure_ascii=False)
                 better = build_beats(call((CUSTOM_REVIEW if b.get("auto_cast") else REVIEW) + " " + scene_prompt(b, outline, i), rv, 3500), sc)
@@ -423,7 +427,9 @@ def write_story(brief, *, transport=None, sleep=time.sleep, creds=None, review=T
             except StoryError:
                 usage["review_failed"] += 1
         sc["beats"] = beats
+        progress("writing", i + 1, count)
         log(f"scene {i + 1}: {sum(1 for x in beats if x['line'])} lines, {len(beats)} beats")
+    progress("saving", count, count)
     usd = usage["prompt_tokens"] / 1e6 * 0.75 + usage["completion_tokens"] / 1e6 * 4.5
     usage["est_inr"] = round(usd * max(arm.INR_PER_USD_FLOOR, float(os.environ.get("RGAI_USD_INR", "0") or 0)), 2)
     return {"schema": SCHEMA, "brief": b, **outline, "usage": usage,

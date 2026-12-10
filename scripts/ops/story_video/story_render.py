@@ -165,7 +165,7 @@ def envelope(path):
     return np.convolve(e, [0.25, 0.5, 0.25], mode="same")
 
 
-def make_voices(story_scenes, k=None):
+def make_voices(story_scenes, k=None, progress=lambda *args: None):
     import numpy as np
     import soundfile as sf
     import engine
@@ -175,7 +175,8 @@ def make_voices(story_scenes, k=None):
     lines = engine.all_lines(story_scenes)
     appearances = {slot: actor.get("st", {}).get("appearance")
                    for scene in story_scenes for slot, actor in scene.cast.items()}
-    for spk, text, sing in lines:
+    progress("voices", 0, len(lines))
+    for i, (spk, text, sing) in enumerate(lines, 1):
         lid = engine.line_id(spk, text)
         out = f"{engine.VO}/{lid}.wav"
         if not os.path.exists(out):
@@ -198,6 +199,7 @@ def make_voices(story_scenes, k=None):
         y, sr = sf.read(out)
         durs[lid] = round(len(y) / sr, 3)
         np.save(f"{engine.VO}/{lid}.env.npy", envelope(out))
+        progress("voices", i, len(lines))
     with open(f"{engine.VO}/durations.json", "w") as fh:
         json.dump(durs, fh)
     return {"lines": len(lines), "speech_seconds": round(sum(durs.values()), 1)}
@@ -249,12 +251,13 @@ def end_card(photo, shop_name, out_png):
     card.save(out_png)
 
 
-def render(script_doc, photo, out, *, shop_name="", work=None, workers=None):
+def render(script_doc, photo, out, *, shop_name="", work=None, workers=None, progress=lambda *args: None):
     """Approved script -> MP4 (story + end card). Returns numbers only."""
     started = time.time()
     work = Path(work or os.environ.get("RGAI_STORY_WORK", "/tmp/rgai-story"))
     work.mkdir(parents=True, exist_ok=True)
     os.environ["RGAI_STORY_WORK"] = str(work)
+    progress("preparing")
     story = from_review(script_doc)
     spath = work / "story.json"
     spath.write_text(json.dumps(story, ensure_ascii=False))
@@ -262,24 +265,29 @@ def render(script_doc, photo, out, *, shop_name="", work=None, workers=None):
     import engine
     engine.VO = str(work / "vo")
     scenes, _ = director.build(str(spath))
-    voices = make_voices(scenes)
+    voices = make_voices(scenes, progress=progress)
+    progress("music")
     tl = engine.Timeline(scenes)
     tl.export(str(work / "timeline.json"))
     env = dict(os.environ, RGAI_STORY_WORK=str(work))
     subprocess.run([sys.executable, str(HERE / "audio2.py"), str(work / "timeline.json"), str(work / "mix.wav")],
                    check=True, env=env, stdout=subprocess.DEVNULL)
     n = int(tl.total * FPS)
+    progress("animating", 0, n, 0, n // FPS)
     vid = work / "story.video.mp4"
     ff = subprocess.Popen(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr0",
                            "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-preset", "medium",
                            "-crf", "21", "-pix_fmt", "yuv420p", str(vid)], stdin=subprocess.PIPE)
     from multiprocessing import Pool
     with Pool(workers or max(1, os.cpu_count() or 1), initializer=_init, initargs=(str(spath),)) as pool:
-        for b in pool.imap(_frame, range(n), chunksize=16):
+        for i, b in enumerate(pool.imap(_frame, range(n), chunksize=16), 1):
             ff.stdin.write(b)
+            if i % FPS == 0 or i == n:
+                progress("animating", i, n, i // FPS, n // FPS)
     ff.stdin.close()
     if ff.wait() != 0:
         raise RenderError("FRAMES_FAILED")
+    progress("assembling", n, n, n // FPS, n // FPS)
     if photo is None:
         total = n / FPS
         subprocess.run([
@@ -321,6 +329,7 @@ def main(argv=None):
     r.add_argument("--shop-name", default="")
     r.add_argument("--work")
     r.add_argument("--workers", type=int)
+    r.add_argument("--claim")
     s = sub.add_parser("sample")
     s.add_argument("--out-dir", required=True)
     a = p.parse_args(argv)
@@ -338,7 +347,11 @@ def main(argv=None):
         return 0
     doc = json.loads(Path(a.script).read_text(encoding="utf-8"))
     doc = doc.get("script", doc)  # accepts long_video_for_reel's answer as is
-    print(json.dumps(render(doc, a.photo, a.out, shop_name=a.shop_name[:40], work=a.work, workers=a.workers)))
+    report = lambda *args: None
+    if a.claim:
+        from ad_reel_queue import progress_reporter
+        report = progress_reporter(json.loads(Path(a.claim).read_text()), "render")
+    print(json.dumps(render(doc, a.photo, a.out, shop_name=a.shop_name[:40], work=a.work, workers=a.workers, progress=report)))
     return 0
 
 

@@ -33,6 +33,7 @@ const GuidedCampaignFlow = lazy(() => import('./features/guided/GuidedCampaignFl
 const QuickReel = lazy(() => import('./features/reel/QuickReel.jsx'))
 // Long video (1-15 min, script reviewed before rendering): database RPCs + the ad reel worker, no Y1 route.
 const LongVideo = lazy(() => import('./features/longvideo/LongVideo.jsx'))
+const LongVideoNotifications = lazy(() => import('./features/longvideo/LongVideoNotifications.jsx'))
 const MyModel = lazy(() => import('./features/model/MyModel.jsx'))
 // "My model" (owner's own consented try-on model): database RPCs only, no Y1 route.
 const selfModelEnabled = import.meta.env?.VITE_SELF_MODEL_ENABLED === 'true'
@@ -221,6 +222,7 @@ function AppShell() {
             <AccountMenu />
           </div>
         </header>
+        {configured && user && import.meta.env?.VITE_AD_REEL_ENABLED === 'true' && <Suspense fallback={null}><LongVideoNotifications key={user.id}/></Suspense>}
         <main className="content" data-rg-feature={featureFor(location.pathname)} data-rg-workspace={/^\/(?:calendar|connections|publishing|social)(?:\/|$)/i.test(location.pathname) ? "publishing" : undefined}>
           <Suspense fallback={<div className="rg-route-loading" role="status"><span className="rg-spinner" aria-hidden="true" />Loading workspace…</div>}>
           <div className="rg-route-view" key={location.pathname}>
