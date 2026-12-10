@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
-  CAST, DEFAULT_OPTIONS, PART_WORD_LIMIT, cleanOptions, isStory, storyScenes, createLongVideoApi, editsFrom, estimate, longVideoError,
+  CAST, DEFAULT_OPTIONS, PART_WORD_LIMIT, autoCast, draftBlockers, cleanOptions, isStory, storyScenes, createLongVideoApi, editsFrom, estimate, longVideoError,
   partWords, statusText, videoQuote, withEdits,
 } from '../../frontend/src/features/longvideo/long-video-api.mjs'
 
@@ -125,4 +125,44 @@ test('cartoon story edits send the spoken Hindi line only', () => {
   assert.deepEqual(editsFrom(script, { '0:0': { say: 'अरे मिष्टी, आज बहुत सुंदर लग रही हो!' } }),
     [{ part: 0, line: 0, say: 'अरे मिष्टी, आज बहुत सुंदर लग रही हो!', caption: '' }])
   assert.deepEqual(editsFrom(script, { '0:0': { say: 'अरे मिष्टी, कैसी हो?' } }), [])
+})
+
+test('automatic casting uses supported characters and needs no manual selection', async () => {
+  assert.deepEqual(autoCast({ audience: ['wedding_shoppers'] }), ['sheru', 'mishti', 'aunty'])
+  assert.deepEqual(autoCast({ mood: 'premium' }), ['tux', 'mishti', 'sheru'])
+  assert.deepEqual(autoCast({}, 'New school toys'), ['chiku', 'bhalu', 'mishti'])
+  for (const mood of ['fun', 'emotional', 'premium', 'energetic', 'calm']) {
+    const cast = autoCast({ mood })
+    assert.ok(cast.length >= 2 && cast.length <= 9)
+    assert.equal(new Set(cast).size, cast.length)
+    assert.ok(cast.every(id => CAST.some(character => character.id === id)))
+  }
+  const { calls, api } = fake([{ status: 200, body: VID }])
+  await api.draft(SHOP, { photos: [P1], line: 'A wedding offer', minutes: 3,
+    options: { video_type: 'cartoon_story' } })
+  assert.deepEqual(calls[0].body.p_options.cast, ['sheru', 'mishti', 'aunty'])
+  assert.equal(calls[0].body.p_options.language, 'hindi')
+  assert.equal(calls.length, 1)
+})
+
+test('write button explains every unmet prerequisite and never requires manual casting', () => {
+  const valid = { api: {}, shopId: SHOP, picked: [P1], line: 'Wedding story' }
+  assert.deepEqual(draftBlockers(valid), [])
+  assert.match(draftBlockers({ ...valid, api: null })[0], /not configured/)
+  assert.match(draftBlockers({ ...valid, picked: [] })[0], /step 2/)
+  assert.match(draftBlockers({ ...valid, line: ' ' })[0], /step 3/)
+  assert.match(draftBlockers({ ...valid, pending: { id: VID } })[0], /already in progress/)
+  assert.match(draftBlockers({ ...valid, busy: true })[0], /Submitting/)
+  const page = readFileSync(new URL('../../frontend/src/features/longvideo/LongVideo.jsx', import.meta.url), 'utf8')
+  assert.doesNotMatch(page, /toggleCast|Tick at least .*characters/)
+  assert.match(page, /Characters are selected automatically/)
+  assert.match(page, /Script requirements/)
+  assert.match(page, /Submitting script/)
+  assert.match(page, /Refresh script status/)
+})
+
+test('unavailable RPC and expired authentication have explicit feedback', () => {
+  assert.match(longVideoError(new Error('Could not find the function public.long_video_draft')), /unavailable/)
+  assert.match(longVideoError(new Error('JWT expired')), /session expired/)
+  assert.match(longVideoError(new Error('Failed to fetch')), /could not be confirmed/)
 })
