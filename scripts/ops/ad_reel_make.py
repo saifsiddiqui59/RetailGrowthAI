@@ -1342,14 +1342,18 @@ def part_scripts(out_dir):
     return [json.loads(f.read_text()) for f in files]
 
 
-def voice_parts(out_dir, voice, *, model_dir=None, synth=None):
+def voice_parts(out_dir, voice, *, model_dir=None, synth=None, progress=lambda *args: None):
     """Voice every part with one loaded model (one consistent voice)."""
     out_dir = Path(out_dir)
     synth = synth or load_synth(voice, model_dir)
     started, lines = time.time(), 0
-    for k, script in enumerate(part_scripts(out_dir), 1):
+    scripts = part_scripts(out_dir)
+    count = sum(len(s["lines"]) for s in scripts)
+    progress("voices", 0, count)
+    for k, script in enumerate(scripts, 1):
         meta = synthesize(script, voice, out_dir / f"voice{k:02d}", synth=synth)
         lines += len(meta["lines"])
+        progress("voices", lines, max(count, lines))
     return {"parts": k, "lines": lines, "synth_seconds": round(time.time() - started, 1)}
 
 
@@ -1387,16 +1391,18 @@ def slice_wav(src, start, seconds, out):
     write_wav(out, audio[a:b], rate)
 
 
-def render_parts(photos, out_dir, out, shop_name="", ffmpeg="ffmpeg", motion=None):
+def render_parts(photos, out_dir, out, shop_name="", ffmpeg="ffmpeg", motion=None, progress=lambda *args: None):
     """Render each part (only the last ends on the call-to-action card; one
     music bed runs across all parts) and join them without re-encoding."""
     out_dir = Path(out_dir)
     scripts, plans, whole = plan_parts(out_dir)
+    progress("music")
     make_music(scripts[0]["music_mood"], whole["total"] + 2, out_dir / "music_all.wav")
     if scripts[0].get("music") is False:  # Long video tab: "Background music" unticked
         audio, rate = read_wav(out_dir / "music_all.wav")
         write_wav(out_dir / "music_all.wav", audio * 0, rate)
     started, files, frames = time.time(), [], 0
+    progress("animating", 0, len(scripts), 0, int(whole["total"]))
     for k, (script, plan) in enumerate(zip(scripts, plans), 1):
         vdir = out_dir / f"voice{k:02d}"
         mix_voice(json.loads((vdir / "timings.json").read_text()), plan, vdir, vdir / "voice.wav")
@@ -1408,6 +1414,8 @@ def render_parts(photos, out_dir, out, shop_name="", ffmpeg="ffmpeg", motion=Non
                       crf=PART_CRF, maxrate=PART_MAXRATE)
         frames += info["frames"]
         files.append(part_mp4)
+        progress("animating", k, len(scripts), min(int(whole["total"]), int(plan["offset"] + plan["total"])), int(whole["total"]))
+    progress("assembling", len(scripts), len(scripts), int(whole["total"]), int(whole["total"]))
     listing = out_dir / "parts.txt"
     listing.write_text("".join("file '%s'\n" % f.name for f in files))
     code = subprocess.run([ffmpeg, "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(listing),
@@ -1662,8 +1670,9 @@ def main(argv=None):
         print(json.dumps(approved_parts(json.loads(Path(a.approved).read_text()), a.out_dir)))
         return 0
     if a.cmd == "parts-voice":
-        voice = json.loads(Path(a.claim).read_text())["voice"]
-        print(json.dumps(voice_parts(a.dir, voice, model_dir=a.model_dir)))
+        from ad_reel_queue import progress_reporter
+        claim = json.loads(Path(a.claim).read_text())
+        print(json.dumps(voice_parts(a.dir, claim["voice"], model_dir=a.model_dir, progress=progress_reporter(claim, "render"))))
         return 0
     if a.cmd == "parts-plan":
         scripts, _, whole = plan_parts(a.dir)
@@ -1672,8 +1681,9 @@ def main(argv=None):
                           "gpu_shots": sum(1 for x in whole["shots"] if x["runs_on"] == "GPU")}))
         return 0
     if a.cmd == "parts-render":
-        shop = json.loads(Path(a.claim).read_text()).get("shop_name", "") if a.claim else ""
-        print(json.dumps(render_parts(a.photos, a.dir, a.out, shop_name=clean(shop, 40), motion=a.motion)))
+        from ad_reel_queue import progress_reporter
+        claim = json.loads(Path(a.claim).read_text()) if a.claim else {}
+        print(json.dumps(render_parts(a.photos, a.dir, a.out, shop_name=clean(claim.get("shop_name", ""), 40), motion=a.motion, progress=progress_reporter(claim, "render"))))
         return 0
     if a.cmd == "parts-qa":
         print(json.dumps(qa_parts(a.mp4, a.dir)))
