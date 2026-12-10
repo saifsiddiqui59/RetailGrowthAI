@@ -524,20 +524,17 @@
       "pr": 1431,
       "title": "Custom Story: photo-free educational and narrative animation",
       "feature": "F4",
-      "head_sha": "8626168f07bf885e4e02b7178e015c19c3c8ff59",
+      "head_sha": "95b904522104ac89b62ecb5b73d4354de86d08cd",
       "base_branch": "main",
       "work_owner": "manual-integration",
       "priority": "P1",
-      "phase": "in-progress",
-      "claim": {
-        "owner": "manual-integration-chat-custom-story1431",
-        "head_sha": "8626168f07bf885e4e02b7178e015c19c3c8ff59",
-        "claimed_at": "2026-12-10T20:46:53.259Z",
-        "expires_at": "2026-12-10T22:16:53.259Z"
-      },
+      "phase": "review",
+      "claim": null,
       "checkpoint": {
         "owner": "manual-integration-chat-custom-story1431",
-        "next_action": "Complete standalone protected release wiring, verify rehearsal and CI; owner requests DEV",
+        "head_sha": "95b904522104ac89b62ecb5b73d4354de86d08cd",
+        "ci": "Prior 8626168 disposable SQL rehearsal 48643642722 includes LONG_VIDEO_STANDALONE_NEGATIVE_PASS; new exact-head CI required",
+        "next_action": "Verify all exact-head CI + protected standalone release rehearsal and substantive review; merge expected head; postmerge CI + exact-main CPU worker deploy + automatic backed-up DEV migration; authenticated E2E.",
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1431"
