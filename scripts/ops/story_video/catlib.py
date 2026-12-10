@@ -377,6 +377,11 @@ def draw_human(ctx, st, t=0.0):
             ctx.close_path(); fill_stroke(ctx, hx("F5EEE2"), 3)
             ctx.move_to(0, 116); ctx.line_to(-10, 135); ctx.line_to(0, 191)
             ctx.line_to(10, 135); ctx.close_path(); fill_stroke(ctx, hx("7B3049"), 3)
+        elif outfit == "school_uniform":
+            ctx.move_to(-32, 88); ctx.line_to(0, 117); ctx.line_to(32, 88)
+            ctx.close_path(); fill_stroke(ctx, hx("F3F5F7"), 3)
+            thick_line(ctx, [(0, 118), (0, 172)], 11, hx("253B72"), 2)
+            rrect(ctx, 23, 126, 30, 22, 4); fill_stroke(ctx, hx("F3F5F7"), 3)
         elif outfit == "traditional":
             thick_line(ctx, [(-54, 96), (54, 220)], 22, hx("EBC978"), 3)
         else:

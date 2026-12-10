@@ -9,6 +9,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 export const LONG_VIDEO_MIN_MINUTES = 1
 export const LONG_VIDEO_MAX_MINUTES = 15
 export const LONG_VIDEO_MAX_PHOTOS = 20
+export const STORY_BRIEF_MAX = 2000
 export const LONG_VIDEO_REWRITES = 3
 export const LINE_MAX = 180
 export const CAPTION_MAX = 34
@@ -23,7 +24,7 @@ export const VIDEO_TYPES = Object.freeze([
   { id: 'style_guide', label: 'Style guide / lookbook', hint: 'Ways and occasions to wear it' },
   { id: 'how_to_wear', label: 'How-to-wear tips', hint: 'Draping, pairing and fit tips' },
   { id: 'shop_story', label: 'My shop story', hint: 'Why customers love your shop' },
-  { id: 'cartoon_story', label: 'Cartoon story (Hindi)', hint: 'Talking cartoon cats, ends on your shop' },
+  { id: 'cartoon_story', label: 'Custom Story (AI Creative Director)', hint: 'Your own plot, human or cat characters, Hindi animation' },
 ])
 export const STORY_TYPE = 'cartoon_story'
 // Cartoon story characters (story renderer library). Values must match the database.
@@ -97,12 +98,13 @@ export function autoCast(o = {}, brief = '') {
   return [...DEFAULT_CAST]
 }
 
-export function draftBlockers({ api, shopId, picked, line, writing, busy, pending }) {
+export function draftBlockers({ api, shopId, picked, line, writing, busy, pending, story = false, standalone = false }) {
   const reasons = []
   if (!api) reasons.push('Script service is not configured in this build.')
   if (!shopId) reasons.push('Choose an accessible business.')
-  if (!picked?.length) reasons.push('Choose at least one of your uploaded photos in step 2.')
-  if (clean(line).length < 3) reasons.push('Describe your video in step 3 (at least 3 characters).')
+  if (story && !standalone) reasons.push('Photo-free story generation is not yet available in this environment.')
+  if (!story && !picked?.length) reasons.push('Choose at least one of your uploaded photos in step 2.')
+  if (clean(line).length < 3) reasons.push(story ? 'Describe your story in step 2 (at least 3 characters).' : 'Describe your video in step 3 (at least 3 characters).')
   if (writing || pending) reasons.push('A script request is already in progress. Check its status.')
   if (busy) reasons.push('Submitting your request.')
   return reasons
@@ -277,19 +279,25 @@ export function createLongVideoApi({ origin, publishableKey, tokenProvider, fetc
   }
   function need(id, what = 'business') { if (!UUID.test(id || '')) throw new Error('Invalid ' + what) }
 
+  async function standaloneAvailable() {
+    try { return await rpc('long_video_standalone_available', {}) === true } catch { return false }
+  }
   async function draft(shopId, { photos, line, voice = 'female', minutes, options }) {
     need(shopId)
     const ids = Array.isArray(photos) ? photos : []
-    if (ids.length < 1 || ids.length > LONG_VIDEO_MAX_PHOTOS || !ids.every(x => UUID.test(x || '')) || new Set(ids).size !== ids.length) {
+    const story = options?.video_type === STORY_TYPE
+    if ((!story && ids.length < 1) || ids.length > LONG_VIDEO_MAX_PHOTOS || !ids.every(x => UUID.test(x || '')) || new Set(ids).size !== ids.length) {
       throw new Error('choose 1 to 20 of your uploaded photos')
     }
-    const text = clean(line, 300)
+    const text = clean(line, story && ids.length === 0 ? STORY_BRIEF_MAX : 300)
     if (text.length < 3) throw new Error('describe your video in 3 to 300 characters')
     if (!['female', 'male'].includes(voice)) throw new Error('choose a female or male voice')
     const m = Number(minutes)
     if (!Number.isInteger(m) || m < LONG_VIDEO_MIN_MINUTES || m > LONG_VIDEO_MAX_MINUTES) throw new Error('choose 1 to 15 minutes')
+    const normalized = cleanOptions(options, text)
+    if (story && ids.length === 0) normalized.cast = CAST.map(x => x.id)
     const id = await rpc('long_video_draft', { p_shop: shopId, p_photos: ids, p_line: text, p_voice: voice,
-      p_seconds: m * 60, p_options: cleanOptions(options, text) })
+      p_seconds: m * 60, p_options: normalized })
     if (!UUID.test(id || '')) throw new Error('Script request was not confirmed')
     return id
   }
@@ -314,5 +322,5 @@ export function createLongVideoApi({ origin, publishableKey, tokenProvider, fetc
     if (!UUID.test(id || '')) throw new Error('Video request was not confirmed')
     return id
   }
-  return Object.freeze({ draft, list, edit, revise, approve })
+  return Object.freeze({ draft, list, edit, revise, approve, standaloneAvailable })
 }

@@ -280,21 +280,31 @@ def render(script_doc, photo, out, *, shop_name="", work=None, workers=None):
     ff.stdin.close()
     if ff.wait() != 0:
         raise RenderError("FRAMES_FAILED")
-    card = work / "end.png"
-    end_card(photo, shop_name, card)
-    total = tl.total + END_SECONDS
-    # Story + end card in one pass; the mix fades out under the end card.
-    subprocess.run([
-        "ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(vid), "-loop", "1", "-framerate", str(FPS),
-        "-t", str(END_SECONDS), "-i", str(card), "-i", str(work / "mix.wav"),
-        "-filter_complex",
-        f"[1:v]format=yuv420p,fade=t=in:st=0:d=0.4[e];[0:v][e]concat=n=2:v=1:a=0[v];"
-        f"[2:a]apad,atrim=0:{total:.3f},afade=t=out:st={max(0.0, total - 2.5):.3f}:d=2.5,"
-        "loudnorm=I=-14:TP=-1.5:LRA=11[a]",
-        "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "medium", "-crf", "21", "-maxrate", "4M",
-        "-bufsize", "8M", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-ar", "44100",
-        "-movflags", "+faststart", str(out)], check=True)
-    return {"scenes": len(scenes), "frames": n + int(END_SECONDS * FPS), "seconds": round(total, 1), **voices,
+    if photo is None:
+        total = n / FPS
+        subprocess.run([
+            "ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(vid), "-i", str(work / "mix.wav"),
+            "-filter_complex",
+            f"[1:a]apad,atrim=0:{total:.3f},afade=t=out:st={max(0.0, total - 1):.3f}:d=1,"
+            "loudnorm=I=-14:TP=-1.5:LRA=11[a]",
+            "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "160k",
+            "-ar", "44100", "-movflags", "+faststart", str(out)], check=True)
+    else:
+        card = work / "end.png"
+        end_card(photo, shop_name, card)
+        total = tl.total + END_SECONDS
+        # Story + end card in one pass; the mix fades out under the end card.
+        subprocess.run([
+            "ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(vid), "-loop", "1", "-framerate", str(FPS),
+            "-t", str(END_SECONDS), "-i", str(card), "-i", str(work / "mix.wav"),
+            "-filter_complex",
+            f"[1:v]format=yuv420p,fade=t=in:st=0:d=0.4[e];[0:v][e]concat=n=2:v=1:a=0[v];"
+            f"[2:a]apad,atrim=0:{total:.3f},afade=t=out:st={max(0.0, total - 2.5):.3f}:d=2.5,"
+            "loudnorm=I=-14:TP=-1.5:LRA=11[a]",
+            "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "medium", "-crf", "21", "-maxrate", "4M",
+            "-bufsize", "8M", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-ar", "44100",
+            "-movflags", "+faststart", str(out)], check=True)
+    return {"scenes": len(scenes), "frames": n + (int(END_SECONDS * FPS) if photo is not None else 0), "seconds": round(total, 1), **voices,
             "render_seconds": round(time.time() - started, 1), "bytes": Path(out).stat().st_size}
 
 
@@ -306,7 +316,7 @@ def main(argv=None):
     rv.add_argument("--out", required=True)
     r = sub.add_parser("render")
     r.add_argument("--script", required=True)
-    r.add_argument("--photo", required=True)
+    r.add_argument("--photo")
     r.add_argument("--out", required=True)
     r.add_argument("--shop-name", default="")
     r.add_argument("--work")

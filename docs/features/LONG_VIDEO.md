@@ -63,3 +63,15 @@ script writer. Still CPU only: no GPU start path exists for it.
 - **Cost:** the story text costs us about INR 2 to 4 per scene (GPT text at
   the INR 95/USD floor); the render is CPU time on the existing worker.
   Credits are the same as any long video of that length.
+
+
+## Custom Story (AI Creative Director) — 2026-12-11
+
+Follow-up to merged PR #1430. Choose the story mode before entering a brief. The previous Cartoon story label is now Custom Story (AI Creative Director), retaining the database-supported `cartoon_story` value and existing CPU story pipeline. Custom stories accept up to 2,000 characters, use zero uploaded photos and end on the final scene with no retail branding. The AI chooses from up to nine actor slots; it invents the character names, ages, roles, appearances and voices, and keeps the used cast consistent across scenes. Classroom and village backgrounds and school uniforms support educational stories, including a story narrated within another story.
+
+The automatic-cast writer follows the user's plot, genre and ending rather than forcing comedy, romance or a happy ending. Legacy non-auto-cast writer behavior is retained. Product video modes still require owned photos. Hindi dialogue, bounded CPU 2D animation and the existing user approval, credits, tenant authorization, private output and no-GPU boundaries remain.
+
+**Release gate:** the new `supabase/candidates/long_video_standalone_20261211.sql` is a separate protected DEV candidate, not an already applied migration. The frontend checks the read-only authenticated capability RPC before allowing a zero-photo request. Deploy the updated worker before enabling the database capability; review the sensitive shared schema, claim, and credit reservation changes and rehearse `tests/security/long_video_standalone_negative.sql` on disposable local Supabase. Do not apply directly to hosted DEV or PROD, bypass protection, or alter historical applied bundles. Verify the exact release SHA, backup, migration history, tenant/ACL/credit behavior and authorized photo-free end-to-end render before marking DONE. Existing approved photo-backed story scripts are rendered without a shop card by the updated worker; retail product outputs remain unchanged.
+
+### DEV release wiring (PR #1431)
+The standalone candidate is now a separate versioned stage in the existing automatic DEV release. It runs its own disposable SQL rehearsal, exact-main 4/4 CI and worker build/deploy verification, then verifies a fresh backup reference and migration history inside the protected DEV path. The earlier disposable run 48643642722 recorded LONG_VIDEO_STANDALONE_NEGATIVE_PASS and LONG_VIDEO_STORY_NEGATIVE_PASS; this is not hosted activation evidence. New release wiring requires its own exact-head CI. No direct hosted writes were made. If the exact-main CPU worker deployment is missing/failed, the migration refuses to activate and the frontend capability remains false. Reconcile the worker release before retrying the existing protected release; do not bypass gates. Hosted authorized script-to-private-MP4 testing remains required.

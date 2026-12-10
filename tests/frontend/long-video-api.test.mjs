@@ -166,3 +166,36 @@ test('unavailable RPC and expired authentication have explicit feedback', () => 
   assert.match(longVideoError(new Error('JWT expired')), /session expired/)
   assert.match(longVideoError(new Error('Failed to fetch')), /could not be confirmed/)
 })
+
+
+test('custom story mode is visible before the brief and keeps the supported RPC type', async () => {
+  const apiSource = readFileSync(new URL('../../frontend/src/features/longvideo/long-video-api.mjs', import.meta.url), 'utf8')
+  assert.match(apiSource, /Custom Story \(AI Creative Director\)/)
+  assert.doesNotMatch(apiSource, /Talking cartoon cats/)
+  const page = readFileSync(new URL('../../frontend/src/features/longvideo/LongVideo.jsx', import.meta.url), 'utf8')
+  assert.ok(page.indexOf('Choose what to create') < page.indexOf('2. Describe your own story'))
+  assert.match(page, /Your story idea/)
+  assert.match(page, /No photo or shop card is needed/)
+  const { calls, api } = fake([{ status: 200, body: VID }])
+  const line = 'A traveller learns to accept an unexpected farewell.'
+  await api.draft(SHOP, { photos: [P1], line, minutes: 3, options: { video_type: 'cartoon_story' } })
+  assert.equal(calls[0].body.p_options.video_type, 'cartoon_story')
+  assert.equal(calls[0].body.p_line, line)
+})
+
+
+test('standalone stories preserve detailed briefs, use no photo and allow up to nine actor slots', async () => {
+  const { calls, api } = fake([{ status: 200, body: true }, { status: 200, body: VID }])
+  assert.equal(await api.standaloneAvailable(), true)
+  const line = 'A schoolboy often lies and mocks classmates. '.repeat(15) + 'He apologizes and learns honesty.'
+  await api.draft(SHOP, { photos: [], line, minutes: 5, options: { video_type: 'cartoon_story' } })
+  assert.deepEqual(calls[1].body.p_photos, [])
+  assert.equal(calls[1].body.p_line, line)
+  assert.equal(calls[1].body.p_options.cast.length, 9)
+  const valid = { api: {}, shopId: SHOP, picked: [], line, story: true, standalone: true }
+  assert.deepEqual(draftBlockers(valid), [])
+  assert.match(draftBlockers({ ...valid, standalone: false })[0], /not yet available/)
+  assert.match(draftBlockers({ ...valid, story: false })[0], /uploaded photos/)
+  const missing = fake([{ status: 404, body: { message: 'missing RPC' } }])
+  assert.equal(await missing.api.standaloneAvailable(), false)
+})

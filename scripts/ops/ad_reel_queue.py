@@ -77,11 +77,12 @@ def validate_draft(c):
     if not valid_seconds(c.get("length_seconds"), 60) or c["length_seconds"] % 60:
         raise QueueError("Draft length invalid")
     paths = c.get("photo_object_paths")
-    if not isinstance(paths, list) or not 1 <= len(paths) <= 20 or not all(
+    story = isinstance(c.get("options"), dict) and c["options"].get("video_type") == "cartoon_story"
+    if not isinstance(paths, list) or not (0 if story else 1) <= len(paths) <= 20 or not all(
             isinstance(x, str) and re.fullmatch(shop + r"/uploads/" + UUID + r"\.(png|jpg|jpeg|webp)", x, re.I)
             for x in paths):
         raise QueueError("Draft photo outside the shop's uploads")
-    if not isinstance(c.get("line"), str) or not 3 <= len(c["line"]) <= 300 or c.get("voice") not in ("female", "male"):
+    if not isinstance(c.get("line"), str) or not 3 <= len(c["line"]) <= (2000 if story and not paths else 300) or c.get("voice") not in ("female", "male"):
         raise QueueError("Draft line or voice invalid")
     if not isinstance(c.get("options"), dict) or len(json.dumps(c["options"])) > 2000:
         raise QueueError("Draft options invalid")
@@ -98,7 +99,10 @@ def validate_claim(c):
     if not (re.fullmatch(UUID, shop) and re.fullmatch(UUID, req) and re.fullmatch(UUID, c.get("lease_token", ""))):
         raise QueueError("Claim ids invalid")
     src = c.get("source_object_path", "")
-    if not re.fullmatch(shop + r"/uploads/" + UUID + r"\.(png|jpg|jpeg|webp)", src, re.I):
+    standalone = c.get("standalone_story") is True
+    if standalone and src is not None:
+        raise QueueError("Standalone story must have no source path")
+    if not standalone and (not isinstance(src, str) or not re.fullmatch(shop + r"/uploads/" + UUID + r"\.(png|jpg|jpeg|webp)", src, re.I)):
         raise QueueError("Source path outside the shop's uploads")
     if c.get("output_object_path") != f"{shop}/renders/{req}.mp4":
         raise QueueError("Output path not the fixed reel path")
@@ -313,6 +317,8 @@ def main(argv=None):
         print(1)
         return 0
     if a.cmd == "source":
+        if claim.get("standalone_story") is True:
+            raise QueueError("Standalone stories do not download source photos")
         path = "/".join(quote(x) for x in claim["source_object_path"].split("/"))
         data = http("GET", f"{origin}/storage/v1/object/{BUCKET}/{path}", key, limit=MAX_SOURCE, timeout=120)
         a.out.write_bytes(normalise(data))

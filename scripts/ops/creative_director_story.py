@@ -35,6 +35,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 SCHEMA = "retailgrowthai.story_script.v1"
 SETS = {
+    "classroom": "a daytime school classroom with blackboard, desks and chairs",
+    "village": "a sunny village courtyard with houses and trees, suitable for a narrated flashback",
     "room": "a cosy flat: desk with laptop by a window, golden hour",
     "room_night": "the same flat at night, curtains closed, lamp light",
     "lane": "the lane below the flat: brick wall, the flat's window above, a pile of soft cushions",
@@ -71,10 +73,11 @@ CAST_LIBRARY = {
 # renderer values from model-created character designs survive validation.
 APPEARANCE_VALUES = {
     "species": ("human", "cat"),
+    "age": ("child", "teen", "adult", "older"),
     "skin": ("light", "medium", "deep"),
     "hair": ("short", "long", "bun", "curly", "bald"),
     "hair_color": ("black", "brown", "grey"),
-    "outfit": ("casual", "formal", "traditional"),
+    "outfit": ("casual", "formal", "traditional", "school_uniform"),
     "color": ("blue", "red", "green", "purple", "gold", "teal"),
     "accessory": ("none", "glasses"),
     "voice": ("male", "female"),
@@ -89,7 +92,7 @@ def character_appearance(raw, slot):
     if raw.get("species") not in APPEARANCE_VALUES["species"]:
         return None
     female = slot in ("mishti", "aunty")
-    defaults = {"species": "human", "skin": "medium", "hair": "long" if female else "short",
+    defaults = {"species": "human", "age": "adult", "skin": "medium", "hair": "long" if female else "short",
                 "hair_color": "black", "outfit": "casual", "color": "teal" if female else "blue",
                 "accessory": "none", "voice": "female" if female else "male"}
     return {key: raw[key] if raw.get(key) in values else defaults[key]
@@ -179,6 +182,27 @@ def validate_brief(brief):
 
 # ------------------------------------------------------------------ prompts
 def _rules(b):
+    if b.get("auto_cast"):
+        cast = ("; ".join(b["cast"]) if not b.get("cast_designed") else
+                "; ".join(f"{k} = {v['name']}, {v['look']}, {v['role']}" for k, v in b["cast"].items()))
+        return (
+            "You are the Creative Director of a 2D animated story. Follow the user's actual premise, "
+            "characters, relationships, setting, genre and requested ending. Do not add a retail pitch, "
+            "romance, comedy, tragedy or a happy ending unless appropriate to the premise. "
+            "The audience and tone are preferences, not permission to replace the plot. "
+            f"Audience: {b['audience']}. Tone: {b['tone']}. "
+            "All dialogue is natural spoken Hindi in Devanagari. Keep it kind and age-appropriate: "
+            "no violence, injury, insults about bodies, alcohol or sexual content. "
+            "Open with a compelling story moment; develop a coherent beginning, middle and ending. "
+            "Give each character a distinct voice. Keep continuity, avoid repeated dialogue, "
+            "and use physical actions the animation can perform. Keep spoken lines under 15 words. "
+            "Use age and school uniforms when appropriate, and keep identities consistent across scenes. "
+            "For a story within a story, clearly establish the narrator, show the flashback as separate scenes, then return to the framing story. "
+            "Only these actor keys exist: " + cast
+            + ". Only these sets exist (key: description): "
+            + "; ".join(f"{k}: {v}" for k, v in SETS.items())
+            + ". Reply with JSON only."
+        )
     return (
         "You are the Creative Director of a cartoon studio writing a funny, warm 2D cartoon for social media. "
         f"Audience: {b['audience']}. Tone: {b['tone']}. Language of all dialogue: Hindi in Devanagari script, "
@@ -210,18 +234,22 @@ def outline_prompt(b):
     design = ""
     if b.get("auto_cast"):
         design = (" The keys above are internal actor slots, not fixed cats. Invent characters that fit the retailer's actual premise: "
-                  "human, cat or mixed. Prefer humans for ordinary retail stories unless the premise suggests animals. "
-                  "Give each slot a fresh Hindi name, distinct role and consistent visual design. "
-                  "Include a top-level characters object mapping each slot to {name, role, appearance: {"
+                  "human, cat or mixed. Choose humans unless the premise calls for animals; honor the user's stated cast. "
+                  "Give each slot a distinct role and consistent visual design; preserve any names specified in the premise. "
+                  "Use only as many actors as needed; scenes may use different subsets for flashbacks or a story within a story. "
+                  "Include a top-level characters object mapping each used slot to {name, role, appearance: {"
                   + ", ".join(k + ": " + "/".join(v) for k, v in APPEARANCE_VALUES.items())
                   + "}}. Match voice and wardrobe to the character. Never invent extra slot keys. ")
+    arc = ("Give the story a clear beginning, development and ending that follow the requested plot and genre. "
+           "Do not force a joke, romance or happy ending. " if b.get("auto_cast") else
+           "Give the story a clear beginning, a funny middle with escalating failures, a sad "
+           "turn near three-quarters, and a happy ending. ")
     return _rules(b) + design + (
         f" Write the outline of a {b['minutes']:g}-minute story in exactly {n} scenes. Return "
         '{"title": str (Hindi), "logline": str (one sentence, English), "callback_line": str (Hindi, the '
-        'running joke line), "scenes": [{"title": str (Hindi, 1-4 words), "set": one set key, "music": one of '
+        'recurring line if appropriate, otherwise empty), "scenes": [{"title": str (Hindi, 1-4 words), "set": one set key, "music": one of '
         + ", ".join(MUSIC) + ', "summary": str (English, 2 sentences), "jokes": [str], "cast": [character keys '
-        'in the scene]}]}. Give the story a clear beginning, a funny middle with escalating failures, a sad '
-        "turn near three-quarters, and a happy ending. Every must-have item must appear somewhere."
+        'in the scene]}]}. ' + arc + "Every must-have item must appear somewhere."
     )
 
 
@@ -241,6 +269,14 @@ def scene_prompt(b, outline, i):
         + "]}]}. Only use characters in this scene's cast."
     )
 
+
+CUSTOM_REVIEW = (
+    "You are the senior story editor. Improve clarity, pacing, natural dialogue and continuity without changing "
+    "the requested plot, genre, characters or ending. Do not inject jokes or a happy ending. "
+    "Give silent shots a real supported move. Keep at least as many spoken lines as the draft, "
+    "each under 15 words in Devanagari Hindi. Keep it age-appropriate, preserve the same JSON shape "
+    "and allowed values. Reply with JSON only."
+)
 
 REVIEW = (
     "You are the senior writer. Improve this scene: make the jokes land (setup, pause, punchline), add one "
@@ -356,6 +392,9 @@ def write_story(brief, *, transport=None, sleep=time.sleep, creds=None, review=T
         b["cast"] = design_cast(raw_outline, b)
         b["cast_designed"] = True
     outline = build_outline(raw_outline, b)
+    if b.get("auto_cast"):
+        used = {key for scene in outline["scenes"] for key in scene["cast"]}
+        b["cast"] = {key: value for key, value in b["cast"].items() if key in used}
     log(f"outline: {len(outline['scenes'])} scenes")
     for i, sc in enumerate(outline["scenes"]):
         ctx = json.dumps({"premise": b["premise"], "outline": outline, "this_scene": sc}, ensure_ascii=False)
@@ -376,7 +415,7 @@ def write_story(brief, *, transport=None, sleep=time.sleep, creds=None, review=T
         if review:
             try:
                 rv = json.dumps({"outline": outline, "this_scene": sc, "draft": {"beats": beats}}, ensure_ascii=False)
-                better = build_beats(call(REVIEW + " " + scene_prompt(b, outline, i), rv, 3500), sc)
+                better = build_beats(call((CUSTOM_REVIEW if b.get("auto_cast") else REVIEW) + " " + scene_prompt(b, outline, i), rv, 3500), sc)
                 if sum(1 for x in better if x["line"]) >= 0.9 * sum(1 for x in beats if x["line"]):
                     beats = better
                 else:

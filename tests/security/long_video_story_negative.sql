@@ -150,3 +150,7 @@ end $$;
 reset role;
 rollback;
 select 'LONG_VIDEO_STORY_NEGATIVE_PASS';
+
+-- Exercise the follow-up candidate after the legacy regression transaction rolls back.
+-- Both scripts independently require the disposable local database.
+\i tests/security/long_video_standalone_negative.sql

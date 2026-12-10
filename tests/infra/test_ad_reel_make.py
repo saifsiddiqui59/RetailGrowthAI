@@ -358,6 +358,40 @@ class CartoonStoryTests(unittest.TestCase):
         self.assertIn('1 <= n <= 16 if story else n == d["length_seconds"] // 30', queue)
 
 
+class StandaloneStoryTests(unittest.TestCase):
+    def test_draft_accepts_empty_paths_only_for_story(self):
+        d = {"claimed": True, "shop_id": SHOP, "video_id": REQ, "lease_token": LEASE,
+             "length_seconds": 300, "line": "A schoolboy learns honesty. " * 20, "voice": "female",
+             "options": {"video_type": "cartoon_story", "cast": ["sheru", "mishti"]},
+             "photo_object_paths": []}
+        self.assertIs(q.validate_draft(d), d)
+        self.assertIn("learns honesty", mk.story_brief(d)["premise"])
+        self.assertGreater(len(mk.story_brief(d)["premise"]), 300)
+        with self.assertRaises(q.QueueError):
+            q.validate_draft({**d, "options": {"video_type": "offer_sale"}})
+        with self.assertRaises(q.QueueError):
+            q.validate_draft({**d, "photo_object_paths": None})
+
+    def test_null_source_requires_explicit_standalone_claim(self):
+        c = claim(standalone_story=True, source_object_path=None)
+        self.assertIs(q.validate_claim(c), c)
+        with self.assertRaises(q.QueueError):
+            q.validate_claim(claim(source_object_path=None))
+        with self.assertRaises(q.QueueError):
+            q.validate_claim(claim(standalone_story=True))
+        with self.assertRaises(q.QueueError):
+            q.validate_claim({**c, "output_object_path": REQ + ".mp4"})
+
+    def test_story_render_does_not_pass_shop_photo(self):
+        job = (ROOT / "scripts/ops/ad_reel_job.py").read_text()
+        body = job.split("def story_reel(", 1)[1].split("\n\ndef ", 1)[0]
+        self.assertNotIn('"--photo"', body)
+        self.assertNotIn('"--shop-name"', body)
+        render = (ROOT / "scripts/ops/story_video/story_render.py").read_text()
+        self.assertIn("if photo is None:", render)
+        self.assertIn('"-map", "0:v", "-map", "[a]"', render)
+
+
 class LongReelTests(V1Writer, unittest.TestCase):
     def test_lengths_are_thirty_second_parts(self):
         self.assertEqual([mk.parts_for(x) for x in (30, 60, 180, 300, 600, 900)], [1, 2, 6, 10, 20, 30])

@@ -132,6 +132,29 @@ class DynamicCastTests(unittest.TestCase):
         self.assertNotIn("ghost", cast)
         self.assertIn("internal actor slots", cds.outline_prompt(b))
 
+    def test_custom_story_respects_plot_and_ending(self):
+        b = cds.validate_brief({**BRIEF, "premise": "Two friends part ways at a railway station. End on a quiet farewell.", "auto_cast": True})
+        prompt = cds.outline_prompt(b)
+        self.assertIn("Follow the user's actual premise", prompt)
+        self.assertIn("Do not force a joke, romance or happy ending", prompt)
+        self.assertIn("age-appropriate", prompt)
+        self.assertIn("without changing", cds.CUSTOM_REVIEW)
+        self.assertNotIn("funny middle with escalating failures", prompt)
+        legacy = cds.outline_prompt(cds.validate_brief({**BRIEF, "auto_cast": False}))
+        self.assertIn("funny middle with escalating failures", legacy)
+
+    def test_school_story_keeps_nested_plot_and_child_design(self):
+        premise = "A schoolboy lies to mock his friends. " * 12 + "His teacher narrates a village story about dishonesty, then he apologizes."
+        b = cds.validate_brief({**BRIEF, "premise": premise, "auto_cast": True})
+        self.assertEqual(b["premise"], premise)
+        prompt = cds.outline_prompt(b)
+        self.assertIn("classroom", prompt)
+        self.assertIn("village", prompt)
+        self.assertIn("story within a story", prompt)
+        a = cds.character_appearance({"species": "human", "age": "child", "outfit": "school_uniform"}, "sheru")
+        self.assertEqual(a["age"], "child")
+        self.assertEqual(a["outfit"], "school_uniform")
+
     def test_cast_fallback_is_bounded_and_preserves_explicit_cat_story(self):
         b = cds.validate_brief({**BRIEF, "premise": "A shopkeeper and customer", "auto_cast": True})
         human = cds.design_cast({}, b)

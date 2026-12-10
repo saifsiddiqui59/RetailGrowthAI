@@ -12,7 +12,7 @@ VO = os.environ.get('RGAI_STORY_WORK', '/tmp/rgai-story') + '/vo'
 NAMES_HI = {'sheru': 'शेरू', 'mishti': 'मिष्टी', 'chiku': 'चीकू', 'grey': 'टाइगर', 'black': 'कालू',
             'tux': 'डॉन', 'fluffy': 'भालू', 'aunty': 'आंटी', 'host': 'होस्ट', 'all': 'सब'}
 STYLE_OF = {'chiku': 'ginger'}
-SET_FN = {'room': S.set_room, 'lane': S.set_lane, 'mwindow': S.set_mwindow, 'door': S.set_door,
+SET_FN = {'classroom': S.set_classroom, 'village': S.set_village, 'room': S.set_room, 'lane': S.set_lane, 'mwindow': S.set_mwindow, 'door': S.set_door,
           'stage': S.set_stage, 'roof': S.set_roof}
 
 

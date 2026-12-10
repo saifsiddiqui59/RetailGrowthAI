@@ -1270,7 +1270,7 @@ def story_brief(draft):
             for k in (o.get("cast") or []) if k in STORY_CAST}
     if len(cast) < 2:
         raise MakeError("STORY_CAST_INVALID")
-    premise = [clean(draft.get("line"), 300)]
+    premise = [clean(draft.get("line"), 2000)]
     notes = clean(o.get("notes"), 300)
     if notes:
         premise.append("Retailer notes: " + notes)
@@ -1284,8 +1284,8 @@ def story_brief(draft):
     aud = [STORY_AUDIENCE[x] for x in (o.get("audience") or []) if x in STORY_AUDIENCE]
     return {"minutes": int(draft["length_seconds"]) / 60, "language": "hi",
             "audience": ", ".join(aud) or "families and young adults in India",
-            "tone": TONES.get(o.get("mood"), "funny, warm, happy ending"),
-            "premise": ". ".join(premise), "must_have": ["a happy ending"], "cast": cast, "auto_cast": True}
+            "tone": TONES.get(o.get("mood"), "match the requested story"),
+            "premise": ". ".join(premise), "must_have": [], "cast": cast, "auto_cast": True}
 
 
 def write_story_draft(draft, out, *, endpoint, deployment, api_key, transport=None, sleep=time.sleep):

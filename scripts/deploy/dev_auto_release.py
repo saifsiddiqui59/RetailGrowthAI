@@ -91,6 +91,7 @@ def stages():
     import self_tryon_dev_release as selft
     import long_video_dev_release as longv
     import long_video_story_dev_release as longvs
+    import long_video_standalone_dev_release as longstand
     return (
         Stage("feature3", f3.VERSION, f3.NAME, "retailgrowthai-feature3-workstreams.yml", "YES-F3-DEV-APPLY", True),
         Stage("feature7", f7.VERSION, f7.NAME, "retail-dev-f7-private-release.yml", "YES-F7-DEV-APPLY", False),
@@ -116,6 +117,8 @@ def stages():
         Stage("long_video", longv.VERSION, longv.NAME, "retail-dev-long-video-release.yml", longv.CONFIRM, False),
         Stage("long_video_story", longvs.VERSION, longvs.NAME, "retail-dev-long-video-story-release.yml",
               longvs.CONFIRM, False),
+        Stage("long_video_standalone", longstand.VERSION, longstand.NAME, "retail-dev-long-video-standalone-release.yml",
+              longstand.CONFIRM, False),
     )
 
 
@@ -184,6 +187,9 @@ def bundle_identity(key):
     if key == "long_video_story":
         import long_video_story_dev_release as longvs
         return longvs.build_bundle()[1]["bundle_sha256"]
+    if key == "long_video_standalone":
+        import long_video_standalone_dev_release as longstand
+        return longstand.build_bundle()[1]["bundle_sha256"]
     raise ValueError("Unknown stage")
 
 

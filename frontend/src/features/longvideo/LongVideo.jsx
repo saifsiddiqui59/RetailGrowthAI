@@ -7,7 +7,7 @@ import { Button } from '../../components/ui/button.jsx'
 import { Card } from '../../components/ui/card.jsx'
 import { createAdReelApi, eligibleAdReelImages } from '../reel/ad-reel-api.mjs'
 import {
-  AUDIENCES, CAPTION_MAX, DEFAULT_OPTIONS, draftBlockers, STORY_TYPE, isStory, storyScenes, LANGUAGES, LINE_MAX, LONG_VIDEO_MAX_MINUTES, LONG_VIDEO_MAX_PHOTOS,
+  AUDIENCES, CAPTION_MAX, DEFAULT_OPTIONS, draftBlockers, STORY_BRIEF_MAX, STORY_TYPE, isStory, storyScenes, LANGUAGES, LINE_MAX, LONG_VIDEO_MAX_MINUTES, LONG_VIDEO_MAX_PHOTOS,
   LONG_VIDEO_MIN_MINUTES, MOODS, PART_WORD_LIMIT, STYLES, VIDEO_TYPES, clean, createLongVideoApi, editsFrom,
   estimate, longVideoError, partWords, statusText, videoQuote, withEdits,
 } from './long-video-api.mjs'
@@ -29,6 +29,7 @@ export default function LongVideo() {
   const shopsQuery = useAuthorizedShops({ client, user, configured })
   const shops = (shopsQuery.data || []).filter(shop => ['OWNER', 'EDITOR'].includes(shop.membership?.role))
   const { shopId, selectShop } = useSelectedShop({ user, shops })
+  const [standalone, setStandalone] = useState(false)
   const [assets, setAssets] = useState([])
   const [thumbs, setThumbs] = useState({})
   const [minutes, setMinutes] = useState(3)
@@ -63,6 +64,13 @@ export default function LongVideo() {
         tokenProvider: () => client.getAccessToken() })
     } catch { return null }
   }, [client])
+
+  useEffect(() => {
+    let cancelled = false
+    setStandalone(false)
+    if (api && user) api.standaloneAvailable().then(available => { if (!cancelled) setStandalone(available) })
+    return () => { cancelled = true }
+  }, [api, user?.id, tick])
 
   const uploads = useMemo(() => eligibleAdReelImages(assets, shopId).slice(0, 40), [assets, shopId])
   const latest = rows[0] || null
@@ -148,7 +156,7 @@ export default function LongVideo() {
   const est = estimate(minutes)
   const priced = quote ? videoQuote(quote, minutes) : null
   const story = options.video_type === STORY_TYPE
-  const blockers = draftBlockers({ api, shopId, picked, line, writing, busy, pending })
+  const blockers = draftBlockers({ api, shopId, picked, line, writing, busy, pending, story, standalone })
   const canWrite = blockers.length === 0
   const set = (key, value) => setOptions(o => ({ ...o, [key]: value }))
   const toggleAudience = id => setOptions(o => ({ ...o, audience: o.audience.includes(id) ? o.audience.filter(x => x !== id) : [...o.audience, id] }))
@@ -165,7 +173,7 @@ export default function LongVideo() {
   return <div className="rg-workspace-page rg-long-video">
     <div className="page-heading">
       <div><div className="eyebrow">CREATE</div><h1>Long video</h1>
-        <p className="lead">A 1 to 15 minute video from your own photos. Our Creative Director writes the full script first.
+        <p className="lead">Create a 1 to 15 minute product video or your own animated story. Our Creative Director writes the full script first.
           You read it, change anything you like, and the video is made only after you approve it.</p>
       </div>
     </div>
@@ -180,6 +188,14 @@ export default function LongVideo() {
     {configured && user && shopsQuery.isSuccess && !shops.length && <p role="status">No business yet. <Link to="/account">Create a business first.</Link></p>}
 
     {shopId && !writing && !ready && !making && <>
+      <Card className="panel" aria-label="Choose creation mode">
+        <h2>Choose what to create</h2>
+        <fieldset className="rg-field rg-long-video-choices"><legend>Type of video</legend>
+          {VIDEO_TYPES.map(x => <label key={x.id} title={x.hint}>
+            <input type="radio" name="rg-lv-type" checked={options.video_type === x.id} onChange={() => set('video_type', x.id)} /> {x.label}
+            <span className="rg-subtle"> ({x.hint})</span></label>)}
+        </fieldset>
+      </Card>
       <Card className="panel" aria-label="Video length">
         <h2>1. How long?</h2>
         <label className="rg-field rg-long-video-minutes">
@@ -195,12 +211,11 @@ export default function LongVideo() {
             the video about {est.renderMinutes} minutes or more to make after you approve it.</p>}
       </Card>
 
-      <Card className="panel" aria-label="Photos for the video">
+      {!story && <Card className="panel" aria-label="Photos for the video">
         <h2>2. Your photos</h2>
         {uploads.length === 0
           ? <p role="status">Upload a photo you own in the <Link to="/media-library">Media library</Link> first.</p>
           : <>
-            {story && <p className="rg-subtle">A cartoon story ends on your first picked photo with your shop name.</p>}
             <p className="rg-subtle">Pick up to {LONG_VIDEO_MAX_PHOTOS}, in the order they should appear. About {est.photos} works well
               for {est.minutes} {est.minutes === 1 ? 'minute' : 'minutes'}; one is enough. {picked.length > 0 && picked.length + ' picked.'}</p>
             <ul className="rg-quick-reel-images">
@@ -213,14 +228,19 @@ export default function LongVideo() {
               </li>)}
             </ul>
           </>}
-      </Card>
+      </Card>}
 
       <Card className="panel" aria-label="What the video is about">
-        <h2>3. What is the video about?</h2>
-        <label className="rg-field">One line for the director
+        <h2>{story ? '2. Describe your own story' : '3. What is the video about?'}</h2>
+        {story ? <label className="rg-field">Your story idea
+          <textarea rows={8} maxLength={STORY_BRIEF_MAX} value={line}
+            placeholder="A young woman misses her train and meets a kind stranger. They help each other and discover an unexpected friendship."
+            onChange={event => setLine(event.target.value)} />
+          <span className="rg-subtle">{line.length}/{STORY_BRIEF_MAX} characters. Include the plot, characters, settings, flashbacks or ending you want. No photo or shop card is needed.</span>
+        </label> : <label className="rg-field">One line for the director
           <input type="text" maxLength={300} value={line} placeholder="New Banarasi silk sarees for the wedding season, free fall and pico, MG Road store"
             onChange={event => setLine(event.target.value)} />
-        </label>
+        </label>}
         {!story && <fieldset className="rg-field rg-long-video-choices"><legend>Voice</legend>
           {[['female', 'Female'], ['male', 'Male']].map(([id, label]) => <label key={id}>
             <input type="radio" name="rg-lv-voice" checked={voice === id} onChange={() => setVoice(id)} /> {label}</label>)}
@@ -228,12 +248,7 @@ export default function LongVideo() {
       </Card>
 
       <Card className="panel" aria-label="Video choices">
-        <h2>4. Tick what you want</h2>
-        <fieldset className="rg-field rg-long-video-choices"><legend>Type of video</legend>
-          {VIDEO_TYPES.map(x => <label key={x.id} title={x.hint}>
-            <input type="radio" name="rg-lv-type" checked={options.video_type === x.id} onChange={() => set('video_type', x.id)} /> {x.label}
-            <span className="rg-subtle"> ({x.hint})</span></label>)}
-        </fieldset>
+        <h2>{story ? "3. Story preferences" : "4. Video preferences"}</h2>
         {story && <p className="rg-subtle">Characters and their appearance are selected automatically based on your story, audience and mood. The director can create human or cat characters. Review the cast before approving the video.</p>}
         <fieldset className="rg-field rg-long-video-choices"><legend>Who is it for? (tick any)</legend>
           {AUDIENCES.map(x => <label key={x.id}>
@@ -258,7 +273,7 @@ export default function LongVideo() {
         </fieldset>
         </>}
         <label className="rg-field">Anything the director must say or avoid? (optional)
-          <textarea rows={2} maxLength={300} value={options.notes} placeholder="Free alteration this week. Don't mention prices."
+          <textarea rows={2} maxLength={300} value={options.notes} placeholder={story ? "Extra plot details, character outfits, dialogue, or how the story should end." : "Free alteration this week. Don’t mention prices."}
             onChange={e => set('notes', e.target.value)} />
         </label>
       </Card>
@@ -269,7 +284,7 @@ export default function LongVideo() {
       <div className="rg-guided-actions">
         <Button type="button" disabled={!canWrite}
           onClick={() => act(async () => {
-            const id = await api.draft(shopId, { photos: picked, line, voice, minutes, options })
+            const id = await api.draft(shopId, { photos: story ? [] : picked, line, voice, minutes, options })
             if (shopRef.current !== shopId) return
             const queued = { id, status: 'QUEUED', length_seconds: minutes * 60 }
             setPending(queued); setRows([queued]); setEdits({}); setFeedback('')
