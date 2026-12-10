@@ -240,7 +240,7 @@ export default function LongVideo() {
         </label> : <label className="rg-field">One line for the director
           <input type="text" maxLength={300} value={line} placeholder="New Banarasi silk sarees for the wedding season, free fall and pico, MG Road store"
             onChange={event => setLine(event.target.value)} />
-        </label>
+        </label>}
         {!story && <fieldset className="rg-field rg-long-video-choices"><legend>Voice</legend>
           {[['female', 'Female'], ['male', 'Male']].map(([id, label]) => <label key={id}>
             <input type="radio" name="rg-lv-voice" checked={voice === id} onChange={() => setVoice(id)} /> {label}</label>)}
