@@ -3,7 +3,7 @@ import json, os, re
 from engine import B, Scene
 
 STORY_JSON = os.environ.get('STORY_JSON', '')
-SET_MAP = {'room': ('room', dict(win=1, curtain=0)), 'room_night': ('room', dict(night=True, win=0, curtain=1)),
+SET_MAP = {'classroom': ('classroom', {}), 'village': ('village', {}), 'room': ('room', dict(win=1, curtain=0)), 'room_night': ('room', dict(night=True, win=0, curtain=1)),
            'lane': ('lane', {}), 'mwindow': ('mwindow', dict(aunty_lit=True)), 'door': ('door', dict(door=1)),
            'stage': ('stage', dict(spot=None, cheer=0)), 'roof': ('roof', {}),
            'roof_party': ('roof', dict(party=True, lanterns=True, screen='title'))}
@@ -36,6 +36,16 @@ def stage_cast(setk, cast):
     def put(n, x, y, s, layer=1, **st):
         out[n] = dict(x=x, y=y, s=s, layer=layer, st=st)
         rest.remove(n)
+    if setk in ('classroom', 'village'):
+        # At most five foreground actors; other actors form a second row.
+        front, back = rest[:5], rest[5:]
+        for i, n in enumerate(front):
+            x = 540 if len(front) == 1 else 135 + 810 * i / (len(front) - 1)
+            put(n, x, gy(0.72, 1740), 0.72)
+        for i, n in enumerate(back):
+            x = 540 if len(back) == 1 else 160 + 760 * i / (len(back) - 1)
+            put(n, x, gy(0.54, 1380), 0.54, 0)
+        return out
     if setk in ('room', 'room_night'):
         if 'sheru' in rest:
             put('sheru', 720, 900, 1.0, 0, tail_len=10)
@@ -101,6 +111,11 @@ def build(path=STORY_JSON):
             character = characters.get(slot, {})
             if character.get('appearance'):
                 actor['st']['appearance'] = character['appearance']
+                if character['appearance'].get('species') == 'human':
+                    age_scale = {'child': 0.72, 'teen': 0.88}.get(character['appearance'].get('age'), 1.0)
+                    old_scale = actor['s']
+                    actor['s'] = old_scale * age_scale
+                    actor['y'] += 342 * (old_scale - actor['s'])
             if character.get('name'):
                 actor['st']['character_name'] = character['name']
         beats = []
