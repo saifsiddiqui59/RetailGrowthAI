@@ -327,6 +327,7 @@ export default function LongVideo() {
           <strong>Creative Director V2 · automated narrative review passed</strong>
           <p className="rg-subtle">Estimated screenplay: {mmss(ready.script.quality.estimated_seconds)} / {mmss(ready.length_seconds)} requested. Actual duration depends on voices and animation.</p>
           <ul>{Object.entries(ready.script.quality.scores || {}).map(([dimension,score]) => <li key={dimension}>{dimension.replaceAll("_"," ")}: {score}/100</li>)}</ul>
+          <details><summary>Plot event coverage</summary><ol>{(ready.script.quality.events || []).map(e => <li key={e.id}>{e.event} — Scene {e.scene}</li>)}</ol></details>
           <p className="rg-subtle">AI editorial assessment, not a guarantee of YouTube quality. Read and approve the story yourself.</p>
         </div> : <div className="rg-job-progress"><strong>{ready.script.quality?.passed ? "Script changed after automated review" : "Earlier script — not reviewed by Narrative V2"}</strong>
           <p>For a full plot, continuity and Hindi dialogue review, ask Creative Director V2 to rewrite it. Your previous script remains if the rewrite fails.</p>
