@@ -1284,8 +1284,8 @@ def story_brief(draft):
     aud = [STORY_AUDIENCE[x] for x in (o.get("audience") or []) if x in STORY_AUDIENCE]
     return {"minutes": int(draft["length_seconds"]) / 60, "language": "hi",
             "audience": ", ".join(aud) or "families and young adults in India",
-            "tone": TONES.get(o.get("mood"), "funny, warm, happy ending"),
-            "premise": ". ".join(premise), "must_have": ["a happy ending"], "cast": cast, "auto_cast": True}
+            "tone": TONES.get(o.get("mood"), "match the requested story"),
+            "premise": ". ".join(premise), "must_have": [], "cast": cast, "auto_cast": True}
 
 
 def write_story_draft(draft, out, *, endpoint, deployment, api_key, transport=None, sleep=time.sleep):
