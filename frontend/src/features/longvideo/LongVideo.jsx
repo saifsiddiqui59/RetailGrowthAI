@@ -234,7 +234,7 @@ export default function LongVideo() {
             <input type="radio" name="rg-lv-type" checked={options.video_type === x.id} onChange={() => set('video_type', x.id)} /> {x.label}
             <span className="rg-subtle"> ({x.hint})</span></label>)}
         </fieldset>
-        {story && <p className="rg-subtle">Characters are selected automatically based on your video brief, audience and mood. You can review the cast in your script before approving the video.</p>}
+        {story && <p className="rg-subtle">Characters and their appearance are selected automatically based on your story, audience and mood. The director can create human or cat characters. Review the cast before approving the video.</p>}
         <fieldset className="rg-field rg-long-video-choices"><legend>Who is it for? (tick any)</legend>
           {AUDIENCES.map(x => <label key={x.id}>
             <input type="checkbox" checked={options.audience.includes(x.id)} onChange={() => toggleAudience(x.id)} /> {x.label}</label>)}
@@ -290,6 +290,16 @@ export default function LongVideo() {
         <p className="rg-subtle">About {ready.length_seconds / 60} minutes · {shown.parts.length} {shown.parts.length === 1 ? 'scene' : 'scenes'} ·
           {' '}{Object.values(ready.script.cast || {}).map(c => c.name).join(', ')}{ready.edited ? ' · includes your edits' : ''}.
           Change any spoken line below (in Hindi).</p>
+        <ul className="rg-long-video-cast">
+          {Object.entries(ready.script.cast || {}).map(([key, character]) => <li key={key}>
+            <strong>{character.name || key}</strong>{character.role && <> — {character.role}</>}
+            {character.appearance && <p className="rg-subtle">
+              {character.appearance.species === 'human' ? 'Human' : 'Cartoon cat'}
+              {' · '}{character.appearance.outfit}{' · '}{character.appearance.color}
+              {character.appearance.species === 'human' && <> · {character.appearance.hair} hair</>}
+            </p>}
+          </li>)}
+        </ul>
         <ol className="rg-long-video-parts">
           {shown.parts.map((part, p) => <li key={p} className="rg-long-video-part">
             <h3>Scene {p + 1} · {part.title || part.hook}</h3>
