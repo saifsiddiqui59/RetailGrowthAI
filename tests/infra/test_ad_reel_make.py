@@ -295,20 +295,40 @@ class CartoonStoryTests(unittest.TestCase):
     retailer reviews; the worker draws the approved story on CPU."""
 
     def transport(self, calls):
+        lines = [
+            ("sheru", "अरे मिष्टी, कैसी हो?"),
+            ("mishti", "मैं ठीक हूँ, शेरू! आज मौसम कितना सुहाना है।"),
+            ("sheru", "चलो साड़ी देखने चलें। वहाँ तुम्हारी पसंद के रंग मिलेंगे।"),
+            ("mishti", "हाँ, चलो! मुझे नीले रंग की साड़ी बहुत पसंद है।"),
+            ("sheru", "मुझे याद है पिछली बार तुमने वही रंग चुना था।"),
+            ("mishti", "तुम्हें मेरी छोटी छोटी बातें भी याद रहती हैं।"),
+            ("sheru", "तुम्हारे साथ घूमना मुझे अच्छा लगता है।"),
+            ("mishti", "चलो दुकान के बाहर मिलते हैं, फिर साथ चलेंगे।"),
+            ("sheru", "ठीक है, आज तुम्हारी पसंद की साड़ी देखेंगे।"),
+            ("mishti", "पहले तुम भी अपनी पसंद बताना, फिर हम तय करेंगे।"),
+            ("sheru", "देखो, दुकान सामने ही है।"),
+            ("mishti", "अच्छा लगा आज तुम्हारे साथ आकर।"),
+        ]
+        beats = [{"speaker":sp,"line":line,"emotion":"happy","camera":"wide","move":"wave"} for sp,line in lines]
         def fake(url, headers, body):
             req = json.loads(body)
             calls.append(req)
-            if "Write the outline" in req["messages"][0]["content"]:
-                obj = {"title": "मिष्टी और शेरू", "logline": "x", "scenes": [
-                    {"title": "मुलाकात", "set": "door", "music": "theme", "summary": "s", "cast": ["sheru", "mishti"]}]}
+            system = req["messages"][0]["content"]
+            if "professional story architect" in system:
+                obj = {"events":[{"id":"e1","event":"Two cats meet and visit the shop together."}],
+                       "story_bible":"Two affectionate cats walk to the shop."}
+            elif "Write the outline" in system:
+                obj = {"title": "मिष्टी और शेरू", "logline": "x",
+                       "characters":{"sheru":{"name":"शेरू","role":"friend","appearance":{"species":"cat","voice":"male"}},
+                                     "mishti":{"name":"मिष्टी","role":"friend","appearance":{"species":"cat","voice":"female"}}},
+                       "scenes":[{"title":"मुलाकात","set":"door","music":"theme","summary":"They meet.",
+                                  "cast":["sheru","mishti"],"event_ids":["e1"],"target_seconds":60}]}
+            elif "senior narrative editor" in system:
+                from creative_director_v2 import STORY_DIMENSIONS
+                obj = {"scores":{k:90 for k in STORY_DIMENSIONS},
+                       "events":[{"id":"e1","scene":1,"quote":lines[2][1],"pass":True}],"issues":[],"pass":True}
             else:
-                obj = {"beats": [{"speaker": "sheru", "line": "अरे मिष्टी, कैसी हो?", "emotion": "happy",
-                                  "camera": "two:sheru,mishti"},
-                                 {"speaker": "mishti", "line": "मैं ठीक हूँ, शेरू!", "emotion": "happy", "camera": "wide"},
-                                 {"speaker": "sheru", "line": "चलो साड़ी देखने चलें।", "emotion": "happy", "camera": "wide"},
-                                 {"speaker": "mishti", "line": "हाँ, चलो!", "emotion": "happy", "camera": "wide"},
-                                 {"speaker": "mishti", "line": "", "action": "blushes", "emotion": "shy",
-                                  "camera": "cu:mishti"}]}
+                obj = {"beats": beats}
             return {"choices": [{"message": {"content": json.dumps(obj, ensure_ascii=False)}}],
                     "usage": {"prompt_tokens": 1000, "completion_tokens": 500}}
         return fake
@@ -333,6 +353,8 @@ class CartoonStoryTests(unittest.TestCase):
         self.assertEqual(doc["cast"]["sheru"]["name"], "शेरू")
         self.assertEqual(doc["parts"][0]["lines"][0]["say"], "अरे मिष्टी, कैसी हो?")
         self.assertGreater(doc["usd"], 0)
+        self.assertTrue(doc["quality"]["passed"])
+        self.assertEqual(doc["quality"]["engine"], "creative_director_v2_narrative")
         user = calls[0]["messages"][1]["content"]
         self.assertIn("make Mishti funnier", user)
         self.assertIn("पुराना सीन", user)
