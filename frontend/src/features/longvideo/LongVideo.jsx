@@ -332,7 +332,7 @@ export default function LongVideo() {
         </div> : <div className="rg-job-progress"><strong>{ready.script.quality?.passed ? "Script changed after automated review" : "Earlier script — not reviewed by Narrative V2"}</strong>
           <p>For a full plot, continuity and Hindi dialogue review, ask Creative Director V2 to rewrite it. Your previous script remains if the rewrite fails.</p>
           <Button type="button" variant="outline" disabled={busy || dirty || ready.rewrites_left < 1} onClick={() => act(async () => { await api.revise(ready.id, "Rewrite using the original premise. Preserve every event, natural Hindi dialogue, clear cause and consequence, consistent characters and a non-repetitive ending."); setFeedback(""); }, "Rewrite requested.")}>Rewrite with Creative Director V2</Button>
-        </div>
+        </div>}
         {ready.script.logline && <p className="rg-subtle">{ready.script.logline}</p>}
         <p className="rg-subtle">About {ready.length_seconds / 60} minutes · {shown.parts.length} {shown.parts.length === 1 ? 'scene' : 'scenes'} ·
           {' '}{Object.values(ready.script.cast || {}).map(c => c.name).join(', ')}{ready.edited ? ' · includes your edits' : ''}.
