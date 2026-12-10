@@ -1270,7 +1270,7 @@ def story_brief(draft):
             for k in (o.get("cast") or []) if k in STORY_CAST}
     if len(cast) < 2:
         raise MakeError("STORY_CAST_INVALID")
-    premise = [clean(draft.get("line"), 300)]
+    premise = [clean(draft.get("line"), 2000)]
     notes = clean(o.get("notes"), 300)
     if notes:
         premise.append("Retailer notes: " + notes)
