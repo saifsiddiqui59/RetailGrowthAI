@@ -342,9 +342,124 @@ def draw_ear(ctx, side, sty, flick=0.0):
     ctx.restore()
 
 
+WARDROBE = {k: hx(v) for k, v in {"blue": "4169AD", "red": "C24B50", "green": "4C865B",
+    "purple": "8265A9", "gold": "D8A34B", "teal": "278B89"}.items()}
+HUMAN_SKIN = {k: hx(v) for k, v in {"light": "F6CFAB", "medium": "C98B61", "deep": "895537"}.items()}
+HUMAN_HAIR = {k: hx(v) for k, v in {"black": "29232A", "brown": "67432F", "grey": "88818C"}.items()}
+
+
+def draw_human(ctx, st, t=0.0):
+    """CPU vector puppet with story-specific wardrobe, hair and expression."""
+    a = st.get("appearance") or {}
+    skin = HUMAN_SKIN.get(a.get("skin"), HUMAN_SKIN["medium"])
+    hair = HUMAN_HAIR.get(a.get("hair_color"), HUMAN_HAIR["black"])
+    clothes = WARDROBE.get(a.get("color"), WARDROBE["blue"])
+    trousers = hx("343B4D")
+    shoes = hx("332A31")
+    outfit = a.get("outfit", "casual")
+    hairstyle = a.get("hair", "short")
+    ctx.save()
+    sq = st.get("squash", 1.0)
+    ctx.scale(1 / math.sqrt(sq), sq)
+    arms = st.get("arms") or [(-75, 240), (75, 240)]
+    if not st.get("only_arms"):
+        # Feet are kept at the same baseline as the cat rig.
+        for side in (-1, 1):
+            thick_line(ctx, [(side * 37, 220), (side * 45, 320)], 42, trousers, 5)
+            ellipse(ctx, side * 48, 337, 32, 13)
+            fill_stroke(ctx, shoes, 5)
+        rrect(ctx, -80, 79, 160, 167 if outfit == "traditional" else 141, 24)
+        fill_stroke(ctx, clothes, 6)
+        rrect(ctx, -24, 61, 48, 43, 12)
+        fill_stroke(ctx, skin, 4)
+        if outfit == "formal":
+            ctx.move_to(-40, 87); ctx.line_to(0, 137); ctx.line_to(40, 87)
+            ctx.close_path(); fill_stroke(ctx, hx("F5EEE2"), 3)
+            ctx.move_to(0, 116); ctx.line_to(-10, 135); ctx.line_to(0, 191)
+            ctx.line_to(10, 135); ctx.close_path(); fill_stroke(ctx, hx("7B3049"), 3)
+        elif outfit == "traditional":
+            thick_line(ctx, [(-54, 96), (54, 220)], 22, hx("EBC978"), 3)
+        else:
+            rrect(ctx, 19, 122, 37, 27, 5)
+            fill_stroke(ctx, clothes, 3)
+    for i, (px, py) in enumerate(arms):
+        side = -1 if i == 0 else 1
+        thick_line(ctx, [(side * 66, 108), (px, py)], 32, clothes, 5)
+        ellipse(ctx, px, py, 19, 19)
+        fill_stroke(ctx, skin, 4)
+    if st.get("only_arms"):
+        ctx.restore()
+        return
+    ctx.save()
+    ctx.translate(*st.get("head_off", (0, 0)))
+    ctx.rotate(st.get("tilt", 0.0))
+    if hairstyle in ("long", "bun"):
+        ellipse(ctx, 0, 9, 102, 119 if hairstyle == "long" else 94)
+        fill_stroke(ctx, hair, 5)
+    if hairstyle == "bun":
+        ellipse(ctx, 66, -89, 36, 34); fill_stroke(ctx, hair, 5)
+    for side in (-1, 1):
+        ellipse(ctx, side * 89, 9, 17, 25); fill_stroke(ctx, skin, 4)
+    ellipse(ctx, 0, 0, 88, 99); fill_stroke(ctx, skin, 6)
+    if hairstyle == "curly":
+        for i in range(7):
+            x = -72 + i * 24
+            ellipse(ctx, x, -75 - 17 * (1 - abs(x) / 90), 24, 25)
+            fill_stroke(ctx, hair, 4)
+    elif hairstyle != "bald":
+        ctx.move_to(-86, -13)
+        ctx.curve_to(-111, -121, 68, -134, 90, -44)
+        ctx.line_to(82, -16)
+        ctx.curve_to(51, -61, 20, -53, 2, -70)
+        ctx.curve_to(-18, -37, -49, -48, -86, -13)
+        ctx.close_path(); fill_stroke(ctx, hair, 5)
+    eyes = st.get("eyes", "open")
+    lx, ly = st.get("look", (0, 0))
+    for side in (-1, 1):
+        ex = side * 35
+        if eyes in ("closed", "happy") or st.get("blink", 0) > .8:
+            ctx.set_source_rgb(*OUT); ctx.set_line_width(5)
+            ctx.arc(ex, -8, 13, PI, 2 * PI); ctx.stroke()
+        else:
+            ellipse(ctx, ex, -10, 17, 21 if eyes == "wide" else 14)
+            fill_stroke(ctx, hx("FFFFFF"), 3)
+            ellipse(ctx, ex + 5 * lx, -10 + 4 * ly, 8, 10)
+            fill_stroke(ctx, hx("362D34"), 2)
+        if a.get("accessory") == "glasses":
+            rrect(ctx, ex - 25, -34, 50, 45, 10)
+            ctx.set_source_rgb(*OUT); ctx.set_line_width(4); ctx.stroke()
+    if a.get("accessory") == "glasses":
+        ctx.move_to(-10, -12); ctx.line_to(10, -12)
+        ctx.set_source_rgb(*OUT); ctx.set_line_width(4); ctx.stroke()
+    ctx.move_to(0, 0); ctx.line_to(-7, 20); ctx.line_to(5, 22)
+    ctx.set_source_rgb(*OUT); ctx.set_line_width(3); ctx.stroke()
+    amp = max(0.0, min(1.0, st.get("talk", 0.0)))
+    mouth = st.get("mouth", "neutral")
+    if amp > .05 or mouth in ("open", "o", "giggle"):
+        ellipse(ctx, 0, 43, 17 + 7 * amp, 6 + 14 * amp)
+        fill_stroke(ctx, hx("7A2533"), 4)
+    else:
+        ctx.move_to(-18, 42)
+        ctx.curve_to(-8, 53 if mouth != "frown" else 32,
+                     8, 53 if mouth != "frown" else 32, 18, 42)
+        ctx.set_source_rgb(*OUT); ctx.set_line_width(5); ctx.stroke()
+    ctx.restore()
+    ctx.restore()
+
+
 def draw_cat(ctx, name, st, t=0.0):
     """Origin = head centre. Head is ~230 wide. st: pose/expression dict."""
+    a = st.get("appearance") or {}
+    if a.get("species") == "human":
+        draw_human(ctx, st, t)
+        return
     sty = STYLES[name]
+    if a.get("species") == "cat":
+        sty = dict(sty)
+        if a.get("color") in WARDROBE:
+            sty["hoodie"] = WARDROBE[a["color"]]
+        if a.get("accessory") == "glasses":
+            sty["glasses"] = True
     ctx.save()
     sq = st.get('squash', 1.0)
     ctx.scale(1 / math.sqrt(sq), sq)
