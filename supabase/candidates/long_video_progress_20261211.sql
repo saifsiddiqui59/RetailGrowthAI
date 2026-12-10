@@ -77,4 +77,28 @@ revoke all on function public.long_video_report_progress(uuid,uuid,text,text,int
 grant execute on function public.long_video_report_progress(uuid,uuid,text,text,integer,integer,integer,integer) to service_role;
 revoke all on function public.long_video_progress(uuid,uuid) from public, anon, authenticated, service_role;
 grant execute on function public.long_video_progress(uuid,uuid) to authenticated;
+-- Lightweight recent terminal events for the signed-in workspace banner.
+-- No story content, user names, asset paths, or credentials in the response.
+create function public.long_video_recent_events(p_shop uuid)
+returns jsonb language plpgsql stable security definer set search_path to ''
+as $fn$
+begin
+  if (select auth.uid()) is null or p_shop is null or not retail_private.has_role(p_shop,array['OWNER','EDITOR','VIEWER']) then
+    raise exception 'long video not allowed' using errcode='42501';
+  end if;
+  return coalesce((select jsonb_agg(to_jsonb(e) order by e.updated_at desc) from (
+    select v.id as video_id,
+      case when v.status='READY' and v.error_code is null then 'SCRIPT_READY'
+           when v.status='READY' or v.status='FAILED' then 'SCRIPT_FAILED'
+           when r.status='SUCCEEDED' then 'VIDEO_READY' else 'VIDEO_FAILED' end as event,
+      case when v.status='APPROVED' then r.finished_at else v.updated_at end as updated_at
+    from retail_private.long_videos v left join retail_private.ad_reels r on r.id=v.reel_id and r.shop_id=v.shop_id
+    where v.shop_id=p_shop and (v.status in ('READY','FAILED') or (v.status='APPROVED' and r.status in ('SUCCEEDED','FAILED')))
+      and (case when v.status='APPROVED' then r.finished_at else v.updated_at end) >= now()-interval '24 hours'
+    order by updated_at desc limit 5
+  ) e),'[]'::jsonb);
+end;
+$fn$;
+revoke all on function public.long_video_recent_events(uuid) from public, anon, authenticated, service_role;
+grant execute on function public.long_video_recent_events(uuid) to authenticated;
 commit;
