@@ -130,7 +130,7 @@ test('cartoon story edits send the spoken Hindi line only', () => {
 test('automatic casting uses supported characters and needs no manual selection', async () => {
   assert.deepEqual(autoCast({ audience: ['wedding_shoppers'] }), ['sheru', 'mishti', 'aunty'])
   assert.deepEqual(autoCast({ mood: 'premium' }), ['tux', 'mishti', 'sheru'])
-  assert.deepEqual(autoCast({}, 'New school toys'), ['chiku', 'bhalu', 'mishti'])
+  assert.deepEqual(autoCast({}, 'New school toys'), ['chiku', 'fluffy', 'mishti'])
   for (const mood of ['fun', 'emotional', 'premium', 'energetic', 'calm']) {
     const cast = autoCast({ mood })
     assert.ok(cast.length >= 2 && cast.length <= 9)
