@@ -548,15 +548,12 @@
       "base_branch": "main",
       "work_owner": "manual-integration",
       "priority": "P1",
-      "phase": "in-progress",
-      "claim": {
-        "owner": "manual-integration-chat-story-quality",
-        "head_sha": "542db94c67f389f87b2185fd78e1f9487ba3dd7d",
-        "claimed_at": "2026-12-10T21:47:09.532Z",
-        "expires_at": "2026-12-10T23:17:09.532Z"
-      },
+      "phase": "review",
+      "claim": null,
       "checkpoint": {
-        "next_action": "Exact head 4/4 passed, protected rehearsal passed; verify remaining CPU probe and review; release progress then separately improve writer",
+        "merge_sha": "456f916eba2e6cf1a343443ade1b4ced1d8e9b88",
+        "ci": "exact PR 4/4 and disposable SQL passed",
+        "next_action": "Verify postmerge CI, CPU deploy, protected progress migration, signed UI; avoid next main merge before exact-main activation.",
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1432"
