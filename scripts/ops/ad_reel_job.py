@@ -66,6 +66,8 @@ def long_reel(claim, work, photos, parts, allowed, started):
     Returns (script cost in USD, stored in Azure Blob); raises LongReelFailed."""
     pdir, mp4, shown, clip = work / "parts", work / "reel.mp4", work / "shown.json", work / "motion.mp4"
     step, llm = "SCRIPT_FAILED", 0.0
+    from ad_reel_queue import progress_reporter
+    report = progress_reporter(json.loads(Path(claim).read_text()), "render")
     try:
         # Long video tab: the retailer already read (and maybe edited) and
         # approved the Creative Director's script, so it is used as is.
@@ -80,6 +82,7 @@ def long_reel(claim, work, photos, parts, allowed, started):
         if not photos:
             raise LongReelFailed("SCRIPT_FAILED", 0.0, "STANDALONE_APPROVAL_REQUIRED")
         if has_approved:
+            report("preparing")
             usage = json.loads(run(MAKE + ["parts-approved", "--approved", str(approved), "--out-dir", str(pdir)],
                                    capture=True))
             usage["approved_script"] = True
@@ -125,8 +128,10 @@ def long_reel(claim, work, photos, parts, allowed, started):
             print("render: " + run(base, capture=True).strip(), flush=True)
         if allowed:
             run(QUEUE + ["motion-settle", "--claim", str(claim), "--used" if extra else "--unused"])
+        report("checking")
         print("self-check: " + run(MAKE + ["parts-qa", "--mp4", str(mp4), "--dir", str(pdir)], capture=True).strip(),
               flush=True)
+        report("uploading")
         # Over 1 minute: too big for the media bucket (50 MB a file), so the
         # private reels container in Azure Blob (owner decision 2026-12-06).
         if parts > 2:
