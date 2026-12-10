@@ -45,12 +45,12 @@ export function progressView(row, telemetry, now = Date.now()) {
     duration = {done:Math.floor(row.length_seconds * count / total),total:row.length_seconds,estimated:true}
   return {render,status,terminal,complete,queued,stage,steps,count,total,percent,duration,elapsed,
     updated:Number.isFinite(updated) ? updated : null,stale:!terminal && Number.isFinite(updated) && now-updated>180000,
-    unit:stage==='voices'?'voice lines':stage==='animating'?'frames':'scenes/parts'}
+    unit:stage==='voices'?'voice lines':stage==='animating'?(row.options?.video_type==='cartoon_story'?'frames':'parts'):'scenes/parts'}
 }
 
 export function remainingSeconds(previous, current) {
   if (!previous || !current || previous.stage !== current.stage || previous.total !== current.total ||
-      current.stage !== 'animating' || current.completed <= previous.completed || current.completed >= current.total) return null
+      !['animating','writing','reviewing'].includes(current.stage) || current.completed <= previous.completed || current.completed >= current.total) return null
   const dt = (Date.parse(current.updated_at)-Date.parse(previous.updated_at))/1000
   if (!(dt > 0 && dt <= 180)) return null
   return Math.ceil((current.total-current.completed)*dt/(current.completed-previous.completed))
