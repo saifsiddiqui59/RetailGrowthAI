@@ -557,6 +557,24 @@
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1432"
+    },
+    {
+      "pr": 1433,
+      "title": "Creative Director V2: narrative screenplay quality, plot fidelity and bounded repair",
+      "feature": "F4",
+      "head_sha": "a781045ec11f655270c7c82fcb6152402140ef80",
+      "base_branch": "main",
+      "work_owner": "manual-integration",
+      "priority": "P1",
+      "phase": "review",
+      "claim": null,
+      "checkpoint": {
+        "owner": "manual-integration-chat-story-quality",
+        "head_sha": "a781045ec11f655270c7c82fcb6152402140ef80",
+        "next_action": "Check exact-head 4/4 and CPU probe; fix real failures; verify #1432 protected progress DB and worker release before main merge; then normal DEV deploy and user-triggered six-minute story rewrite acceptance.",
+        "feature_done": false
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1433"
     }
   ],
   "last_inventory_checked_at": "2026-11-30T19:56:21Z"
