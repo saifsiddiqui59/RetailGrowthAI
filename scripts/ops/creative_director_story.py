@@ -507,6 +507,14 @@ def write_narrative_v2(b, call, progress, log):
             raw = call(story_outline_prompt(b), json.dumps(outline_input, ensure_ascii=False), 3800)
             b["cast"] = design_cast(raw, b)
             outline = build_outline(raw, b)
+            if len(outline["scenes"]) != scene_count(b["minutes"]):
+                raise StoryError("PLOT_OUTLINE_INVALID")
+            used = {k for scene in outline["scenes"] for k in scene["cast"]}
+            designs = raw.get("characters")
+            if not isinstance(designs, dict) or any(not isinstance(designs.get(k), dict)
+                    or not clean(designs[k].get("name"), 40) or not clean(designs[k].get("role"), 200)
+                    or character_appearance(designs[k].get("appearance"), k) is None for k in used):
+                raise StoryError("PLOT_CHARACTERS_INVALID")
             events = bind_plot(contract, raw, outline, target)
             break
         except StoryError as exc:
