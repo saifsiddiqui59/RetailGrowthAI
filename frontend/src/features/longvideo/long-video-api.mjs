@@ -82,7 +82,33 @@ export function clean(text, max = 300) {
 }
 
 // Only known options leave the browser (the database refuses anything else).
-export function cleanOptions(o = {}) {
+// Select a supported cast from the brief and the director's options. This is a
+// deterministic, zero-cost casting policy; the story writer writes their dialogue.
+export function autoCast(o = {}, brief = '') {
+  const text = (clean(brief) + ' ' + clean(o.notes)).toLowerCase()
+  const audience = Array.isArray(o.audience) ? o.audience : []
+  if (/\b(stage|host|show|competition|contest)\b/.test(text)) return ['host', 'sheru', 'mishti']
+  if (audience.includes('kids_parents') || /\b(kids|children|school|toys)\b/.test(text)) return ['chiku', 'bhalu', 'mishti']
+  if (audience.includes('wedding_shoppers') || /\b(wedding|bridal|marriage|shaadi)\b/.test(text)) return ['sheru', 'mishti', 'aunty']
+  if (o.mood === 'emotional' || audience.includes('families')) return ['sheru', 'mishti', 'bhalu']
+  if (o.mood === 'premium') return ['tux', 'mishti', 'sheru']
+  if (o.mood === 'energetic' || audience.includes('young_adults')) return ['chiku', 'tux', 'grey']
+  if (audience.includes('men') || audience.includes('office_wear')) return ['sheru', 'tux', 'chiku']
+  return [...DEFAULT_CAST]
+}
+
+export function draftBlockers({ api, shopId, picked, line, writing, busy, pending }) {
+  const reasons = []
+  if (!api) reasons.push('Script service is not configured in this build.')
+  if (!shopId) reasons.push('Choose an accessible business.')
+  if (!picked?.length) reasons.push('Choose at least one of your uploaded photos in step 2.')
+  if (clean(line).length < 3) reasons.push('Describe your video in step 3 (at least 3 characters).')
+  if (writing || pending) reasons.push('A script request is already in progress. Check its status.')
+  if (busy) reasons.push('Submitting your request.')
+  return reasons
+}
+
+export function cleanOptions(o = {}, brief = '') {
   const out = {
     video_type: TYPE_IDS.has(o.video_type) ? o.video_type : DEFAULT_OPTIONS.video_type,
     audience: [...new Set((Array.isArray(o.audience) ? o.audience : []).filter(x => AUD_IDS.has(x)))].slice(0, 6),
@@ -97,7 +123,7 @@ export function cleanOptions(o = {}) {
   if (out.video_type === STORY_TYPE) {
     // A cartoon story is always Hindi (Devanagari) with 2 to 9 characters; no style library.
     const cast = [...new Set((Array.isArray(o.cast) ? o.cast : []).filter(x => CAST_IDS.has(x)))].slice(0, CAST_MAX)
-    out.cast = cast.length >= CAST_MIN ? cast : [...DEFAULT_CAST]
+    out.cast = cast.length >= CAST_MIN ? cast : autoCast(o, brief)
     out.language = 'hindi'
     out.style = 'auto'
   }
@@ -176,6 +202,9 @@ export function withEdits(script, draft) {
 
 export function longVideoError(cause) {
   const m = String(cause?.message || cause || '')
+  if (/sign in again|JWT expired|invalid jwt/i.test(m)) return 'Your session expired. Sign in again and check your scripts before retrying.'
+  if (/could not find the function|PGRST202|function .* does not exist/i.test(m)) return 'The script service is unavailable in this environment. Please contact support.'
+  if (/fetch|network|script request was not confirmed|request failed/i.test(m)) return 'The script request could not be confirmed. Refresh script status before trying again.'
   if (/already being written/i.test(m)) return 'A script is already being written for this business. Wait for it to finish.'
   if (/daily long video script limit/i.test(m)) return 'You have asked for 10 scripts today. Try again tomorrow.'
   if (/busy today/i.test(m)) return 'Long videos are busy today. Try again tomorrow.'
@@ -260,7 +289,7 @@ export function createLongVideoApi({ origin, publishableKey, tokenProvider, fetc
     const m = Number(minutes)
     if (!Number.isInteger(m) || m < LONG_VIDEO_MIN_MINUTES || m > LONG_VIDEO_MAX_MINUTES) throw new Error('choose 1 to 15 minutes')
     const id = await rpc('long_video_draft', { p_shop: shopId, p_photos: ids, p_line: text, p_voice: voice,
-      p_seconds: m * 60, p_options: cleanOptions(options) })
+      p_seconds: m * 60, p_options: cleanOptions(options, text) })
     if (!UUID.test(id || '')) throw new Error('Script request was not confirmed')
     return id
   }
