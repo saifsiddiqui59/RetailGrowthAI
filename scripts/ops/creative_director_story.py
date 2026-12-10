@@ -527,24 +527,26 @@ def write_narrative_v2(b, call, progress, log):
     b["cast"] = {k: v for k, v in b["cast"].items() if k in used}
     scenes = outline["scenes"]
     count = len(scenes)
+    covered = 0
     for i, sc in enumerate(scenes):
-        progress("writing", i, count)
+        progress("writing", i, count, covered, target)
         ctx = {**premise, "plot_contract": contract, "outline": [{k: v for k, v in x.items() if k != "beats"} for x in scenes],
                "this_scene": sc, "previous_scene": compact_scene(scenes[i - 1]) if i else None,
                "next_scene": scenes[i + 1] if i + 1 < count else None}
         prompt = narrative_scene_prompt(b, outline, i)
         beats = build_beats(call(prompt, json.dumps(ctx, ensure_ascii=False), 3500), sc)
-        progress("reviewing", i, count)
+        progress("reviewing", i, count, covered, target)
         # A dedicated dialogue pass can reduce line count; do not choose a draft on quantity alone.
         edit_prompt = ("You are a native Hindi dialogue editor. Improve this scene's natural speech, character voices, "
                        "emotional subtext and continuity. Remove filler, repeated moral slogans and forced humour. "
                        "Keep every assigned plot event and duration, use only supported actions. Return the revised beats JSON. " + prompt)
         ctx["draft"] = {"beats": beats}
         sc["beats"] = build_beats(call(edit_prompt, json.dumps(ctx, ensure_ascii=False), 3500), sc)
-        progress("writing", i + 1, count)
+        covered += sc["target_seconds"]
+        progress("writing", i + 1, count, covered, target)
         log(f"narrative scene {i + 1}: {len(sc['beats'])} beats")
     for attempt in range(2):
-        progress("reviewing", count, count)
+        progress("reviewing", 0, 0, target, target)
         issues, estimated = narrative_issues(scenes, b["cast"], target)
         try:
             receipt = review_story_quality(call, premise, events, b["cast"], [compact_scene(s) for s in scenes], issues)
@@ -567,7 +569,7 @@ def write_narrative_v2(b, call, progress, log):
             raise StoryError("STORY_QUALITY_TOO_MANY_REPAIRS")
         for i in targets:
             sc = scenes[i]
-            progress("reviewing", i, count)
+            progress("reviewing", 0, 0, target, target)
             payload = {**premise, "plot_contract": contract, "events": events,
                        "screenplay": [compact_scene(s) for s in scenes],
                        "this_scene": i + 1, "fixes": fixes, "scores": receipt["scores"]}
