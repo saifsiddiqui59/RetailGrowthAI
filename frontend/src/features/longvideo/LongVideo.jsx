@@ -134,8 +134,8 @@ export default function LongVideo() {
             const p = await api.progress(shopId, top.id)
             if (cancelled || shopRef.current !== shopId) return
             const prev = previousProgress.current
-            setEta(prev?.video_id === top.id ? remainingSeconds(prev, p) : null)
-            previousProgress.current = p
+            setEta(old => prev?.video_id !== top.id || !p || !prev || p.stage !== prev.stage ? null : remainingSeconds(prev, p) ?? (p.completed === prev.completed ? old : null))
+            if (!prev || prev.video_id !== top.id || p?.stage !== prev.stage || p?.completed !== prev.completed) previousProgress.current = p
             setTelemetry(p)
           } catch {
             if (cancelled || shopRef.current !== shopId) return
@@ -413,7 +413,7 @@ export default function LongVideo() {
         </div>
       </>}
       {(latest.status === 'FAILED' || (latest.status === 'APPROVED' && latest.reel?.status === 'FAILED')) &&
-        <Button type="button" variant="outline" onClick={() => { setLine(latest.line || ""); setMinutes(latest.length_seconds / 60); setOptions({...DEFAULT_OPTIONS,...(latest.options || {})}); setPicked(latest.photo_asset_ids || []); setRows([]); setTelemetry(null); setEta(null) }}>Try again</Button>}
+        <Button type="button" variant="outline" onClick={() => { setLine(latest.line || ""); setMinutes(latest.length_seconds / 60); setOptions({...DEFAULT_OPTIONS,...(latest.options || {})}); setVoice(latest.voice || "female"); setPicked(latest.photo_asset_ids || []); setRows([]); setTelemetry(null); setEta(null) }}>Try again</Button>}
     </Card>}
 
     {disconnected && !latest && <p role="status">Status connection interrupted. Reconnecting automatically.</p>}
