@@ -166,3 +166,19 @@ test('unavailable RPC and expired authentication have explicit feedback', () => 
   assert.match(longVideoError(new Error('JWT expired')), /session expired/)
   assert.match(longVideoError(new Error('Failed to fetch')), /could not be confirmed/)
 })
+
+
+test('custom story mode is visible before the brief and keeps the supported RPC type', async () => {
+  const apiSource = readFileSync(new URL('../../frontend/src/features/longvideo/long-video-api.mjs', import.meta.url), 'utf8')
+  assert.match(apiSource, /Custom Story \(AI Creative Director\)/)
+  assert.doesNotMatch(apiSource, /Talking cartoon cats/)
+  const page = readFileSync(new URL('../../frontend/src/features/longvideo/LongVideo.jsx', import.meta.url), 'utf8')
+  assert.ok(page.indexOf('Choose what to create') < page.indexOf('3. Describe your own story'))
+  assert.match(page, /Your story idea/)
+  assert.match(page, /closing shop card/)
+  const { calls, api } = fake([{ status: 200, body: VID }])
+  const line = 'A traveller learns to accept an unexpected farewell.'
+  await api.draft(SHOP, { photos: [P1], line, minutes: 3, options: { video_type: 'cartoon_story' } })
+  assert.equal(calls[0].body.p_options.video_type, 'cartoon_story')
+  assert.equal(calls[0].body.p_line, line)
+})
