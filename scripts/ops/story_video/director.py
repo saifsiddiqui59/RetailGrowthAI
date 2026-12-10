@@ -96,6 +96,13 @@ def build(path=STORY_JSON):
         set_, opts = SET_MAP.get(setk, SET_MAP['room'])
         cast = [c for c in sc['cast'] if c != 'all']
         placed = stage_cast(setk, cast)
+        characters = data.get('brief', {}).get('cast', {})
+        for slot, actor in placed.items():
+            character = characters.get(slot, {})
+            if character.get('appearance'):
+                actor['st']['appearance'] = character['appearance']
+            if character.get('name'):
+                actor['st']['character_name'] = character['name']
         beats = []
         cur_pos = {}
         screen_on = False
