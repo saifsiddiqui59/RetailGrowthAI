@@ -55,7 +55,7 @@ returns jsonb language plpgsql stable security definer set search_path to ''
 as $fn$
 declare v retail_private.long_videos; r retail_private.ad_reels; p retail_private.long_video_progress;
 begin
-  if (select auth.uid()) is null or not retail_private.has_role(p_shop,array['OWNER','EDITOR','VIEWER']) then
+  if (select auth.uid()) is null or p_shop is null or not retail_private.has_role(p_shop,array['OWNER','EDITOR','VIEWER']) then
     raise exception 'long video not allowed' using errcode='42501';
   end if;
   select * into v from retail_private.long_videos where id=p_video and shop_id=p_shop;
@@ -93,7 +93,7 @@ begin
            when r.status='SUCCEEDED' then 'VIDEO_READY' else 'VIDEO_FAILED' end as event,
       case when v.status='APPROVED' then r.finished_at else v.updated_at end as updated_at
     from retail_private.long_videos v left join retail_private.ad_reels r on r.id=v.reel_id and r.shop_id=v.shop_id
-    where v.shop_id=p_shop and (v.status in ('READY','FAILED') or (v.status='APPROVED' and r.status in ('SUCCEEDED','FAILED')))
+    where v.shop_id=p_shop and v.id=(select x.id from retail_private.long_videos x where x.shop_id=p_shop order by x.created_at desc,x.id desc limit 1) and (v.status in ('READY','FAILED') or (v.status='APPROVED' and r.status in ('SUCCEEDED','FAILED')))
       and (case when v.status='APPROVED' then r.finished_at else v.updated_at end) >= now()-interval '24 hours'
     order by updated_at desc limit 5
   ) e),'[]'::jsonb);
