@@ -88,9 +88,9 @@ export function autoCast(o = {}, brief = '') {
   const text = (clean(brief) + ' ' + clean(o.notes)).toLowerCase()
   const audience = Array.isArray(o.audience) ? o.audience : []
   if (/\b(stage|host|show|competition|contest)\b/.test(text)) return ['host', 'sheru', 'mishti']
-  if (audience.includes('kids_parents') || /\b(kids|children|school|toys)\b/.test(text)) return ['chiku', 'bhalu', 'mishti']
+  if (audience.includes('kids_parents') || /\b(kids|children|school|toys)\b/.test(text)) return ['chiku', 'fluffy', 'mishti']
   if (audience.includes('wedding_shoppers') || /\b(wedding|bridal|marriage|shaadi)\b/.test(text)) return ['sheru', 'mishti', 'aunty']
-  if (o.mood === 'emotional' || audience.includes('families')) return ['sheru', 'mishti', 'bhalu']
+  if (o.mood === 'emotional' || audience.includes('families')) return ['sheru', 'mishti', 'fluffy']
   if (o.mood === 'premium') return ['tux', 'mishti', 'sheru']
   if (o.mood === 'energetic' || audience.includes('young_adults')) return ['chiku', 'tux', 'grey']
   if (audience.includes('men') || audience.includes('office_wear')) return ['sheru', 'tux', 'chiku']
