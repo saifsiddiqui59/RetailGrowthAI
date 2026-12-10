@@ -104,7 +104,7 @@ export function draftBlockers({ api, shopId, picked, line, writing, busy, pendin
   if (!shopId) reasons.push('Choose an accessible business.')
   if (story && !standalone) reasons.push('Photo-free story generation is not yet available in this environment.')
   if (!story && !picked?.length) reasons.push('Choose at least one of your uploaded photos in step 2.')
-  if (clean(line).length < 3) reasons.push('Describe your video in step 3 (at least 3 characters).')
+  if (clean(line).length < 3) reasons.push(story ? 'Describe your story in step 2 (at least 3 characters).' : 'Describe your video in step 3 (at least 3 characters).')
   if (writing || pending) reasons.push('A script request is already in progress. Check its status.')
   if (busy) reasons.push('Submitting your request.')
   return reasons
