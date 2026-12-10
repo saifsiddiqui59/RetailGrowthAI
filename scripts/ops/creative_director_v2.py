@@ -210,7 +210,7 @@ def review_story_quality(call, premise, events, cast, scenes, deterministic_issu
         verified = (e.get("pass") is True and valid and index in by_id[e["id"]]["scenes"]
                     and isinstance(quote, str) and len(quote.strip()) >= 5
                     and any(quote.strip() in q for q in quotes))
-        accepted.append({"id": e["id"], "scene": index if valid else 0, "verified": verified})
+        accepted.append({"id": e["id"], "event": by_id[e["id"]]["event"], "scene": index if valid else 0, "verified": verified})
         if not verified:
             issues.append({"scene": by_id[e["id"]]["scenes"][0], "fix": "Show required event: " + by_id[e["id"]]["event"]})
     raw_issues = raw.get("issues")
