@@ -36,6 +36,7 @@ export default function LongVideo() {
   const [confirmDiscard, setConfirmDiscard] = useState(null)
   const [history, setHistory] = useState(null)
   const [sceneChoice, setSceneChoice] = useState('1')
+  const [startFresh, setStartFresh] = useState(false)
   const [assets, setAssets] = useState([])
   const [thumbs, setThumbs] = useState({})
   const [minutes, setMinutes] = useState(3)
@@ -84,14 +85,14 @@ export default function LongVideo() {
   }, [api, user?.id, tick])
 
   const uploads = useMemo(() => eligibleAdReelImages(assets, shopId).slice(0, 40), [assets, shopId])
-  const latest = rows[0] || null
+  const latest = rows.find(r => ['QUEUED','WRITING'].includes(r.status) || (r.status==='APPROVED' && ['QUEUED','RUNNING'].includes(r.reel?.status))) || (startFresh ? null : rows[0] || null)
   const writing = latest && ['QUEUED', 'WRITING'].includes(latest.status)
   const making = latest?.status === 'APPROVED' && latest.reel && ['QUEUED', 'RUNNING'].includes(latest.reel.status)
 
   // Shop switch: forget the previous business.
   useEffect(() => {
     shopRef.current = shopId
-    setAssets([]); setPicked([]); setRows([]); setConfirmDiscard(null); setHistory(null); setSceneChoice('1'); setTelemetry(null); setEta(null); setDisconnected(false); previousProgress.current = null; setPending(null); setEdits({}); setFeedback(''); setVideo(''); setError(''); setNotice(''); setQuote(null)
+    setAssets([]); setPicked([]); setRows([]); setConfirmDiscard(null); setHistory(null); setSceneChoice('1'); setStartFresh(false); setTelemetry(null); setEta(null); setDisconnected(false); previousProgress.current = null; setPending(null); setEdits({}); setFeedback(''); setVideo(''); setError(''); setNotice(''); setQuote(null)
     if (!user || !shopId || !configured) return
     let cancelled = false
     client.listMediaAssets(shopId).then(list => { if (!cancelled) setAssets(list) })
@@ -132,7 +133,7 @@ export default function LongVideo() {
         }
         if (pending) setPending(null)
         setRows(next)
-        const top = next[0]
+        const top = next.find(r => ['QUEUED','WRITING'].includes(r.status) || (r.status==='APPROVED' && ['QUEUED','RUNNING'].includes(r.reel?.status))) || (startFresh ? null : next[0])
         setDisconnected(false)
         if (top) {
           try {
@@ -159,7 +160,7 @@ export default function LongVideo() {
     }
     load()
     return () => { cancelled = true; if (timer) clearTimeout(timer) }
-  }, [api, reelApi, shopId, tick, pending])
+  }, [api, reelApi, shopId, tick, pending, startFresh])
 
   const refresh = () => setTick(t => t + 1)
   async function act(fn, done) {
@@ -313,7 +314,7 @@ export default function LongVideo() {
             const id = await api.draft(shopId, { photos: story ? [] : picked, line, voice, minutes, options })
             if (shopRef.current !== shopId) return
             const queued = { id, status: 'QUEUED', length_seconds: minutes * 60 }
-            setPending(queued); setRows([queued]); setEdits({}); setFeedback('')
+            setStartFresh(false); setPending(queued); setRows([queued]); setEdits({}); setFeedback('')
           }, 'Your script request was accepted.')}>{busy ? 'Submitting script…' : 'Write my script (free)'}</Button>
       </div>
       {priced && <p className="rg-subtle">The video itself will cost {priced.metered ? <strong>{priced.total} credits</strong> : 'nothing extra on your trial'} once
@@ -327,7 +328,7 @@ export default function LongVideo() {
       {(latest.error_code || latest.reel?.error_code) && <p role="alert" className="rg-quick-reel-error">Failure reason: {latest.reel?.error_code || latest.error_code}</p>}
       {canDiscard && <div className="rg-job-progress">
         {confirmDiscard === latest.id ? <><p role="alert">Discard this unapproved draft? It will disappear from the active workspace. Previously completed videos and usage limits are unchanged.</p>
-          <div className="rg-guided-actions"><Button type="button" disabled={busy} onClick={() => act(async () => { await api.discard(latest.id); if (shopRef.current !== shopId) return; setRows([]); setPending(null); setConfirmDiscard(null); setHistory(null); setEdits({}); setFeedback(''); setTelemetry(null); setEta(null); setVideo(''); }, 'Draft discarded. You can start again.')}>Confirm discard</Button><Button type="button" variant="outline" disabled={busy} onClick={() => setConfirmDiscard(null)}>Keep draft</Button></div></>
+          <div className="rg-guided-actions"><Button type="button" disabled={busy} onClick={() => act(async () => { await api.discard(latest.id); if (shopRef.current !== shopId) return; setStartFresh(true); setRows([]); setPending(null); setConfirmDiscard(null); setHistory(null); setEdits({}); setFeedback(''); setTelemetry(null); setEta(null); setVideo(''); }, 'Draft discarded. You can start again.')}>Confirm discard</Button><Button type="button" variant="outline" disabled={busy} onClick={() => setConfirmDiscard(null)}>Keep draft</Button></div></>
           : <Button type="button" variant="outline" disabled={busy} onClick={() => setConfirmDiscard(latest.id)}>Discard script</Button>}
       </div>}
       {writing && <p className="rg-subtle">{latest.length_seconds / 60} minutes · {latest.feedback ? 'Rewriting with your changes' : 'First draft'}</p>}
