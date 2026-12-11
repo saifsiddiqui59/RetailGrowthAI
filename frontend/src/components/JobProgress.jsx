@@ -11,6 +11,11 @@ export default function JobProgress({row, telemetry, eta, disconnected = false})
     return () => clearInterval(timer)
   }, [])
   const v = progressView(row,telemetry,now)
+  if (v.rewriteFailed) return <section className="rg-job-progress" aria-label="Latest rewrite failed">
+    <strong role="alert">{row.error_code === 'STORY_QUALITY_REJECTED' ? 'Rewrite did not pass quality review' : 'Rewrite unsuccessful'}</strong>
+    <p>No replacement script was saved. The earlier draft below is preserved; it is not the result of this attempt.</p>
+    <p className="rg-subtle">{row.rewrites_left > 0 ? 'You can edit the earlier draft, request another rewrite, or discard it.' : 'No automatic rewrites remain. You can edit the earlier draft or discard it.'}</p>
+  </section>
   if (v.terminal && !v.complete) return <p role="alert">Generation failed. Review the error and use Try again.</p>
   return <section className="rg-job-progress" aria-label={v.render ? 'Video generation progress' : 'Script generation progress'}>
     <div className="rg-job-progress-heading">
