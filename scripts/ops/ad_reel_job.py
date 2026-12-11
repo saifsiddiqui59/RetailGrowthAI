@@ -201,10 +201,14 @@ def write_draft_once():
             cost = cost_inr(float(usage.get("usd") or 0), time.time() - started, usd_inr())
             print("script cost to us: INR %.2f" % cost, flush=True)
         except (subprocess.CalledProcessError, ValueError, KeyError) as exc:
-            print("script failed (%s)" % type(exc).__name__, flush=True)
+            from ad_reel_make import STORY_DRAFT_FAILURES
+            code = (STORY_DRAFT_FAILURES.get(exc.returncode,
+                    "STORY_QUALITY_REJECTED" if exc.returncode == 6 else "SCRIPT_FAILED")
+                    if isinstance(exc, subprocess.CalledProcessError) else "SCRIPT_FAILED")
+            print("script failed: " + code, flush=True)
             try:
                 run(QUEUE + ["draft-save", "--draft", str(draft), "--error",
-                             "STORY_QUALITY_REJECTED" if isinstance(exc, subprocess.CalledProcessError) and exc.returncode == 6 else "SCRIPT_FAILED"])
+                             code])
             except subprocess.CalledProcessError:
                 pass  # the 40-minute sweep frees it
         return True
