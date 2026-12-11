@@ -592,6 +592,105 @@ def write_narrative_v2(b, call, progress, log):
 
 
 
+def revise_existing_story(b, previous, mode, call, progress):
+    """Edit selected scenes only, preserving the previous approved-draft structure.
+    Whole-story validation is still mandatory; if any unrelated defect remains,
+    reject and preserve the earlier draft rather than changing unrelated scenes.
+    """
+    import story_render
+    from creative_director_v2 import review_story_quality
+    try:
+        restored = story_render.from_review(previous)
+    except (ValueError, TypeError, KeyError):
+        raise StoryError("STORY_QUALITY_PREVIOUS_INVALID") from None
+    scenes = restored["scenes"]
+    if not scenes or len(scenes) > 16:
+        raise StoryError("STORY_QUALITY_PREVIOUS_INVALID")
+    target = round(b["minutes"] * 60)
+    prior = previous["parts"]
+    b["cast"] = restored["brief"]["cast"]
+    b["cast_designed"] = True
+    if mode == "hindi":
+        selected = list(range(len(scenes)))
+    elif type(mode) is int and 1 <= mode <= len(scenes):
+        selected = [mode - 1]
+    else:
+        raise StoryError("STORY_QUALITY_PREVIOUS_INVALID")
+    premise = {"premise": b["premise"], "must_have": b["must_have"]}
+    progress("planning")
+    contract = plot_contract(call(ARCHITECT, json.dumps(premise, ensure_ascii=False), 2000), b)
+    # Let the editor map the original events to existing scenes, not invent a new outline.
+    mapping = call("Map each mandatory event to the existing screenplay scene(s), in order. "
+                   "Return JSON {events:[{id:string,scenes:[int]}]}; 1-based indices. "
+                   "If absent, map to the scene where it belongs; the final review must still verify evidence.",
+                   json.dumps({"events":contract["events"],"scenes":[{"scene":i+1,"summary":sc["summary"],
+                       "dialogue":[bt["line"] for bt in sc["beats"] if bt["line"]]} for i,sc in enumerate(scenes)]},
+                       ensure_ascii=False), 1800)
+    if not isinstance(mapping,dict) or not isinstance(mapping.get("events"),list):
+        raise StoryError("STORY_QUALITY_EVENT_MAPPING")
+    byid = {}
+    for item in mapping["events"]:
+        if not isinstance(item,dict) or not isinstance(item.get("id"),str) or item["id"] in byid:
+            raise StoryError("STORY_QUALITY_EVENT_MAPPING")
+        ids = item.get("scenes")
+        if not isinstance(ids,list) or not ids or any(type(i) is not int or not 1 <= i <= len(scenes) for i in ids):
+            raise StoryError("STORY_QUALITY_EVENT_MAPPING")
+        byid[item["id"]] = ids
+    if set(byid) != {e["id"] for e in contract["events"]}:
+        raise StoryError("STORY_QUALITY_EVENT_MAPPING")
+    events = [{**e,"scenes":byid[e["id"]]} for e in contract["events"]]
+    outline = {"title":restored["title"],"logline":previous.get("logline",""),"scenes":scenes}
+    for i,sc in enumerate(scenes):
+        planned = prior[i].get("target_seconds")
+        sc["target_seconds"] = planned if type(planned) is int and planned > 0 else target//len(scenes)+(i<target%len(scenes))
+        sc["event_ids"] = [e["id"] for e in events if i+1 in e["scenes"]]
+    for k,i in enumerate(selected):
+        progress("reviewing",k,len(selected))
+        sc = scenes[i]
+        ctx = {**premise,"plot_contract":contract,"this_scene":compact_scene(sc),
+               "previous_scene":compact_scene(scenes[i-1]) if i else None,
+               "next_scene":compact_scene(scenes[i+1]) if i+1<len(scenes) else None}
+        if mode == "hindi":
+            original = sc["beats"]
+            raw = call(NATIVE_HINDI + "Rewrite spoken Hindi lines only. Do not change the speaker, meaning, plot, "
+                       "or actions. Return JSON {lines:[{index:int,line:string}]} for EVERY spoken beat, zero-based indices.",
+                       json.dumps(ctx,ensure_ascii=False),3500)
+            lines = raw.get("lines") if isinstance(raw,dict) else None
+            if not isinstance(lines,list):
+                raise StoryError("STORY_QUALITY_DIALOGUE_INVALID")
+            indices = {j for j,bt in enumerate(original) if bt["line"]}
+            found = set()
+            for item in lines:
+                if not isinstance(item,dict) or type(item.get("index")) is not int:
+                    raise StoryError("STORY_QUALITY_DIALOGUE_INVALID")
+                j = item["index"]
+                line = clean(item.get("line"),MAX_LINE)
+                if j not in indices or j in found or not speakable(line) or len(line.split())>15:
+                    raise StoryError("STORY_QUALITY_DIALOGUE_INVALID")
+                found.add(j)
+                original[j]["line"] = line
+            if found != indices:
+                raise StoryError("STORY_QUALITY_DIALOGUE_INVALID")
+        else:
+            sc["beats"] = build_beats(call("Regenerate only this selected scene, keeping the original story arc, "
+                                           "cast, setting, and assigned events. " + narrative_scene_prompt(b,outline,i),
+                                           json.dumps(ctx,ensure_ascii=False),3500),sc)
+        progress("reviewing",k+1,len(selected))
+    issues, estimated = narrative_issues(scenes,b["cast"],target)
+    progress("reviewing",0,0,target,target)
+    try:
+        receipt = review_story_quality(call,premise,events,b["cast"],[compact_scene(s) for s in scenes],issues)
+    except (ValueError,TypeError,KeyError):
+        raise StoryError("STORY_QUALITY_REVIEW_INVALID") from None
+    if not receipt["passed"]:
+        raise StoryError("STORY_QUALITY_REJECTED")
+    outline["quality"]={"engine":"creative_director_v2_narrative","passed":True,"scores":receipt["scores"],
+                        "events":receipt["events"],"estimated_seconds":estimated,"target_seconds":target,
+                        "repair_rounds":0}
+    return outline
+
+
+
 # ------------------------------------------------------------------ model passes
 def _call(arm, system, user, *, transport, sleep, creds, max_tokens):
     endpoint, deployment, key = creds
@@ -649,7 +748,7 @@ class StoryBudgetTransport:
         return response
 
 
-def write_story(brief, *, transport=None, sleep=time.sleep, creds=None, review=True, log=print, progress=lambda *args: None):
+def write_story(brief, *, transport=None, sleep=time.sleep, creds=None, review=True, log=print, progress=lambda *args: None, previous=None, revision_mode=None):
     import ad_reel_make as arm
     b = validate_brief(brief)
     creds = creds or (os.environ.get("RGAI_FOUNDRY_ENDPOINT", ""), os.environ.get("RGAI_FOUNDRY_DEPLOYMENT", ""),
@@ -679,7 +778,8 @@ def write_story(brief, *, transport=None, sleep=time.sleep, creds=None, review=T
 
     if b.get("auto_cast"):
         try:
-            outline = write_narrative_v2(b, call, progress, log)
+            outline = (revise_existing_story(b, previous, revision_mode, call, progress)
+                       if revision_mode is not None else write_narrative_v2(b, call, progress, log))
         finally:
             log(f"narrative provider attempts: {budget.attempts}; metered/reserved USD: {budget.reserved:.4f}")
         count = len(outline["scenes"])
