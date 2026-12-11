@@ -11,7 +11,7 @@ import { createAdReelApi, eligibleAdReelImages } from '../reel/ad-reel-api.mjs'
 import {
   AUDIENCES, CAPTION_MAX, DEFAULT_OPTIONS, draftBlockers, STORY_BRIEF_MAX, STORY_TYPE, isStory, storyScenes, LANGUAGES, LINE_MAX, LONG_VIDEO_MAX_MINUTES, LONG_VIDEO_MAX_PHOTOS,
   LONG_VIDEO_MIN_MINUTES, MOODS, PART_WORD_LIMIT, STYLES, VIDEO_TYPES, clean, createLongVideoApi, editsFrom,
-  estimate, longVideoError, partWords, statusText, videoQuote, withEdits,
+  estimate, longVideoError, partWords, statusText, draftFailureMessage, videoQuote, withEdits,
 } from './long-video-api.mjs'
 import '../reel/quick-reel.css'
 import './long-video.css'
@@ -325,7 +325,7 @@ export default function LongVideo() {
       <h2>{ready ? 'Your script' : latest.status === 'APPROVED' ? 'Your video' : 'Your script'}</h2>
       <p role="status">{statusText(latest)}</p>
       <JobProgress row={latest} telemetry={telemetry?.video_id === latest.id ? telemetry : null} eta={telemetry?.video_id === latest.id ? eta : null} disconnected={disconnected} />
-      {(latest.error_code || latest.reel?.error_code) && <p role="alert" className="rg-quick-reel-error">Failure reason: {latest.reel?.error_code || latest.error_code}</p>}
+      {(latest.error_code || latest.reel?.error_code) && <p role="alert" className="rg-quick-reel-error">{latest.reel?.error_code ? "Video failure: " + latest.reel.error_code : draftFailureMessage(latest.error_code)}</p>}
       {canDiscard && <div className="rg-job-progress">
         {confirmDiscard === latest.id ? <><p role="alert">Discard this unapproved draft? It will disappear from the active workspace. Previously completed videos and usage limits are unchanged.</p>
           <div className="rg-guided-actions"><Button type="button" disabled={busy} onClick={() => act(async () => { await api.discard(latest.id); if (shopRef.current !== shopId) return; setStartFresh(true); setRows([]); setPending(null); setConfirmDiscard(null); setHistory(null); setEdits({}); setFeedback(''); setTelemetry(null); setEta(null); setVideo(''); }, 'Draft discarded. You can start again.')}>Confirm discard</Button><Button type="button" variant="outline" disabled={busy} onClick={() => setConfirmDiscard(null)}>Keep draft</Button></div></>
@@ -336,7 +336,7 @@ export default function LongVideo() {
       {ready && shown && storyReady && <>
         <h3>{ready.script.title}</h3>
         {ready.script.quality?.passed && !ready.edited && !dirty ? <div className="rg-job-progress" aria-label="Creative Director V2 narrative review">
-          <strong>Creative Director V2 · automated narrative review passed</strong>
+          <strong>Creative Director V2 · saved draft passed automated review</strong>
           <p className="rg-subtle">Estimated screenplay: {mmss(ready.script.quality.estimated_seconds)} / {mmss(ready.length_seconds)} requested. Actual duration depends on voices and animation.</p>
           <ul>{Object.entries(ready.script.quality.scores || {}).map(([dimension,score]) => <li key={dimension}>{dimension.replaceAll("_"," ")}: {score}/100</li>)}</ul>
           <details><summary>Plot event coverage</summary><ol>{(ready.script.quality.events || []).map(e => <li key={e.id}>{e.event} — Scene {e.scene}</li>)}</ol></details>
