@@ -30,3 +30,11 @@ test('rendered duration and remaining estimate depend on two real samples',()=>{
   assert.equal(remainingSeconds(b,b),null)
   assert.equal(progressView({...row,status:'APPROVED',reel:{status:'RUNNING'}},b,Date.parse(b.updated_at)+181000).stale,true)
 })
+
+test('rewrite queue starts at latest enqueue, not original creation or stale claim',()=>{
+  const queued='2026-12-11T10:12:00Z'
+  const v=progressView({...row,status:'QUEUED',updated_at:queued},{...p,started_at:timestamp,queued_at:timestamp,updated_at:queued},Date.parse(queued)+20000)
+  assert.equal(v.elapsed,20)
+  assert.equal(v.percent,null)
+  assert.equal(v.stale,false)
+})
