@@ -38,3 +38,17 @@ test('rewrite queue starts at latest enqueue, not original creation or stale cla
   assert.equal(v.percent,null)
   assert.equal(v.stale,false)
 })
+
+test('failed rewrite preserves earlier READY draft without reporting success',()=>{
+  for (const error_code of ['STORY_QUALITY_REJECTED','WORKER_LOST','SCRIPT_FAILED']) {
+    const v=progressView({...row,status:'READY',error_code,rewrites_left:1},p)
+    assert.equal(v.rewriteFailed,true)
+    assert.equal(v.terminal,true)
+    assert.equal(v.complete,false)
+    assert.equal(v.percent,null)
+    assert.ok(v.steps.every(s=>s.state==='pending'))
+  }
+  const ok=progressView({...row,status:'READY',error_code:null},null)
+  assert.equal(ok.rewriteFailed,false)
+  assert.equal(ok.percent,100)
+})
