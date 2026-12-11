@@ -226,6 +226,28 @@ export function longVideoError(cause) {
   return 'That did not work. Try again in a moment.'
 }
 
+const STORY_FAILURE_MESSAGES = Object.freeze({
+  STORY_PLAN_INVALID: 'The story plan could not fit the requested events, characters or timing.',
+  STORY_REVIEW_INVALID: 'The automated reviewer returned an invalid assessment. The script could not be verified.',
+  STORY_QUALITY_REJECTED_PLOT: 'Required plot events or their cause and effect were not verified.',
+  STORY_QUALITY_REJECTED_DIALOGUE: 'Dialogue did not meet the natural Hindi, meaning or repetition checks.',
+  STORY_QUALITY_REJECTED_CONTINUITY: 'The story had unresolved continuity or sequence problems.',
+  STORY_QUALITY_REJECTED_CHARACTERS: 'Character consistency did not pass review.',
+  STORY_QUALITY_REJECTED_PACING: 'The screenplay length or scene pacing did not meet the requested duration.',
+  STORY_QUALITY_REJECTED_RENDERABILITY: 'Some actions or effects could not be represented reliably by the animation engine.',
+  STORY_BUDGET_EXCEEDED: 'The writer reached its processing or cost limit before it could complete the review.',
+  STORY_PROVIDER_UNAVAILABLE: 'The AI writing service was unavailable. The script could not be completed.',
+  STORY_REVISION_INVALID: 'The requested scoped edit could not be applied safely to the earlier script.',
+  STORY_SCENE_INVALID: 'A scene was incomplete or the writer returned an invalid response.',
+  STORY_QUALITY_REJECTED: 'The story could not be accepted. This earlier attempt did not record a specific validation reason.',
+  SCRIPT_FAILED: 'The script could not be saved or completed.',
+  WORKER_LOST: 'The worker stopped before the script was completed.'
+})
+
+export function draftFailureMessage(code) {
+  return Object.hasOwn(STORY_FAILURE_MESSAGES,code) ? STORY_FAILURE_MESSAGES[code] : 'This attempt could not be completed.'
+}
+
 export function statusText(row) {
   if (!row) return ''
   if (row.status === 'QUEUED') {
@@ -233,7 +255,7 @@ export function statusText(row) {
       (Number.isInteger(row.queue_position) && row.queue_position > 1 ? ' (' + row.queue_position + ' in line)' : '') + '.'
   }
   if (row.status === 'WRITING') return 'The Creative Director is writing your script. This takes a few minutes. You can leave this page.'
-  if (row.error_code === "STORY_QUALITY_REJECTED") return row.status === "READY" ? "The new screenplay did not pass quality review. Your earlier script is preserved; review it or request another rewrite." : "The screenplay did not pass the narrative quality checks. No video was started. Refine the brief and try again."
+  if (row.status === "READY" && row.error_code) return "The latest rewrite was unsuccessful. Your earlier script is preserved."
   if (row.status === 'READY') {
     return row.error_code ? 'The rewrite did not work, so your earlier script is shown. You can try again or edit it yourself.'
       : 'Your script is ready. Read it, change anything you like, then make the video.'
