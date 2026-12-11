@@ -601,13 +601,19 @@ def revise_existing_story(b, previous, mode, call, progress):
     from creative_director_v2 import review_story_quality
     try:
         restored = story_render.from_review(previous)
-    except (ValueError, TypeError, KeyError):
+    except (story_render.RenderError, ValueError, TypeError, KeyError):
         raise StoryError("STORY_QUALITY_PREVIOUS_INVALID") from None
     scenes = restored["scenes"]
     if not scenes or len(scenes) > 16:
         raise StoryError("STORY_QUALITY_PREVIOUS_INVALID")
     target = round(b["minutes"] * 60)
     prior = previous["parts"]
+    if len(prior) != len(scenes) or any(len(p["lines"]) != len(sc["beats"]) for p,sc in zip(prior,scenes)):
+        raise StoryError("STORY_QUALITY_PREVIOUS_INVALID")
+    # No hidden filtering or sanitization may alter unselected dialogue.
+    if any((line.get("say") or "") != bt["line"] or (line.get("speaker") or "") != bt["speaker"]
+           for p,sc in zip(prior,scenes) for line,bt in zip(p["lines"],sc["beats"])):
+        raise StoryError("STORY_QUALITY_PREVIOUS_INVALID")
     b["cast"] = restored["brief"]["cast"]
     b["cast_designed"] = True
     if mode == "hindi":
