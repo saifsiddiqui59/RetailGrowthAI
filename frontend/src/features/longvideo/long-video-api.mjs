@@ -229,7 +229,7 @@ export function longVideoError(cause) {
 export function statusText(row) {
   if (!row) return ''
   if (row.status === 'QUEUED') {
-    return 'The Creative Director will start writing within about 2 minutes' +
+    return 'Your request is queued; writing starts when a worker is available' +
       (Number.isInteger(row.queue_position) && row.queue_position > 1 ? ' (' + row.queue_position + ' in line)' : '') + '.'
   }
   if (row.status === 'WRITING') return 'The Creative Director is writing your script. This takes a few minutes. You can leave this page.'
@@ -241,7 +241,7 @@ export function statusText(row) {
   if (row.status === 'FAILED') return 'The script could not be written. Nothing was charged. Please try again.'
   if (row.status === 'APPROVED') {
     const r = row.reel
-    if (!r || r.status === 'QUEUED') return 'Approved. Your video will start within about 2 minutes.'
+    if (!r || r.status === 'QUEUED') return 'Approved. Your video is queued; rendering starts when a worker is available.'
     if (r.status === 'RUNNING') return 'Making your video. A long video takes a while; you can leave this page.'
     if (r.status === 'SUCCEEDED') return 'Your video is ready.'
     return 'The video could not be finished. Credits for the unfinished steps were returned.'
