@@ -575,6 +575,27 @@
         "feature_done": false
       },
       "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1433"
+    },
+    {
+      "pr": 1434,
+      "title": "Long Video: correct rewrite clock, native Hindi edits and safe draft controls",
+      "feature": "F4",
+      "head_sha": "3b1fdfc4ab54a58f7c9d74e57a062faf4b3252fe",
+      "base_branch": "main",
+      "work_owner": "manual-integration",
+      "priority": "P1",
+      "phase": "in-progress",
+      "claim": {
+        "owner": "manual-integration-chat-draft-controls",
+        "head_sha": "3b1fdfc4ab54a58f7c9d74e57a062faf4b3252fe",
+        "claimed_at": "2026-12-11T13:42:32.461Z",
+        "expires_at": "2026-12-11T15:12:32.461Z"
+      },
+      "checkpoint": {
+        "next_action": "Exact head mandatory CI, disposable SQL and CPU probe retry passed. Source review and serialized merge, then protected DEV release.",
+        "feature_done": false
+      },
+      "url": "https://github.com/saifsiddiqui59/RetailGrowthAI/pull/1434"
     }
   ],
   "last_inventory_checked_at": "2026-11-30T19:56:21Z"
