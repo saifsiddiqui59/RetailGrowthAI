@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
   CAST, DEFAULT_OPTIONS, PART_WORD_LIMIT, autoCast, draftBlockers, cleanOptions, isStory, storyScenes, createLongVideoApi, editsFrom, estimate, longVideoError,
-  partWords, statusText, videoQuote, withEdits,
+  partWords, statusText, draftFailureMessage, videoQuote, withEdits,
 } from '../../frontend/src/features/longvideo/long-video-api.mjs'
 
 const ORIGIN = 'https://jeearzffnjbvghwjjjrf.supabase.co'
@@ -198,4 +198,12 @@ test('standalone stories preserve detailed briefs, use no photo and allow up to 
   assert.match(draftBlockers({ ...valid, story: false })[0], /uploaded photos/)
   const missing = fake([{ status: 404, body: { message: 'missing RPC' } }])
   assert.equal(await missing.api.standaloneAvailable(), false)
+})
+
+test('specific writer failure categories are human-readable, unknown codes are not echoed',()=>{
+  assert.match(draftFailureMessage('STORY_QUALITY_REJECTED_DIALOGUE'), /natural Hindi/)
+  assert.match(draftFailureMessage('STORY_BUDGET_EXCEEDED'), /cost limit/)
+  assert.match(draftFailureMessage('STORY_QUALITY_REJECTED'), /did not record a specific/)
+  assert.match(statusText({status:'READY',error_code:'STORY_QUALITY_REJECTED_DIALOGUE'}), /earlier script/)
+  assert.equal(draftFailureMessage('toString'), 'This attempt could not be completed.')
 })

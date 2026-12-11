@@ -466,12 +466,12 @@ def narrative_issues(scenes, cast, target):
     """Deterministic floor; the semantic reviewer still must pass."""
     issues, seen = [], {}
     total = 0.0
-    def issue(i, msg):
+    def issue(i, msg, category):
         if len(issues) < 24:
-            issues.append({"scene": i, "fix": msg})
+            issues.append({"scene": i, "fix": msg, "category": category})
     names = [v["name"].strip() for v in cast.values()]
     if not all(names) or len(set(names)) != len(names):
-        issue(0, "Use distinct character names.")
+        issue(0, "Use distinct character names.", "characters")
     for i, sc in enumerate(scenes, 1):
         duration = 0.0
         for bt in sc["beats"]:
@@ -480,24 +480,61 @@ def narrative_issues(scenes, cast, target):
                 words = len(line.split())
                 duration += max(1.3, words / 2.0 + 0.3)
                 if words > 15:
-                    issue(i, "Split overlong dialogue into natural spoken turns.")
+                    issue(i, "Split overlong dialogue into natural spoken turns.", "dialogue")
                 normal = re.sub(r"[\s.,!?।॥\-]+", "", line, flags=re.UNICODE)
                 if words >= 5 and normal in seen:
-                    issue(i, "Replace repeated substantive dialogue from scene " + str(seen[normal]) + ": " + line)
+                    issue(i, "Replace repeated substantive dialogue from scene " + str(seen[normal]) + ": " + line, "dialogue")
                 elif words >= 5:
                     seen[normal] = i
                 if bt["emotion"] in ("sad", "crying", "serious") and any(s in ("giggle", "boing") for s in bt["sfx"]):
-                    issue(i, "Remove comic sound effects from serious emotional beats.")
+                    issue(i, "Remove comic sound effects from serious emotional beats.", "renderability")
             else:
                 duration += bt["seconds"]
                 if bt["move"] == "none":
-                    issue(i, "Replace empty silent shot with a meaningful supported movement.")
+                    issue(i, "Replace empty silent shot with a meaningful supported movement.", "renderability")
         total += duration
         if not 0.55 * sc["target_seconds"] <= duration <= 1.65 * sc["target_seconds"]:
-            issue(i, "Adjust spoken content and meaningful actions to the assigned scene duration.")
+            issue(i, "Adjust spoken content and meaningful actions to the assigned scene duration.", "pacing")
     if not 0.72 * target <= total <= 1.30 * target:
-        issue(0, "Adjust estimated total screenplay duration toward the requested length without filler.")
+        issue(0, "Adjust estimated total screenplay duration toward the requested length without filler.", "pacing")
     return issues, round(total)
+
+
+def quality_failure(receipt, structural=()):
+    """Fixed diagnostic categories only; never persist model text, prompts or dialogue."""
+    scores = receipt.get("scores", {})
+    if any(not e.get("verified") for e in receipt.get("events", [])):
+        return "STORY_QUALITY_REJECTED_PLOT"
+    categories = {x.get("category") for x in structural}
+    if "dialogue" in categories:
+        return "STORY_QUALITY_REJECTED_DIALOGUE"
+    if "pacing" in categories:
+        return "STORY_QUALITY_REJECTED_PACING"
+    if "characters" in categories:
+        return "STORY_QUALITY_REJECTED_CHARACTERS"
+    if "renderability" in categories:
+        return "STORY_QUALITY_REJECTED_RENDERABILITY"
+    failed = [(scores[k], k) for k in ("plot_fidelity","causality","continuity","dialogue","characters","pacing","renderability")
+              if type(scores.get(k)) is int and scores[k] < 85]
+    if failed:
+        _, key = min(failed)
+        suffix = {"plot_fidelity":"PLOT","causality":"PLOT","continuity":"CONTINUITY",
+                  "dialogue":"DIALOGUE","characters":"CHARACTERS","pacing":"PACING","renderability":"RENDERABILITY"}[key]
+        return "STORY_QUALITY_REJECTED_" + suffix
+    return "STORY_QUALITY_REJECTED"
+
+
+def repair_targets(receipt, count, limit=6):
+    """Prioritize actual affected scenes, then failed event evidence.
+    Global-only defects get a bounded pass; the final review still checks ALL scenes.
+    """
+    fixes = receipt.get("issues", [])
+    priority = [x["scene"] - 1 for x in fixes if type(x.get("scene")) is int and 1 <= x["scene"] <= count]
+    priority += [e["scene"] - 1 for e in receipt.get("events", []) if not e.get("verified")
+                 and type(e.get("scene")) is int and 1 <= e["scene"] <= count]
+    if not priority or any(x.get("scene") == 0 for x in fixes):
+        priority += list(range(count))
+    return list(dict.fromkeys(priority))[:limit]
 
 
 def write_narrative_v2(b, call, progress, log):
@@ -563,6 +600,10 @@ def write_narrative_v2(b, call, progress, log):
             receipt = review_story_quality(call, premise, events, b["cast"], [compact_scene(s) for s in scenes], issues)
         except (ValueError, TypeError, KeyError):
             raise StoryError("STORY_QUALITY_REVIEW_INVALID") from None
+        log("narrative review: " + json.dumps({"attempt":attempt + 1, "scores":receipt["scores"],
+            "missing_events":sum(not e["verified"] for e in receipt["events"]),
+            "structural_categories":sorted({x["category"] for x in issues}), "issues":len(receipt["issues"]),
+            "passed":receipt["passed"]}, sort_keys=True))
         if receipt["passed"]:
             outline["quality"] = {"engine": "creative_director_v2_narrative", "passed": True,
                                   "scores": receipt["scores"], "events": receipt["events"],
@@ -573,11 +614,8 @@ def write_narrative_v2(b, call, progress, log):
             break
         # One bounded repair round, never an unbounded expensive regeneration.
         fixes = receipt["issues"]
-        targets = sorted({x["scene"] - 1 for x in fixes if x["scene"]})
-        if not targets or any(x["scene"] == 0 for x in fixes):
-            targets = list(range(count))
-        if len(targets) > 4:
-            raise StoryError("STORY_QUALITY_TOO_MANY_REPAIRS")
+        targets = repair_targets(receipt, count)
+        log("narrative repair scenes: " + ",".join(str(i + 1) for i in targets))
         for i in targets:
             sc = scenes[i]
             progress("reviewing", 0, 0, target, target)
@@ -587,7 +625,7 @@ def write_narrative_v2(b, call, progress, log):
             repair = "Repair the identified defects in this scene only. Preserve all other events and the ending. "
             sc["beats"] = build_beats(call(repair + narrative_scene_prompt(b, outline, i),
                                           json.dumps(payload, ensure_ascii=False), 3500), sc)
-    raise StoryError("STORY_QUALITY_REJECTED")
+    raise StoryError(quality_failure(receipt, issues))
 
 
 
@@ -689,7 +727,7 @@ def revise_existing_story(b, previous, mode, call, progress):
     except (ValueError,TypeError,KeyError):
         raise StoryError("STORY_QUALITY_REVIEW_INVALID") from None
     if not receipt["passed"]:
-        raise StoryError("STORY_QUALITY_REJECTED")
+        raise StoryError(quality_failure(receipt, issues))
     outline["quality"]={"engine":"creative_director_v2_narrative","passed":True,"scores":receipt["scores"],
                         "events":receipt["events"],"estimated_seconds":estimated,"target_seconds":target,
                         "repair_rounds":0}

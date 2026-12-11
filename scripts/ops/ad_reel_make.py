@@ -1291,6 +1291,48 @@ def story_brief(draft):
             "premise": ". ".join(premise), "must_have": [], "cast": cast, "auto_cast": True}
 
 
+# Stable process exit protocol. All persisted diagnostics are fixed, bounded codes.
+# No provider response, user text or exception string crosses this boundary.
+STORY_DRAFT_FAILURES = {
+    20: "STORY_PLAN_INVALID",
+    21: "STORY_REVIEW_INVALID",
+    22: "STORY_QUALITY_REJECTED_PLOT",
+    23: "STORY_QUALITY_REJECTED_DIALOGUE",
+    24: "STORY_QUALITY_REJECTED_CONTINUITY",
+    25: "STORY_QUALITY_REJECTED_CHARACTERS",
+    26: "STORY_QUALITY_REJECTED_PACING",
+    27: "STORY_QUALITY_REJECTED_RENDERABILITY",
+    28: "STORY_BUDGET_EXCEEDED",
+    29: "STORY_PROVIDER_UNAVAILABLE",
+    30: "STORY_REVISION_INVALID",
+    31: "STORY_SCENE_INVALID",
+    32: "STORY_QUALITY_REJECTED",
+}
+
+
+def story_failure_exit(code):
+    if not isinstance(code, str):
+        return 4
+    by_code = {v:k for k,v in STORY_DRAFT_FAILURES.items()}
+    if code in by_code:
+        return by_code[code]
+    if code.startswith("STORY_PLOT_") or code in ("STORY_BRIEF_INVALID","STORY_CAST_INVALID","STORY_OUTLINE_INVALID"):
+        return 20
+    if code == "STORY_QUALITY_REVIEW_INVALID":
+        return 21
+    if code in ("STORY_COST_BUDGET_EXCEEDED","STORY_CALL_BUDGET_EXCEEDED"):
+        return 28
+    if code == "STORY_LLM_NOT_CONFIGURED":
+        return 29
+    if code in ("STORY_QUALITY_PREVIOUS_INVALID","STORY_QUALITY_EVENT_MAPPING","STORY_QUALITY_DIALOGUE_INVALID"):
+        return 30
+    if code in ("STORY_SCENE_INVALID","STORY_SCENE_TOO_SHORT","STORY_MODEL_REPLY_INVALID"):
+        return 31
+    if code.startswith("STORY_QUALITY_"):
+        return 32
+    return 4
+
+
 def story_revision_mode(feedback):
     """Scoped revision requests are explicit; ordinary feedback remains a full rewrite."""
     text = str(feedback or "")
@@ -1785,5 +1827,6 @@ if __name__ == "__main__":
     try:
         sys.exit(main())
     except MakeError as exc:
-        print("AD_REEL_MAKE_ERROR=" + str(exc), file=sys.stderr)
-        sys.exit(6 if str(exc).startswith(("STORY_QUALITY", "STORY_PLOT", "STORY_COST", "STORY_CALL")) else 4)
+        exit_code = story_failure_exit(str(exc))
+        print("AD_REEL_MAKE_ERROR=" + STORY_DRAFT_FAILURES.get(exit_code, "SCRIPT_FAILED"), file=sys.stderr)
+        sys.exit(exit_code)

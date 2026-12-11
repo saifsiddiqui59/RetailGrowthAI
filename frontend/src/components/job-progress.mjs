@@ -19,7 +19,8 @@ export function validateProgress(raw, id) {
 
 export function progressView(row, telemetry, now = Date.now()) {
   const render = row.status === 'APPROVED'
-  const status = render ? row.reel?.status || 'QUEUED' : row.status
+  const rewriteFailed = !render && row.status === 'READY' && Boolean(row.error_code)
+  const status = render ? row.reel?.status || 'QUEUED' : rewriteFailed ? 'FAILED' : row.status
   const terminal = ['READY','FAILED','SUCCEEDED'].includes(status)
   const complete = ['READY','SUCCEEDED'].includes(status)
   const queued = status === 'QUEUED'
@@ -46,7 +47,7 @@ export function progressView(row, telemetry, now = Date.now()) {
   if (!queued && !terminal && p && p.seconds_total > 0) duration = {done:p.seconds_done,total:p.seconds_total,estimated:!render}
   else if (!render && measurable && ['writing','reviewing'].includes(stage) && row.length_seconds > 0)
     duration = {done:Math.floor(row.length_seconds * count / total),total:row.length_seconds,estimated:true}
-  return {render,status,terminal,complete,queued,stage,steps,count,total,percent,duration,elapsed,
+  return {render,status,terminal,complete,rewriteFailed,queued,stage,steps,count,total,percent,duration,elapsed,
     updated:Number.isFinite(updated) ? updated : null,stale:!terminal && Number.isFinite(updated) && now-updated>180000,
     unit:stage==='voices'?'voice lines':stage==='animating'?(row.options?.video_type==='cartoon_story'?'frames':'parts'):'scenes/parts'}
 }

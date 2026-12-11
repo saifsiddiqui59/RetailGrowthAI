@@ -159,6 +159,28 @@ class NarrativeQualityTests(unittest.TestCase):
         with self.assertRaisesRegex(cds.StoryError,"STORY_QUALITY_DIALOGUE_INVALID"):
             cds.revise_existing_story(dict(b),copy.deepcopy(previous),"hindi",fail,lambda *args:None)
 
+    def test_failure_category_uses_verified_evidence_and_structural_issues(self):
+        review={"scores":{k:90 for k in v2.STORY_DIMENSIONS},"events":[{"verified":True}],"issues":[]}
+        self.assertEqual(cds.quality_failure(review,[{"category":"pacing"}]),"STORY_QUALITY_REJECTED_PACING")
+        review["scores"]["dialogue"]=70
+        self.assertEqual(cds.quality_failure(review),"STORY_QUALITY_REJECTED_DIALOGUE")
+        review["events"][0]["verified"]=False
+        self.assertEqual(cds.quality_failure(review),"STORY_QUALITY_REJECTED_PLOT")
+        self.assertEqual(arm.story_failure_exit("STORY_COST_BUDGET_EXCEEDED"),28)
+        self.assertEqual(arm.story_failure_exit("STORY_QUALITY_REVIEW_INVALID"),21)
+        self.assertEqual(arm.story_failure_exit("STORY_PLOT_TIMING_INVALID"),20)
+        self.assertEqual(arm.story_failure_exit("untrusted model text"),4)
+        for number,code in arm.STORY_DRAFT_FAILURES.items():
+            self.assertEqual(arm.story_failure_exit(code),number)
+            self.assertRegex(code,r"^[A-Z0-9_]{3,64}$")
+
+    def test_global_repair_covers_five_scene_story_without_early_abort(self):
+        review={"issues":[{"scene":0},{"scene":5}],"events":[]}
+        targets=cds.repair_targets(review,5)
+        self.assertEqual(set(targets),set(range(5)))
+        self.assertEqual(targets[0],4)
+        self.assertEqual(len(cds.repair_targets(review,16)),6)
+
     def test_transport_budget_blocks_before_sending_and_counts_retries(self):
         sent=[]
         def fake(*args):
