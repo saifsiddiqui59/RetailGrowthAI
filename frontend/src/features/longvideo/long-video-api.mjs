@@ -328,11 +328,26 @@ export function createLongVideoApi({ origin, publishableKey, tokenProvider, fetc
     if (text.length < 3) throw new Error('say what to change in 3 to 500 characters')
     return rpc('long_video_revise', { p_video: videoId, p_feedback: text })
   }
+  async function draftControlsAvailable() {
+    try { return await rpc('long_video_draft_controls_available', {}) === true } catch { return false }
+  }
+  async function discard(videoId) {
+    need(videoId, 'script')
+    const result = await rpc('long_video_discard', {p_video:videoId})
+    if (result?.discarded !== true) throw new Error('Discard not confirmed. Refresh script status.')
+    return result
+  }
+  async function versions(videoId) {
+    need(videoId, 'script')
+    const result = await rpc('long_video_versions', {p_video:videoId})
+    if (!Array.isArray(result) || result.length > 10) throw new Error('Script history could not be verified')
+    return result
+  }
   async function approve(videoId) {
     need(videoId, 'script')
     const id = await rpc('long_video_approve', { p_video: videoId })
     if (!UUID.test(id || '')) throw new Error('Video request was not confirmed')
     return id
   }
-  return Object.freeze({ draft, list, edit, revise, approve, standaloneAvailable, progress, recentEvents })
+  return Object.freeze({ draft, list, edit, revise, approve, standaloneAvailable, progress, recentEvents, draftControlsAvailable, discard, versions })
 }
