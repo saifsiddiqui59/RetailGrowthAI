@@ -35,7 +35,10 @@ export function progressView(row, telemetry, now = Date.now()) {
   if (status === 'FAILED') steps = steps.map(x => ({...x,state:'pending'}))
   const measurable = !terminal && !queued && total > 0 && ['writing','reviewing','voices','animating'].includes(stage)
   const percent = complete ? 100 : measurable ? Math.floor(count / total * 100) : null
-  const started = Date.parse(telemetry?.started_at || telemetry?.queued_at || row.created_at || '')
+  // A rewrite reuses the row ID. Its queue clock is the latest enqueue, not original creation.
+  const started = Date.parse(queued
+    ? (render ? telemetry?.queued_at || row.reel?.created_at : row.updated_at || telemetry?.updated_at || telemetry?.queued_at || row.created_at) || ''
+    : telemetry?.started_at || (render ? telemetry?.queued_at : row.updated_at || telemetry?.updated_at || row.created_at) || '')
   const updated = Date.parse(telemetry?.updated_at || row.updated_at || '')
   const elapsed = Number.isFinite(started) ? Math.max(0,Math.floor((now - started)/1000)) : null
   // Rate-based estimate of current animation phase only; use two samples in the UI, not wall-clock animation.
