@@ -64,6 +64,7 @@ def to_review(story):
         beats_n += len(lines)
         parts.append({"index": i, "hook": sc["title"], "title": sc["title"], "set": sc["set"], "music": sc["music"],
                       "summary": sc.get("summary", ""), "cast": sc["cast"], "scenes": len(lines), "cta": "",
+                      **({"target_seconds": sc["target_seconds"]} if sc.get("target_seconds") else {}),
                       "lines": lines})
     import creative_director_story as cds
     cast = {}
@@ -74,7 +75,8 @@ def to_review(story):
             cast[k]["appearance"] = appearance
     return {"kind": "story", "schema": REVIEW_SCHEMA, "title": story.get("title", ""),
             "logline": story.get("logline", ""), "cast": cast, "parts": parts, "scenes": beats_n, "words": words,
-            "usd": round(float((story.get("usage") or {}).get("usd") or 0), 6)}
+            "usd": round(float((story.get("usage") or {}).get("usd") or 0), 6),
+            **({"quality": story["quality"]} if story.get("quality") else {})}
 
 
 def from_review(doc):

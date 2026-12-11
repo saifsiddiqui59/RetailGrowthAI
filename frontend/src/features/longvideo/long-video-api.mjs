@@ -233,6 +233,7 @@ export function statusText(row) {
       (Number.isInteger(row.queue_position) && row.queue_position > 1 ? ' (' + row.queue_position + ' in line)' : '') + '.'
   }
   if (row.status === 'WRITING') return 'The Creative Director is writing your script. This takes a few minutes. You can leave this page.'
+  if (row.error_code === "STORY_QUALITY_REJECTED") return row.status === "READY" ? "The new screenplay did not pass quality review. Your earlier script is preserved; review it or request another rewrite." : "The screenplay did not pass the narrative quality checks. No video was started. Refine the brief and try again."
   if (row.status === 'READY') {
     return row.error_code ? 'The rewrite did not work, so your earlier script is shown. You can try again or edit it yourself.'
       : 'Your script is ready. Read it, change anything you like, then make the video.'

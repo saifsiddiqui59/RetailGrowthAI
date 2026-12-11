@@ -203,7 +203,8 @@ def write_draft_once():
         except (subprocess.CalledProcessError, ValueError, KeyError) as exc:
             print("script failed (%s)" % type(exc).__name__, flush=True)
             try:
-                run(QUEUE + ["draft-save", "--draft", str(draft), "--error", "SCRIPT_FAILED"])
+                run(QUEUE + ["draft-save", "--draft", str(draft), "--error",
+                             "STORY_QUALITY_REJECTED" if isinstance(exc, subprocess.CalledProcessError) and exc.returncode == 6 else "SCRIPT_FAILED"])
             except subprocess.CalledProcessError:
                 pass  # the 40-minute sweep frees it
         return True

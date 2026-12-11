@@ -173,7 +173,7 @@ def validate_brief(brief):
         "language": clean(brief.get("language") or "hi", 8),
         "audience": clean(brief.get("audience"), 200),
         "tone": clean(brief.get("tone"), 200),
-        "premise": clean(brief.get("premise"), 2500),
+        "premise": clean(brief.get("premise"), 4000),
         "must_have": [clean(x, 200) for x in (brief.get("must_have") or [])][:12],
         "cast": {k: {"name": clean(v.get("name"), 40), "role": clean(v.get("role"), 200),
                      "look": CAST_LIBRARY[k]} for k, v in cast.items()},
@@ -349,6 +349,237 @@ def build_beats(raw, scene):
         raise StoryError("SCENE_TOO_SHORT")
     return beats
 
+# ------------------------------------------------------------------ narrative V2
+ARCHITECT = (
+    "You are a professional story architect. Extract ALL explicit plot events and constraints from the original "
+    "premise, including who caused what, the consequence, the requested order and ending. Preserve the user's "
+    "causal chain exactly; fill only unspecified story details. Separate framing story and flashbacks. "
+    "Do not invent new requirements, convert a dramatic story to comedy, or resolve the climax early. "
+    "Return JSON only: {events:[{id:string,event:string}], story_bible:string}. "
+    "Use unique ids e1 through e12, 1-12 events in chronological screenplay order. "
+    "Each event must describe a specific visible or spoken occurrence, not an abstract theme. "
+    "The story bible should describe character identities, stakes, timeline and emotional progression."
+)
+
+
+def plot_contract(raw, b):
+    if not isinstance(raw, dict) or not isinstance(raw.get("events"), list) or not 1 <= len(raw["events"]) <= 12:
+        raise StoryError("PLOT_CONTRACT_INVALID")
+    events, seen = [], set()
+    for item in raw["events"]:
+        if not isinstance(item, dict):
+            raise StoryError("PLOT_CONTRACT_INVALID")
+        eid, event = item.get("id"), item.get("event")
+        if not isinstance(eid, str) or not re.fullmatch(r"e(?:[1-9]|1[0-2])", eid) or eid in seen or not isinstance(event, str) or not event.strip():
+            raise StoryError("PLOT_CONTRACT_INVALID")
+        seen.add(eid)
+        events.append({"id": eid, "event": clean(event, 350)})
+    bible = clean(raw.get("story_bible"), 1800) if isinstance(raw.get("story_bible"), str) else ""
+    if not bible:
+        raise StoryError("PLOT_CONTRACT_INVALID")
+    return {"events": events, "story_bible": bible}
+
+
+def bind_plot(contract, raw, outline, target):
+    """Every mandatory event must be explicitly scheduled; no silent fallback."""
+    src = raw.get("scenes", [])
+    if len(src) != len(outline["scenes"]) or not all(isinstance(x, dict) for x in src):
+        raise StoryError("PLOT_OUTLINE_INVALID")
+    known = {e["id"] for e in contract["events"]}
+    mapping = {k: [] for k in known}
+    seconds = []
+    for i, (original, scene) in enumerate(zip(src, outline["scenes"]), 1):
+        ids = original.get("event_ids")
+        dur = original.get("target_seconds")
+        if not isinstance(ids, list) or any(not isinstance(k, str) or k not in known for k in ids) or len(set(ids)) != len(ids):
+            raise StoryError("PLOT_OUTLINE_INVALID")
+        if type(dur) is not int or not 10 <= dur <= 150:
+            raise StoryError("PLOT_TIMING_INVALID")
+        if original.get("set") != scene["set"] or not original.get("cast") or original["cast"] != scene["cast"]:
+            raise StoryError("PLOT_OUTLINE_INVALID")
+        seconds.append(dur)
+        scene["target_seconds"] = dur
+        scene["event_ids"] = ids
+        for k in ids:
+            mapping[k].append(i)
+    if sum(seconds) != target or any(not v for v in mapping.values()):
+        raise StoryError("PLOT_OUTLINE_INCOMPLETE")
+    # Each event's first appearance must follow the architect's specified sequence.
+    order = [mapping[e["id"]][0] for e in contract["events"]]
+    if order != sorted(order):
+        raise StoryError("PLOT_ORDER_INVALID")
+    return [{**e, "scenes": mapping[e["id"]]} for e in contract["events"]]
+
+
+def story_outline_prompt(b):
+    return outline_prompt(b) + (
+        " This is Narrative V2. In each scene also return event_ids (array of mandatory event IDs shown here) "
+        "and target_seconds (integer, 10-150). The target_seconds across scenes must sum to exactly "
+        + str(round(b["minutes"] * 60)) + ". Include each event in its required order; do not resolve an event twice. "
+        "Use a separate scene for any setting change, including flashback and return. "
+        "Use enough distinct actors for genuine conversations; never describe absent speakers or invisible props as if rendered. "
+        "Give human characters original names, consistent age/role/voice, and do not inherit names or genders from slot keys. "
+        "Use different character identities for the framing story and the narrated story."
+    )
+
+
+def narrative_scene_prompt(b, outline, i):
+    sc = outline["scenes"][i]
+    # Keep the renderer's allowed JSON/shot schema; replace the legacy shot quota.
+    base = scene_prompt(b, outline, i)
+    start = base.index("so a scene has")
+    end = base.index("Return {", start)
+    duration = sc["target_seconds"]
+    base = base[:start] + (
+        f"target about {duration} seconds, using roughly {round(duration * 1.65)}-{round(duration * 2.1)} spoken words "
+        "when dialogue drives the scene. Fewer, meaningful shots are better than forced filler. "
+        "One spoken sentence per shot, up to 15 words; a longer natural turn may span consecutive shots. "
+        "Use natural conversational Hindi, specific observations, questions and answers that respond to each other. "
+        "Never repeat a scene's moral, apology, or outcome from a previous scene. "
+        "Show the event assigned to this scene; do not jump to future events. "
+        "Only this scene's physical set and listed actors can appear. A setting change needs a new scene. "
+        "Do not rely on props or actions absent from the renderer; communicate specific stakes with dialogue and supported moves. "
+        "Use effects/music sparingly and appropriate to the emotional moment; do not insert giggles in grief or confession. "
+        "Vary camera only when it adds meaning. "
+    ) + base[end:]
+    return base
+
+
+def compact_scene(sc):
+    return {k: sc[k] for k in ("title", "set", "cast", "summary", "target_seconds", "event_ids")} | {
+        "beats": [{k: bt[k] for k in ("speaker", "line", "action", "move", "seconds", "emotion", "sfx")} for bt in sc["beats"]]
+    }
+
+
+def narrative_issues(scenes, cast, target):
+    """Deterministic floor; the semantic reviewer still must pass."""
+    issues, seen = [], {}
+    total = 0.0
+    def issue(i, msg):
+        if len(issues) < 24:
+            issues.append({"scene": i, "fix": msg})
+    names = [v["name"].strip() for v in cast.values()]
+    if not all(names) or len(set(names)) != len(names):
+        issue(0, "Use distinct character names.")
+    for i, sc in enumerate(scenes, 1):
+        duration = 0.0
+        for bt in sc["beats"]:
+            line = bt["line"]
+            if line:
+                words = len(line.split())
+                duration += max(1.3, words / 2.0 + 0.3)
+                if words > 15:
+                    issue(i, "Split overlong dialogue into natural spoken turns.")
+                normal = re.sub(r"[\s.,!?।॥\-]+", "", line, flags=re.UNICODE)
+                if words >= 5 and normal in seen:
+                    issue(i, "Replace repeated substantive dialogue from scene " + str(seen[normal]) + ": " + line)
+                elif words >= 5:
+                    seen[normal] = i
+                if bt["emotion"] in ("sad", "crying", "serious") and any(s in ("giggle", "boing") for s in bt["sfx"]):
+                    issue(i, "Remove comic sound effects from serious emotional beats.")
+            else:
+                duration += bt["seconds"]
+                if bt["move"] == "none":
+                    issue(i, "Replace empty silent shot with a meaningful supported movement.")
+        total += duration
+        if not 0.55 * sc["target_seconds"] <= duration <= 1.65 * sc["target_seconds"]:
+            issue(i, "Adjust spoken content and meaningful actions to the assigned scene duration.")
+    if not 0.72 * target <= total <= 1.30 * target:
+        issue(0, "Adjust estimated total screenplay duration toward the requested length without filler.")
+    return issues, round(total)
+
+
+def write_narrative_v2(b, call, progress, log):
+    """Bounded story architect -> screenplay -> dialogue editor -> V2 global review -> repair."""
+    from creative_director_v2 import review_story_quality
+    if not b.get("premise"):
+        raise StoryError("BRIEF_INVALID")
+    target = round(b["minutes"] * 60)
+    premise = {"premise": b["premise"], "must_have": b["must_have"]}
+    progress("planning")
+    contract = plot_contract(call(ARCHITECT, json.dumps(premise, ensure_ascii=False), 2000), b)
+    outline_input = {**premise, "plot_contract": contract}
+    outline = None
+    original_cast = b["cast"]
+    for attempt in range(2):
+        try:
+            b["cast"] = original_cast
+            raw = call(story_outline_prompt(b), json.dumps(outline_input, ensure_ascii=False), 3800)
+            b["cast"] = design_cast(raw, b)
+            outline = build_outline(raw, b)
+            if len(outline["scenes"]) != scene_count(b["minutes"]):
+                raise StoryError("PLOT_OUTLINE_INVALID")
+            used = {k for scene in outline["scenes"] for k in scene["cast"]}
+            designs = raw.get("characters")
+            if not isinstance(designs, dict) or any(not isinstance(designs.get(k), dict)
+                    or not clean(designs[k].get("name"), 40) or not clean(designs[k].get("role"), 200)
+                    or character_appearance(designs[k].get("appearance"), k) is None for k in used):
+                raise StoryError("PLOT_CHARACTERS_INVALID")
+            events = bind_plot(contract, raw, outline, target)
+            break
+        except StoryError as exc:
+            outline = None
+            outline_input["correction"] = str(exc)
+    if outline is None:
+        raise StoryError("PLOT_OUTLINE_INCOMPLETE")
+    b["cast_designed"] = True
+    used = {key for sc in outline["scenes"] for key in sc["cast"]}
+    b["cast"] = {k: v for k, v in b["cast"].items() if k in used}
+    scenes = outline["scenes"]
+    count = len(scenes)
+    covered = 0
+    for i, sc in enumerate(scenes):
+        progress("writing", i, count, covered, target)
+        ctx = {**premise, "plot_contract": contract, "outline": [{k: v for k, v in x.items() if k != "beats"} for x in scenes],
+               "this_scene": sc, "previous_scene": compact_scene(scenes[i - 1]) if i else None,
+               "next_scene": scenes[i + 1] if i + 1 < count else None}
+        prompt = narrative_scene_prompt(b, outline, i)
+        beats = build_beats(call(prompt, json.dumps(ctx, ensure_ascii=False), 3500), sc)
+        progress("reviewing", i, count, covered, target)
+        # A dedicated dialogue pass can reduce line count; do not choose a draft on quantity alone.
+        edit_prompt = ("You are a native Hindi dialogue editor. Improve this scene's natural speech, character voices, "
+                       "emotional subtext and continuity. Remove filler, repeated moral slogans and forced humour. "
+                       "Keep every assigned plot event and duration, use only supported actions. Return the revised beats JSON. " + prompt)
+        ctx["draft"] = {"beats": beats}
+        sc["beats"] = build_beats(call(edit_prompt, json.dumps(ctx, ensure_ascii=False), 3500), sc)
+        covered += sc["target_seconds"]
+        progress("writing", i + 1, count, covered, target)
+        log(f"narrative scene {i + 1}: {len(sc['beats'])} beats")
+    for attempt in range(2):
+        progress("reviewing", 0, 0, target, target)
+        issues, estimated = narrative_issues(scenes, b["cast"], target)
+        try:
+            receipt = review_story_quality(call, premise, events, b["cast"], [compact_scene(s) for s in scenes], issues)
+        except (ValueError, TypeError, KeyError):
+            raise StoryError("STORY_QUALITY_REVIEW_INVALID") from None
+        if receipt["passed"]:
+            outline["quality"] = {"engine": "creative_director_v2_narrative", "passed": True,
+                                  "scores": receipt["scores"], "events": receipt["events"],
+                                  "estimated_seconds": estimated, "target_seconds": target,
+                                  "repair_rounds": attempt}
+            return outline
+        if attempt:
+            break
+        # One bounded repair round, never an unbounded expensive regeneration.
+        fixes = receipt["issues"]
+        targets = sorted({x["scene"] - 1 for x in fixes if x["scene"]})
+        if not targets or any(x["scene"] == 0 for x in fixes):
+            targets = list(range(count))
+        if len(targets) > 4:
+            raise StoryError("STORY_QUALITY_TOO_MANY_REPAIRS")
+        for i in targets:
+            sc = scenes[i]
+            progress("reviewing", 0, 0, target, target)
+            payload = {**premise, "plot_contract": contract, "events": events,
+                       "screenplay": [compact_scene(s) for s in scenes],
+                       "this_scene": i + 1, "fixes": fixes, "scores": receipt["scores"]}
+            repair = "Repair the identified defects in this scene only. Preserve all other events and the ending. "
+            sc["beats"] = build_beats(call(repair + narrative_scene_prompt(b, outline, i),
+                                          json.dumps(payload, ensure_ascii=False), 3500), sc)
+    raise StoryError("STORY_QUALITY_REJECTED")
+
+
+
 
 # ------------------------------------------------------------------ model passes
 def _call(arm, system, user, *, transport, sleep, creds, max_tokens):
@@ -368,6 +599,44 @@ def _call(arm, system, user, *, transport, sleep, creds, max_tokens):
     u = data.get("usage") or {}
     return obj, int(u.get("prompt_tokens") or 0), int(u.get("completion_tokens") or 0)
 
+class StoryBudgetTransport:
+    """Conservative per-draft transport budget, including provider fallback/retries.
+
+    Reserve for UTF-8 request bytes (a conservative input-token estimate)
+    and the actual wire output cap before each send. Reconcile successful
+    usage at the reservation price; unknown/failed responses retain reserve.
+    Prices come from the existing model table or configured prices.
+    """
+    def __init__(self, arm, transport, minutes):
+        self.arm = arm
+        self.transport = transport or arm._urllib_transport
+        self.limit = min(5.0, max(1.5, 0.5 + 0.30 * minutes))
+        self.reserved = 0.0
+        self.attempts = 0
+
+    def __call__(self, url, headers, body):
+        req = json.loads(body)
+        name = str(req.get("model") or "").lower()
+        prices = [self.arm.MODEL_USD[k] for k in sorted(self.arm.MODEL_USD, key=len, reverse=True)
+                  if name == k or name.startswith(k + "-2")]
+        price = prices[0] if prices else (max(p[0] for p in self.arm.MODEL_USD.values()),
+                                         max(p[1] for p in self.arm.MODEL_USD.values()))
+        pin, pout = max(price[0], self.arm.LLM_IN_USD), max(price[1], self.arm.LLM_OUT_USD)
+        input_bound = len(json.dumps(req, ensure_ascii=False).encode("utf-8")) + 1024
+        output_bound = int(req.get("max_completion_tokens") or req.get("max_tokens") or 0)
+        reserve = (pin * input_bound + pout * output_bound) / 1e6
+        if self.attempts >= 48 or not 0 < reserve <= self.limit - self.reserved:
+            raise self.arm.MakeError("STORY_COST_BUDGET_EXCEEDED")
+        self.reserved += reserve
+        self.attempts += 1
+        response = self.transport(url, headers, body)
+        usage = response.get("usage") if isinstance(response, dict) else None
+        if isinstance(usage, dict) and all(type(usage.get(k)) is int and usage[k] >= 0
+                                           for k in ("prompt_tokens", "completion_tokens")):
+            used = (pin * usage["prompt_tokens"] + pout * usage["completion_tokens"]) / 1e6
+            self.reserved += used - reserve
+        return response
+
 
 def write_story(brief, *, transport=None, sleep=time.sleep, creds=None, review=True, log=print, progress=lambda *args: None):
     import ad_reel_make as arm
@@ -376,61 +645,79 @@ def write_story(brief, *, transport=None, sleep=time.sleep, creds=None, review=T
                       os.environ.get("RGAI_FOUNDRY_API_KEY", ""))
     if not creds[0] or not creds[1] or len(creds[2]) < 8:
         raise StoryError("LLM_NOT_CONFIGURED")
-    usage = {"calls": 0, "prompt_tokens": 0, "completion_tokens": 0, "review_failed": 0}
+    usage = {"calls": 0, "prompt_tokens": 0, "completion_tokens": 0, "review_failed": 0, "usd": 0.0}
+    budget = StoryBudgetTransport(arm, transport, b["minutes"]) if b.get("auto_cast") else None
+    if budget is not None:
+        transport = budget
 
     def call(system, user, max_tokens):
-        obj, pin, pout = _call(arm, system, user, transport=transport, sleep=sleep, creds=creds,
-                               max_tokens=max_tokens)
+        if b.get("auto_cast") and usage["calls"] >= 36:
+            raise StoryError("STORY_CALL_BUDGET_EXCEEDED")
+        try:
+            obj, pin, pout = _call(arm, system, user, transport=transport, sleep=sleep, creds=creds,
+                                   max_tokens=max_tokens)
+        except arm.MakeError as exc:
+            if b.get("auto_cast"):
+                raise StoryError(str(exc) if str(exc) == "STORY_COST_BUDGET_EXCEEDED" else "STORY_PROVIDER_UNAVAILABLE") from None
+            raise
         usage["calls"] += 1
         usage["prompt_tokens"] += pin
         usage["completion_tokens"] += pout
+        usage["usd"] += arm.llm_usd(pin, pout)
         return obj
 
-    brief_text = json.dumps({"premise": b["premise"], "must_have": b["must_have"]}, ensure_ascii=False)
-    progress("planning")
-    raw_outline = call(outline_prompt(b), brief_text, 3000)
     if b.get("auto_cast"):
-        b["cast"] = design_cast(raw_outline, b)
-        b["cast_designed"] = True
-    outline = build_outline(raw_outline, b)
-    if b.get("auto_cast"):
-        used = {key for scene in outline["scenes"] for key in scene["cast"]}
-        b["cast"] = {key: value for key, value in b["cast"].items() if key in used}
-    log(f"outline: {len(outline['scenes'])} scenes")
-    count = len(outline["scenes"])
-    for i, sc in enumerate(outline["scenes"]):
-        progress("writing", i, count)
-        ctx = json.dumps({"premise": b["premise"], "outline": outline, "this_scene": sc}, ensure_ascii=False)
-        last, beats = None, None
-        for attempt in range(2):
-            try:
-                got = build_beats(call(scene_prompt(b, outline, i), ctx, 3500), sc)
-            except StoryError as exc:
-                last = exc
-                continue
-            if beats is None or sum(1 for x in got if x["line"]) > sum(1 for x in beats if x["line"]):
-                beats = got
-            if sum(1 for x in beats if x["line"]) >= min_lines():
-                break
-            ctx = ctx[:-1] + ', "note": "The last draft was too short. Write at least ' + str(min_lines() + 4) + ' spoken lines."}'
-        if beats is None:
-            raise StoryError(f"SCENE_{i + 1}_FAILED_{last}")
-        if review:
-            progress("reviewing", i, count)
-            try:
-                rv = json.dumps({"outline": outline, "this_scene": sc, "draft": {"beats": beats}}, ensure_ascii=False)
-                better = build_beats(call((CUSTOM_REVIEW if b.get("auto_cast") else REVIEW) + " " + scene_prompt(b, outline, i), rv, 3500), sc)
-                if sum(1 for x in better if x["line"]) >= 0.9 * sum(1 for x in beats if x["line"]):
-                    beats = better
-                else:
+        try:
+            outline = write_narrative_v2(b, call, progress, log)
+        finally:
+            log(f"narrative provider attempts: {budget.attempts}; metered/reserved USD: {budget.reserved:.4f}")
+        count = len(outline["scenes"])
+    else:
+        brief_text = json.dumps({"premise": b["premise"], "must_have": b["must_have"]}, ensure_ascii=False)
+        progress("planning")
+        raw_outline = call(outline_prompt(b), brief_text, 3000)
+        if b.get("auto_cast"):
+            b["cast"] = design_cast(raw_outline, b)
+            b["cast_designed"] = True
+        outline = build_outline(raw_outline, b)
+        if b.get("auto_cast"):
+            used = {key for scene in outline["scenes"] for key in scene["cast"]}
+            b["cast"] = {key: value for key, value in b["cast"].items() if key in used}
+        log(f"outline: {len(outline['scenes'])} scenes")
+        count = len(outline["scenes"])
+        for i, sc in enumerate(outline["scenes"]):
+            progress("writing", i, count)
+            ctx = json.dumps({"premise": b["premise"], "outline": outline, "this_scene": sc}, ensure_ascii=False)
+            last, beats = None, None
+            for attempt in range(2):
+                try:
+                    got = build_beats(call(scene_prompt(b, outline, i), ctx, 3500), sc)
+                except StoryError as exc:
+                    last = exc
+                    continue
+                if beats is None or sum(1 for x in got if x["line"]) > sum(1 for x in beats if x["line"]):
+                    beats = got
+                if sum(1 for x in beats if x["line"]) >= min_lines():
+                    break
+                ctx = ctx[:-1] + ', "note": "The last draft was too short. Write at least ' + str(min_lines() + 4) + ' spoken lines."}'
+            if beats is None:
+                raise StoryError(f"SCENE_{i + 1}_FAILED_{last}")
+            if review:
+                progress("reviewing", i, count)
+                try:
+                    rv = json.dumps({"outline": outline, "this_scene": sc, "draft": {"beats": beats}}, ensure_ascii=False)
+                    better = build_beats(call((CUSTOM_REVIEW if b.get("auto_cast") else REVIEW) + " " + scene_prompt(b, outline, i), rv, 3500), sc)
+                    if sum(1 for x in better if x["line"]) >= 0.9 * sum(1 for x in beats if x["line"]):
+                        beats = better
+                    else:
+                        usage["review_failed"] += 1
+                except StoryError:
                     usage["review_failed"] += 1
-            except StoryError:
-                usage["review_failed"] += 1
-        sc["beats"] = beats
-        progress("writing", i + 1, count)
-        log(f"scene {i + 1}: {sum(1 for x in beats if x['line'])} lines, {len(beats)} beats")
+            sc["beats"] = beats
+            progress("writing", i + 1, count)
+            log(f"scene {i + 1}: {sum(1 for x in beats if x['line'])} lines, {len(beats)} beats")
     progress("saving", count, count)
-    usd = usage["prompt_tokens"] / 1e6 * 0.75 + usage["completion_tokens"] / 1e6 * 4.5
+    usd = usage["usd"]
     usage["est_inr"] = round(usd * max(arm.INR_PER_USD_FLOOR, float(os.environ.get("RGAI_USD_INR", "0") or 0)), 2)
     return {"schema": SCHEMA, "brief": b, **outline, "usage": usage,
             "model": getattr(arm, "LAST_MODEL", "") or creds[1]}

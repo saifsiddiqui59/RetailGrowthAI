@@ -1287,7 +1287,7 @@ def story_brief(draft):
     aud = [STORY_AUDIENCE[x] for x in (o.get("audience") or []) if x in STORY_AUDIENCE]
     return {"minutes": int(draft["length_seconds"]) / 60, "language": "hi",
             "audience": ", ".join(aud) or "families and young adults in India",
-            "tone": TONES.get(o.get("mood"), "match the requested story"),
+            "tone": TONES.get(o.get("mood"), "match the requested story") + "; plot and emotional context always take priority; no forced jokes",
             "premise": ". ".join(premise), "must_have": [], "cast": cast, "auto_cast": True}
 
 
@@ -1300,11 +1300,14 @@ def write_story_draft(draft, out, *, endpoint, deployment, api_key, transport=No
     import story_render
     try:
         story = cds.write_story(story_brief(draft), creds=(endpoint, deployment, api_key), transport=transport,
-                                sleep=sleep, log=lambda *_: None, progress=progress)
+                                sleep=sleep, log=lambda m: print(m, file=sys.stderr), progress=progress)
     except cds.StoryError as exc:
-        raise MakeError("STORY_" + str(exc)[:40]) from None
+        code = str(exc)[:60]
+        raise MakeError(code if code.startswith("STORY_") else "STORY_" + code) from None
     u = story.get("usage") or {}
-    usd = round(u.get("prompt_tokens", 0) / 1e6 * 0.75 + u.get("completion_tokens", 0) / 1e6 * 4.5, 6)
+    usd = round(float(u.get("usd") or 0), 6)
+    if not story.get("quality", {}).get("passed"):
+        raise MakeError("STORY_QUALITY_REJECTED")
     doc = story_render.to_review(story)
     doc["usd"] = usd
     Path(out).write_text(json.dumps(doc, ensure_ascii=False))
@@ -1754,4 +1757,4 @@ if __name__ == "__main__":
         sys.exit(main())
     except MakeError as exc:
         print("AD_REEL_MAKE_ERROR=" + str(exc), file=sys.stderr)
-        sys.exit(4)
+        sys.exit(6 if str(exc).startswith(("STORY_QUALITY", "STORY_PLOT", "STORY_COST", "STORY_CALL")) else 4)
