@@ -182,7 +182,7 @@ end;
 $fn$;
 create function public.long_video_draft_controls_available()
 returns boolean language sql stable security invoker set search_path to ''
-as $ select true $;
+as $$ select true $$;
 revoke all on function public.long_video_draft_controls_available() from public, anon, authenticated, service_role;
 grant execute on function public.long_video_draft_controls_available() to authenticated;
 commit;
