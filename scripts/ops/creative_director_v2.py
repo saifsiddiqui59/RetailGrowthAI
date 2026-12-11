@@ -165,7 +165,7 @@ STORY_REVIEW = (
     "A character suffering because of another person's lies is not the same as losing trust through their own lies. "
     "Check ordering, flashback boundaries, specific stakes, unique characters, natural colloquial Hindi dialogue, "
     "emotional progression, no redundant apologies or forced jokes, and actions achievable with the listed renderer moves. "
-    "Do not accept vague loss, unsupported off-screen action, or dialogue claiming a missing event occurred. "
+    "Do not accept vague loss, unsupported off-screen action, or dialogue claiming a missing event occurred. Reject literal English-to-Hindi calques, nonsensical replies, incorrect gender or verb agreement, stiff formal speech and unnatural idioms. Evaluate each dialogue turn in context as a native Hindi speaker; dialogue score below 85 if any materially confusing line remains. "
     "Score every dimension as integer 0-100; 85 means genuinely ready for human editorial review, not mere JSON validity. "
     "Return JSON only: {scores:{plot_fidelity:int,causality:int,continuity:int,dialogue:int,characters:int,pacing:int,"
     "renderability:int},events:[{id:string,scene:int,quote:string,pass:boolean}],"

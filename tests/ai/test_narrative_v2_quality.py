@@ -118,6 +118,47 @@ class NarrativeQualityTests(unittest.TestCase):
         with self.assertRaisesRegex(cds.StoryError,"STORY_QUALITY_REJECTED"):
             run(True)
 
+    def test_native_hindi_and_scoped_revision_preserves_structure(self):
+        import copy
+        import sys
+        sys.path.insert(0,str(ROOT/"scripts/ops/story_video"))
+        import story_render
+        self.assertIn("directly in colloquial Hindi",cds.NATIVE_HINDI)
+        self.assertIn("literal English-to-Hindi calques",v2.STORY_REVIEW)
+        self.assertEqual(arm.story_revision_mode("SCENE_ONLY:2: Fix the conversation"),2)
+        self.assertEqual(arm.story_revision_mode("HINDI_ONLY: Improve natural Hindi dialogue; preserve the original story and all scene actions."),"hindi")
+        self.assertIsNone(arm.story_revision_mode("Rewrite the entire story"))
+        b=cds.validate_brief({"minutes":1,"premise":"A student apologises to his teacher.","auto_cast":True,
+                              "cast":CAST,"audience":"families","tone":"warm"})
+        original=cds.build_beats({"beats":BEATS},{"cast":["sheru","mishti"]})
+        story={"title":"सच्चाई","logline":"Honesty","brief":{"cast":cds.design_cast({"characters":CAST},b)},
+               "scenes":[{"title":"कक्षा","set":"classroom","music":"piano","summary":"He apologises.",
+                          "cast":["sheru","mishti"],"beats":original,"target_seconds":60}]}
+        previous=story_render.to_review(story)
+        def fake(system,user,max_tokens):
+            payload=json.loads(user)
+            if "professional story architect" in system:
+                return {"events":[EVENTS[4]],"story_bible":"An apology."}
+            if "Map each mandatory event" in system:
+                return {"events":[{"id":"e5","scenes":[1]}]}
+            if "senior narrative editor" in system:
+                return receipt(payload["mandatory_events"],payload["scenes"])
+            if "Rewrite spoken Hindi lines only" in system:
+                return {"lines":[{"index":i,"line":bt["line"] if i else "मैम, क्या मैं आपसे कुछ कह सकता हूँ?"}
+                                 for i,bt in enumerate(original) if bt["line"]]}
+            self.fail("Unexpected model pass")
+        result=cds.revise_existing_story(dict(b),copy.deepcopy(previous),"hindi",fake,lambda *args:None)
+        revised=result["scenes"][0]["beats"]
+        self.assertNotEqual(original[0]["line"],revised[0]["line"])
+        self.assertEqual([{k:v for k,v in x.items() if k!="line"} for x in revised],
+                         [{k:v for k,v in x.items() if k!="line"} for x in original])
+        self.assertTrue(result["quality"]["passed"])
+        def fail(system,user,max_tokens):
+            if "Rewrite spoken Hindi lines only" in system: return {"lines":[]}
+            return fake(system,user,max_tokens)
+        with self.assertRaisesRegex(cds.StoryError,"STORY_QUALITY_DIALOGUE_INVALID"):
+            cds.revise_existing_story(dict(b),copy.deepcopy(previous),"hindi",fail,lambda *args:None)
+
     def test_transport_budget_blocks_before_sending_and_counts_retries(self):
         sent=[]
         def fake(*args):

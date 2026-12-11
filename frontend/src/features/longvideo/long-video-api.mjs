@@ -229,7 +229,7 @@ export function longVideoError(cause) {
 export function statusText(row) {
   if (!row) return ''
   if (row.status === 'QUEUED') {
-    return 'The Creative Director will start writing within about 2 minutes' +
+    return 'Your request is queued; writing starts when a worker is available' +
       (Number.isInteger(row.queue_position) && row.queue_position > 1 ? ' (' + row.queue_position + ' in line)' : '') + '.'
   }
   if (row.status === 'WRITING') return 'The Creative Director is writing your script. This takes a few minutes. You can leave this page.'
@@ -241,7 +241,7 @@ export function statusText(row) {
   if (row.status === 'FAILED') return 'The script could not be written. Nothing was charged. Please try again.'
   if (row.status === 'APPROVED') {
     const r = row.reel
-    if (!r || r.status === 'QUEUED') return 'Approved. Your video will start within about 2 minutes.'
+    if (!r || r.status === 'QUEUED') return 'Approved. Your video is queued; rendering starts when a worker is available.'
     if (r.status === 'RUNNING') return 'Making your video. A long video takes a while; you can leave this page.'
     if (r.status === 'SUCCEEDED') return 'Your video is ready.'
     return 'The video could not be finished. Credits for the unfinished steps were returned.'
@@ -328,11 +328,26 @@ export function createLongVideoApi({ origin, publishableKey, tokenProvider, fetc
     if (text.length < 3) throw new Error('say what to change in 3 to 500 characters')
     return rpc('long_video_revise', { p_video: videoId, p_feedback: text })
   }
+  async function draftControlsAvailable() {
+    try { return await rpc('long_video_draft_controls_available', {}) === true } catch { return false }
+  }
+  async function discard(videoId) {
+    need(videoId, 'script')
+    const result = await rpc('long_video_discard', {p_video:videoId})
+    if (result?.discarded !== true) throw new Error('Discard not confirmed. Refresh script status.')
+    return result
+  }
+  async function versions(videoId) {
+    need(videoId, 'script')
+    const result = await rpc('long_video_versions', {p_video:videoId})
+    if (!Array.isArray(result) || result.length > 10) throw new Error('Script history could not be verified')
+    return result
+  }
   async function approve(videoId) {
     need(videoId, 'script')
     const id = await rpc('long_video_approve', { p_video: videoId })
     if (!UUID.test(id || '')) throw new Error('Video request was not confirmed')
     return id
   }
-  return Object.freeze({ draft, list, edit, revise, approve, standaloneAvailable, progress, recentEvents })
+  return Object.freeze({ draft, list, edit, revise, approve, standaloneAvailable, progress, recentEvents, draftControlsAvailable, discard, versions })
 }

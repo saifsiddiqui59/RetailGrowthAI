@@ -23,7 +23,7 @@ export default function JobProgress({row, telemetry, eta, disconnected = false})
     {v.duration && <p>{v.duration.estimated ? 'Approx. script coverage' : 'Animated footage'}: <strong>{duration(v.duration.done)} / {duration(v.duration.total)}</strong></p>}
     {!v.terminal && <div className="rg-job-progress-metrics">
       <div><small>{v.queued ? 'Waiting time' : 'Elapsed time'}</small><strong>{time(v.elapsed)}</strong></div>
-      <div><small>Remaining current stage (estimate)</small><strong>{eta != null && !v.stale && ['animating','writing','reviewing'].includes(v.stage) ? time(eta) : 'Calculating / unavailable'}</strong></div>
+      <div><small>Remaining current stage (estimate)</small><strong>{eta != null && !v.stale && ['animating','writing','reviewing'].includes(v.stage) ? time(eta) : 'Not available yet'}</strong></div>
     </div>}
     <ol className="rg-job-progress-steps">
       <li data-state="done"><span aria-hidden="true">✓</span> Request accepted</li>

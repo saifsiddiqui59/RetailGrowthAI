@@ -1291,6 +1291,17 @@ def story_brief(draft):
             "premise": ". ".join(premise), "must_have": [], "cast": cast, "auto_cast": True}
 
 
+def story_revision_mode(feedback):
+    """Scoped revision requests are explicit; ordinary feedback remains a full rewrite."""
+    text = str(feedback or "")
+    if text == "HINDI_ONLY: Improve natural Hindi dialogue; preserve the original story and all scene actions.":
+        return "hindi"
+    match = re.fullmatch(r"SCENE_ONLY:([1-9]|1[0-6]): (.{3,440})", text)
+    if match:
+        return int(match.group(1))
+    return None
+
+
 def write_story_draft(draft, out, *, endpoint, deployment, api_key, transport=None, sleep=time.sleep, progress=lambda *args: None):
     """Creative Director story mode writes a Hindi cartoon (scenes of dialogue
     beats) that the retailer reviews like any script. No photo is used: the
@@ -1298,9 +1309,12 @@ def write_story_draft(draft, out, *, endpoint, deployment, api_key, transport=No
     import creative_director_story as cds
     sys.path.insert(0, str(Path(__file__).resolve().parent / "story_video"))
     import story_render
+    revision = story_revision_mode(draft.get("feedback"))
+    previous = draft.get("previous_script") if revision is not None else None
     try:
         story = cds.write_story(story_brief(draft), creds=(endpoint, deployment, api_key), transport=transport,
-                                sleep=sleep, log=lambda m: print(m, file=sys.stderr), progress=progress)
+                                sleep=sleep, log=lambda m: print(m, file=sys.stderr), progress=progress,
+                                previous=previous, revision_mode=revision)
     except cds.StoryError as exc:
         code = str(exc)[:60]
         raise MakeError(code if code.startswith("STORY_") else "STORY_" + code) from None
@@ -1309,6 +1323,21 @@ def write_story_draft(draft, out, *, endpoint, deployment, api_key, transport=No
     if not story.get("quality", {}).get("passed"):
         raise MakeError("STORY_QUALITY_REJECTED")
     doc = story_render.to_review(story)
+    if revision is not None:
+        # Preserve the exact stored fields outside the explicitly selected scope.
+        # The V2 reviewer assessed the assembled screenplay, not an isolated excerpt.
+        if revision == "hindi":
+            for old, new in zip(previous["parts"], doc["parts"]):
+                for old_line, new_line in zip(old["lines"], new["lines"]):
+                    if old_line.get("say"):
+                        old_line["say"] = new_line["say"]
+            parts = previous["parts"]
+        else:
+            parts = list(previous["parts"])
+            parts[revision - 1] = doc["parts"][revision - 1]
+        doc = {**previous, "parts": parts, "quality": doc["quality"],
+               "words": sum(len(x.get("say", "").split()) for p in parts for x in p["lines"]),
+               "scenes": sum(len(p["lines"]) for p in parts)}
     doc["usd"] = usd
     Path(out).write_text(json.dumps(doc, ensure_ascii=False))
     return {"parts": len(doc["parts"]), "scenes": doc["scenes"], "usd": usd, "reviewed": u.get("calls", 0),
