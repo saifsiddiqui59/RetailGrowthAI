@@ -350,6 +350,17 @@ def build_beats(raw, scene):
     return beats
 
 # ------------------------------------------------------------------ narrative V2
+NATIVE_HINDI = (
+    "Think and compose the dialogue directly in colloquial Hindi, not an English draft translated word for word. "
+    "Use everyday Indian speech, appropriate तू/तुम/आप and natural gender/number agreement. "
+    "Every reply must make sense in response to the previous line; no literal English idioms or vague pronouns. "
+    "Avoid slogans, filler, invented metaphors, unnecessary formal words and unnatural sentence order. "
+    "Examples: prefer 'मुझे लगा सब मेरी तारीफ़ करेंगे' over 'मैं बड़ा दिखना चाहता था'; "
+    "prefer 'किसी ने मेरी बात पर यकीन नहीं किया' over 'मेरी बात भारी नहीं लगी'. "
+    "These are register examples, not lines to copy into unrelated plots. Read dialogue aloud mentally. "
+    "Children speak like children, teachers like teachers, villagers like ordinary people. "
+)
+
 ARCHITECT = (
     "You are a professional story architect. Extract ALL explicit plot events and constraints from the original "
     "premise, including who caused what, the consequence, the requested order and ending. Preserve the user's "
@@ -442,7 +453,7 @@ def narrative_scene_prompt(b, outline, i):
         "Use effects/music sparingly and appropriate to the emotional moment; do not insert giggles in grief or confession. "
         "Vary camera only when it adds meaning. "
     ) + base[end:]
-    return base
+    return NATIVE_HINDI + base
 
 
 def compact_scene(sc):
@@ -537,7 +548,7 @@ def write_narrative_v2(b, call, progress, log):
         beats = build_beats(call(prompt, json.dumps(ctx, ensure_ascii=False), 3500), sc)
         progress("reviewing", i, count, covered, target)
         # A dedicated dialogue pass can reduce line count; do not choose a draft on quantity alone.
-        edit_prompt = ("You are a native Hindi dialogue editor. Improve this scene's natural speech, character voices, "
+        edit_prompt = ("You are a native Hindi dialogue editor. Write in Hindi from meaning, not English syntax. Check grammar, gender, agreement, idiomatic phrasing, every response's meaning, and character voices. "
                        "emotional subtext and continuity. Remove filler, repeated moral slogans and forced humour. "
                        "Keep every assigned plot event and duration, use only supported actions. Return the revised beats JSON. " + prompt)
         ctx["draft"] = {"beats": beats}
