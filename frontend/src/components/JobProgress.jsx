@@ -12,7 +12,7 @@ export default function JobProgress({row, telemetry, eta, disconnected = false})
   }, [])
   const v = progressView(row,telemetry,now)
   if (v.rewriteFailed) return <section className="rg-job-progress" aria-label="Latest rewrite failed">
-    <strong role="alert">{row.error_code === 'STORY_QUALITY_REJECTED' ? 'Rewrite did not pass quality review' : 'Rewrite unsuccessful'}</strong>
+    <strong role="alert">{String(row.error_code).startsWith('STORY_QUALITY_REJECTED') ? 'Rewrite did not pass quality review' : 'Rewrite unsuccessful'}</strong>
     <p>No replacement script was saved. The earlier draft below is preserved; it is not the result of this attempt.</p>
     <p className="rg-subtle">{row.rewrites_left > 0 ? 'You can edit the earlier draft, request another rewrite, or discard it.' : 'No automatic rewrites remain. You can edit the earlier draft or discard it.'}</p>
   </section>
