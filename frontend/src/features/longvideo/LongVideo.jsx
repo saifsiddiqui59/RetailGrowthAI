@@ -11,7 +11,7 @@ import { createAdReelApi, eligibleAdReelImages } from '../reel/ad-reel-api.mjs'
 import {
   AUDIENCES, CAPTION_MAX, DEFAULT_OPTIONS, draftBlockers, STORY_BRIEF_MAX, STORY_TYPE, isStory, storyScenes, LANGUAGES, LINE_MAX, LONG_VIDEO_MAX_MINUTES, LONG_VIDEO_MAX_PHOTOS,
   LONG_VIDEO_MIN_MINUTES, MOODS, PART_WORD_LIMIT, STYLES, VIDEO_TYPES, clean, createLongVideoApi, editsFrom,
-  estimate, longVideoError, partWords, statusText, draftFailureMessage, videoQuote, withEdits,
+  estimate, longVideoError, partWords, statusText, draftFailureMessage, rewriteHint, videoQuote, withEdits,
 } from './long-video-api.mjs'
 import '../reel/quick-reel.css'
 import './long-video.css'
@@ -341,6 +341,11 @@ export default function LongVideo() {
           <ul>{Object.entries(ready.script.quality.scores || {}).map(([dimension,score]) => <li key={dimension}>{dimension.replaceAll("_"," ")}: {score}/100</li>)}</ul>
           <details><summary>Plot event coverage</summary><ol>{(ready.script.quality.events || []).map(e => <li key={e.id}>{e.event} — Scene {e.scene}</li>)}</ol></details>
           <p className="rg-subtle">AI editorial assessment, not a guarantee of YouTube quality. Read and approve the story yourself.</p>
+        </div> : ready.script.quality?.needs_check && !ready.edited && !dirty ? <div className="rg-job-progress" aria-label="Creative Director V2 review notes">
+          <strong>Creative Director V2 · complete story, please check these notes</strong>
+          <p className="rg-subtle">Every plot event is in the story, but the reviewer wanted a few lines better. Fix them below, or regenerate one scene.</p>
+          <ul>{Object.entries(ready.script.quality.scores || {}).map(([dimension,score]) => <li key={dimension}>{dimension.replaceAll("_"," ")}: {score}/100</li>)}</ul>
+          {(ready.script.quality.notes || []).length > 0 && <ol>{ready.script.quality.notes.map((n,i) => <li key={i}>{n.scene ? "Scene " + n.scene + ": " : "Whole story: "}{n.fix}</li>)}</ol>}
         </div> : <div className="rg-job-progress"><strong>{ready.script.quality?.passed ? "Script changed after automated review" : "Earlier script — not reviewed by Narrative V2"}</strong>
           <p>For a full plot, continuity and Hindi dialogue review, ask Creative Director V2 to rewrite it. Your previous script remains if the rewrite fails.</p>
           <Button type="button" variant="outline" disabled={busy || dirty || ready.rewrites_left < 1} onClick={() => act(async () => { await api.revise(ready.id, "Rewrite using the original premise. Preserve every event, natural Hindi dialogue, clear cause and consequence, consistent characters and a non-repetitive ending."); setFeedback(""); }, "Rewrite requested.")}>Rewrite with Creative Director V2</Button>
@@ -433,6 +438,7 @@ export default function LongVideo() {
             Looks good, make my video</Button>
         </div>
         {dirty && <p className="rg-subtle">Save your changes first.</p>}
+        {!dirty && rewriteHint(ready, feedback) && <p className="rg-subtle" role="note">{rewriteHint(ready, feedback)}</p>}
         {readyQuote && <p className="rg-subtle">{readyQuote.metered
           ? <>Making this video uses <strong>{readyQuote.total} credits</strong>{readyQuote.balance != null && <> (you have {readyQuote.balance})</>}. Credits for steps that do not finish come back automatically.</>
           : 'Included in your trial.'}</p>}

@@ -112,3 +112,23 @@ Protected draft controls migration adds soft discard for QUEUED/READY/FAILED una
 A failed rewrite retains the earlier script in READY with an error_code. The progress view must report the latest attempt as failed, without a 100% bar or successful review checklist. Earlier draft remains editable and discardable. The screenshot confirms deployed discard control; actual quality rejection reason is not retained beyond the coarse worker error code, which also covers some planning/budget failures. No automatic resubmission or extra credits/model calls. Hosted UI acceptance pending.
 
 The follow-up extends the same PR with fixed, allowlisted story failure categories using the existing lease-fenced error_code: planning, reviewer output, plot/causality, dialogue, continuity, characters, pacing, renderability, budget, provider, scoped edit and malformed scenes. No new schema or prompt/dialogue persisted to public logs. Final review logs bounded scores/counts/categories only. For the prior generic rejection no precise historical reason can be reconstructed from the saved code. One bounded repair pass now selects up to six affected scenes (rather than aborting on more than four), retaining exact evidence and 85/100 thresholds, all original request/token/cost ceilings and a second whole-story review. Old draft remains unchanged if rejection persists. UI explains the latest attempt and saved draft separately. Tests are synthetic; actual model quality not established. No job submitted, GPU/PROD/WineShopPOS untouched.
+
+## Fair review gate, stronger plot model, three review rounds — 2026-12-12
+
+Owner report: a rewrite failed with "did not pass quality review" and no reason, and stories read weak.
+
+Root causes found:
+- The draft that failed ran at 13:49 UTC on 2026-12-11, before #1435 (specific failure categories) was deployed at 14:42 UTC, so only the generic `STORY_QUALITY_REJECTED` was stored.
+- The review gate failed a story on **any** reviewer note, even a style nit, and on any deterministic note (one line over 15 words, one scene a little long). With one repair round, almost every story failed.
+- Every pass (plot, outline, dialogue, review) ran on GPT-5.4 mini at low reasoning.
+- No `long_video_revise` request reached the database on 2026-12-12: the "Rewrite script" button is disabled until the box has text, with no hint saying so.
+
+Changes:
+- Reviewer notes carry `severity` (`blocker` / `minor`); an unlabelled note counts as a blocker. A story passes with all events evidenced, all scores >= 80 (`STORY_PASS_SCORE`) and no blocker.
+- Event quotes match after removing spaces and punctuation, also across consecutive lines of the same scene (still at least 8 characters, still in the assigned scene).
+- `tidy_scenes` fixes mechanical defects in code before review: lines over 15 words are split into turns, comic sounds leave serious beats, empty silent shots are dropped. Those checks are now `minor`.
+- Up to 3 review rounds (owner rule: at most 3 attempts), with scene repairs between rounds while the call budget allows (44 calls, same USD cap).
+- If the last review still fails but every event is shown and every score is >= 70, the story is saved with `quality.needs_check` and up to 8 reviewer notes; the page shows them. Otherwise the earlier draft stays and the specific category is shown.
+- `RGAI_STORY_PLAN_DEPLOYMENT` (worker setting, `rgai-cd-gpt-5-2`) answers the architect, outline and review passes; scene dialogue stays on the director model. If the plan model fails, the writer model answers.
+- The budget prices dashed deployment names (`rgai-cd-gpt-5-4-mini`) at their model price instead of the top price.
+- The page explains why "Rewrite script" cannot be tapped (empty box or no rewrites left).

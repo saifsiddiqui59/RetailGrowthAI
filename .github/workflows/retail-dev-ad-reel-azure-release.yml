@@ -59,6 +59,9 @@ env:
   # run 47659054248). The Y1 deployment (GPT-4.1 mini) stays the fallback.
   RGAI_DIRECTOR_DEPLOYMENT: rgai-cd-gpt-5-4-mini
   RGAI_LLM_INR_PER_CALL: '0.7'
+  # Long video cartoon stories: plot, outline and review on GPT-5.2 (owner
+  # 2026-12-12: stories weak); scene dialogue stays on the director model.
+  RGAI_STORY_PLAN_DEPLOYMENT: rgai-cd-gpt-5-2
   CPU_ENV: rgai-dev-p0249-cpu-env
   JOB: rgai-dev-ad-reel-worker
   TICK_JOB: rgai-dev-ad-reel-tick
@@ -156,6 +159,13 @@ jobs:
           else
             echo "RGAI_DIRECTOR_DEPLOYMENT=" >> "$GITHUB_ENV"; echo "RGAI_LLM_INR_PER_CALL=" >> "$GITHUB_ENV"
             echo "REEL_DIRECTOR=$RGAI_FOUNDRY_DEPLOYMENT (director deployment not found)" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+          if az cognitiveservices account deployment show -g "$RG" -n "$account" \
+              --deployment-name "$RGAI_STORY_PLAN_DEPLOYMENT" -o none 2>/dev/null; then
+            echo "STORY_PLAN_MODEL=$RGAI_STORY_PLAN_DEPLOYMENT" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "RGAI_STORY_PLAN_DEPLOYMENT=" >> "$GITHUB_ENV"
+            echo "STORY_PLAN_MODEL=writer model (story plan deployment not found)" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
       - name: Wake queue and its SAS (values masked)
         run: |

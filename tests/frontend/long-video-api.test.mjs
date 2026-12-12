@@ -203,7 +203,15 @@ test('standalone stories preserve detailed briefs, use no photo and allow up to 
 test('specific writer failure categories are human-readable, unknown codes are not echoed',()=>{
   assert.match(draftFailureMessage('STORY_QUALITY_REJECTED_DIALOGUE'), /natural Hindi/)
   assert.match(draftFailureMessage('STORY_BUDGET_EXCEEDED'), /cost limit/)
-  assert.match(draftFailureMessage('STORY_QUALITY_REJECTED'), /did not record a specific/)
+  assert.match(draftFailureMessage('STORY_QUALITY_REJECTED'), /before specific reasons were recorded/)
   assert.match(statusText({status:'READY',error_code:'STORY_QUALITY_REJECTED_DIALOGUE'}), /earlier script/)
   assert.equal(draftFailureMessage('toString'), 'This attempt could not be completed.')
+})
+
+test('rewrite hint says why Rewrite script cannot be tapped yet', async () => {
+  const { rewriteHint } = await import('../../frontend/src/features/longvideo/long-video-api.mjs')
+  assert.match(rewriteHint({ rewrites_left: 1 }, ''), /first type what to change/)
+  assert.match(rewriteHint({ rewrites_left: 0 }, 'make it funnier'), /No rewrites left/)
+  assert.equal(rewriteHint({ rewrites_left: 2 }, 'make it funnier'), '')
+  assert.equal(rewriteHint(null, ''), '')
 })

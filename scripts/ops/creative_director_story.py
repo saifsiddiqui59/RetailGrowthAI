@@ -124,6 +124,7 @@ def design_cast(raw, b):
 
 
 SECONDS_PER_SCENE = 70
+MAX_STORY_CALLS = 44
 MAX_LINE = 140
 
 
@@ -466,9 +467,9 @@ def narrative_issues(scenes, cast, target):
     """Deterministic floor; the semantic reviewer still must pass."""
     issues, seen = [], {}
     total = 0.0
-    def issue(i, msg, category):
+    def issue(i, msg, category, severity="blocker"):
         if len(issues) < 24:
-            issues.append({"scene": i, "fix": msg, "category": category})
+            issues.append({"scene": i, "fix": msg, "category": category, "severity": severity})
     names = [v["name"].strip() for v in cast.values()]
     if not all(names) or len(set(names)) != len(names):
         issue(0, "Use distinct character names.", "characters")
@@ -480,21 +481,21 @@ def narrative_issues(scenes, cast, target):
                 words = len(line.split())
                 duration += max(1.3, words / 2.0 + 0.3)
                 if words > 15:
-                    issue(i, "Split overlong dialogue into natural spoken turns.", "dialogue")
+                    issue(i, "Split overlong dialogue into natural spoken turns.", "dialogue", "minor")
                 normal = re.sub(r"[\s.,!?।॥\-]+", "", line, flags=re.UNICODE)
                 if words >= 5 and normal in seen:
-                    issue(i, "Replace repeated substantive dialogue from scene " + str(seen[normal]) + ": " + line, "dialogue")
+                    issue(i, "Replace repeated substantive dialogue from scene " + str(seen[normal]) + ": " + line, "dialogue", "minor")
                 elif words >= 5:
                     seen[normal] = i
                 if bt["emotion"] in ("sad", "crying", "serious") and any(s in ("giggle", "boing") for s in bt["sfx"]):
-                    issue(i, "Remove comic sound effects from serious emotional beats.", "renderability")
+                    issue(i, "Remove comic sound effects from serious emotional beats.", "renderability", "minor")
             else:
                 duration += bt["seconds"]
                 if bt["move"] == "none":
-                    issue(i, "Replace empty silent shot with a meaningful supported movement.", "renderability")
+                    issue(i, "Replace empty silent shot with a meaningful supported movement.", "renderability", "minor")
         total += duration
         if not 0.55 * sc["target_seconds"] <= duration <= 1.65 * sc["target_seconds"]:
-            issue(i, "Adjust spoken content and meaningful actions to the assigned scene duration.", "pacing")
+            issue(i, "Adjust spoken content and meaningful actions to the assigned scene duration.", "pacing", "minor")
     if not 0.72 * target <= total <= 1.30 * target:
         issue(0, "Adjust estimated total screenplay duration toward the requested length without filler.", "pacing")
     return issues, round(total)
@@ -505,7 +506,7 @@ def quality_failure(receipt, structural=()):
     scores = receipt.get("scores", {})
     if any(not e.get("verified") for e in receipt.get("events", [])):
         return "STORY_QUALITY_REJECTED_PLOT"
-    categories = {x.get("category") for x in structural}
+    categories = {x.get("category") for x in structural if x.get("severity", "blocker") == "blocker"}
     if "dialogue" in categories:
         return "STORY_QUALITY_REJECTED_DIALOGUE"
     if "pacing" in categories:
@@ -514,8 +515,9 @@ def quality_failure(receipt, structural=()):
         return "STORY_QUALITY_REJECTED_CHARACTERS"
     if "renderability" in categories:
         return "STORY_QUALITY_REJECTED_RENDERABILITY"
+    from creative_director_v2 import STORY_PASS_SCORE
     failed = [(scores[k], k) for k in ("plot_fidelity","causality","continuity","dialogue","characters","pacing","renderability")
-              if type(scores.get(k)) is int and scores[k] < 85]
+              if type(scores.get(k)) is int and scores[k] < STORY_PASS_SCORE]
     if failed:
         _, key = min(failed)
         suffix = {"plot_fidelity":"PLOT","causality":"PLOT","continuity":"CONTINUITY",
@@ -528,7 +530,7 @@ def repair_targets(receipt, count, limit=6):
     """Prioritize actual affected scenes, then failed event evidence.
     Global-only defects get a bounded pass; the final review still checks ALL scenes.
     """
-    fixes = receipt.get("issues", [])
+    fixes = [x for x in receipt.get("issues", []) if x.get("severity", "blocker") == "blocker"] or receipt.get("issues", [])
     priority = [x["scene"] - 1 for x in fixes if type(x.get("scene")) is int and 1 <= x["scene"] <= count]
     priority += [e["scene"] - 1 for e in receipt.get("events", []) if not e.get("verified")
                  and type(e.get("scene")) is int and 1 <= e["scene"] <= count]
@@ -537,22 +539,85 @@ def repair_targets(receipt, count, limit=6):
     return list(dict.fromkeys(priority))[:limit]
 
 
-def write_narrative_v2(b, call, progress, log):
-    """Bounded story architect -> screenplay -> dialogue editor -> V2 global review -> repair."""
+REVIEW_ROUNDS = 3          # owner rule: at most 3 attempts, then stop
+NEAR_PASS_SCORE = 70       # complete story, every event shown, but some scores 70-79
+_SPLIT_AT = re.compile(r"[,\u0964?!;]\s+")
+_SERIOUS = ("sad", "crying", "serious")
+
+
+def _split_line(line, limit=15):
+    """Split one spoken line into turns of at most `limit` words, at the
+    punctuation nearest the middle (else the middle word)."""
+    words = line.split()
+    if len(words) <= limit:
+        return [line]
+    mid = len(line) / 2
+    cuts = [m.end() for m in _SPLIT_AT.finditer(line) if 0 < m.end() < len(line)]
+    if cuts:
+        cut = min(cuts, key=lambda c: abs(c - mid))
+        a, c = line[:cut].strip(), line[cut:].strip()
+    else:
+        half = len(words) // 2
+        a, c = " ".join(words[:half]), " ".join(words[half:])
+    if not a or not c or not speakable(a) or not speakable(c):
+        return [" ".join(words[:limit])]
+    return _split_line(a, limit) + _split_line(c, limit)
+
+
+def tidy_scenes(scenes):
+    """Fix mechanical defects in code instead of failing the story on them:
+    overlong lines become consecutive turns, comic sounds leave serious
+    beats, silent shots that show nothing are dropped."""
+    for sc in scenes:
+        out = []
+        for bt in sc["beats"]:
+            if not bt["line"] and bt["move"] == "none" and not bt.get("fx"):
+                continue
+            if bt["emotion"] in _SERIOUS:
+                bt["sfx"] = [x for x in bt["sfx"] if x not in ("giggle", "boing")]
+            parts = _split_line(bt["line"]) if bt["line"] else [bt["line"]]
+            out.append({**bt, "line": parts[0]})
+            for extra in parts[1:]:
+                out.append({**bt, "line": extra, "move": "none", "fx": [], "sfx": []})
+        if sum(1 for x in out if x["line"]) >= 3:
+            sc["beats"] = out
+    return scenes
+
+
+def near_pass(receipt):
+    """Every event is shown and no score is far off: worth showing the
+    retailer with the reviewer's notes rather than throwing the story away."""
+    return (all(e["verified"] for e in receipt["events"])
+            and all(v >= NEAR_PASS_SCORE for v in receipt["scores"].values()))
+
+
+def review_notes(receipt, limit=8):
+    """Short, bounded reviewer notes (scene + fix) the retailer can act on."""
+    notes = sorted(receipt.get("issues", []), key=lambda x: x.get("severity") != "blocker")
+    return [{"scene": int(x["scene"]), "severity": x.get("severity", "blocker"), "fix": clean(x["fix"], 220)}
+            for x in notes[:limit]]
+
+
+def write_narrative_v2(b, call, progress, log, plan_call=None):
+    """Bounded story architect -> screenplay -> dialogue editor -> V2 global review -> repair.
+
+    plan_call answers the plot passes and the review (the stronger story
+    model); call writes and repairs scene dialogue."""
     from creative_director_v2 import review_story_quality
+    plan_call = plan_call or call
     if not b.get("premise"):
         raise StoryError("BRIEF_INVALID")
     target = round(b["minutes"] * 60)
     premise = {"premise": b["premise"], "must_have": b["must_have"]}
     progress("planning")
-    contract = plot_contract(call(ARCHITECT, json.dumps(premise, ensure_ascii=False), 2000), b)
+    contract = plot_contract(plan_call(ARCHITECT, json.dumps(premise, ensure_ascii=False), 2000), b)
     outline_input = {**premise, "plot_contract": contract}
     outline = None
     original_cast = b["cast"]
     for attempt in range(2):
         try:
             b["cast"] = original_cast
-            raw = call(story_outline_prompt(b), json.dumps(outline_input, ensure_ascii=False), 3800)
+            raw = plan_call(story_outline_prompt(b), json.dumps(outline_input, ensure_ascii=False), 3800)
             b["cast"] = design_cast(raw, b)
             outline = build_outline(raw, b)
             if len(outline["scenes"]) != scene_count(b["minutes"]):
@@ -593,50 +658,64 @@ def write_narrative_v2(b, call, progress, log):
         covered += sc["target_seconds"]
         progress("writing", i + 1, count, covered, target)
         log(f"narrative scene {i + 1}: {len(sc['beats'])} beats")
-    for attempt in range(2):
+    receipt = issues = None
+    for attempt in range(REVIEW_ROUNDS):
         progress("reviewing", 0, 0, target, target)
+        tidy_scenes(scenes)
         issues, estimated = narrative_issues(scenes, b["cast"], target)
         try:
-            receipt = review_story_quality(call, premise, events, b["cast"], [compact_scene(s) for s in scenes], issues)
+            receipt = review_story_quality(plan_call, premise, events, b["cast"], [compact_scene(s) for s in scenes], issues)
         except (ValueError, TypeError, KeyError):
             raise StoryError("STORY_QUALITY_REVIEW_INVALID") from None
         log("narrative review: " + json.dumps({"attempt":attempt + 1, "scores":receipt["scores"],
             "missing_events":sum(not e["verified"] for e in receipt["events"]),
             "structural_categories":sorted({x["category"] for x in issues}), "issues":len(receipt["issues"]),
-            "passed":receipt["passed"]}, sort_keys=True))
+            "blockers":receipt["blockers"], "passed":receipt["passed"]}, sort_keys=True))
+        quality = {"engine": "creative_director_v2_narrative", "passed": receipt["passed"],
+                   "scores": receipt["scores"], "events": receipt["events"],
+                   "estimated_seconds": estimated, "target_seconds": target,
+                   "repair_rounds": attempt, "notes": review_notes(receipt)}
         if receipt["passed"]:
-            outline["quality"] = {"engine": "creative_director_v2_narrative", "passed": True,
-                                  "scores": receipt["scores"], "events": receipt["events"],
-                                  "estimated_seconds": estimated, "target_seconds": target,
-                                  "repair_rounds": attempt}
+            outline["quality"] = quality
             return outline
-        if attempt:
-            break
-        # One bounded repair round, never an unbounded expensive regeneration.
-        fixes = receipt["issues"]
         targets = repair_targets(receipt, count)
+        # Bounded: stop repairing when this is the last round or the call budget
+        # cannot pay for the repairs plus one more review.
+        if attempt == REVIEW_ROUNDS - 1 or not getattr(call, "has_room", lambda n: True)(len(targets) + 1):
+            break
+        fixes = [x for x in receipt["issues"] if x.get("severity") == "blocker"] or receipt["issues"]
         log("narrative repair scenes: " + ",".join(str(i + 1) for i in targets))
         for i in targets:
             sc = scenes[i]
             progress("reviewing", 0, 0, target, target)
             payload = {**premise, "plot_contract": contract, "events": events,
                        "screenplay": [compact_scene(s) for s in scenes],
-                       "this_scene": i + 1, "fixes": fixes, "scores": receipt["scores"]}
-            repair = "Repair the identified defects in this scene only. Preserve all other events and the ending. "
+                       "this_scene": i + 1, "fixes": [x for x in fixes if x["scene"] in (0, i + 1)] or fixes,
+                       "scores": receipt["scores"]}
+            repair = ("Repair the identified defects in this scene only. Preserve all other events and the ending. "
+                      "Keep every line that is already good; rewrite only what the fixes name. ")
             sc["beats"] = build_beats(call(repair + narrative_scene_prompt(b, outline, i),
                                           json.dumps(payload, ensure_ascii=False), 3500), sc)
+    if receipt is not None and near_pass(receipt):
+        # Complete story with every event shown: give it to the retailer with
+        # the reviewer's notes instead of discarding it.
+        quality["needs_check"] = True
+        outline["quality"] = quality
+        log("narrative review: saved with notes after " + str(attempt + 1) + " rounds")
+        return outline
     raise StoryError(quality_failure(receipt, issues))
 
 
 
 
-def revise_existing_story(b, previous, mode, call, progress):
+def revise_existing_story(b, previous, mode, call, progress, plan_call=None):
     """Edit selected scenes only, preserving the previous approved-draft structure.
     Whole-story validation is still mandatory; if any unrelated defect remains,
     reject and preserve the earlier draft rather than changing unrelated scenes.
     """
     import story_render
     from creative_director_v2 import review_story_quality
+    plan_call = plan_call or call
     try:
         restored = story_render.from_review(previous)
     except (story_render.RenderError, ValueError, TypeError, KeyError):
@@ -662,7 +741,7 @@ def revise_existing_story(b, previous, mode, call, progress):
         raise StoryError("STORY_QUALITY_PREVIOUS_INVALID")
     premise = {"premise": b["premise"], "must_have": b["must_have"]}
     progress("planning")
-    contract = plot_contract(call(ARCHITECT, json.dumps(premise, ensure_ascii=False), 2000), b)
+    contract = plot_contract(plan_call(ARCHITECT, json.dumps(premise, ensure_ascii=False), 2000), b)
     # Let the editor map the original events to existing scenes, not invent a new outline.
     mapping = call("Map each mandatory event to the existing screenplay scene(s), in order. "
                    "Return JSON {events:[{id:string,scenes:[int]}]}; 1-based indices. "
@@ -723,27 +802,32 @@ def revise_existing_story(b, previous, mode, call, progress):
     issues, estimated = narrative_issues(scenes,b["cast"],target)
     progress("reviewing",0,0,target,target)
     try:
-        receipt = review_story_quality(call,premise,events,b["cast"],[compact_scene(s) for s in scenes],issues)
+        receipt = review_story_quality(plan_call,premise,events,b["cast"],[compact_scene(s) for s in scenes],issues)
     except (ValueError,TypeError,KeyError):
         raise StoryError("STORY_QUALITY_REVIEW_INVALID") from None
     if not receipt["passed"]:
         raise StoryError(quality_failure(receipt, issues))
     outline["quality"]={"engine":"creative_director_v2_narrative","passed":True,"scores":receipt["scores"],
                         "events":receipt["events"],"estimated_seconds":estimated,"target_seconds":target,
-                        "repair_rounds":0}
+                        "repair_rounds":0,"notes":review_notes(receipt)}
     return outline
 
 
 
 # ------------------------------------------------------------------ model passes
-def _call(arm, system, user, *, transport, sleep, creds, max_tokens):
+def _call(arm, system, user, *, transport, sleep, creds, max_tokens, model=""):
+    """model: a deployment to ask directly (the story plan model). No
+    fallback inside: the caller decides what to do if it fails."""
     endpoint, deployment, key = creds
     old = arm.LLM_MAX_TOKENS
     arm.LLM_MAX_TOKENS = max_tokens
+    messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
     try:
-        data = arm._chat(endpoint, deployment, key, [{"role": "system", "content": system},
-                                                     {"role": "user", "content": user}],
-                         transport or arm._urllib_transport, sleep)
+        if model:
+            data = arm._chat_one(endpoint, model, key, messages, transport or arm._urllib_transport, sleep)
+            arm.LAST_MODEL = str(data.get("model") or model) if isinstance(data, dict) else model
+        else:
+            data = arm._chat(endpoint, deployment, key, messages, transport or arm._urllib_transport, sleep)
     finally:
         arm.LLM_MAX_TOKENS = old
     try:
@@ -771,8 +855,11 @@ class StoryBudgetTransport:
     def __call__(self, url, headers, body):
         req = json.loads(body)
         name = str(req.get("model") or "").lower()
+        # Deployment names carry the model with dashes (rgai-cd-gpt-5-4-mini):
+        # match those too, so a known model is not budgeted at the top price.
         prices = [self.arm.MODEL_USD[k] for k in sorted(self.arm.MODEL_USD, key=len, reverse=True)
-                  if name == k or name.startswith(k + "-2")]
+                  if name == k or name.startswith(k + "-2")
+                  or re.search(r"(?:^|[-_.])" + re.escape(k.replace(".", "-")) + r"$", name)]
         price = prices[0] if prices else (max(p[0] for p in self.arm.MODEL_USD.values()),
                                          max(p[1] for p in self.arm.MODEL_USD.values()))
         pin, pout = max(price[0], self.arm.LLM_IN_USD), max(price[1], self.arm.LLM_OUT_USD)
@@ -804,12 +891,16 @@ def write_story(brief, *, transport=None, sleep=time.sleep, creds=None, review=T
     if budget is not None:
         transport = budget
 
-    def call(system, user, max_tokens):
-        if b.get("auto_cast") and usage["calls"] >= 36:
+    plan_model = os.environ.get("RGAI_STORY_PLAN_DEPLOYMENT", "").strip()
+    if not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", plan_model):
+        plan_model = ""
+
+    def call(system, user, max_tokens, model=""):
+        if b.get("auto_cast") and usage["calls"] >= MAX_STORY_CALLS:
             raise StoryError("STORY_CALL_BUDGET_EXCEEDED")
         try:
             obj, pin, pout = _call(arm, system, user, transport=transport, sleep=sleep, creds=creds,
-                                   max_tokens=max_tokens)
+                                   max_tokens=max_tokens, model=model)
         except arm.MakeError as exc:
             if b.get("auto_cast"):
                 raise StoryError(str(exc) if str(exc) == "STORY_COST_BUDGET_EXCEEDED" else "STORY_PROVIDER_UNAVAILABLE") from None
@@ -820,10 +911,24 @@ def write_story(brief, *, transport=None, sleep=time.sleep, creds=None, review=T
         usage["usd"] += arm.llm_usd(pin, pout)
         return obj
 
+    call.has_room = lambda n: usage["calls"] + n <= MAX_STORY_CALLS
+
+    def plan_call(system, user, max_tokens):
+        """Plot and review passes go to the stronger story model when one is
+        configured; it falls back to the normal writer if that call fails."""
+        if plan_model:
+            try:
+                return call(system, user, max_tokens, model=plan_model)
+            except StoryError as exc:
+                if str(exc) in ("STORY_COST_BUDGET_EXCEEDED", "STORY_CALL_BUDGET_EXCEEDED", "MODEL_REPLY_INVALID"):
+                    raise
+                log("story plan model unavailable; using the writer model")
+        return call(system, user, max_tokens)
+
     if b.get("auto_cast"):
         try:
-            outline = (revise_existing_story(b, previous, revision_mode, call, progress)
-                       if revision_mode is not None else write_narrative_v2(b, call, progress, log))
+            outline = (revise_existing_story(b, previous, revision_mode, call, progress, plan_call)
+                       if revision_mode is not None else write_narrative_v2(b, call, progress, log, plan_call))
         finally:
             log(f"narrative provider attempts: {budget.attempts}; metered/reserved USD: {budget.reserved:.4f}")
         count = len(outline["scenes"])

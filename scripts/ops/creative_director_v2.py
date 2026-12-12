@@ -25,6 +25,8 @@ import argparse
 import html
 import json
 import os
+import re
+import unicodedata
 from pathlib import Path
 import sys
 import time
@@ -169,11 +171,24 @@ STORY_REVIEW = (
     "Score every dimension as integer 0-100; 85 means genuinely ready for human editorial review, not mere JSON validity. "
     "Return JSON only: {scores:{plot_fidelity:int,causality:int,continuity:int,dialogue:int,characters:int,pacing:int,"
     "renderability:int},events:[{id:string,scene:int,quote:string,pass:boolean}],"
-    "issues:[{scene:int,reason:string,fix:string}],pass:boolean}. Scene indices are 1-based. "
+    "issues:[{scene:int,severity:string,reason:string,fix:string}],pass:boolean}. Scene indices are 1-based. "
+    "severity is \"blocker\" only for a defect a viewer would notice: a missing or contradicted event, broken cause "
+    "and effect, a confusing or grammatically wrong line, a character acting out of identity, or an impossible action. "
+    "Everything else (polish, a better word, a stronger joke) is \"minor\". Do not invent blockers to look strict. "
     "For each event give an exact nonempty quotation from spoken dialogue or a supported visible action in that scene. "
     "If any event is missing or contradicted, mark it false and add an actionable repair. "
     "Use scene 0 for a global defect. Never silently pass an unreviewed story."
 )
+
+
+STORY_PASS_SCORE = 80
+_QUOTE_STRIP = re.compile(r"[\s.,!?;:'\"\u0964\u0965\u2018\u2019\u201c\u201d()\-\u2026]+", re.UNICODE)
+
+
+def _norm_quote(text):
+    """Quotes are matched without spaces and punctuation: reviewers often
+    drop a danda or join two consecutive lines of the same scene."""
+    return _QUOTE_STRIP.sub("", unicodedata.normalize("NFC", str(text or "")))
 
 
 def review_story_quality(call, premise, events, cast, scenes, deterministic_issues=()):
@@ -182,6 +197,11 @@ def review_story_quality(call, premise, events, cast, scenes, deterministic_issu
     Compact input contains every dialogue/action beat and the actual set/cast.
     The model's assessment is advisory and must also pass structural evidence
     validation. No model scores are represented as objective publication proof.
+
+    A story passes when every mandatory event has real evidence, every score is
+    at least STORY_PASS_SCORE and no BLOCKER issue remains. Minor polish notes
+    no longer fail a story (before 2026-12-12 any single note, even a style
+    nit, rejected the whole draft).
     """
     payload = {"premise": premise, "mandatory_events": events, "characters": cast,
                "scenes": scenes, "deterministic_issues": list(deterministic_issues)}
@@ -203,16 +223,18 @@ def review_story_quality(call, premise, events, cast, scenes, deterministic_issu
         seen.add(e["id"])
         index, quote = e.get("scene"), e.get("quote")
         valid = type(index) is int and 1 <= index <= len(scenes)
-        quotes = [] if not valid else [b.get("line", "") for b in scenes[index - 1]["beats"]]
+        texts = [] if not valid else [b.get("line", "") for b in scenes[index - 1]["beats"]]
         # A free-text action is not evidence unless it has an actual supported move.
         if valid:
-            quotes += [b.get("action", "") for b in scenes[index - 1]["beats"] if b.get("move") not in (None, "none")]
-        verified = (e.get("pass") is True and valid and index in by_id[e["id"]]["scenes"]
-                    and isinstance(quote, str) and len(quote.strip()) >= 5
-                    and any(quote.strip() in q for q in quotes))
+            texts += [b.get("action", "") for b in scenes[index - 1]["beats"] if b.get("move") not in (None, "none")]
+        needle = _norm_quote(quote) if isinstance(quote, str) else ""
+        found = len(needle) >= 8 and (any(needle in _norm_quote(t) for t in texts)
+                                      or needle in _norm_quote("".join(texts)))
+        verified = (e.get("pass") is True and valid and index in by_id[e["id"]]["scenes"] and found)
         accepted.append({"id": e["id"], "event": by_id[e["id"]]["event"], "scene": index if valid else 0, "verified": verified})
         if not verified:
-            issues.append({"scene": by_id[e["id"]]["scenes"][0], "fix": "Show required event: " + by_id[e["id"]]["event"]})
+            issues.append({"scene": by_id[e["id"]]["scenes"][0], "severity": "blocker",
+                           "fix": "Show required event: " + by_id[e["id"]]["event"]})
     raw_issues = raw.get("issues")
     if not isinstance(raw_issues, list) or len(raw_issues) > 32:
         raise ValueError("STORY_REVIEW_INVALID")
@@ -222,11 +244,16 @@ def review_story_quality(call, premise, events, cast, scenes, deterministic_issu
         fix = i.get("fix")
         if not isinstance(fix, str) or not fix.strip():
             raise ValueError("STORY_REVIEW_INVALID")
-        issues.append({"scene": i["scene"], "fix": fix[:600]})
+        # A note without a severity counts as a blocker: the reviewer must say it is minor.
+        severity = "minor" if i.get("severity") == "minor" else "blocker"
+        issues.append({"scene": i["scene"], "severity": severity, "fix": fix[:600]})
     for i in deterministic_issues:
-        issues.append({"scene": i["scene"], "fix": i["fix"][:600]})
-    passed = raw.get("pass") is True and not issues and all(v >= 85 for v in scores.values()) and all(e["verified"] for e in accepted)
-    return {"passed": passed, "scores": scores, "events": accepted, "issues": issues}
+        issues.append({"scene": i["scene"], "severity": "minor" if i.get("severity") == "minor" else "blocker",
+                       "fix": i["fix"][:600]})
+    blockers = [i for i in issues if i["severity"] == "blocker"]
+    passed = (not blockers and all(v >= STORY_PASS_SCORE for v in scores.values())
+              and all(e["verified"] for e in accepted))
+    return {"passed": passed, "scores": scores, "events": accepted, "issues": issues, "blockers": len(blockers)}
 
 
 # ---------------------------------------------------------------- samples

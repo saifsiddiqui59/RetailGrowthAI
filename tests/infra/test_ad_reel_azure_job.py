@@ -177,6 +177,15 @@ class AdReelAzureJobTests(unittest.TestCase):
         with self.assertRaises(Exception):
             self.make(RGAI_DIRECTOR_DEPLOYMENT="bad name;rm")
 
+    def test_story_plan_model_is_an_optional_plain_setting(self):
+        env = {e["name"]: e.get("value") for e in self.make()["properties"]["template"]["containers"][0]["env"]}
+        self.assertNotIn("RGAI_STORY_PLAN_DEPLOYMENT", env)
+        b = self.make(RGAI_STORY_PLAN_DEPLOYMENT="rgai-cd-gpt-5-2")
+        env = {e["name"]: e.get("value") for e in b["properties"]["template"]["containers"][0]["env"]}
+        self.assertEqual(env["RGAI_STORY_PLAN_DEPLOYMENT"], "rgai-cd-gpt-5-2")
+        with self.assertRaises(Exception):
+            self.make(RGAI_STORY_PLAN_DEPLOYMENT="bad name;rm")
+
     def test_verify_flags_drift(self):
         b = self.make()
         b["name"] = job.JOB
