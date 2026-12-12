@@ -81,7 +81,35 @@ APPEARANCE_VALUES = {
     "color": ("blue", "red", "green", "purple", "gold", "teal"),
     "accessory": ("none", "glasses"),
     "voice": ("male", "female"),
+    # Who the voice sounds like (CPU Kokoro voice + pitch/tempo profile in story_render.VOICE_TYPES).
+    "voice_type": ("boy", "girl", "teen_boy", "teen_girl", "man", "man_deep", "woman", "woman_warm",
+                   "old_man", "old_woman"),
 }
+SHEET_FIELDS = ("personality", "want", "flaw", "speech", "arc")
+
+
+def default_voice_type(age, voice):
+    male = voice != "female"
+    return {"child": "boy" if male else "girl", "teen": "teen_boy" if male else "teen_girl",
+            "older": "old_man" if male else "old_woman"}.get(age, "man" if male else "woman")
+
+
+def voice_type_fits(vt, voice):
+    female = vt in ("girl", "teen_girl", "woman", "woman_warm", "old_woman")
+    return female == (voice == "female")
+
+
+def character_sheet(raw):
+    """Who the character is, in short bounded English: every scene writer
+    and the reviewer see it, so the character acts and talks the same way."""
+    raw = raw if isinstance(raw, dict) else {}
+    return {k: clean(raw.get(k), 160) for k in SHEET_FIELDS}
+
+
+def cast_line(k, v):
+    sheet = v.get("sheet") or {}
+    extra = "; ".join(f"{f}: {sheet[f]}" for f in SHEET_FIELDS if sheet.get(f))
+    return f"{k} = {v['name']}, {v['look']}, {v['role']}" + (f" [{extra}]" if extra else "")
 SLOT_NAMES = {"sheru": "आरव", "mishti": "मीरा", "chiku": "कबीर", "grey": "रोहन",
               "black": "अमन", "tux": "विवान", "fluffy": "राज", "aunty": "कविता", "host": "अर्जुन"}
 
@@ -95,8 +123,14 @@ def character_appearance(raw, slot):
     defaults = {"species": "human", "age": "adult", "skin": "medium", "hair": "long" if female else "short",
                 "hair_color": "black", "outfit": "casual", "color": "teal" if female else "blue",
                 "accessory": "none", "voice": "female" if female else "male"}
-    return {key: raw[key] if raw.get(key) in values else defaults[key]
-            for key, values in APPEARANCE_VALUES.items()}
+    out = {key: raw[key] if raw.get(key) in values else defaults[key]
+           for key, values in APPEARANCE_VALUES.items() if key != "voice_type"}
+    vt = raw.get("voice_type")
+    if out["species"] == "human" and vt in APPEARANCE_VALUES["voice_type"] and voice_type_fits(vt, out["voice"]):
+        out["voice_type"] = vt
+    else:
+        out["voice_type"] = default_voice_type(out["age"], out["voice"])
+    return out
 
 
 def design_cast(raw, b):
@@ -119,7 +153,8 @@ def design_cast(raw, b):
             name = SLOT_NAMES[slot] if appearance["species"] == "human" else original["name"]
         role = clean(candidate.get("role"), 200) or ("story character" if appearance["species"] == "human" else original["role"])
         result[slot] = {"name": name, "role": role, "appearance": appearance,
-                        "look": ", ".join(appearance.values())}
+                        "look": ", ".join(v for k, v in appearance.items() if k != "voice_type"),
+                        "sheet": character_sheet(candidate.get("sheet"))}
     return result
 
 
@@ -185,7 +220,7 @@ def validate_brief(brief):
 def _rules(b):
     if b.get("auto_cast"):
         cast = ("; ".join(b["cast"]) if not b.get("cast_designed") else
-                "; ".join(f"{k} = {v['name']}, {v['look']}, {v['role']}" for k, v in b["cast"].items()))
+                "; ".join(cast_line(k, v) for k, v in b["cast"].items()))
         return (
             "You are the Creative Director of a 2D animated story. Follow the user's actual premise, "
             "characters, relationships, setting, genre and requested ending. Do not add a retail pitch, "
@@ -195,7 +230,9 @@ def _rules(b):
             "All dialogue is natural spoken Hindi in Devanagari. Keep it kind and age-appropriate: "
             "no violence, injury, insults about bodies, alcohol or sexual content. "
             "Open with a compelling story moment; develop a coherent beginning, middle and ending. "
-            "Give each character a distinct voice. Keep continuity, avoid repeated dialogue, "
+            "Give each character a distinct voice. When a character has a sheet [personality, want, flaw, speech, arc], "
+            "every line and action must fit it: they talk in their speech style, pursue their want, show their flaw, "
+            "and change only as their arc says. Keep continuity, avoid repeated dialogue, "
             "and use physical actions the animation can perform. Keep spoken lines under 15 words. "
             "Use age and school uniforms when appropriate, and keep identities consistent across scenes. "
             "For a story within a story, clearly establish the narrator, show the flashback as separate scenes, then return to the framing story. "
@@ -240,7 +277,12 @@ def outline_prompt(b):
                   "Use only as many actors as needed; scenes may use different subsets for flashbacks or a story within a story. "
                   "Include a top-level characters object mapping each used slot to {name, role, appearance: {"
                   + ", ".join(k + ": " + "/".join(v) for k, v in APPEARANCE_VALUES.items())
-                  + "}}. Match voice and wardrobe to the character. Never invent extra slot keys. ")
+                  + "}, sheet: {personality, want, flaw, speech, arc}}. The sheet is short English (under 25 words each): "
+                  "personality = 2-3 specific traits; want = what they want in this story; flaw = what gets in their way; "
+                  "speech = how they talk (age, vocabulary, catchwords, tu/tum/aap, pace); arc = how they change by the end. "
+                  "Pick voice_type to match age and gender (a child gets boy/girl, an elderly person old_man/old_woman); "
+                  "give characters who share scenes clearly different voices. "
+                  "Match voice and wardrobe to the character. Never invent extra slot keys. ")
     arc = ("Give the story a clear beginning, development and ending that follow the requested plot and genre. "
            "Do not force a joke, romance or happy ending. " if b.get("auto_cast") else
            "Give the story a clear beginning, a funny middle with escalating failures, a sad "
@@ -598,13 +640,155 @@ def review_notes(receipt, limit=8):
             for x in notes[:limit]]
 
 
+PLOT_EDITOR = (
+    "You are a senior story editor checking a plot BEFORE any dialogue is written. Check: every premise event "
+    "happens in order with clear cause and effect; each character's sheet makes their choices believable; the "
+    "main character's change is earned step by step, not by one sudden speech; every scene has its own conflict "
+    "or turn and does not repeat another; the ending pays off the setup. Fix weak spots by rewriting scene "
+    "summaries (same number and order of scenes; keep each scene's set, cast, events and timing) and character "
+    "sheets. Return JSON only: {notes:[up to 6 short English notes: what you changed or what is still weak], "
+    "scenes:[{summary:string}], characters:{slot:{sheet:{personality,want,flaw,speech,arc}}}}."
+)
+
+
+def plot_check(b, plan, plan_call, log):
+    """One editor pass over the plot and character sheets. A malformed answer
+    changes nothing (the plan stays as written)."""
+    scenes = plan["outline"]["scenes"]
+    payload = {**plan["premise"], "plot_contract": plan["contract"],
+               "characters": {k: {"name": v["name"], "role": v["role"], "sheet": v.get("sheet") or {}}
+                              for k, v in b["cast"].items()},
+               "scenes": [{k: sc[k] for k in ("title", "set", "cast", "summary", "target_seconds", "event_ids")}
+                          for sc in scenes]}
+    try:
+        raw = plan_call(PLOT_EDITOR, json.dumps(payload, ensure_ascii=False), 2500)
+    except StoryError as exc:
+        if str(exc) in ("STORY_COST_BUDGET_EXCEEDED", "STORY_CALL_BUDGET_EXCEEDED"):
+            raise
+        raw = None
+    if not isinstance(raw, dict):
+        log("plot check: no usable answer; plan kept")
+        plan["plot_check"] = []
+        return plan
+    got = raw.get("scenes")
+    if isinstance(got, list) and len(got) == len(scenes):
+        for sc, new in zip(scenes, got):
+            text = clean(new.get("summary"), 400) if isinstance(new, dict) else ""
+            if text:
+                sc["summary"] = text
+    chars = raw.get("characters")
+    if isinstance(chars, dict):
+        for k, v in b["cast"].items():
+            new = chars.get(k)
+            sheet = character_sheet(new.get("sheet")) if isinstance(new, dict) else {}
+            v["sheet"] = {f: sheet.get(f) or (v.get("sheet") or {}).get(f, "") for f in SHEET_FIELDS}
+    notes = raw.get("notes")
+    plan["plot_check"] = [clean(n, 220) for n in notes[:6] if isinstance(n, str) and n.strip()] if isinstance(notes, list) else []
+    log(f"plot check: {len(plan['plot_check'])} notes")
+    return plan
+
+
+def plan_to_doc(b, plan):
+    """The plan the retailer reads and edits in Manual mode (no dialogue yet).
+    Same shape as a story review document, so the database stores it the
+    same way; stage "plan" stops it from being approved as a video."""
+    parts = []
+    for i, sc in enumerate(plan["outline"]["scenes"], 1):
+        parts.append({"index": i, "title": sc["title"], "hook": sc["title"], "set": sc["set"], "music": sc["music"],
+                      "summary": sc["summary"], "cast": sc["cast"], "target_seconds": sc["target_seconds"],
+                      "event_ids": sc["event_ids"], "scenes": 0, "cta": "", "lines": []})
+    cast = {k: {"name": v["name"], "role": v["role"], "appearance": v["appearance"],
+                "sheet": v.get("sheet") or character_sheet({})} for k, v in b["cast"].items()}
+    return {"kind": "story", "schema": "retailgrowthai.long_video_story.v1", "stage": "plan",
+            "title": plan["outline"].get("title", ""), "logline": plan["outline"].get("logline", ""),
+            "cast": cast, "parts": parts, "scenes": 0, "words": 0,
+            "plan": {"contract": plan["contract"], "events": plan["events"], "plot_check": plan.get("plot_check") or []}}
+
+
+def plan_from_doc(b, doc):
+    """A saved plan (with the retailer's Manual edits) -> the plan the
+    dialogue writer uses. Everything is re-validated; edits can only change
+    names, roles, sheets, voices and scene summaries."""
+    if not isinstance(doc, dict) or doc.get("stage") != "plan" or not isinstance(doc.get("parts"), list) \
+            or not isinstance(doc.get("cast"), dict) or not isinstance(doc.get("plan"), dict):
+        raise StoryError("STORY_PLAN_INVALID")
+    edits = doc.get("plan_edits") if isinstance(doc.get("plan_edits"), dict) else {}
+    cast_edits = edits.get("characters") if isinstance(edits.get("characters"), dict) else {}
+    cast = {}
+    for k, v in doc["cast"].items():
+        if k not in CAST_LIBRARY or not isinstance(v, dict):
+            raise StoryError("STORY_PLAN_INVALID")
+        e = cast_edits.get(k) if isinstance(cast_edits.get(k), dict) else {}
+        appearance = character_appearance(v.get("appearance"), k)
+        if appearance is None:
+            raise StoryError("STORY_PLAN_INVALID")
+        if e.get("voice_type") in APPEARANCE_VALUES["voice_type"] and appearance["species"] == "human":
+            want = e["voice_type"]
+            appearance["voice"] = "female" if voice_type_fits(want, "female") else "male"
+            appearance["voice_type"] = want
+        sheet = character_sheet(v.get("sheet"))
+        for f, val in character_sheet(e.get("sheet")).items():
+            if val:
+                sheet[f] = val
+        name = clean(e.get("name"), 40) or clean(v.get("name"), 40)
+        role = clean(e.get("role"), 200) or clean(v.get("role"), 200)
+        if not name:
+            raise StoryError("STORY_PLAN_INVALID")
+        cast[k] = {"name": name, "role": role, "appearance": appearance, "sheet": sheet,
+                   "look": ", ".join(x for key, x in appearance.items() if key != "voice_type")}
+    scene_edits = edits.get("scenes") if isinstance(edits.get("scenes"), list) else []
+    scenes = []
+    for i, part in enumerate(doc["parts"]):
+        if not isinstance(part, dict):
+            raise StoryError("STORY_PLAN_INVALID")
+        sc_cast = [k for k in (part.get("cast") or []) if k in cast]
+        dur = part.get("target_seconds")
+        if not sc_cast or part.get("set") not in SETS or type(dur) is not int or not 10 <= dur <= 150:
+            raise StoryError("STORY_PLAN_INVALID")
+        e = scene_edits[i] if i < len(scene_edits) and isinstance(scene_edits[i], dict) else {}
+        scenes.append({"title": clean(part.get("title"), 40) or f"सीन {i + 1}", "set": part["set"],
+                       "music": part.get("music") if part.get("music") in MUSIC else "theme",
+                       "summary": clean(e.get("summary"), 400) or clean(part.get("summary"), 400),
+                       "jokes": [], "cast": sc_cast, "target_seconds": dur,
+                       "event_ids": [x for x in (part.get("event_ids") or []) if isinstance(x, str)][:12]})
+    if not 1 <= len(scenes) <= 16:
+        raise StoryError("STORY_PLAN_INVALID")
+    try:
+        contract = plot_contract(doc["plan"].get("contract"), b)
+    except StoryError:
+        raise StoryError("STORY_PLAN_INVALID") from None
+    events = []
+    for e in doc["plan"].get("events") or []:
+        if not isinstance(e, dict) or not isinstance(e.get("scenes"), list) \
+                or any(type(x) is not int or not 1 <= x <= len(scenes) for x in e["scenes"]) or not e["scenes"]:
+            raise StoryError("STORY_PLAN_INVALID")
+        events.append({"id": clean(e.get("id"), 4), "event": clean(e.get("event"), 350), "scenes": e["scenes"]})
+    if [e["id"] for e in events] != [e["id"] for e in contract["events"]]:
+        raise StoryError("STORY_PLAN_INVALID")
+    b["cast"] = cast
+    b["cast_designed"] = True
+    outline = {"title": clean(doc.get("title"), 80), "logline": clean(doc.get("logline"), 300),
+               "callback_line": "", "scenes": scenes}
+    return {"outline": outline, "contract": contract, "events": events, "target": round(b["minutes"] * 60),
+            "premise": {"premise": b["premise"], "must_have": b["must_have"]},
+            "plot_check": [clean(n, 220) for n in (doc["plan"].get("plot_check") or []) if isinstance(n, str)][:6]}
+
+
 def write_narrative_v2(b, call, progress, log, plan_call=None):
-    """Bounded story architect -> screenplay -> dialogue editor -> V2 global review -> repair.
+    """Bounded story architect -> characters + plot -> plot check ->
+    screenplay -> dialogue editor -> V2 global review -> repair.
 
     plan_call answers the plot passes and the review (the stronger story
     model); call writes and repairs scene dialogue."""
-    from creative_director_v2 import review_story_quality
     plan_call = plan_call or call
+    plan = plan_narrative(b, plan_call, progress, log)
+    return write_dialogue(b, plan, call, plan_call, progress, log)
+
+
+def plan_narrative(b, plan_call, progress, log):
+    """Premise -> plot contract -> outline with designed characters (sheets,
+    voices) -> plot check. No dialogue yet: in Manual mode the retailer
+    reads and edits this plan first."""
     if not b.get("premise"):
         raise StoryError("BRIEF_INVALID")
     target = round(b["minutes"] * 60)
@@ -638,6 +822,16 @@ def write_narrative_v2(b, call, progress, log, plan_call=None):
     b["cast_designed"] = True
     used = {key for sc in outline["scenes"] for key in sc["cast"]}
     b["cast"] = {k: v for k, v in b["cast"].items() if k in used}
+    plan = {"outline": outline, "contract": contract, "events": events, "premise": premise, "target": target}
+    plot_check(b, plan, plan_call, log)
+    return plan
+
+
+def write_dialogue(b, plan, call, plan_call, progress, log):
+    """Scene dialogue from an (approved) plan, then up to REVIEW_ROUNDS reviews."""
+    from creative_director_v2 import review_story_quality
+    outline, contract, events, premise, target = (plan["outline"], plan["contract"], plan["events"],
+                                                  plan["premise"], plan["target"])
     scenes = outline["scenes"]
     count = len(scenes)
     covered = 0
@@ -674,7 +868,8 @@ def write_narrative_v2(b, call, progress, log, plan_call=None):
         quality = {"engine": "creative_director_v2_narrative", "passed": receipt["passed"],
                    "scores": receipt["scores"], "events": receipt["events"],
                    "estimated_seconds": estimated, "target_seconds": target,
-                   "repair_rounds": attempt, "notes": review_notes(receipt)}
+                   "repair_rounds": attempt, "notes": review_notes(receipt),
+                   "plot_check": plan.get("plot_check") or []}
         if receipt["passed"]:
             outline["quality"] = quality
             return outline
@@ -879,7 +1074,10 @@ class StoryBudgetTransport:
         return response
 
 
-def write_story(brief, *, transport=None, sleep=time.sleep, creds=None, review=True, log=print, progress=lambda *args: None, previous=None, revision_mode=None):
+def write_story(brief, *, transport=None, sleep=time.sleep, creds=None, review=True, log=print, progress=lambda *args: None, previous=None, revision_mode=None, stage=None):
+    """stage: None = whole story (Auto); "plan" = characters + plot only
+    (Manual, returns {"plan_doc": ...}); "dialogue" = dialogue from the
+    saved plan in `previous` (Manual, after the retailer's edits)."""
     import ad_reel_make as arm
     b = validate_brief(brief)
     creds = creds or (os.environ.get("RGAI_FOUNDRY_ENDPOINT", ""), os.environ.get("RGAI_FOUNDRY_DEPLOYMENT", ""),
@@ -927,8 +1125,17 @@ def write_story(brief, *, transport=None, sleep=time.sleep, creds=None, review=T
 
     if b.get("auto_cast"):
         try:
-            outline = (revise_existing_story(b, previous, revision_mode, call, progress, plan_call)
-                       if revision_mode is not None else write_narrative_v2(b, call, progress, log, plan_call))
+            if stage == "plan":
+                plan = plan_narrative(b, plan_call, progress, log)
+                doc = plan_to_doc(b, plan)
+                doc["usd"] = round(usage["usd"], 6)
+                return {"plan_doc": doc, "usage": usage}
+            if stage == "dialogue":
+                plan = plan_from_doc(b, previous)
+                outline = write_dialogue(b, plan, call, plan_call, progress, log)
+            else:
+                outline = (revise_existing_story(b, previous, revision_mode, call, progress, plan_call)
+                           if revision_mode is not None else write_narrative_v2(b, call, progress, log, plan_call))
         finally:
             log(f"narrative provider attempts: {budget.attempts}; metered/reserved USD: {budget.reserved:.4f}")
         count = len(outline["scenes"])

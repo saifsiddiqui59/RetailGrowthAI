@@ -299,5 +299,106 @@ class FairReviewGateTests(unittest.TestCase):
         self.assertAlmostEqual(t2.reserved,(1.75*1000+14*1000)/1e6,places=9)
 
 
+
+
+class CharacterSheetVoiceAndManualPlanTests(unittest.TestCase):
+    """2026-12-12: character sheets, child/older voices, plot check, Manual mode."""
+
+    def brief(self):
+        return cds.validate_brief({"minutes":1,"premise":PREMISE,"auto_cast":True,
+                                   "cast":CAST,"audience":"families","tone":"warm"})
+
+    def fake(self, log=None):
+        sheet={"personality":"cheeky, quick","want":"to be the funniest","flaw":"lies for laughs",
+               "speech":"fast school slang, tu","arc":"learns honesty matters"}
+        chars={"sheru":{"name":"आरव","role":"schoolboy","appearance":{"species":"human","age":"child","voice":"male"},"sheet":sheet},
+               "mishti":{"name":"नीता","role":"teacher","appearance":{"species":"human","age":"older","voice":"female","voice_type":"old_woman"},
+                         "sheet":{**sheet,"speech":"calm, aap"}}}
+        def fake(system,user,max_tokens):
+            if log is not None:
+                log.append(system)
+            payload=json.loads(user)
+            if "professional story architect" in system:
+                return {"events":[EVENTS[4]],"story_bible":"The boy acknowledges the harm."}
+            if "Write the outline" in system:
+                return {"title":"सच्चाई","logline":"Honesty","characters":chars,
+                        "scenes":[{"title":"कक्षा","set":"classroom","music":"piano","summary":"He confesses.",
+                                   "cast":["sheru","mishti"],"event_ids":["e5"],"target_seconds":60}]}
+            if "checking a plot BEFORE" in system:
+                return {"notes":["Made the confession follow the story."],"scenes":[{"summary":"After the story, he confesses."}],
+                        "characters":{"sheru":{"sheet":{"arc":"admits he lied and apologises"}}}}
+            if "senior narrative editor" in system:
+                return receipt(payload["mandatory_events"],payload["scenes"])
+            return {"beats":BEATS}
+        return fake
+
+    def test_voice_types_default_from_age_and_must_match_gender(self):
+        a=cds.character_appearance({"species":"human","age":"child","voice":"female"},"mishti")
+        self.assertEqual(a["voice_type"],"girl")
+        a=cds.character_appearance({"species":"human","age":"older","voice":"male","voice_type":"girl"},"sheru")
+        self.assertEqual(a["voice_type"],"old_man")
+        a=cds.character_appearance({"species":"human","age":"teen","voice":"male","voice_type":"man_deep"},"sheru")
+        self.assertEqual(a["voice_type"],"man_deep")
+
+    def test_voice_plan_gives_children_and_elders_their_own_pitch_and_keeps_twins_apart(self):
+        sys.path.insert(0,str(ROOT/"scripts/ops/story_video"))
+        import story_render
+        plan=story_render.voice_plan({"a":{"species":"human","voice_type":"boy"},"b":{"species":"human","voice_type":"boy"},
+                                      "c":{"species":"human","voice_type":"old_woman"},"d":{"species":"cat"}})
+        self.assertGreater(plan["a"][1],2)
+        self.assertNotEqual(plan["a"][1],plan["b"][1])
+        self.assertLess(plan["c"][1],0); self.assertLess(plan["c"][2],1.0)
+        self.assertNotIn("d",plan)
+
+    def test_sheets_reach_writers_and_plot_check_edits_the_plan(self):
+        b=self.brief(); seen=[]
+        out=cds.write_narrative_v2(b,self.fake(seen),lambda *a:None,lambda *_:None)
+        self.assertEqual(out["scenes"][0]["summary"],"After the story, he confesses.")
+        self.assertEqual(b["cast"]["sheru"]["sheet"]["arc"],"admits he lied and apologises")
+        self.assertEqual(b["cast"]["sheru"]["sheet"]["speech"],"fast school slang, tu")
+        self.assertEqual(b["cast"]["mishti"]["appearance"]["voice_type"],"old_woman")
+        self.assertEqual(out["quality"]["plot_check"],["Made the confession follow the story."])
+        writer=[s for s in seen if "Write scene" in s or "beats" in s and "dialogue editor" not in s]
+        self.assertTrue(any("fast school slang" in s and "speech:" in s for s in seen))
+        self.assertTrue(any("every line and action must fit it" in s for s in seen))
+        self.assertIn("sheet: {personality, want, flaw, speech, arc}",cds.story_outline_prompt(self.brief()))
+
+    def test_manual_plan_round_trip_applies_only_bounded_edits(self):
+        b=self.brief()
+        plan=cds.plan_narrative(b,self.fake(),lambda *a:None,lambda *_:None)
+        doc=json.loads(json.dumps(cds.plan_to_doc(b,plan),ensure_ascii=False))
+        self.assertEqual(doc["stage"],"plan"); self.assertEqual(doc["parts"][0]["lines"],[])
+        doc["plan_edits"]={"characters":{"sheru":{"name":"कबीर","voice_type":"teen_boy","sheet":{"flaw":"shows off"},
+                                                  "appearance":{"species":"cat"}},"ghost":{"name":"x"}},
+                           "scenes":[{"summary":"Kabir mocks a classmate; the teacher sees."}]}
+        b2=self.brief()
+        again=cds.plan_from_doc(b2,doc)
+        self.assertEqual(b2["cast"]["sheru"]["name"],"कबीर")
+        self.assertEqual(b2["cast"]["sheru"]["appearance"]["voice_type"],"teen_boy")
+        self.assertEqual(b2["cast"]["sheru"]["appearance"]["species"],"human")
+        self.assertEqual(b2["cast"]["sheru"]["sheet"]["flaw"],"shows off")
+        self.assertEqual(b2["cast"]["sheru"]["sheet"]["speech"],"fast school slang, tu")
+        self.assertNotIn("ghost",b2["cast"])
+        self.assertEqual(again["outline"]["scenes"][0]["summary"],"Kabir mocks a classmate; the teacher sees.")
+        out=cds.write_dialogue(b2,again,self.fake(),self.fake(),lambda *a:None,lambda *_:None)
+        self.assertTrue(out["quality"]["passed"])
+        bad=dict(doc,stage=None)
+        with self.assertRaisesRegex(cds.StoryError,"STORY_PLAN_INVALID"):
+            cds.plan_from_doc(self.brief(),bad)
+
+    def test_draft_stage_selection(self):
+        manual={"options":{"control":"manual"},"feedback":None}
+        self.assertEqual(arm.story_stage(manual,None),"plan")
+        self.assertIsNone(arm.story_stage({"options":{}},None))
+        self.assertIsNone(arm.story_stage(manual,"hindi"))
+        self.assertEqual(arm.story_stage({"options":{"control":"manual"},"feedback":"DIALOGUE_FROM_PLAN",
+                                          "previous_script":{"stage":"plan"}},None),"dialogue")
+        with self.assertRaises(arm.MakeError):
+            arm.story_stage({"options":{},"feedback":"DIALOGUE_FROM_PLAN","previous_script":{"kind":"story"}},None)
+        brief=arm.story_brief({"line":"A story","length_seconds":60,"feedback":"DIALOGUE_FROM_PLAN",
+                               "options":{"cast":["sheru","mishti"]}})
+        self.assertNotIn("DIALOGUE_FROM_PLAN",brief["premise"])
+
+
 if __name__ == "__main__":
     unittest.main()

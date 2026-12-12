@@ -1277,7 +1277,7 @@ def story_brief(draft):
     notes = clean(o.get("notes"), 300)
     if notes:
         premise.append("Retailer notes: " + notes)
-    if draft.get("feedback"):
+    if draft.get("feedback") and draft["feedback"] != DIALOGUE_FROM_PLAN:
         prev = draft.get("previous_script") or {}
         titles = ", ".join(clean(x.get("title") or x.get("hook"), 40) for x in (prev.get("parts") or [])[:16]
                            if isinstance(x, dict))
@@ -1333,6 +1333,23 @@ def story_failure_exit(code):
     return 4
 
 
+# Manual mode: the retailer checked (and maybe edited) the plan; write its dialogue.
+DIALOGUE_FROM_PLAN = "DIALOGUE_FROM_PLAN"
+
+
+def story_stage(draft, revision):
+    """None (whole story), "plan" (Manual: characters + plot first) or
+    "dialogue" (Manual: dialogue from the saved plan)."""
+    previous = draft.get("previous_script") or {}
+    if draft.get("feedback") == DIALOGUE_FROM_PLAN:
+        if previous.get("stage") != "plan":
+            raise MakeError("STORY_REVISION_INVALID")
+        return "dialogue"
+    if revision is None and (draft.get("options") or {}).get("control") == "manual":
+        return "plan"
+    return None
+
+
 def story_revision_mode(feedback):
     """Scoped revision requests are explicit; ordinary feedback remains a full rewrite."""
     text = str(feedback or "")
@@ -1352,16 +1369,22 @@ def write_story_draft(draft, out, *, endpoint, deployment, api_key, transport=No
     sys.path.insert(0, str(Path(__file__).resolve().parent / "story_video"))
     import story_render
     revision = story_revision_mode(draft.get("feedback"))
-    previous = draft.get("previous_script") if revision is not None else None
+    stage = story_stage(draft, revision)
+    previous = draft.get("previous_script") if (revision is not None or stage == "dialogue") else None
     try:
         story = cds.write_story(story_brief(draft), creds=(endpoint, deployment, api_key), transport=transport,
                                 sleep=sleep, log=lambda m: print(m, file=sys.stderr), progress=progress,
-                                previous=previous, revision_mode=revision)
+                                previous=previous, revision_mode=revision, stage=stage)
     except cds.StoryError as exc:
         code = str(exc)[:60]
         raise MakeError(code if code.startswith("STORY_") else "STORY_" + code) from None
     u = story.get("usage") or {}
     usd = round(float(u.get("usd") or 0), 6)
+    if stage == "plan":
+        doc = story["plan_doc"]
+        doc["usd"] = usd
+        Path(out).write_text(json.dumps(doc, ensure_ascii=False))
+        return {"parts": len(doc["parts"]), "scenes": 0, "usd": usd, "reviewed": u.get("calls", 0), "kind": "story"}
     quality = story.get("quality") or {}
     # A story is saved when it passed review, or when it is complete with every
     # event shown and only some scores a little low ("needs_check"): the

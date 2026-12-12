@@ -132,3 +132,15 @@ Changes:
 - `RGAI_STORY_PLAN_DEPLOYMENT` (worker setting, `rgai-cd-gpt-5-2`) answers the architect, outline and review passes; scene dialogue stays on the director model. If the plan model fails, the writer model answers.
 - The budget prices dashed deployment names (`rgai-cd-gpt-5-4-mini`) at their model price instead of the top price.
 - The page explains why "Rewrite script" cannot be tapped (empty box or no rewrites left).
+
+## Character sheets, plot check, child/older voices, Auto and Manual — 2026-12-12
+
+Owner: "add it and we need child and other voices as well ... selection should be automatic and only when we say manual then we should have this customisation".
+
+- **Character sheet** per character (`cast[slot].sheet`: personality, want, flaw, speech, arc; short English, 160 chars each). The outline pass (GPT-5.2) writes it; every scene writer, the Hindi editor and the reviewer see it in the cast line (`cast_line`).
+- **Voice types** (`appearance.voice_type`): boy, girl, teen_boy, teen_girl, man, man_deep, woman, woman_warm, old_man, old_woman. Default from age + gender; a type that does not match the gender is replaced. `story_render.voice_plan` maps each to a Kokoro Hindi voice + pitch + tempo (CPU, no download) and nudges characters who share a type by +-1-2 semitones so no two sound the same.
+- **Plot check** (`PLOT_EDITOR`, GPT-5.2, one call): before any dialogue, a senior editor checks causality, earned change, distinct scenes and payoff; it may rewrite scene summaries and character sheets (structure, sets, casts, events and timing stay fixed). Notes are kept in `quality.plot_check` (Auto) or `plan.plot_check` (Manual).
+- **Automatic** (default): all of the above happens without stopping.
+- **Manual** (`options.control = "manual"`, shown when `long_video_manual_available()` exists): the worker saves a plan (`script.stage = "plan"`: cast with sheets and voices, scenes with plot summaries, no dialogue). The page lets the retailer edit names, roles, sheet fields, voices and scene plots (`long_video_plan_save` stores `script.plan_edits`; the worker re-validates every field) and tap **Write the dialogue** (`long_video_write_dialogue`: queues `DIALOGUE_FROM_PLAN`, does not use a rewrite). A plan cannot be approved as a video (`long_video_approve` refuses `stage = plan`).
+- DB stage `long_video_manual_plan` v20261212060000 (candidate `supabase/candidates/long_video_manual_plan_20261212.sql`, negative test `tests/security/long_video_manual_plan_negative.sql`), released by the automatic DEV release after the worker deploy.
+- Cost: about INR 5-10 more per script (one plot check call on GPT-5.2).
