@@ -1362,7 +1362,11 @@ def write_story_draft(draft, out, *, endpoint, deployment, api_key, transport=No
         raise MakeError(code if code.startswith("STORY_") else "STORY_" + code) from None
     u = story.get("usage") or {}
     usd = round(float(u.get("usd") or 0), 6)
-    if not story.get("quality", {}).get("passed"):
+    quality = story.get("quality") or {}
+    # A story is saved when it passed review, or when it is complete with every
+    # event shown and only some scores a little low ("needs_check"): the
+    # retailer then sees the reviewer's notes instead of losing the story.
+    if not (quality.get("passed") or quality.get("needs_check")):
         raise MakeError("STORY_QUALITY_REJECTED")
     doc = story_render.to_review(story)
     if revision is not None:

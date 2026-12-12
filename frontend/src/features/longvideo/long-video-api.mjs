@@ -239,10 +239,18 @@ const STORY_FAILURE_MESSAGES = Object.freeze({
   STORY_PROVIDER_UNAVAILABLE: 'The AI writing service was unavailable. The script could not be completed.',
   STORY_REVISION_INVALID: 'The requested scoped edit could not be applied safely to the earlier script.',
   STORY_SCENE_INVALID: 'A scene was incomplete or the writer returned an invalid response.',
-  STORY_QUALITY_REJECTED: 'The story could not be accepted. This earlier attempt did not record a specific validation reason.',
+  STORY_QUALITY_REJECTED: 'The story did not pass review. This attempt ran before specific reasons were recorded; a new rewrite will show the exact reason.',
   SCRIPT_FAILED: 'The script could not be saved or completed.',
   WORKER_LOST: 'The worker stopped before the script was completed.'
 })
+
+/** Why "Rewrite script" cannot be tapped yet, in plain words ('' when it can). */
+export function rewriteHint(row, feedback) {
+  if (!row) return ''
+  if (!(row.rewrites_left >= 1)) return 'No rewrites left for this script. Edit the lines yourself or start a new script.'
+  if (String(feedback || '').trim().length < 3) return 'To use "Rewrite script", first type what to change in the box above.'
+  return ''
+}
 
 export function draftFailureMessage(code) {
   return Object.hasOwn(STORY_FAILURE_MESSAGES,code) ? STORY_FAILURE_MESSAGES[code] : 'This attempt could not be completed.'

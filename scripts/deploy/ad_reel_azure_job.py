@@ -140,6 +140,10 @@ def body(cae, image, run, sha, env):
         if per_call:
             require(re.fullmatch(r"\d{1,2}(\.\d{1,3})?", per_call) is not None, "LLM_INR_PER_CALL")
             container_env.append({"name": "RGAI_LLM_INR_PER_CALL", "value": per_call})
+    story_plan = env.get("RGAI_STORY_PLAN_DEPLOYMENT", "")
+    if story_plan:  # stronger model for Long video story plots and review; the writer model is the fallback
+        require(re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", story_plan) is not None, "STORY_PLAN_DEPLOYMENT")
+        container_env.append({"name": "RGAI_STORY_PLAN_DEPLOYMENT", "value": story_plan})
     if env.get(REELS_ENV):
         require(REELS_URL.fullmatch(env[REELS_ENV]) is not None, "REELS_SAS_URL")
         secrets.append({"name": REELS_SECRET, "value": _secret(env, REELS_ENV)})

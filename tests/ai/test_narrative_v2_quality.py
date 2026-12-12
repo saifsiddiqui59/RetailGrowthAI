@@ -199,3 +199,105 @@ class NarrativeQualityTests(unittest.TestCase):
 
 if __name__=="__main__":
     unittest.main()
+
+
+class FairReviewGateTests(unittest.TestCase):
+    """2026-12-12: a single style nit used to reject a whole story."""
+
+    events=[{**EVENTS[2],"scenes":[1]}]
+    scenes=[{"beats":[{"line":"मेरे बार बार झूठ बोलने से, किसी ने मेरा सच नहीं माना।","move":"point","action":""},
+                      {"line":"अब पूरी फसल बर्बाद हो गई।","move":"none","action":""}]}]
+
+    def review(self, **over):
+        raw=receipt(self.events,self.scenes)
+        raw.update(over)
+        return v2.review_story_quality(lambda *_:raw,{"premise":PREMISE},self.events,CAST,self.scenes)
+
+    def test_minor_notes_do_not_fail_but_blockers_and_unlabelled_notes_do(self):
+        minor=[{"scene":1,"severity":"minor","reason":"polish","fix":"A warmer word."}]
+        r=self.review(issues=minor)
+        self.assertTrue(r["passed"]); self.assertEqual(r["blockers"],0)
+        self.assertFalse(self.review(issues=[{**minor[0],"severity":"blocker"}])["passed"])
+        self.assertFalse(self.review(issues=[{"scene":1,"reason":"x","fix":"Fix it."}])["passed"])
+        self.assertIn("minor",v2.STORY_REVIEW)
+
+    def test_score_threshold_is_80(self):
+        self.assertTrue(self.review(scores={k:80 for k in v2.STORY_DIMENSIONS})["passed"])
+        self.assertFalse(self.review(scores={**{k:90 for k in v2.STORY_DIMENSIONS},"dialogue":79})["passed"])
+
+    def test_quotes_match_without_punctuation_or_across_two_lines(self):
+        ev=lambda q:[{"id":"e3","scene":1,"quote":q,"pass":True}]
+        self.assertTrue(self.review(events=ev("मेरे बार बार झूठ बोलने से किसी ने मेरा सच नहीं माना"))["passed"])
+        self.assertTrue(self.review(events=ev("किसी ने मेरा सच नहीं माना। अब पूरी फसल"))["passed"])
+        self.assertFalse(self.review(events=ev("कोई और ही बात"))["passed"])
+        self.assertFalse(self.review(events=ev("मेरे"))["passed"])  # too short to be evidence
+
+    def test_tidy_splits_long_lines_and_drops_comic_sounds_from_serious_beats(self):
+        long_line="मैंने सोचा था कि सब मेरी बात पर हँसेंगे, लेकिन किसी ने भी मेरी बात पर भरोसा नहीं किया और सब चले गए"
+        beat=lambda line,**k:{"speaker":"sheru","line":line,"emotion":k.get("emotion","neutral"),"camera":"wide",
+                              "action":"","move":k.get("move","point"),"subject":"sheru","seconds":0,"fx":[],
+                              "sfx":k.get("sfx",[])}
+        sc={"beats":[beat(long_line,emotion="sad",sfx=["giggle","cheer"]),beat("ठीक है मैम, समझ गया।"),
+                     beat("",move="none"),beat("अब मैं सच बोलूँगा।")]}
+        cds.tidy_scenes([sc])
+        lines=[b["line"] for b in sc["beats"] if b["line"]]
+        self.assertTrue(all(len(l.split())<=15 for l in lines))
+        self.assertGreater(len(lines),3)
+        self.assertEqual(sc["beats"][0]["sfx"],["cheer"])
+        self.assertFalse(any(not b["line"] and b["move"]=="none" for b in sc["beats"]))
+        issues,_=cds.narrative_issues([{**sc,"target_seconds":10}],CAST,10)
+        self.assertFalse(any(i["category"]=="dialogue" for i in issues))
+
+    def test_three_review_rounds_then_near_pass_is_saved_with_notes(self):
+        brief=cds.validate_brief({"minutes":1,"premise":PREMISE,"auto_cast":True,
+                                  "cast":CAST,"audience":"families","tone":"warm"})
+        def run(score):
+            reviews,plan_systems=[],[]
+            def plan(system,user,max_tokens):
+                plan_systems.append(system)
+                return fake(system,user,max_tokens)
+            def fake(system,user,max_tokens):
+                payload=json.loads(user)
+                if "professional story architect" in system:
+                    return {"events":[EVENTS[4]],"story_bible":"The boy acknowledges the harm."}
+                if "Write the outline" in system:
+                    return {"title":"सच्चाई","logline":"Honesty","characters":CAST,
+                            "scenes":[{"title":"कक्षा","set":"classroom","music":"piano","summary":"He confesses.",
+                                       "cast":["sheru","mishti"],"event_ids":["e5"],"target_seconds":60}]}
+                if "senior narrative editor" in system:
+                    reviews.append(1)
+                    r=receipt(payload["mandatory_events"],payload["scenes"])
+                    r["scores"]={**r["scores"],"dialogue":score}
+                    r["issues"]=[{"scene":1,"severity":"minor","reason":"x","fix":"Tighten line 3."}]
+                    return r
+                return {"beats":BEATS}
+            out=cds.write_narrative_v2(dict(brief),fake,lambda *a:None,lambda *_:None,plan)
+            self.assertEqual(len(reviews),cds.REVIEW_ROUNDS)
+            self.assertTrue(any("professional story architect" in s for s in plan_systems))
+            self.assertTrue(any("Write the outline" in s for s in plan_systems))
+            self.assertTrue(any("senior narrative editor" in s for s in plan_systems))
+            self.assertFalse(any("Repair the identified" in s for s in plan_systems))
+            return out
+        out=run(75)
+        self.assertFalse(out["quality"]["passed"])
+        self.assertTrue(out["quality"]["needs_check"])
+        self.assertEqual(out["quality"]["notes"][0]["fix"],"Tighten line 3.")
+        with self.assertRaisesRegex(cds.StoryError,"STORY_QUALITY_REJECTED_DIALOGUE"):
+            run(60)
+
+    def test_budget_prices_dashed_deployment_names_at_their_model_price(self):
+        sent=[]
+        def transport(url,headers,body):
+            sent.append(body)
+            return {"choices":[{"message":{"content":"{}"}}],"usage":{"prompt_tokens":1000,"completion_tokens":1000}}
+        t=cds.StoryBudgetTransport(arm,transport,6)
+        t("u",{},json.dumps({"model":"rgai-cd-gpt-5-4-mini","max_completion_tokens":1000}).encode())
+        mini=t.reserved
+        t2=cds.StoryBudgetTransport(arm,transport,6)
+        t2("u",{},json.dumps({"model":"rgai-cd-gpt-5-2","max_completion_tokens":1000}).encode())
+        self.assertAlmostEqual(mini,(0.75*1000+4.5*1000)/1e6,places=9)
+        self.assertAlmostEqual(t2.reserved,(1.75*1000+14*1000)/1e6,places=9)
+
+
+if __name__ == "__main__":
+    unittest.main()
