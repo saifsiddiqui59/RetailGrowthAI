@@ -41,6 +41,33 @@ VOICE = {
     "fluffy": ("hm_omega", -4, 0.92), "aunty": ("hf_beta", -1, 1.1), "host": ("hm_psi", 1, 1.1),
 }
 CHORUS = ["grey", "black", "fluffy", "chiku"]
+# Human voice types (owner 2026-12-12: child and other voices). Kokoro has two
+# Hindi female and two male voices; pitch (semitones) and tempo make the ages.
+# CPU only, no extra download.
+VOICE_TYPES = {
+    "boy": ("hm_psi", 5, 1.08), "girl": ("hf_alpha", 4, 1.08),
+    "teen_boy": ("hm_psi", 2, 1.04), "teen_girl": ("hf_alpha", 2, 1.04),
+    "man": ("hm_omega", 0, 1.0), "man_deep": ("hm_psi", -2, 0.96),
+    "woman": ("hf_alpha", 0, 1.0), "woman_warm": ("hf_beta", -1, 0.98),
+    "old_man": ("hm_omega", -3, 0.88), "old_woman": ("hf_beta", -2, 0.9),
+}
+# Characters who share a voice type are nudged apart so no two sound the same.
+VOICE_NUDGE = (0, 1, -1, 2, -2)
+
+
+def voice_plan(appearances):
+    """slot -> (kokoro voice, semitones, speed) for every human character."""
+    out, seen = {}, {}
+    for slot in sorted(appearances):
+        a = appearances[slot] or {}
+        vt = a.get("voice_type")
+        if a.get("species") != "human" or vt not in VOICE_TYPES:
+            continue
+        n = seen.get(vt, 0)
+        seen[vt] = n + 1
+        voice, pitch, speed = VOICE_TYPES[vt]
+        out[slot] = (voice, pitch + VOICE_NUDGE[n % len(VOICE_NUDGE)], speed)
+    return out
 REVIEW_SCHEMA = "retailgrowthai.long_video_story.v1"
 
 
@@ -73,6 +100,8 @@ def to_review(story):
         appearance = cds.character_appearance(v.get("appearance"), k)
         if appearance is not None:
             cast[k]["appearance"] = appearance
+        if v.get("sheet"):
+            cast[k]["sheet"] = cds.character_sheet(v["sheet"])
     return {"kind": "story", "schema": REVIEW_SCHEMA, "title": story.get("title", ""),
             "logline": story.get("logline", ""), "cast": cast, "parts": parts, "scenes": beats_n, "words": words,
             "usd": round(float((story.get("usage") or {}).get("usd") or 0), 6),
@@ -120,7 +149,9 @@ def from_review(doc):
                              "look": cds.CAST_LIBRARY[k]}
         if appearance is not None:
             validated_cast[k]["appearance"] = appearance
-            validated_cast[k]["look"] = ", ".join(appearance.values())
+            validated_cast[k]["look"] = ", ".join(x for key, x in appearance.items() if key != "voice_type")
+        if v.get("sheet"):
+            validated_cast[k]["sheet"] = cds.character_sheet(v["sheet"])
     return {"schema": cds.SCHEMA, "title": cds.clean(doc.get("title"), 80), "scenes": scenes,
             "brief": {"cast": validated_cast}}
 
@@ -132,10 +163,12 @@ def kokoro():
     return Kokoro(str(d / "kokoro-v1.0.onnx"), str(d / "voices-v1.0.bin"))
 
 
-def synth(k, spk, text, sing, out, appearance=None):
+def synth(k, spk, text, sing, out, appearance=None, planned=None):
     import soundfile as sf
     voice, pitch, speed = VOICE.get(spk, VOICE["sheru"])
-    if appearance and appearance.get("voice") in ("male", "female"):
+    if planned:
+        voice, pitch, speed = planned
+    elif appearance and appearance.get("voice") in ("male", "female"):
         if appearance["voice"] == "female":
             voice = "hf_beta" if spk in ("aunty", "chiku", "tux") else "hf_alpha"
         else:
@@ -177,6 +210,7 @@ def make_voices(story_scenes, k=None, progress=lambda *args: None):
     lines = engine.all_lines(story_scenes)
     appearances = {slot: actor.get("st", {}).get("appearance")
                    for scene in story_scenes for slot, actor in scene.cast.items()}
+    planned = voice_plan(appearances)
     progress("voices", 0, len(lines))
     for i, (spk, text, sing) in enumerate(lines, 1):
         lid = engine.line_id(spk, text)
@@ -197,7 +231,7 @@ def make_voices(story_scenes, k=None, progress=lambda *args: None):
                 for p in parts:
                     os.remove(p)
             else:
-                synth(k, spk, text, sing, out, appearances.get(spk))
+                synth(k, spk, text, sing, out, appearances.get(spk), planned.get(spk))
         y, sr = sf.read(out)
         durs[lid] = round(len(y) / sr, 3)
         np.save(f"{engine.VO}/{lid}.env.npy", envelope(out))

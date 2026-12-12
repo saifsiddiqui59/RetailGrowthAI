@@ -12,6 +12,7 @@ import {
   AUDIENCES, CAPTION_MAX, DEFAULT_OPTIONS, draftBlockers, STORY_BRIEF_MAX, STORY_TYPE, isStory, storyScenes, LANGUAGES, LINE_MAX, LONG_VIDEO_MAX_MINUTES, LONG_VIDEO_MAX_PHOTOS,
   LONG_VIDEO_MIN_MINUTES, MOODS, PART_WORD_LIMIT, STYLES, VIDEO_TYPES, clean, createLongVideoApi, editsFrom,
   estimate, longVideoError, partWords, statusText, draftFailureMessage, rewriteHint, videoQuote, withEdits,
+  CONTROLS, VOICE_TYPES, SHEET_FIELDS, SHEET_MAX, isPlan, planEdits,
 } from './long-video-api.mjs'
 import '../reel/quick-reel.css'
 import './long-video.css'
@@ -33,6 +34,8 @@ export default function LongVideo() {
   const { shopId, selectShop } = useSelectedShop({ user, shops })
   const [standalone, setStandalone] = useState(false)
   const [draftControls, setDraftControls] = useState(false)
+  const [manual, setManual] = useState(false)
+  const [plan, setPlan] = useState({ characters: {}, scenes: {} })
   const [confirmDiscard, setConfirmDiscard] = useState(null)
   const [history, setHistory] = useState(null)
   const [sceneChoice, setSceneChoice] = useState('1')
@@ -80,6 +83,7 @@ export default function LongVideo() {
     let cancelled = false
     setStandalone(false); setDraftControls(false)
     if (api && user) api.draftControlsAvailable().then(available => { if (!cancelled) setDraftControls(available) })
+    if (api && user) api.manualAvailable().then(available => { if (!cancelled) setManual(available) })
     if (api && user) api.standaloneAvailable().then(available => { if (!cancelled) setStandalone(available) })
     return () => { cancelled = true }
   }, [api, user?.id, tick])
@@ -195,6 +199,13 @@ export default function LongVideo() {
   const overLimit = shown && !storyReady ? shown.parts.some(p => partWords(p) > PART_WORD_LIMIT) : false
   const castName = key => ready?.script?.cast?.[key]?.name || key
   const dirty = Object.keys(edits).length > 0
+  const planReady = isPlan(ready?.script)
+  const planDirty = Object.keys(plan.characters).length > 0 || Object.keys(plan.scenes).length > 0
+  const setChar = (slot, patch) => setPlan(x => ({ ...x, characters: { ...x.characters, [slot]: { ...(x.characters[slot] || {}), ...patch } } }))
+  const charValue = (slot, key) => plan.characters[slot]?.[key] ?? ready?.script?.cast?.[slot]?.[key] ?? ''
+  const sheetValue = (slot, key) => plan.characters[slot]?.sheet?.[key] ?? ready?.script?.cast?.[slot]?.sheet?.[key] ?? ''
+  const voiceValue = slot => plan.characters[slot]?.voice_type ?? ready?.script?.cast?.[slot]?.appearance?.voice_type ?? ''
+  const edited = ready?.script?.plan_edits || {}
   const readyQuote = ready && quote ? videoQuote(quote, ready.length_seconds / 60) : null
 
   return <div className="rg-workspace-page rg-long-video">
@@ -276,7 +287,11 @@ export default function LongVideo() {
 
       <Card className="panel" aria-label="Video choices">
         <h2>{story ? "3. Story preferences" : "4. Video preferences"}</h2>
-        {story && <p className="rg-subtle">Characters and their appearance are selected automatically based on your story, audience and mood. The director can create human or cat characters. Review the cast before approving the video.</p>}
+        {story && <p className="rg-subtle">Characters, their personalities, looks and voices (child, teen, adult or older) are chosen automatically from your story, audience and mood. The director can create human or cat characters.</p>}
+        {story && manual && <fieldset className="rg-field rg-long-video-choices"><legend>Who decides the details?</legend>
+          {CONTROLS.map(x => <label key={x.id}>
+            <input type="radio" name="rg-lv-control" checked={(options.control || 'auto') === x.id} onChange={() => set('control', x.id)} /> {x.label}</label>)}
+        </fieldset>}
         <fieldset className="rg-field rg-long-video-choices"><legend>Who is it for? (tick any)</legend>
           {AUDIENCES.map(x => <label key={x.id}>
             <input type="checkbox" checked={options.audience.includes(x.id)} onChange={() => toggleAudience(x.id)} /> {x.label}</label>)}
@@ -333,7 +348,52 @@ export default function LongVideo() {
       </div>}
       {writing && <p className="rg-subtle">{latest.length_seconds / 60} minutes · {latest.feedback ? 'Rewriting with your changes' : 'First draft'}</p>}
 
-      {ready && shown && storyReady && <>
+      {ready && planReady && <div className="rg-long-video-plan" aria-label="Story plan">
+        <h3>{ready.script.title}</h3>
+        {ready.script.logline && <p className="rg-subtle">{ready.script.logline}</p>}
+        <p>Nothing is written as dialogue yet. Check who the characters are, how they sound and what happens in each scene. Change anything, save, then tap "Write the dialogue". Writing the dialogue does not use a rewrite.</p>
+        {(ready.script.plan?.plot_check || []).length > 0 && <div className="rg-job-progress"><strong>Plot check by the senior editor</strong>
+          <ul>{ready.script.plan.plot_check.map((n, i) => <li key={i}>{n}</li>)}</ul></div>}
+        <h4>Characters</h4>
+        <ol className="rg-long-video-cast">
+          {Object.entries(ready.script.cast || {}).map(([slot, c]) => <li key={slot}>
+            <label className="rg-field">Name<input type="text" maxLength={40} value={charValue(slot, 'name')} onChange={e => setChar(slot, { name: e.target.value })} /></label>
+            <label className="rg-field">Role<input type="text" maxLength={200} value={charValue(slot, 'role')} onChange={e => setChar(slot, { role: e.target.value })} /></label>
+            {c.appearance?.species === 'human' && <label className="rg-field">Voice
+              <select value={voiceValue(slot)} onChange={e => setChar(slot, { voice_type: e.target.value })}>
+                {VOICE_TYPES.map(v => <option key={v.id} value={v.id}>{v.label}</option>)}
+              </select></label>}
+            {SHEET_FIELDS.map(f => <label key={f.id} className="rg-field">{f.label}
+              <textarea rows={2} maxLength={SHEET_MAX} value={sheetValue(slot, f.id)}
+                onChange={e => setChar(slot, { sheet: { ...(plan.characters[slot]?.sheet || {}), [f.id]: e.target.value } })} /></label>)}
+          </li>)}
+        </ol>
+        <h4>Plot</h4>
+        <ol className="rg-long-video-parts">
+          {(ready.script.parts || []).map((part, i) => <li key={i} className="rg-long-video-part">
+            <h3>Scene {i + 1} · {part.title}{part.target_seconds ? ' · ' + mmss(part.target_seconds) : ''}</h3>
+            <p className="rg-subtle">{(part.cast || []).map(castName).join(', ')}</p>
+            <textarea rows={3} maxLength={400} aria-label={'Scene ' + (i + 1) + ' plot'}
+              value={plan.scenes[i] ?? edited.scenes?.[i]?.summary ?? part.summary ?? ''}
+              onChange={e => setPlan(x => ({ ...x, scenes: { ...x.scenes, [i]: e.target.value } }))} />
+          </li>)}
+        </ol>
+        <div className="rg-guided-actions">
+          <Button type="button" variant="outline" disabled={busy || !planDirty}
+            onClick={() => act(async () => {
+              const merged = { characters: { ...(edited.characters || {}) }, scenes: { ...Object.fromEntries((edited.scenes || []).map((x, i) => [i, x.summary])) } }
+              for (const [slot, c] of Object.entries(plan.characters)) merged.characters[slot] = { ...(merged.characters[slot] || {}), ...c, sheet: { ...(merged.characters[slot]?.sheet || {}), ...(c.sheet || {}) } }
+              Object.assign(merged.scenes, plan.scenes)
+              await api.savePlan(ready.id, planEdits(ready.script, merged))
+              setPlan({ characters: {}, scenes: {} })
+            }, 'Your plan changes are saved.')}>Save plan changes</Button>
+          <Button type="button" disabled={busy || planDirty}
+            onClick={() => act(async () => { await api.writeDialogue(ready.id) }, 'The Creative Director is writing the dialogue from your plan.')}>Write the dialogue</Button>
+        </div>
+        {planDirty && <p className="rg-subtle">Save your plan changes first.</p>}
+      </div>}
+
+      {ready && shown && storyReady && !planReady && <>
         <h3>{ready.script.title}</h3>
         {ready.script.quality?.passed && !ready.edited && !dirty ? <div className="rg-job-progress" aria-label="Creative Director V2 narrative review">
           <strong>Creative Director V2 · saved draft passed automated review</strong>
@@ -361,7 +421,9 @@ export default function LongVideo() {
               {character.appearance.species === 'human' ? 'Human' : 'Cartoon cat'}
               {' · '}{character.appearance.outfit}{' · '}{character.appearance.color}
               {character.appearance.species === 'human' && <> · {character.appearance.hair} hair</>}
+              {character.appearance.voice_type && <> · voice: {VOICE_TYPES.find(v => v.id === character.appearance.voice_type)?.label || character.appearance.voice_type}</>}
             </p>}
+            {character.sheet && <p className="rg-subtle">{SHEET_FIELDS.filter(f => character.sheet[f.id]).map(f => f.label + ': ' + character.sheet[f.id]).join(' · ')}</p>}
           </li>)}
         </ul>
         <ol className="rg-long-video-parts">
@@ -403,15 +465,15 @@ export default function LongVideo() {
       {ready && shown && <>
         {overLimit && <p role="alert">A part has too many words to fit in 30 seconds. Shorten it before you save or approve.</p>}
         <div className="rg-guided-actions">
-          <Button type="button" variant="outline" disabled={!dirty || busy || overLimit}
+          {!planReady && <Button type="button" variant="outline" disabled={!dirty || busy || overLimit}
             onClick={() => act(async () => {
               const lines = editsFrom(ready.script, edits)
               if (lines.length) await api.edit(ready.id, lines)
               setEdits({})
-            }, 'Your changes are saved.')}>Save my changes</Button>
+            }, 'Your changes are saved.')}>Save my changes</Button>}
         </div>
 
-        {storyReady && draftControls && <div className="rg-job-progress">
+        {storyReady && !planReady && draftControls && <div className="rg-job-progress">
           <strong>Improve only what needs changing</strong>
           <Button type="button" variant="outline" disabled={busy || dirty || ready.rewrites_left < 1} onClick={() => act(async () => { await api.revise(ready.id, "HINDI_ONLY: Improve natural Hindi dialogue; preserve the original story and all scene actions."); setHistory(null); }, "Hindi dialogue revision queued.")}>Improve Hindi dialogue only</Button>
           <label className="rg-field">Regenerate a single scene
@@ -433,9 +495,9 @@ export default function LongVideo() {
           <Button type="button" variant="outline" disabled={busy || ready.rewrites_left < 1 || clean(feedback).length < 3 || dirty}
             onClick={() => act(async () => { await api.revise(ready.id, feedback); setFeedback('') },
               'The Creative Director is rewriting your script.')}>Rewrite script</Button>
-          <Button type="button" disabled={busy || dirty || overLimit || (readyQuote && !readyQuote.enough)}
+          {!planReady && <Button type="button" disabled={busy || dirty || overLimit || (readyQuote && !readyQuote.enough)}
             onClick={() => act(async () => { await api.approve(ready.id) }, 'Approved. Your video is on its way.')}>
-            Looks good, make my video</Button>
+            Looks good, make my video</Button>}
         </div>
         {dirty && <p className="rg-subtle">Save your changes first.</p>}
         {!dirty && rewriteHint(ready, feedback) && <p className="rg-subtle" role="note">{rewriteHint(ready, feedback)}</p>}

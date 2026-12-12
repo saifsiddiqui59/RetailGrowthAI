@@ -78,6 +78,51 @@ const LANG_IDS = ids(LANGUAGES)
 const CAST_IDS = ids(CAST)
 
 export const isStory = script => script?.kind === 'story'
+// Manual story mode: the plan (characters, voices, plot) comes before any dialogue.
+export const isPlan = script => isStory(script) && script?.stage === 'plan'
+export const CONTROLS = Object.freeze([
+  { id: 'auto', label: 'Automatic: the director picks the characters, voices and plot and writes the whole story' },
+  { id: 'manual', label: 'Manual: show me the characters, voices and plot first so I can change them' },
+])
+// Same values as creative_director_story.APPEARANCE_VALUES["voice_type"].
+export const VOICE_TYPES = Object.freeze([
+  { id: 'boy', label: 'Boy (child)' }, { id: 'girl', label: 'Girl (child)' },
+  { id: 'teen_boy', label: 'Teen boy' }, { id: 'teen_girl', label: 'Teen girl' },
+  { id: 'man', label: 'Man' }, { id: 'man_deep', label: 'Man, deep voice' },
+  { id: 'woman', label: 'Woman' }, { id: 'woman_warm', label: 'Woman, warm voice' },
+  { id: 'old_man', label: 'Older man' }, { id: 'old_woman', label: 'Older woman' },
+])
+export const SHEET_FIELDS = Object.freeze([
+  { id: 'personality', label: 'Personality' }, { id: 'want', label: 'Wants' },
+  { id: 'flaw', label: 'Flaw' }, { id: 'speech', label: 'How they talk' }, { id: 'arc', label: 'How they change' },
+])
+const VOICE_IDS = new Set(VOICE_TYPES.map(x => x.id))
+export const SHEET_MAX = 160
+
+/** Manual plan edits -> the bounded object long_video_plan_save accepts. */
+export function planEdits(script, edits = {}) {
+  const out = {}
+  const characters = {}
+  for (const [slot, e] of Object.entries(edits.characters || {})) {
+    if (!script?.cast?.[slot] || !e) continue
+    const c = {}
+    const name = clean(e.name, 40)
+    if (name) c.name = name
+    const role = clean(e.role, 200)
+    if (role) c.role = role
+    if (VOICE_IDS.has(e.voice_type)) c.voice_type = e.voice_type
+    const sheet = {}
+    for (const f of SHEET_FIELDS) { const v = clean(e.sheet?.[f.id], SHEET_MAX); if (v) sheet[f.id] = v }
+    if (Object.keys(sheet).length) c.sheet = sheet
+    if (Object.keys(c).length) characters[slot] = c
+  }
+  if (Object.keys(characters).length) out.characters = characters
+  const parts = Array.isArray(script?.parts) ? script.parts : []
+  if (Object.keys(edits.scenes || {}).length) {
+    out.scenes = parts.slice(0, 16).map((p, i) => ({ summary: clean(edits.scenes[i] ?? '', 400) }))
+  }
+  return out
+}
 
 export function clean(text, max = 300) {
   return String(text ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max)
@@ -129,6 +174,7 @@ export function cleanOptions(o = {}, brief = '') {
     out.cast = cast.length >= CAST_MIN ? cast : autoCast(o, brief)
     out.language = 'hindi'
     out.style = 'auto'
+    if (o.control === 'manual') out.control = 'manual'
   }
   return out
 }
@@ -221,6 +267,9 @@ export function longVideoError(cause) {
   if (/3 to 300 characters/i.test(m)) return 'Describe your video in 3 to 300 characters.'
   if (/3 to 500 characters/i.test(m)) return 'Say what to change in 3 to 500 characters.'
   if (/3 to 180 characters|at least 3 characters/i.test(m)) return 'Each spoken line needs 3 to 180 characters (caption up to 34).'
+  if (/write the dialogue before/i.test(m)) return 'Write the dialogue from your plan first, then make the video.'
+  if (/plan changes are too long|unknown plan change/i.test(m)) return 'Those plan changes could not be saved. Keep each field short and try again.'
+  if (/plan is not ready/i.test(m)) return 'The plan is not ready to change.'
   if (/not ready/i.test(m)) return 'The script is not ready yet.'
   if (/not allowed|permission|42501/i.test(m)) return 'Only an owner or editor of this business can make long videos.'
   return 'That did not work. Try again in a moment.'
@@ -263,6 +312,7 @@ export function statusText(row) {
       (Number.isInteger(row.queue_position) && row.queue_position > 1 ? ' (' + row.queue_position + ' in line)' : '') + '.'
   }
   if (row.status === 'WRITING') return 'The Creative Director is writing your script. This takes a few minutes. You can leave this page.'
+  if (row.status === 'READY' && !row.error_code && isPlan(row.script)) return 'Your story plan is ready. Check the characters, voices and plot, change anything you like, then write the dialogue.'
   if (row.status === "READY" && row.error_code) return "The latest rewrite was unsuccessful. Your earlier script is preserved."
   if (row.status === 'READY') {
     return row.error_code ? 'The rewrite did not work, so your earlier script is shown. You can try again or edit it yourself.'
@@ -358,6 +408,18 @@ export function createLongVideoApi({ origin, publishableKey, tokenProvider, fetc
     if (text.length < 3) throw new Error('say what to change in 3 to 500 characters')
     return rpc('long_video_revise', { p_video: videoId, p_feedback: text })
   }
+  async function manualAvailable() {
+    try { return await rpc('long_video_manual_available', {}) === true } catch { return false }
+  }
+  async function savePlan(videoId, edits) {
+    need(videoId, 'script')
+    if (!edits || typeof edits !== 'object' || !Object.keys(edits).length) throw new Error('nothing to save')
+    return rpc('long_video_plan_save', { p_video: videoId, p_edits: edits })
+  }
+  async function writeDialogue(videoId) {
+    need(videoId, 'script')
+    return rpc('long_video_write_dialogue', { p_video: videoId })
+  }
   async function draftControlsAvailable() {
     try { return await rpc('long_video_draft_controls_available', {}) === true } catch { return false }
   }
@@ -379,5 +441,5 @@ export function createLongVideoApi({ origin, publishableKey, tokenProvider, fetc
     if (!UUID.test(id || '')) throw new Error('Video request was not confirmed')
     return id
   }
-  return Object.freeze({ draft, list, edit, revise, approve, standaloneAvailable, progress, recentEvents, draftControlsAvailable, discard, versions })
+  return Object.freeze({ draft, list, edit, revise, approve, standaloneAvailable, progress, recentEvents, draftControlsAvailable, discard, versions, manualAvailable, savePlan, writeDialogue })
 }

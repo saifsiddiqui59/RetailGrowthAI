@@ -94,6 +94,7 @@ def stages():
     import long_video_standalone_dev_release as longstand
     import long_video_progress_dev_release as longprogress
     import long_video_draft_controls_dev_release as longdraft
+    import long_video_manual_plan_dev_release as longmanual
     return (
         Stage("feature3", f3.VERSION, f3.NAME, "retailgrowthai-feature3-workstreams.yml", "YES-F3-DEV-APPLY", True),
         Stage("feature7", f7.VERSION, f7.NAME, "retail-dev-f7-private-release.yml", "YES-F7-DEV-APPLY", False),
@@ -123,6 +124,7 @@ def stages():
               longstand.CONFIRM, False),
         Stage("long_video_progress", longprogress.VERSION, longprogress.NAME, "retail-dev-long-video-progress-release.yml", longprogress.CONFIRM, False),
         Stage("long_video_draft_controls", longdraft.VERSION, longdraft.NAME, "retail-dev-long-video-draft-controls-release.yml", longdraft.CONFIRM, False),
+        Stage("long_video_manual_plan", longmanual.VERSION, longmanual.NAME, "retail-dev-long-video-manual-plan-release.yml", longmanual.CONFIRM, False),
     )
 
 
@@ -200,6 +202,9 @@ def bundle_identity(key):
     if key == "long_video_draft_controls":
         import long_video_draft_controls_dev_release as longdraft
         return longdraft.build_bundle()[1]["bundle_sha256"]
+    if key == "long_video_manual_plan":
+        import long_video_manual_plan_dev_release as longmanual
+        return longmanual.build_bundle()[1]["bundle_sha256"]
     raise ValueError("Unknown stage")
 
 

@@ -155,7 +155,7 @@ test('write button explains every unmet prerequisite and never requires manual c
   assert.match(draftBlockers({ ...valid, busy: true })[0], /Submitting/)
   const page = readFileSync(new URL('../../frontend/src/features/longvideo/LongVideo.jsx', import.meta.url), 'utf8')
   assert.doesNotMatch(page, /toggleCast|Tick at least .*characters/)
-  assert.match(page, /Characters and their appearance are selected automatically/)
+  assert.match(page, /Characters, their personalities, looks and voices .* are chosen automatically/)
   assert.match(page, /Script requirements/)
   assert.match(page, /Submitting script/)
   assert.match(page, /Refresh script status/)
@@ -214,4 +214,25 @@ test('rewrite hint says why Rewrite script cannot be tapped yet', async () => {
   assert.match(rewriteHint({ rewrites_left: 0 }, 'make it funnier'), /No rewrites left/)
   assert.equal(rewriteHint({ rewrites_left: 2 }, 'make it funnier'), '')
   assert.equal(rewriteHint(null, ''), '')
+})
+
+test('manual story mode: control option, plan detection and bounded plan edits', async () => {
+  const m = await import('../../frontend/src/features/longvideo/long-video-api.mjs')
+  const story = m.cleanOptions({ video_type: 'cartoon_story', cast: ['sheru', 'mishti'], control: 'manual' }, 'A school story')
+  assert.equal(story.control, 'manual')
+  assert.equal(m.cleanOptions({ video_type: 'cartoon_story', cast: ['sheru', 'mishti'] }, 'x').control, undefined)
+  assert.equal(m.cleanOptions({ video_type: 'product_showcase', control: 'manual' }).control, undefined)
+  const plan = { kind: 'story', stage: 'plan', cast: { sheru: { name: 'आरव' }, mishti: { name: 'नीता' } },
+    parts: [{ summary: 'He lies.' }, { summary: 'She tells a story.' }] }
+  assert.ok(m.isPlan(plan))
+  assert.ok(!m.isPlan({ kind: 'story', parts: [] }))
+  assert.match(m.statusText({ status: 'READY', script: plan }), /story plan is ready/)
+  const edits = m.planEdits(plan, {
+    characters: { sheru: { name: ' कबीर ', voice_type: 'boy', sheet: { speech: 'fast slang', flaw: '' } },
+                  ghost: { name: 'x' }, mishti: { voice_type: 'robot' } },
+    scenes: { 1: 'She tells the shepherd story.' } })
+  assert.deepEqual(edits.characters, { sheru: { name: 'कबीर', voice_type: 'boy', sheet: { speech: 'fast slang' } } })
+  assert.deepEqual(edits.scenes, [{ summary: '' }, { summary: 'She tells the shepherd story.' }])
+  assert.deepEqual(m.planEdits(plan, {}), {})
+  assert.match(m.longVideoError(new Error('write the dialogue before making the video')), /Write the dialogue/)
 })
