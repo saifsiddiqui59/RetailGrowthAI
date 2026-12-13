@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
-  CAST, DEFAULT_OPTIONS, PRODUCT_TYPES, autoOptions, clearFormDraft, formDraft, loadFormDraft, saveFormDraft, PART_WORD_LIMIT, autoCast, draftBlockers, cleanOptions, isStory, storyScenes, createLongVideoApi, editsFrom, estimate, longVideoError,
+  CAST, DEFAULT_OPTIONS, PRODUCT_TYPES, autoOptions, canCancel, clearFormDraft, formDraft, loadFormDraft, saveFormDraft, PART_WORD_LIMIT, autoCast, draftBlockers, cleanOptions, isStory, storyScenes, createLongVideoApi, editsFrom, estimate, longVideoError,
   partWords, statusText, draftFailureMessage, videoQuote, withEdits,
 } from '../../frontend/src/features/longvideo/long-video-api.mjs'
 
@@ -281,4 +281,26 @@ test('automatic mode sends only the video type; manual choices live behind the M
   assert.match(page, /Save as draft/)
   assert.match(page, /clearFormDraft\(storage, shopId\); setRestored\(false\)/)
   assert.match(page, /<summary><strong>More tools/)
+})
+
+test('Cancel stops running steps only, and is confirmed by the server', async () => {
+  assert.equal(canCancel({ status: 'QUEUED' }), true)
+  assert.equal(canCancel({ status: 'WRITING', script: {} }), true)
+  assert.equal(canCancel({ status: 'APPROVED', reel: { status: 'RUNNING' } }), true)
+  assert.equal(canCancel({ status: 'APPROVED', reel: { status: 'SUCCEEDED' } }), false)
+  assert.equal(canCancel({ status: 'READY' }), false)
+  assert.equal(canCancel(null), false)
+  const { calls, api } = fake([{ status: 200, body: true }, { status: 200, body: { cancelled: true, kept_script: true } },
+    { status: 200, body: { cancelled: false } }])
+  assert.equal(await api.cancelAvailable(), true)
+  assert.equal((await api.cancel(VID)).kept_script, true)
+  assert.equal(calls[1].url.endsWith('/rpc/long_video_cancel'), true)
+  assert.deepEqual(calls[1].body, { p_video: VID })
+  await assert.rejects(api.cancel(VID), /not confirmed/)
+  await assert.rejects(api.cancel('nope'))
+  assert.match(draftFailureMessage('CANCELLED_BY_USER'), /cancelled/)
+  const page = readFileSync(new URL('../../frontend/src/features/longvideo/LongVideo.jsx', import.meta.url), 'utf8')
+  assert.match(page, /keeps running on our server/)
+  assert.match(page, /Yes, cancel/)
+  assert.match(page, /Keep going/)
 })

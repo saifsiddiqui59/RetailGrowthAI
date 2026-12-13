@@ -290,8 +290,16 @@ const STORY_FAILURE_MESSAGES = Object.freeze({
   STORY_SCENE_INVALID: 'A scene was incomplete or the writer returned an invalid response.',
   STORY_QUALITY_REJECTED: 'The story did not pass review. This attempt ran before specific reasons were recorded; a new rewrite will show the exact reason.',
   SCRIPT_FAILED: 'The script could not be saved or completed.',
-  WORKER_LOST: 'The worker stopped before the script was completed.'
+  WORKER_LOST: 'The worker stopped before the script was completed.',
+  CANCELLED_BY_USER: 'You cancelled the last step. Your earlier script is kept and no rewrite was used.'
 })
+
+/** Steps still running on the server that the Cancel button can stop. */
+export function canCancel(row) {
+  if (!row || row.discarded_at) return false
+  return ['QUEUED', 'WRITING'].includes(row.status)
+    || (row.status === 'APPROVED' && ['QUEUED', 'RUNNING'].includes(row.reel?.status))
+}
 
 // ---------------------------------------------------------------- form drafts
 // The unfinished form is kept on this device per business, so closing the app
@@ -475,6 +483,15 @@ export function createLongVideoApi({ origin, publishableKey, tokenProvider, fetc
     if (result?.discarded !== true) throw new Error('Discard not confirmed. Refresh script status.')
     return result
   }
+  async function cancelAvailable() {
+    try { return await rpc('long_video_cancel_available', {}) === true } catch { return false }
+  }
+  async function cancel(videoId) {
+    need(videoId, 'script')
+    const result = await rpc('long_video_cancel', { p_video: videoId })
+    if (result?.cancelled !== true) throw new Error('Cancel not confirmed. Refresh script status.')
+    return result
+  }
   async function versions(videoId) {
     need(videoId, 'script')
     const result = await rpc('long_video_versions', {p_video:videoId})
@@ -487,5 +504,5 @@ export function createLongVideoApi({ origin, publishableKey, tokenProvider, fetc
     if (!UUID.test(id || '')) throw new Error('Video request was not confirmed')
     return id
   }
-  return Object.freeze({ draft, list, edit, revise, approve, standaloneAvailable, progress, recentEvents, draftControlsAvailable, discard, versions, manualAvailable, savePlan, writeDialogue })
+  return Object.freeze({ draft, list, edit, revise, approve, standaloneAvailable, progress, recentEvents, draftControlsAvailable, discard, cancelAvailable, cancel, versions, manualAvailable, savePlan, writeDialogue })
 }
