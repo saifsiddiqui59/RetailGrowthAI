@@ -144,3 +144,10 @@ Owner: "add it and we need child and other voices as well ... selection should b
 - **Manual** (`options.control = "manual"`, shown when `long_video_manual_available()` exists): the worker saves a plan (`script.stage = "plan"`: cast with sheets and voices, scenes with plot summaries, no dialogue). The page lets the retailer edit names, roles, sheet fields, voices and scene plots (`long_video_plan_save` stores `script.plan_edits`; the worker re-validates every field) and tap **Write the dialogue** (`long_video_write_dialogue`: queues `DIALOGUE_FROM_PLAN`, does not use a rewrite). A plan cannot be approved as a video (`long_video_approve` refuses `stage = plan`).
 - DB stage `long_video_manual_plan` v20261212060000 (candidate `supabase/candidates/long_video_manual_plan_20261212.sql`, negative test `tests/security/long_video_manual_plan_negative.sql`), released by the automatic DEV release after the worker deploy.
 - Cost: about INR 5-10 more per script (one plot check call on GPT-5.2).
+
+## Simple page layout and drafts (2026-12-13)
+
+- The form has three steps: 1 what to make (story or product video), 2 the story idea or photos plus one line and the length, 3 Automatic (default) or Manual.
+- Automatic sends only the video type (`autoOptions`); the director picks audience, mood, look, characters and voices. Audience, mood, look, language, voice, extras and notes appear only under Manual; a story in Manual also asks for the plot first (`control: manual`) when the DB supports it.
+- The unfinished form autosaves per business in this browser (`rg-long-video-draft:<shop>`, validated on load) and is cleared after a successful submit. "Save as draft" saves on demand; "Start empty" clears it. Nothing reaches the server before "Write my script".
+- Scoped tools (Hindi only, redo one scene, older versions) and review scores sit in collapsed sections.

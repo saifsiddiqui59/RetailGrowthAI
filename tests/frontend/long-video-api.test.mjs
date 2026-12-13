@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
-  CAST, DEFAULT_OPTIONS, PART_WORD_LIMIT, autoCast, draftBlockers, cleanOptions, isStory, storyScenes, createLongVideoApi, editsFrom, estimate, longVideoError,
+  CAST, DEFAULT_OPTIONS, PRODUCT_TYPES, autoOptions, clearFormDraft, formDraft, loadFormDraft, saveFormDraft, PART_WORD_LIMIT, autoCast, draftBlockers, cleanOptions, isStory, storyScenes, createLongVideoApi, editsFrom, estimate, longVideoError,
   partWords, statusText, draftFailureMessage, videoQuote, withEdits,
 } from '../../frontend/src/features/longvideo/long-video-api.mjs'
 
@@ -150,7 +150,7 @@ test('write button explains every unmet prerequisite and never requires manual c
   assert.deepEqual(draftBlockers(valid), [])
   assert.match(draftBlockers({ ...valid, api: null })[0], /not configured/)
   assert.match(draftBlockers({ ...valid, picked: [] })[0], /step 2/)
-  assert.match(draftBlockers({ ...valid, line: ' ' })[0], /step 3/)
+  assert.match(draftBlockers({ ...valid, line: ' ' })[0], /step 2/)
   assert.match(draftBlockers({ ...valid, pending: { id: VID } })[0], /already in progress/)
   assert.match(draftBlockers({ ...valid, busy: true })[0], /Submitting/)
   const page = readFileSync(new URL('../../frontend/src/features/longvideo/LongVideo.jsx', import.meta.url), 'utf8')
@@ -173,7 +173,7 @@ test('custom story mode is visible before the brief and keeps the supported RPC 
   assert.match(apiSource, /Custom Story \(AI Creative Director\)/)
   assert.doesNotMatch(apiSource, /Talking cartoon cats/)
   const page = readFileSync(new URL('../../frontend/src/features/longvideo/LongVideo.jsx', import.meta.url), 'utf8')
-  assert.ok(page.indexOf('Choose what to create') < page.indexOf('2. Describe your own story'))
+  assert.ok(page.indexOf('1. What do you want to make?') < page.indexOf("'Your story idea'"))
   assert.match(page, /Your story idea/)
   assert.match(page, /No photo or shop card is needed/)
   const { calls, api } = fake([{ status: 200, body: VID }])
@@ -235,4 +235,50 @@ test('manual story mode: control option, plan detection and bounded plan edits',
   assert.deepEqual(edits.scenes, [{ summary: '' }, { summary: 'She tells the shepherd story.' }])
   assert.deepEqual(m.planEdits(plan, {}), {})
   assert.match(m.longVideoError(new Error('write the dialogue before making the video')), /Write the dialogue/)
+})
+
+
+function memoryStorage() {
+  const data = new Map()
+  return { data, getItem: k => data.has(k) ? data.get(k) : null, setItem: (k, v) => data.set(k, String(v)), removeItem: k => data.delete(k) }
+}
+
+test('unfinished form is saved per business on this device and restored safely', () => {
+  const store = memoryStorage()
+  const form = { line: 'A boy who lies learns honesty', picked: [P1, 'not-a-uuid'], minutes: 40, voice: 'male', detail: 'manual',
+    options: { video_type: 'cartoon_story', audience: ['kids', 'nope'], mood: 'evil', notes: 'x'.repeat(400) } }
+  assert.equal(saveFormDraft(store, SHOP, form), true)
+  const back = loadFormDraft(store, SHOP)
+  assert.equal(back.line, form.line)
+  assert.deepEqual(back.picked, [P1])
+  assert.equal(back.minutes, 15)
+  assert.equal(back.voice, 'male')
+  assert.equal(back.detail, 'manual')
+  assert.equal(back.options.video_type, 'cartoon_story')
+  assert.equal(back.options.mood, DEFAULT_OPTIONS.mood)
+  assert.equal(back.options.notes.length, 300)
+  assert.ok(!back.options.audience.includes('nope'))
+  assert.equal(loadFormDraft(store, P2), null)
+  // Clearing the idea removes the stored draft instead of keeping a stale one.
+  assert.equal(saveFormDraft(store, SHOP, { ...form, line: '', picked: [] }), false)
+  assert.equal(loadFormDraft(store, SHOP), null)
+  store.setItem('rg-long-video-draft:' + SHOP, '{broken')
+  assert.equal(loadFormDraft(store, SHOP), null)
+  saveFormDraft(store, SHOP, form); clearFormDraft(store, SHOP)
+  assert.equal(store.data.size, 0)
+  assert.equal(formDraft(null), null)
+  assert.equal(saveFormDraft(null, SHOP, form), false)
+})
+
+test('automatic mode sends only the video type; manual choices live behind the Manual switch', () => {
+  const auto = autoOptions({ video_type: 'cartoon_story', mood: 'emotional', audience: ['kids'], notes: 'secret', control: 'manual' })
+  assert.deepEqual(auto, { ...DEFAULT_OPTIONS, video_type: 'cartoon_story' })
+  assert.equal(autoOptions({ video_type: 'bogus' }).video_type, DEFAULT_OPTIONS.video_type)
+  assert.ok(PRODUCT_TYPES.length > 0 && PRODUCT_TYPES.every(x => x.id !== 'cartoon_story'))
+  const page = readFileSync(new URL('../../frontend/src/features/longvideo/LongVideo.jsx', import.meta.url), 'utf8')
+  assert.match(page, /Automatic \(recommended\)/)
+  assert.match(page, /detail === 'manual' && <div className="rg-long-video-manual">/)
+  assert.match(page, /Save as draft/)
+  assert.match(page, /clearFormDraft\(storage, shopId\); setRestored\(false\)/)
+  assert.match(page, /<summary><strong>More tools/)
 })

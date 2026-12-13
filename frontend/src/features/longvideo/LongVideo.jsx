@@ -13,6 +13,7 @@ import {
   LONG_VIDEO_MIN_MINUTES, MOODS, PART_WORD_LIMIT, STYLES, VIDEO_TYPES, clean, createLongVideoApi, editsFrom,
   estimate, longVideoError, partWords, statusText, draftFailureMessage, rewriteHint, videoQuote, withEdits,
   CONTROLS, VOICE_TYPES, SHEET_FIELDS, SHEET_MAX, isPlan, planEdits,
+  PRODUCT_TYPES, saveFormDraft, loadFormDraft, clearFormDraft, autoOptions,
 } from './long-video-api.mjs'
 import '../reel/quick-reel.css'
 import './long-video.css'
@@ -36,6 +37,11 @@ export default function LongVideo() {
   const [draftControls, setDraftControls] = useState(false)
   const [manual, setManual] = useState(false)
   const [plan, setPlan] = useState({ characters: {}, scenes: {} })
+  // Automatic (the director decides everything) is the default; Manual shows every choice.
+  const [detail, setDetail] = useState('auto')
+  const [draftShop, setDraftShop] = useState('')
+  const [restored, setRestored] = useState(false)
+  const storage = typeof window !== 'undefined' ? window.localStorage : null
   const [confirmDiscard, setConfirmDiscard] = useState(null)
   const [history, setHistory] = useState(null)
   const [sceneChoice, setSceneChoice] = useState('1')
@@ -97,6 +103,13 @@ export default function LongVideo() {
   useEffect(() => {
     shopRef.current = shopId
     setAssets([]); setPicked([]); setRows([]); setConfirmDiscard(null); setHistory(null); setSceneChoice('1'); setStartFresh(false); setTelemetry(null); setEta(null); setDisconnected(false); previousProgress.current = null; setPending(null); setEdits({}); setFeedback(''); setVideo(''); setError(''); setNotice(''); setQuote(null)
+    setMinutes(3); setLine(''); setVoice('female'); setOptions({ ...DEFAULT_OPTIONS }); setDetail('auto'); setRestored(false)
+    const saved = loadFormDraft(storage, shopId)
+    if (saved) {
+      setLine(saved.line); setPicked(saved.picked); setMinutes(saved.minutes); setVoice(saved.voice)
+      setOptions(saved.options); setDetail(saved.detail); setRestored(true)
+    }
+    setDraftShop(shopId || '')
     if (!user || !shopId || !configured) return
     let cancelled = false
     client.listMediaAssets(shopId).then(list => { if (!cancelled) setAssets(list) })
@@ -104,6 +117,12 @@ export default function LongVideo() {
     reelApi?.quote(shopId).then(q => { if (!cancelled) setQuote(q) }).catch(() => {})
     return () => { cancelled = true }
   }, [client, reelApi, user?.id, shopId, configured])
+
+  // Keep the unfinished form on this device so closing the app never loses it.
+  useEffect(() => {
+    if (!shopId || draftShop !== shopId) return
+    saveFormDraft(storage, shopId, { line, picked, minutes, voice, options, detail })
+  }, [storage, shopId, draftShop, line, picked, minutes, voice, options, detail])
 
   // Small previews through the private-media gateway; revoked on switch/unmount.
   useEffect(() => {
@@ -226,98 +245,100 @@ export default function LongVideo() {
     {configured && user && shopsQuery.isSuccess && !shops.length && <p role="status">No business yet. <Link to="/account">Create a business first.</Link></p>}
 
     {shopId && !writing && !ready && !making && <>
+      {restored && <p role="status" className="rg-subtle">Your unfinished draft is back.{' '}
+        <Button type="button" variant="outline" onClick={() => { clearFormDraft(storage, shopId); setLine(''); setPicked([]); setOptions({ ...DEFAULT_OPTIONS }); setDetail('auto'); setMinutes(3); setRestored(false) }}>Start empty</Button></p>}
+
       <Card className="panel" aria-label="Choose creation mode">
-        <h2>Choose what to create</h2>
-        <fieldset className="rg-field rg-long-video-choices"><legend>Type of video</legend>
-          {VIDEO_TYPES.map(x => <label key={x.id} title={x.hint}>
-            <input type="radio" name="rg-lv-type" checked={options.video_type === x.id} onChange={() => set('video_type', x.id)} /> {x.label}
-            <span className="rg-subtle"> ({x.hint})</span></label>)}
+        <h2>1. What do you want to make?</h2>
+        <fieldset className="rg-field rg-long-video-choices"><legend className="rg-visually-hidden">Type of video</legend>
+          <label><input type="radio" name="rg-lv-kind" checked={story} onChange={() => set('video_type', STORY_TYPE)} /> Cartoon story (Hindi)</label>
+          <label><input type="radio" name="rg-lv-kind" checked={!story} onChange={() => set('video_type', 'product_showcase')} /> Product video (your photos)</label>
         </fieldset>
+        {!story && <label className="rg-field">Kind of product video
+          <select value={options.video_type} onChange={e => set('video_type', e.target.value)}>
+            {PRODUCT_TYPES.map(x => <option key={x.id} value={x.id}>{x.label} ({x.hint})</option>)}
+          </select></label>}
       </Card>
-      <Card className="panel" aria-label="Video length">
-        <h2>1. How long?</h2>
+
+      <Card className="panel" aria-label="What the video is about">
+        <h2>2. {story ? 'Your story idea' : 'Your photos and message'}</h2>
+        {story ? <label className="rg-field"><span className="rg-visually-hidden">Your story idea</span>
+          <textarea rows={7} maxLength={STORY_BRIEF_MAX} value={line}
+            placeholder="A school boy keeps lying to make fun of friends. His teacher tells a story about a liar nobody believed. He confesses and says sorry."
+            onChange={event => setLine(event.target.value)} />
+          <span className="rg-subtle">{line.length}/{STORY_BRIEF_MAX}. Write the plot and the ending you want. No photo or shop card is needed.</span>
+        </label> : <>
+          {uploads.length === 0
+            ? <p role="status">Upload a photo you own in the <Link to="/media-library">Media library</Link> first.</p>
+            : <>
+              <p className="rg-subtle">Pick photos in the order they should appear. One is enough. {picked.length > 0 && picked.length + ' picked.'}</p>
+              <ul className="rg-quick-reel-images">
+                {uploads.map((image, index) => <li key={image.id}>
+                  <label>
+                    <input type="checkbox" checked={picked.includes(image.id)} onChange={() => togglePhoto(image.id)} />
+                    {thumbs[image.id] && <img src={thumbs[image.id]} alt="" />}
+                    Photo {index + 1}{picked.includes(image.id) ? ' (#' + (picked.indexOf(image.id) + 1) + ')' : ''}
+                  </label>
+                </li>)}
+              </ul>
+            </>}
+          <label className="rg-field">One line for the director
+            <input type="text" maxLength={300} value={line} placeholder="New Banarasi silk sarees for the wedding season, free fall and pico, MG Road store"
+              onChange={event => setLine(event.target.value)} />
+          </label>
+        </>}
         <label className="rg-field rg-long-video-minutes">
-          <span><strong>{est.minutes} {est.minutes === 1 ? 'minute' : 'minutes'}</strong></span>
+          <span>Length: <strong>{est.minutes} {est.minutes === 1 ? 'minute' : 'minutes'}</strong></span>
           <input type="range" min={LONG_VIDEO_MIN_MINUTES} max={LONG_VIDEO_MAX_MINUTES} step={1} value={minutes}
             aria-label="Video length in minutes" onChange={event => setMinutes(Number(event.target.value))} />
           <span className="rg-subtle rg-long-video-scale"><span>1 min</span><span>5</span><span>10</span><span>15 min</span></span>
         </label>
-        {story
-          ? <p className="rg-subtle">About {storyScenes(est.minutes)} cartoon {storyScenes(est.minutes) === 1 ? 'scene' : 'scenes'} of about a minute each. The story takes a few
-            minutes to write; the video about {est.renderMinutes} minutes or more to make after you approve it.</p>
-          : <p className="rg-subtle">About {est.scenesLow} to {est.scenesHigh} scenes. The script takes about {est.scriptMinutes} minutes to write;
-            the video about {est.renderMinutes} minutes or more to make after you approve it.</p>}
-      </Card>
-
-      {!story && <Card className="panel" aria-label="Photos for the video">
-        <h2>2. Your photos</h2>
-        {uploads.length === 0
-          ? <p role="status">Upload a photo you own in the <Link to="/media-library">Media library</Link> first.</p>
-          : <>
-            <p className="rg-subtle">Pick up to {LONG_VIDEO_MAX_PHOTOS}, in the order they should appear. About {est.photos} works well
-              for {est.minutes} {est.minutes === 1 ? 'minute' : 'minutes'}; one is enough. {picked.length > 0 && picked.length + ' picked.'}</p>
-            <ul className="rg-quick-reel-images">
-              {uploads.map((image, index) => <li key={image.id}>
-                <label>
-                  <input type="checkbox" checked={picked.includes(image.id)} onChange={() => togglePhoto(image.id)} />
-                  {thumbs[image.id] && <img src={thumbs[image.id]} alt="" />}
-                  Photo {index + 1}{picked.includes(image.id) ? ' (#' + (picked.indexOf(image.id) + 1) + ')' : ''}
-                </label>
-              </li>)}
-            </ul>
-          </>}
-      </Card>}
-
-      <Card className="panel" aria-label="What the video is about">
-        <h2>{story ? '2. Describe your own story' : '3. What is the video about?'}</h2>
-        {story ? <label className="rg-field">Your story idea
-          <textarea rows={8} maxLength={STORY_BRIEF_MAX} value={line}
-            placeholder="A young woman misses her train and meets a kind stranger. They help each other and discover an unexpected friendship."
-            onChange={event => setLine(event.target.value)} />
-          <span className="rg-subtle">{line.length}/{STORY_BRIEF_MAX} characters. Include the plot, characters, settings, flashbacks or ending you want. No photo or shop card is needed.</span>
-        </label> : <label className="rg-field">One line for the director
-          <input type="text" maxLength={300} value={line} placeholder="New Banarasi silk sarees for the wedding season, free fall and pico, MG Road store"
-            onChange={event => setLine(event.target.value)} />
-        </label>}
-        {!story && <fieldset className="rg-field rg-long-video-choices"><legend>Voice</legend>
-          {[['female', 'Female'], ['male', 'Male']].map(([id, label]) => <label key={id}>
-            <input type="radio" name="rg-lv-voice" checked={voice === id} onChange={() => setVoice(id)} /> {label}</label>)}
-        </fieldset>}
       </Card>
 
       <Card className="panel" aria-label="Video choices">
-        <h2>{story ? "3. Story preferences" : "4. Video preferences"}</h2>
-        {story && <p className="rg-subtle">Characters, their personalities, looks and voices (child, teen, adult or older) are chosen automatically from your story, audience and mood. The director can create human or cat characters.</p>}
-        {story && manual && <fieldset className="rg-field rg-long-video-choices"><legend>Who decides the details?</legend>
-          {CONTROLS.map(x => <label key={x.id}>
-            <input type="radio" name="rg-lv-control" checked={(options.control || 'auto') === x.id} onChange={() => set('control', x.id)} /> {x.label}</label>)}
-        </fieldset>}
-        <fieldset className="rg-field rg-long-video-choices"><legend>Who is it for? (tick any)</legend>
-          {AUDIENCES.map(x => <label key={x.id}>
-            <input type="checkbox" checked={options.audience.includes(x.id)} onChange={() => toggleAudience(x.id)} /> {x.label}</label>)}
+        <h2>3. How should it be made?</h2>
+        <fieldset className="rg-field rg-long-video-choices rg-long-video-detail"><legend className="rg-visually-hidden">Automatic or manual</legend>
+          <label><input type="radio" name="rg-lv-detail" checked={detail === 'auto'} onChange={() => setDetail('auto')} />
+            <span><strong>Automatic (recommended)</strong><br /><span className="rg-subtle">{story
+              ? 'Characters, their personalities, looks and voices (child, teen, adult or older) are chosen automatically from your story. The director writes the whole story.'
+              : 'The director picks the audience, mood, look, language and voice.'}</span></span></label>
+          <label><input type="radio" name="rg-lv-detail" checked={detail === 'manual'} onChange={() => setDetail('manual')} />
+            <span><strong>Manual</strong><br /><span className="rg-subtle">{story
+              ? 'Choose who it is for and the mood' + (manual ? ', then check and change the characters, voices and plot before any dialogue is written.' : '.')
+              : 'Choose who it is for, mood, look, language, voice and extras yourself.'}</span></span></label>
         </fieldset>
-        <fieldset className="rg-field rg-long-video-choices"><legend>Mood</legend>
-          {MOODS.map(x => <label key={x.id}>
-            <input type="radio" name="rg-lv-mood" checked={options.mood === x.id} onChange={() => set('mood', x.id)} /> {x.label}</label>)}
-        </fieldset>
-        {story ? <p className="rg-subtle">The characters talk in Hindi with their own cartoon voices, with music and sound effects.</p> : <>
-        <fieldset className="rg-field rg-long-video-choices"><legend>Look (style library)</legend>
-          {STYLES.map(x => <label key={x.id}>
-            <input type="radio" name="rg-lv-style" checked={options.style === x.id} onChange={() => set('style', x.id)} /> {x.label}</label>)}
-        </fieldset>
-        <fieldset className="rg-field rg-long-video-choices"><legend>Language</legend>
-          {LANGUAGES.map(x => <label key={x.id}>
-            <input type="radio" name="rg-lv-lang" checked={options.language === x.id} onChange={() => set('language', x.id)} /> {x.label}</label>)}
-        </fieldset>
-        <fieldset className="rg-field rg-long-video-choices"><legend>Extras</legend>
-          <label><input type="checkbox" checked={options.captions} onChange={e => set('captions', e.target.checked)} /> Captions on screen</label>
-          <label><input type="checkbox" checked={options.music} onChange={e => set('music', e.target.checked)} /> Background music</label>
-        </fieldset>
-        </>}
-        <label className="rg-field">Anything the director must say or avoid? (optional)
-          <textarea rows={2} maxLength={300} value={options.notes} placeholder={story ? "Extra plot details, character outfits, dialogue, or how the story should end." : "Free alteration this week. Don’t mention prices."}
-            onChange={e => set('notes', e.target.value)} />
-        </label>
+        {detail === 'manual' && <div className="rg-long-video-manual">
+          <fieldset className="rg-field rg-long-video-choices"><legend>Who is it for? (tick any)</legend>
+            {AUDIENCES.map(x => <label key={x.id}>
+              <input type="checkbox" checked={options.audience.includes(x.id)} onChange={() => toggleAudience(x.id)} /> {x.label}</label>)}
+          </fieldset>
+          <fieldset className="rg-field rg-long-video-choices"><legend>Mood</legend>
+            {MOODS.map(x => <label key={x.id}>
+              <input type="radio" name="rg-lv-mood" checked={options.mood === x.id} onChange={() => set('mood', x.id)} /> {x.label}</label>)}
+          </fieldset>
+          {!story && <>
+            <fieldset className="rg-field rg-long-video-choices"><legend>Look (style library)</legend>
+              {STYLES.map(x => <label key={x.id}>
+                <input type="radio" name="rg-lv-style" checked={options.style === x.id} onChange={() => set('style', x.id)} /> {x.label}</label>)}
+            </fieldset>
+            <fieldset className="rg-field rg-long-video-choices"><legend>Language</legend>
+              {LANGUAGES.map(x => <label key={x.id}>
+                <input type="radio" name="rg-lv-lang" checked={options.language === x.id} onChange={() => set('language', x.id)} /> {x.label}</label>)}
+            </fieldset>
+            <fieldset className="rg-field rg-long-video-choices"><legend>Voice</legend>
+              {[['female', 'Female'], ['male', 'Male']].map(([id, label]) => <label key={id}>
+                <input type="radio" name="rg-lv-voice" checked={voice === id} onChange={() => setVoice(id)} /> {label}</label>)}
+            </fieldset>
+            <fieldset className="rg-field rg-long-video-choices"><legend>Extras</legend>
+              <label><input type="checkbox" checked={options.captions} onChange={e => set('captions', e.target.checked)} /> Captions on screen</label>
+              <label><input type="checkbox" checked={options.music} onChange={e => set('music', e.target.checked)} /> Background music</label>
+            </fieldset>
+          </>}
+          <label className="rg-field">Anything the director must say or avoid? (optional)
+            <textarea rows={2} maxLength={300} value={options.notes} placeholder={story ? "Extra plot details, outfits, or how the story should end." : "Free alteration this week. Don’t mention prices."}
+              onChange={e => set('notes', e.target.value)} />
+          </label>
+        </div>}
       </Card>
 
       {blockers.length > 0 && <div role="status" aria-label="Script requirements" className="rg-subtle">
@@ -326,12 +347,17 @@ export default function LongVideo() {
       <div className="rg-guided-actions">
         <Button type="button" disabled={!canWrite}
           onClick={() => act(async () => {
-            const id = await api.draft(shopId, { photos: story ? [] : picked, line, voice, minutes, options })
+            const sent = detail === 'manual' ? { ...options, ...(story && manual ? { control: 'manual' } : {}) } : autoOptions(options)
+            const id = await api.draft(shopId, { photos: story ? [] : picked, line, voice: detail === 'manual' ? voice : 'female', minutes, options: sent })
             if (shopRef.current !== shopId) return
+            clearFormDraft(storage, shopId); setRestored(false)
             const queued = { id, status: 'QUEUED', length_seconds: minutes * 60 }
             setStartFresh(false); setPending(queued); setRows([queued]); setEdits({}); setFeedback('')
-          }, 'Your script request was accepted.')}>{busy ? 'Submitting script…' : 'Write my script (free)'}</Button>
+          }, 'Your script request was accepted. It keeps going even if you close the app.')}>{busy ? 'Submitting script…' : 'Write my script (free)'}</Button>
+        <Button type="button" variant="outline" disabled={busy || (!line.trim() && !picked.length)}
+          onClick={() => { const ok = saveFormDraft(storage, shopId, { line, picked, minutes, voice, options, detail }); setError(''); setNotice(ok ? 'Draft saved on this device. It will be here when you come back.' : 'This browser could not save the draft.') }}>Save as draft</Button>
       </div>
+      <p className="rg-subtle">Your draft is also saved automatically on this device while you type.</p>
       {priced && <p className="rg-subtle">The video itself will cost {priced.metered ? <strong>{priced.total} credits</strong> : 'nothing extra on your trial'} once
         you approve the script{priced.metered && priced.balance != null ? ' (you have ' + priced.balance + ')' : ''}.</p>}
     </>}
@@ -398,13 +424,13 @@ export default function LongVideo() {
         {ready.script.quality?.passed && !ready.edited && !dirty ? <div className="rg-job-progress" aria-label="Creative Director V2 narrative review">
           <strong>Creative Director V2 · saved draft passed automated review</strong>
           <p className="rg-subtle">Estimated screenplay: {mmss(ready.script.quality.estimated_seconds)} / {mmss(ready.length_seconds)} requested. Actual duration depends on voices and animation.</p>
-          <ul>{Object.entries(ready.script.quality.scores || {}).map(([dimension,score]) => <li key={dimension}>{dimension.replaceAll("_"," ")}: {score}/100</li>)}</ul>
+          <details><summary>Review scores</summary><ul>{Object.entries(ready.script.quality.scores || {}).map(([dimension,score]) => <li key={dimension}>{dimension.replaceAll("_"," ")}: {score}/100</li>)}</ul></details>
           <details><summary>Plot event coverage</summary><ol>{(ready.script.quality.events || []).map(e => <li key={e.id}>{e.event} — Scene {e.scene}</li>)}</ol></details>
           <p className="rg-subtle">AI editorial assessment, not a guarantee of YouTube quality. Read and approve the story yourself.</p>
         </div> : ready.script.quality?.needs_check && !ready.edited && !dirty ? <div className="rg-job-progress" aria-label="Creative Director V2 review notes">
           <strong>Creative Director V2 · complete story, please check these notes</strong>
           <p className="rg-subtle">Every plot event is in the story, but the reviewer wanted a few lines better. Fix them below, or regenerate one scene.</p>
-          <ul>{Object.entries(ready.script.quality.scores || {}).map(([dimension,score]) => <li key={dimension}>{dimension.replaceAll("_"," ")}: {score}/100</li>)}</ul>
+          <details><summary>Review scores</summary><ul>{Object.entries(ready.script.quality.scores || {}).map(([dimension,score]) => <li key={dimension}>{dimension.replaceAll("_"," ")}: {score}/100</li>)}</ul></details>
           {(ready.script.quality.notes || []).length > 0 && <ol>{ready.script.quality.notes.map((n,i) => <li key={i}>{n.scene ? "Scene " + n.scene + ": " : "Whole story: "}{n.fix}</li>)}</ol>}
         </div> : <div className="rg-job-progress"><strong>{ready.script.quality?.passed ? "Script changed after automated review" : "Earlier script — not reviewed by Narrative V2"}</strong>
           <p>For a full plot, continuity and Hindi dialogue review, ask Creative Director V2 to rewrite it. Your previous script remains if the rewrite fails.</p>
@@ -473,8 +499,8 @@ export default function LongVideo() {
             }, 'Your changes are saved.')}>Save my changes</Button>}
         </div>
 
-        {storyReady && !planReady && draftControls && <div className="rg-job-progress">
-          <strong>Improve only what needs changing</strong>
+        {storyReady && !planReady && draftControls && <details className="rg-job-progress rg-long-video-advanced">
+          <summary><strong>More tools: fix only Hindi, redo one scene, older versions</strong></summary>
           <Button type="button" variant="outline" disabled={busy || dirty || ready.rewrites_left < 1} onClick={() => act(async () => { await api.revise(ready.id, "HINDI_ONLY: Improve natural Hindi dialogue; preserve the original story and all scene actions."); setHistory(null); }, "Hindi dialogue revision queued.")}>Improve Hindi dialogue only</Button>
           <label className="rg-field">Regenerate a single scene
             <select value={sceneChoice} onChange={e => setSceneChoice(e.target.value)} disabled={busy}>
@@ -485,7 +511,7 @@ export default function LongVideo() {
           <p className="rg-subtle">Scoped revisions use one of the remaining rewrites. If the complete story does not pass review, the original stays unchanged.</p>
           <Button type="button" variant="outline" disabled={busy} onClick={() => act(async () => { const versions = await api.versions(ready.id); if(shopRef.current===shopId) setHistory({id:ready.id,versions}); })}>View previous script versions</Button>
           {history?.id === ready.id && (history.versions.length ? <div>{history.versions.map(v => <details key={v.id}><summary>{new Date(v.saved_at).toLocaleString()} · {v.edited ? 'Edited' : 'Generated'} version</summary><strong>{v.script?.title || 'Earlier script'}</strong>{v.script?.parts?.map((p,i) => <div key={i}><h4>Scene {i+1}: {p.title || p.hook}</h4>{p.lines?.filter(l=>l.say).map((l,j)=><p key={j}>{v.script?.cast?.[l.speaker]?.name || l.speaker}: {l.say}</p>)}</div>)}</details>)}</div> : <p>No earlier versions have been captured yet.</p>)}
-        </div>}
+        </details>}
         <label className="rg-field">Ask the director to change something ({ready.rewrites_left} {ready.rewrites_left === 1 ? 'rewrite' : 'rewrites'} left)
           <textarea rows={2} maxLength={500} value={feedback} disabled={ready.rewrites_left < 1}
             placeholder="Make part 3 funnier, mention the free fall-pico, end with our WhatsApp number"
