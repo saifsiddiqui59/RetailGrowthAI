@@ -1,6 +1,8 @@
 """Flat 2D cartoon cat puppets and props, drawn with cairo."""
 import cairo, math, random
 
+import charpacks
+
 PI = math.pi
 OUT = (0.23, 0.14, 0.10)
 
@@ -362,6 +364,9 @@ def draw_human(ctx, st, t=0.0):
     sq = st.get("squash", 1.0)
     ctx.scale(1 / math.sqrt(sq), sq)
     arms = st.get("arms") or [(-75, 240), (75, 240)]
+    packs = charpacks.people_enabled() and not st.get("only_arms")
+    if packs:
+        charpacks.draw_human_hair_back(ctx, a, st)
     if not st.get("only_arms"):
         # Feet are kept at the same baseline as the cat rig.
         for side in (-1, 1):
@@ -398,6 +403,10 @@ def draw_human(ctx, st, t=0.0):
     ctx.save()
     ctx.translate(*st.get("head_off", (0, 0)))
     ctx.rotate(st.get("tilt", 0.0))
+    if packs and charpacks.draw_human_head(ctx, a, st, clip_below=79):
+        ctx.restore()
+        ctx.restore()
+        return
     if hairstyle in ("long", "bun"):
         ellipse(ctx, 0, 9, 102, 119 if hairstyle == "long" else 94)
         fill_stroke(ctx, hair, 5)
@@ -533,6 +542,12 @@ def draw_cat(ctx, name, st, t=0.0):
     hdx, hdy = st.get('head_off', (0, 0))
     ctx.translate(hdx, hdy)
     ctx.rotate(st.get('tilt', 0.0))
+    if charpacks.cats_enabled() and charpacks.draw_cat_head(ctx, sty, st, t, draw_mouth):
+        _head_accessories(ctx, sty, st)
+        ctx.restore()  # head
+        _neck_accessories(ctx, sty, st)
+        ctx.restore()
+        return
     for s in (-1, 1):
         draw_ear(ctx, s, sty, st.get('ear_flick', 0.0) if s > 0 else 0.0)
     if long_:
@@ -594,7 +609,14 @@ def draw_cat(ctx, name, st, t=0.0):
             ctx.line_to(s * 140, 30 + k * 20)
             ctx.stroke()
     draw_brows(ctx, st.get('brows'))
-    # accessories on head
+    _head_accessories(ctx, sty, st)
+    ctx.restore()  # head
+    _neck_accessories(ctx, sty, st)
+    ctx.restore()
+
+
+def _head_accessories(ctx, sty, st):
+    """Glasses, caps, bows... drawn in head space (vector or sprite head)."""
     if sty.get('glasses'):
         for s in (-1, 1):
             ellipse(ctx, s * 46, -14, 40, 40)
@@ -657,8 +679,10 @@ def draw_cat(ctx, name, st, t=0.0):
         ellipse(ctx, 0, -92, 12, 10)
         fill_stroke(ctx, (1, 1, 1, 1), 4)
         ctx.restore()
-    ctx.restore()  # head
-    # neck accessories (follow head offset a bit)
+
+
+def _neck_accessories(ctx, sty, st):
+    """Pearls, bandana, bow tie, chain and the arms."""
     if sty.get('pearls'):
         for k in range(9):
             a = PI * (0.2 + 0.6 * k / 8)
@@ -681,7 +705,6 @@ def draw_cat(ctx, name, st, t=0.0):
         ellipse(ctx, 0, 132, 15, 15)
         fill_stroke(ctx, (0.97, 0.78, 0.2, 1), 4)
     _arms(ctx, sty, st)
-    ctx.restore()
 
 
 def _arms(ctx, sty, st):
