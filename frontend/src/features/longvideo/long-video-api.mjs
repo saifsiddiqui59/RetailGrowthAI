@@ -150,7 +150,7 @@ export function draftBlockers({ api, shopId, picked, line, writing, busy, pendin
   if (!shopId) reasons.push('Choose an accessible business.')
   if (story && !standalone) reasons.push('Photo-free story generation is not yet available in this environment.')
   if (!story && !picked?.length) reasons.push('Choose at least one of your uploaded photos in step 2.')
-  if (clean(line).length < 3) reasons.push(story ? 'Describe your story in step 2 (at least 3 characters).' : 'Describe your video in step 3 (at least 3 characters).')
+  if (clean(line).length < 3) reasons.push(story ? 'Describe your story in step 2 (at least 3 characters).' : 'Write one line for the director in step 2 (at least 3 characters).')
   if (writing || pending) reasons.push('A script request is already in progress. Check its status.')
   if (busy) reasons.push('Submitting your request.')
   return reasons
@@ -292,6 +292,52 @@ const STORY_FAILURE_MESSAGES = Object.freeze({
   SCRIPT_FAILED: 'The script could not be saved or completed.',
   WORKER_LOST: 'The worker stopped before the script was completed.'
 })
+
+// ---------------------------------------------------------------- form drafts
+// The unfinished form is kept on this device per business, so closing the app
+// never loses a story idea. Nothing leaves the browser until "Write my script".
+export const PRODUCT_TYPES = Object.freeze(VIDEO_TYPES.filter(x => x.id !== STORY_TYPE))
+const DRAFT_PREFIX = 'rg-long-video-draft:'
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+export function formDraft(raw) {
+  if (!raw || typeof raw !== 'object') return null
+  const line = String(raw.line ?? '').slice(0, STORY_BRIEF_MAX)
+  const picked = (Array.isArray(raw.picked) ? raw.picked : []).filter(x => UUID_RE.test(String(x))).slice(0, LONG_VIDEO_MAX_PHOTOS)
+  if (!line.trim() && !picked.length) return null
+  const minutes = Math.min(LONG_VIDEO_MAX_MINUTES, Math.max(LONG_VIDEO_MIN_MINUTES, Math.round(Number(raw.minutes) || 3)))
+  const o = raw.options && typeof raw.options === 'object' ? raw.options : {}
+  const options = { ...DEFAULT_OPTIONS,
+    video_type: TYPE_IDS.has(o.video_type) ? o.video_type : DEFAULT_OPTIONS.video_type,
+    audience: (Array.isArray(o.audience) ? o.audience : []).filter(x => AUD_IDS.has(x)).slice(0, 6),
+    mood: MOOD_IDS.has(o.mood) ? o.mood : DEFAULT_OPTIONS.mood,
+    style: STYLE_IDS.has(o.style) ? o.style : 'auto',
+    language: LANG_IDS.has(o.language) ? o.language : 'english',
+    captions: o.captions !== false, music: o.music !== false, notes: String(o.notes ?? '').slice(0, 300) }
+  return { line, picked, minutes, options, voice: raw.voice === 'male' ? 'male' : 'female',
+    detail: raw.detail === 'manual' ? 'manual' : 'auto', saved_at: Number(raw.saved_at) || 0 }
+}
+
+export function saveFormDraft(storage, shopId, form) {
+  const clean = formDraft({ ...form, saved_at: Date.now() })
+  if (!storage || !shopId) return false
+  if (!clean) { clearFormDraft(storage, shopId); return false }
+  try { storage.setItem(DRAFT_PREFIX + shopId, JSON.stringify(clean)); return true } catch { return false }
+}
+
+export function loadFormDraft(storage, shopId) {
+  if (!storage || !shopId) return null
+  try { return formDraft(JSON.parse(storage.getItem(DRAFT_PREFIX + shopId) || 'null')) } catch { return null }
+}
+
+export function clearFormDraft(storage, shopId) {
+  try { storage?.removeItem(DRAFT_PREFIX + shopId) } catch { /* private mode */ }
+}
+
+/** Automatic mode: the director decides; only the type survives from the ticks. */
+export function autoOptions(o = {}) {
+  return { ...DEFAULT_OPTIONS, video_type: TYPE_IDS.has(o.video_type) ? o.video_type : DEFAULT_OPTIONS.video_type }
+}
 
 /** Why "Rewrite script" cannot be tapped yet, in plain words ('' when it can). */
 export function rewriteHint(row, feedback) {
