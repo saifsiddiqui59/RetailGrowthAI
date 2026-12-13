@@ -422,9 +422,33 @@ def main(argv=None):
 
 
 
-def progress_reporter(claim, phase):
+CANCELLED_EXIT = 75
+
+
+class JobCancelled(SystemExit):
+    """The retailer pressed Cancel: stop this step now (no more AI calls or CPU)."""
+    def __init__(self):
+        super().__init__(CANCELLED_EXIT)
+
+
+def job_cancelled(job, phase, fetch=None):
+    """True only when the database says the retailer cancelled this job."""
+    try:
+        if fetch is None:
+            origin, key = config()
+            fetch = lambda args: http("POST", f"{origin}/rest/v1/rpc/long_video_job_cancelled", key,
+                                      json.dumps(args).encode(), {"Content-Type": "application/json",
+                                                                  "Accept": "application/json"}, timeout=3, limit=64)
+        return json.loads(fetch({"p_job": job, "p_phase": phase})) is True
+    except Exception:  # noqa: BLE001 - older database or network: keep working
+        return False
+
+
+def progress_reporter(claim, phase, *, cancelled=job_cancelled):
     """Best-effort, bounded telemetry; never changes billing or retries jobs.
-    A missing RPC on an older deployment does not fail generation.
+    A missing RPC on an older deployment does not fail generation. When the
+    progress row is refused because the retailer cancelled, raises
+    JobCancelled so the step stops instead of finishing unseen work.
     """
     job = claim.get("video_id" if phase == "script" else "request_id")
     lease = claim.get("lease_token")
@@ -449,6 +473,9 @@ def progress_reporter(claim, phase):
                                  timeout=3, limit=1024))
             if ok is not True:
                 disabled[0] = True
+                if cancelled(job, phase):
+                    print("cancelled by the retailer; stopping", file=sys.stderr, flush=True)
+                    raise JobCancelled()
         except Exception:
             # No exception details: may contain provider configuration.
             disabled[0] = True

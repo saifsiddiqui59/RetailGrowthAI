@@ -13,7 +13,7 @@ import {
   LONG_VIDEO_MIN_MINUTES, MOODS, PART_WORD_LIMIT, STYLES, VIDEO_TYPES, clean, createLongVideoApi, editsFrom,
   estimate, longVideoError, partWords, statusText, draftFailureMessage, rewriteHint, videoQuote, withEdits,
   CONTROLS, VOICE_TYPES, SHEET_FIELDS, SHEET_MAX, isPlan, planEdits,
-  PRODUCT_TYPES, saveFormDraft, loadFormDraft, clearFormDraft, autoOptions,
+  PRODUCT_TYPES, canCancel, saveFormDraft, loadFormDraft, clearFormDraft, autoOptions,
 } from './long-video-api.mjs'
 import '../reel/quick-reel.css'
 import './long-video.css'
@@ -35,6 +35,8 @@ export default function LongVideo() {
   const { shopId, selectShop } = useSelectedShop({ user, shops })
   const [standalone, setStandalone] = useState(false)
   const [draftControls, setDraftControls] = useState(false)
+  const [cancelOk, setCancelOk] = useState(false)
+  const [confirmCancel, setConfirmCancel] = useState(null)
   const [manual, setManual] = useState(false)
   const [plan, setPlan] = useState({ characters: {}, scenes: {} })
   // Automatic (the director decides everything) is the default; Manual shows every choice.
@@ -87,9 +89,10 @@ export default function LongVideo() {
 
   useEffect(() => {
     let cancelled = false
-    setStandalone(false); setDraftControls(false)
+    setStandalone(false); setDraftControls(false); setCancelOk(false)
     if (api && user) api.draftControlsAvailable().then(available => { if (!cancelled) setDraftControls(available) })
     if (api && user) api.manualAvailable().then(available => { if (!cancelled) setManual(available) })
+    if (api && user) api.cancelAvailable().then(available => { if (!cancelled) setCancelOk(available) })
     if (api && user) api.standaloneAvailable().then(available => { if (!cancelled) setStandalone(available) })
     return () => { cancelled = true }
   }, [api, user?.id, tick])
@@ -102,7 +105,7 @@ export default function LongVideo() {
   // Shop switch: forget the previous business.
   useEffect(() => {
     shopRef.current = shopId
-    setAssets([]); setPicked([]); setRows([]); setConfirmDiscard(null); setHistory(null); setSceneChoice('1'); setStartFresh(false); setTelemetry(null); setEta(null); setDisconnected(false); previousProgress.current = null; setPending(null); setEdits({}); setFeedback(''); setVideo(''); setError(''); setNotice(''); setQuote(null)
+    setAssets([]); setPicked([]); setRows([]); setConfirmDiscard(null); setConfirmCancel(null); setHistory(null); setSceneChoice('1'); setStartFresh(false); setTelemetry(null); setEta(null); setDisconnected(false); previousProgress.current = null; setPending(null); setEdits({}); setFeedback(''); setVideo(''); setError(''); setNotice(''); setQuote(null)
     setMinutes(3); setLine(''); setVoice('female'); setOptions({ ...DEFAULT_OPTIONS }); setDetail('auto'); setRestored(false)
     const saved = loadFormDraft(storage, shopId)
     if (saved) {
@@ -211,7 +214,8 @@ export default function LongVideo() {
   const toggleAudience = id => setOptions(o => ({ ...o, audience: o.audience.includes(id) ? o.audience.filter(x => x !== id) : [...o.audience, id] }))
   const togglePhoto = id => setPicked(now => now.includes(id) ? now.filter(x => x !== id) : now.length >= LONG_VIDEO_MAX_PHOTOS ? now : [...now, id])
 
-  const canDiscard = draftControls && latest && ['READY','FAILED','QUEUED'].includes(latest.status) && !latest.reel
+  const canDiscard = draftControls && latest && (cancelOk ? ['READY','FAILED'] : ['READY','FAILED','QUEUED']).includes(latest.status) && !latest.reel
+  const showCancel = cancelOk && canCancel(latest)
   const ready = latest?.status === 'READY' && latest.script?.parts ? latest : null
   const shown = ready ? withEdits(ready.script, edits) : null
   const storyReady = isStory(ready?.script)
@@ -373,6 +377,28 @@ export default function LongVideo() {
           : <Button type="button" variant="outline" disabled={busy} onClick={() => setConfirmDiscard(latest.id)}>Discard script</Button>}
       </div>}
       {writing && <p className="rg-subtle">{latest.length_seconds / 60} minutes · {latest.feedback ? 'Rewriting with your changes' : 'First draft'}</p>}
+      {(writing || making) && <p className="rg-subtle">This keeps running on our server. You can close the app and come back later.</p>}
+      {showCancel && <div className="rg-job-progress rg-long-video-cancel">
+        {confirmCancel === latest.id ? <><p role="alert">{making
+            ? 'Stop making this video? Your approved script comes back so you can make it later. Credits for steps not finished are returned.'
+            : latest.script ? 'Stop this rewrite? Your earlier script is kept and no rewrite is used.'
+            : 'Stop writing this script? Your idea goes back into the form so you can send it again.'}</p>
+          <div className="rg-guided-actions">
+            <Button type="button" disabled={busy} onClick={() => act(async () => {
+              const row = latest
+              const result = await api.cancel(row.id)
+              if (shopRef.current !== shopId) return
+              setConfirmCancel(null); setTelemetry(null); setEta(null); setPending(null)
+              if (!result.kept_script) {
+                setLine(row.line || ''); setMinutes(Math.max(1, Math.round((row.length_seconds || 180) / 60)))
+                setOptions({ ...DEFAULT_OPTIONS, ...(row.options || {}) }); setVoice(row.voice || 'female'); setPicked(row.photo_asset_ids || [])
+                setStartFresh(true); setRows([])
+              } else refresh()
+            }, making ? 'Video stopped. Your script is back.' : 'Stopped.')}>Yes, cancel</Button>
+            <Button type="button" variant="outline" disabled={busy} onClick={() => setConfirmCancel(null)}>Keep going</Button>
+          </div></>
+          : <Button type="button" variant="outline" disabled={busy} onClick={() => setConfirmCancel(latest.id)}>Cancel</Button>}
+      </div>}
 
       {ready && planReady && <div className="rg-long-video-plan" aria-label="Story plan">
         <h3>{ready.script.title}</h3>

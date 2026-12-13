@@ -151,3 +151,10 @@ Owner: "add it and we need child and other voices as well ... selection should b
 - Automatic sends only the video type (`autoOptions`); the director picks audience, mood, look, characters and voices. Audience, mood, look, language, voice, extras and notes appear only under Manual; a story in Manual also asks for the plot first (`control: manual`) when the DB supports it.
 - The unfinished form autosaves per business in this browser (`rg-long-video-draft:<shop>`, validated on load) and is cleared after a successful submit. "Save as draft" saves on demand; "Start empty" clears it. Nothing reaches the server before "Write my script".
 - Scoped tools (Hindi only, redo one scene, older versions) and review scores sit in collapsed sections.
+
+## Cancel (2026-12-13)
+
+- Everything runs on the server: closing the app never stops or loses a script or video in progress. The page says so while work runs.
+- **Cancel** (RPC `long_video_cancel`, OWNER/EDITOR) stops what is running. A first script is dropped and the idea goes back into the form. A rewrite or "write the dialogue" step keeps the earlier script, and the rewrite is not counted. A video being made is closed as `CANCELLED_BY_USER` (every credit step not yet charged is refunded by `ad_reel_refund_open`), and the long video goes back to READY so it can be approved again.
+- The worker stops early. When a progress report is refused, it asks `long_video_job_cancelled` (service role). If the answer is yes, it exits with code 75 (`JobCancelled`), so it makes no more AI calls and uses no more CPU. If the server refuses the reel's finish call, the worker does not crash.
+- DB stage `long_video_cancel` v20261213220000 (`scripts/deploy/long_video_cancel_dev_release.py`, negative test `tests/security/long_video_cancel_negative.sql`).

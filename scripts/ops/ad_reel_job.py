@@ -205,6 +205,8 @@ def write_draft_once():
             code = (STORY_DRAFT_FAILURES.get(exc.returncode,
                     "STORY_QUALITY_REJECTED" if exc.returncode == 6 else "SCRIPT_FAILED")
                     if isinstance(exc, subprocess.CalledProcessError) else "SCRIPT_FAILED")
+            if isinstance(exc, subprocess.CalledProcessError) and exc.returncode == 75:
+                code = "CANCELLED_BY_USER"
             print("script failed: " + code, flush=True)
             try:
                 run(QUEUE + ["draft-save", "--draft", str(draft), "--error",
@@ -320,7 +322,11 @@ def main():
         print("cost to us: INR %.2f (script USD %.6f + %d s compute, USD/INR %.2f, floor 95)"
               % (cost, llm, seconds, rate), flush=True)
         args = (["--ok"] + (["--blob"] if blob else [])) if uploaded else ["--error", fail]
-        run(QUEUE + ["finish", "--claim", str(claim), *args, "--inr", str(cost)])
+        try:
+            run(QUEUE + ["finish", "--claim", str(claim), *args, "--inr", str(cost)])
+        except subprocess.CalledProcessError:
+            # Cancelled by the retailer: the reel is already closed and refunded.
+            print("finish refused (reel cancelled or lease lost)", flush=True)
         for p in sorted(work.rglob("*"), reverse=True):
             p.unlink() if p.is_file() else p.rmdir()
         work.rmdir()
