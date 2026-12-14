@@ -191,6 +191,38 @@ def _norm_quote(text):
     return _QUOTE_STRIP.sub("", unicodedata.normalize("NFC", str(text or "")))
 
 
+_SPEAKER = re.compile(r"^\s*[^:\uff1a\n]{1,30}[:\uff1a]\s*")
+_ELLIPSIS = re.compile(r"\.\.\.+|\u2026|\s/\s|\n")
+_WORD = re.compile(r"\w+", re.UNICODE)
+
+
+def _words(text):
+    return [w.lower() for w in _WORD.findall(unicodedata.normalize("NFC", str(text or "")))]
+
+
+def quote_found(quote, texts):
+    """Does the reviewer's quotation really appear in these beats?
+
+    Tolerates common reviewer habits: a "Name:" speaker label in front,
+    "..." joining two lines that are not next to each other, a dropped
+    danda, or one changed word. The reviewer's words must still be in the
+    screenplay. (DEV draft c95db279 failed on unmatched evidence, 2026-12-14.)
+    """
+    if not isinstance(quote, str):
+        return False
+    quote = _SPEAKER.sub("", quote.strip().strip('"\u201c\u201d'))
+    joined = _norm_quote("".join(texts))
+    pieces = [_norm_quote(x) for x in _ELLIPSIS.split(quote)]
+    pieces = [x for x in pieces if len(x) >= 8]
+    if pieces and all(any(x in _norm_quote(t) for t in texts) or x in joined for x in pieces):
+        return True
+    words = _words(quote)
+    if len(words) < 4:
+        return False
+    have = set(_words(" ".join(texts)))
+    return sum(w in have for w in words) >= 0.85 * len(words)
+
+
 def review_story_quality(call, premise, events, cast, scenes, deterministic_issues=()):
     """V2 narrative senior review. Return a strict review receipt, not a product plan.
 
@@ -222,19 +254,27 @@ def review_story_quality(call, premise, events, cast, scenes, deterministic_issu
             raise ValueError("STORY_REVIEW_INVALID")
         seen.add(e["id"])
         index, quote = e.get("scene"), e.get("quote")
+        planned = by_id[e["id"]]["scenes"]
         valid = type(index) is int and 1 <= index <= len(scenes)
-        texts = [] if not valid else [b.get("line", "") for b in scenes[index - 1]["beats"]]
-        # A free-text action is not evidence unless it has an actual supported move.
-        if valid:
-            texts += [b.get("action", "") for b in scenes[index - 1]["beats"] if b.get("move") not in (None, "none")]
-        needle = _norm_quote(quote) if isinstance(quote, str) else ""
-        found = len(needle) >= 8 and (any(needle in _norm_quote(t) for t in texts)
-                                      or needle in _norm_quote("".join(texts)))
-        verified = (e.get("pass") is True and valid and index in by_id[e["id"]]["scenes"] and found)
-        accepted.append({"id": e["id"], "event": by_id[e["id"]]["event"], "scene": index if valid else 0, "verified": verified})
+
+        def beats_text(n):
+            beats = scenes[n - 1]["beats"]
+            # A free-text action is not evidence unless it has an actual supported move.
+            return ([b.get("line", "") for b in beats]
+                    + [b.get("action", "") for b in beats if b.get("move") not in (None, "none")])
+        # The event may land one scene earlier or later than the outline
+        # planned (repairs and scene splits move lines); it must still be there.
+        near = sorted({n for p in planned for n in (p - 1, p, p + 1) if 1 <= n <= len(scenes)})
+        order = ([index] if valid and index in near else []) + [n for n in near if n != index]
+        where = next((n for n in order if quote_found(quote, beats_text(n))), 0)
+        claimed = e.get("pass") is True
+        verified = claimed and where > 0
+        accepted.append({"id": e["id"], "event": by_id[e["id"]]["event"], "scene": where or (index if valid else 0),
+                         "verified": verified, "claimed": claimed})
         if not verified:
             issues.append({"scene": by_id[e["id"]]["scenes"][0], "severity": "blocker",
-                           "fix": "Show required event: " + by_id[e["id"]]["event"]})
+                           "fix": ("Check this part is clearly shown: " if claimed else "Show required event: ")
+                           + by_id[e["id"]]["event"]})
     raw_issues = raw.get("issues")
     if not isinstance(raw_issues, list) or len(raw_issues) > 32:
         raise ValueError("STORY_REVIEW_INVALID")

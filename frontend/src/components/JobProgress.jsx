@@ -16,7 +16,7 @@ export default function JobProgress({row, telemetry, eta, disconnected = false})
     <p>No replacement script was saved. The earlier draft below is preserved; it is not the result of this attempt.</p>
     <p className="rg-subtle">{row.rewrites_left > 0 ? 'You can edit the earlier draft, request another rewrite, or discard it.' : 'No automatic rewrites remain. You can edit the earlier draft or discard it.'}</p>
   </section>
-  if (v.terminal && !v.complete) return <p role="alert">Generation failed. Review the error and use Try again.</p>
+  if (v.terminal && !v.complete) return <p role="alert">This did not finish. The reason is below.</p>
   return <section className="rg-job-progress" aria-label={v.render ? 'Video generation progress' : 'Script generation progress'}>
     <div className="rg-job-progress-heading">
       <strong>{v.complete ? (v.render ? 'Video ready' : 'Script ready for approval') : v.queued ? 'Waiting for worker' : v.render ? 'Creating your video' : 'Writing your script'}</strong>

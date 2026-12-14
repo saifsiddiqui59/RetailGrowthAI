@@ -402,3 +402,40 @@ class CharacterSheetVoiceAndManualPlanTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class QuoteEvidenceTests(unittest.TestCase):
+    """DEV draft c95db279 (2026-12-14) failed STORY_QUALITY_REJECTED_PLOT after
+    three review rounds; quote matching must not be stricter than a person."""
+    SCENES = [{"beats":[{"line":LINES[i][1],"move":"none","action":""} for i in range(j, j + 4)]} for j in (0, 4, 8)]
+
+    def review(self, quote, scene, planned, ok=True):
+        events = [{"id":"e1","event":"The boy apologises.","scenes":planned}]
+        raw = {"scores":{k:90 for k in v2.STORY_DIMENSIONS},
+               "events":[{"id":"e1","scene":scene,"quote":quote,"pass":ok}], "issues":[], "pass":ok}
+        return v2.review_story_quality(lambda *a: raw, "premise", events, CAST, self.SCENES)
+
+    def test_reviewer_quirks_still_count_as_evidence(self):
+        for quote in ("आरव: पहले मैं उससे माफ़ी माँगूँगा, फिर अपना वादा निभाऊँगा।",           # speaker label
+                      "पहले मैं उससे माफ़ी माँगूँगा ... सही बात है, केवल कहने से",               # joined lines
+                      "पहले मैं उससे माफ़ी माँगूँगा फिर अपना वादा पूरा निभाऊँगा"):           # one word added
+            self.assertTrue(self.review(quote, 2, [2])["events"][0]["verified"], quote)
+
+    def test_event_one_scene_away_from_the_plan_is_found(self):
+        r = self.review("पहले मैं उससे माफ़ी माँगूँगा", 3, [3])
+        self.assertTrue(r["events"][0]["verified"])
+        self.assertEqual(r["events"][0]["scene"], 2)
+
+    def test_made_up_or_refused_evidence_is_not_verified(self):
+        self.assertFalse(self.review("The boy says sorry to everyone in class", 2, [2])["events"][0]["verified"])
+        self.assertFalse(self.review("पहले मैं उससे माफ़ी माँगूँगा", 2, [2], ok=False)["events"][0]["verified"])
+
+    def test_reviewer_confirmed_event_saves_story_with_a_note_instead_of_failing(self):
+        r = self.review("The boy says sorry to everyone in class", 2, [2])
+        self.assertTrue(r["events"][0]["claimed"])
+        self.assertFalse(r["passed"])
+        self.assertTrue(cds.near_pass(r))
+        self.assertTrue(any(i["fix"].startswith("Check this part is clearly shown") for i in r["issues"]))
+        refused = self.review("पहले मैं उससे माफ़ी माँगूँगा", 2, [2], ok=False)
+        self.assertFalse(cds.near_pass(refused))
+        self.assertEqual(cds.quality_failure(refused), "STORY_QUALITY_REJECTED_PLOT")

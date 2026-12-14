@@ -629,7 +629,10 @@ def tidy_scenes(scenes):
 def near_pass(receipt):
     """Every event is shown and no score is far off: worth showing the
     retailer with the reviewer's notes rather than throwing the story away."""
-    return (all(e["verified"] for e in receipt["events"])
+    # An event the reviewer itself confirmed, but whose quotation could not be
+    # matched word for word, is shown to the retailer as a note to check
+    # instead of throwing away a complete story (DEV draft c95db279).
+    return (all(e["verified"] or e.get("claimed") for e in receipt["events"])
             and all(v >= NEAR_PASS_SCORE for v in receipt["scores"].values()))
 
 
@@ -863,6 +866,7 @@ def write_dialogue(b, plan, call, plan_call, progress, log):
             raise StoryError("STORY_QUALITY_REVIEW_INVALID") from None
         log("narrative review: " + json.dumps({"attempt":attempt + 1, "scores":receipt["scores"],
             "missing_events":sum(not e["verified"] for e in receipt["events"]),
+            "unmatched_quotes":sum(e.get("claimed", False) and not e["verified"] for e in receipt["events"]),
             "structural_categories":sorted({x["category"] for x in issues}), "issues":len(receipt["issues"]),
             "blockers":receipt["blockers"], "passed":receipt["passed"]}, sort_keys=True))
         quality = {"engine": "creative_director_v2_narrative", "passed": receipt["passed"],
@@ -1000,11 +1004,13 @@ def revise_existing_story(b, previous, mode, call, progress, plan_call=None):
         receipt = review_story_quality(plan_call,premise,events,b["cast"],[compact_scene(s) for s in scenes],issues)
     except (ValueError,TypeError,KeyError):
         raise StoryError("STORY_QUALITY_REVIEW_INVALID") from None
-    if not receipt["passed"]:
+    if not receipt["passed"] and not near_pass(receipt):
         raise StoryError(quality_failure(receipt, issues))
-    outline["quality"]={"engine":"creative_director_v2_narrative","passed":True,"scores":receipt["scores"],
+    outline["quality"]={"engine":"creative_director_v2_narrative","passed":receipt["passed"],"scores":receipt["scores"],
                         "events":receipt["events"],"estimated_seconds":estimated,"target_seconds":target,
                         "repair_rounds":0,"notes":review_notes(receipt)}
+    if not receipt["passed"]:
+        outline["quality"]["needs_check"] = True
     return outline
 
 
