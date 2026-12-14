@@ -30,7 +30,7 @@ RUN mkdir -p /opt/kokoro /usr/share/fonts/truetype/baloo2 \
     && fc-cache -f
 WORKDIR /opt/rgai
 COPY poster-engine/fonts/DejaVuSans.ttf poster-engine/fonts/DejaVuSans-Bold.ttf poster-engine/fonts/
-COPY scripts/ops/ad_reel_make.py scripts/ops/ad_reel_queue.py scripts/ops/f5_gpu_reel_queue.py scripts/ops/ad_reel_job.py scripts/ops/ad_reel_wake.py scripts/ops/creative_director_v2.py scripts/ops/
+COPY scripts/ops/ad_reel_make.py scripts/ops/ad_reel_queue.py scripts/ops/f5_gpu_reel_queue.py scripts/ops/ad_reel_job.py scripts/ops/ad_reel_wake.py scripts/ops/creative_director_v2.py scripts/ops/worker_trace.py scripts/ops/long_video_log_filter.py scripts/ops/
 # Creative Director v2 plan contract (pure Python, no extra dependencies).
 COPY ai-agents/src/ai_agents/__init__.py ai-agents/src/ai_agents/feature2_creative_plan_v2.py ai-agents/src/ai_agents/
 # Long video "Cartoon story": story writer + the CPU 2D cartoon renderer.

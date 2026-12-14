@@ -454,8 +454,10 @@ export default function LongVideo() {
           <details><summary>Plot event coverage</summary><ol>{(ready.script.quality.events || []).map(e => <li key={e.id}>{e.event} — Scene {e.scene}</li>)}</ol></details>
           <p className="rg-subtle">AI editorial assessment, not a guarantee of YouTube quality. Read and approve the story yourself.</p>
         </div> : ready.script.quality?.needs_check && !ready.edited && !dirty ? <div className="rg-job-progress" aria-label="Creative Director V2 review notes">
-          <strong>Creative Director V2 · complete story, please check these notes</strong>
-          <p className="rg-subtle">Every plot event is in the story, but the reviewer wanted a few lines better. Fix them below, or regenerate one scene.</p>
+          <strong>{ready.script.quality.review_failed ? 'Your story is ready, but the editor has doubts' : 'Your story is ready. Please check these notes'}</strong>
+          <p className="rg-subtle">{ready.script.quality.review_failed
+            ? 'Read the story and the notes below. If a part of your idea is missing or unclear, fix those lines, regenerate that scene, or ask for a rewrite. If it reads well to you, you can approve it.'
+            : 'Every main part of your idea is in the story, but the editor wanted a few lines better. Fix them below, or regenerate one scene.'}</p>
           <details><summary>Review scores</summary><ul>{Object.entries(ready.script.quality.scores || {}).map(([dimension,score]) => <li key={dimension}>{dimension.replaceAll("_"," ")}: {score}/100</li>)}</ul></details>
           {(ready.script.quality.notes || []).length > 0 && <ol>{ready.script.quality.notes.map((n,i) => <li key={i}>{n.scene ? "Scene " + n.scene + ": " : "Whole story: "}{n.fix}</li>)}</ol>}
         </div> : <div className="rg-job-progress"><strong>{ready.script.quality?.passed ? "Script changed after automated review" : "Earlier script — not reviewed by Narrative V2"}</strong>

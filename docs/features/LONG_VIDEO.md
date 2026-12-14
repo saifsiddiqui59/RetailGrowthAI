@@ -158,3 +158,9 @@ Owner: "add it and we need child and other voices as well ... selection should b
 - **Cancel** (RPC `long_video_cancel`, OWNER/EDITOR) stops what is running. A first script is dropped and the idea goes back into the form. A rewrite or "write the dialogue" step keeps the earlier script, and the rewrite is not counted. A video being made is closed as `CANCELLED_BY_USER` (every credit step not yet charged is refunded by `ad_reel_refund_open`), and the long video goes back to READY so it can be approved again.
 - The worker stops early. When a progress report is refused, it asks `long_video_job_cancelled` (service role). If the answer is yes, it exits with code 75 (`JobCancelled`), so it makes no more AI calls and uses no more CPU. If the server refuses the reel's finish call, the worker does not crash.
 - DB stage `long_video_cancel` v20261213220000 (`scripts/deploy/long_video_cancel_dev_release.py`, negative test `tests/security/long_video_cancel_negative.sql`).
+
+## Finished stories are kept; worker status lines are traced (2026-12-14)
+
+- OWNER 2026-12-14: never throw away a finished story. After the review rounds, a story the editor still rejects is saved with `quality.needs_check` and `quality.review_failed` (the failure category), plus the editor's notes. The page says "Your story is ready, but the editor has doubts". Only an unusable review (`STORY_QUALITY_REVIEW_INVALID`) or a writing error still fails a draft.
+- The ad reel worker's Container Apps environment keeps no console logs. The worker therefore sends its status lines (an allow-list in `long_video_log_filter.py`: counts, scores, codes, never story text) to the existing App Insights / `rgai-dev-law` (cap 0.15 GB/day) through `worker_trace.py`. The App Insights connection string comes from the Y1 app settings at release and is stored as job secret `appinsights`.
+- To read them, dispatch `retail-dev-long-video-log-read.yml` on main (read only).

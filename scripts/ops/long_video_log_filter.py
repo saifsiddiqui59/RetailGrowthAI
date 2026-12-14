@@ -29,7 +29,8 @@ def main(path):
     for r in rows:
         for line in str(r.get("Line", "")).splitlines():
             if keep(line):
-                print(str(r.get("TimeGenerated", ""))[:19], line)
+                video = str(r.get("Video") or "")[:8]
+                print(str(r.get("TimeGenerated", ""))[:19], ("[" + video + "] ") if video.isalnum() else "", line)
     return 0
 
 
