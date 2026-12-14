@@ -476,13 +476,26 @@ def do_fx(ctx, TL, bt, fx, t, tl, apos):
 def subtitle(ctx, bt, t):
     for l in bt['lines']:
         if l['t0'] - 0.05 <= t <= l['t0'] + l['dur'] + 0.25:
+            if l['spk'] == 'narrator':
+                # The storyteller: no name, warm yellow, so it reads as narration.
+                S.hindi_text(ctx, l['text'], 540, 1730, 54, col=(1, 0.93, 0.6), stroke=(0.1, 0.05, 0.05),
+                             sw=7, maxw=1020)
+                break
             name = bt['pose'].get(l['spk'], {}).get('character_name') or NAMES_HI.get(l['spk'], l['spk'])
-            S.hindi_text(ctx, f'{name}: {l["text"]}', 540, 1730, 54, col=(1, 1, 1), stroke=(0.1, 0.05, 0.05),
+            # "Name — line": a colon read like a doubled label when the line
+            # starts with a name ("आरव: रोहन, ...").
+            S.hindi_text(ctx, f'{name} — {l["text"]}', 540, 1730, 54, col=(1, 1, 1), stroke=(0.1, 0.05, 0.05),
                          sw=7, maxw=1020)
             break
 
 
+# Chapter cards ("4. मैम की नज़र") are off: they slow a short story down.
+CHAPTER_CARDS = os.environ.get('RGAI_STORY_CHAPTERS', '0') == '1'
+
+
 def title_banner(ctx, TL, t):
+    if not CHAPTER_CARDS:
+        return
     for sc in TL.scenes:
         if sc['title'] and sc['t0'] <= t < sc['t0'] + 2.6:
             k = t - sc['t0']

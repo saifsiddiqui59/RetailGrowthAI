@@ -24,6 +24,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import time
@@ -41,6 +42,7 @@ VOICE = {
     "fluffy": ("hm_omega", -4, 0.92), "aunty": ("hf_beta", -1, 1.1), "host": ("hm_psi", 1, 1.1),
 }
 CHORUS = ["grey", "black", "fluffy", "chiku"]
+NARRATOR = "narrator"
 # Human voice types (owner 2026-12-12: child and other voices). Kokoro has two
 # Hindi female and two male voices; pitch (semitones) and tempo make the ages.
 # CPU only, no extra download.
@@ -102,7 +104,8 @@ def to_review(story):
             cast[k]["appearance"] = appearance
         if v.get("sheet"):
             cast[k]["sheet"] = cds.character_sheet(v["sheet"])
-    return {"kind": "story", "schema": REVIEW_SCHEMA, "title": story.get("title", ""),
+    extra = {k: story[k] for k in ("writer", "refrain", "moral", "narrator") if story.get(k)}
+    return {"kind": "story", "schema": REVIEW_SCHEMA, "title": story.get("title", ""), **extra,
             "logline": story.get("logline", ""), "cast": cast, "parts": parts, "scenes": beats_n, "words": words,
             "usd": round(float((story.get("usage") or {}).get("usd") or 0), 6),
             **({"quality": story["quality"]} if story.get("quality") else {})}
@@ -152,8 +155,13 @@ def from_review(doc):
             validated_cast[k]["look"] = ", ".join(x for key, x in appearance.items() if key != "voice_type")
         if v.get("sheet"):
             validated_cast[k]["sheet"] = cds.character_sheet(v["sheet"])
-    return {"schema": cds.SCHEMA, "title": cds.clean(doc.get("title"), 80), "scenes": scenes,
-            "brief": {"cast": validated_cast}}
+    story = {"schema": cds.SCHEMA, "title": cds.clean(doc.get("title"), 80), "scenes": scenes,
+             "brief": {"cast": validated_cast}}
+    narrator = doc.get("narrator") if isinstance(doc.get("narrator"), dict) else {}
+    if doc.get("writer") == "narrator" or any(bt["speaker"] == NARRATOR for sc in scenes for bt in sc["beats"]):
+        vt = narrator.get("voice_type")
+        story["narrator"] = {"voice_type": vt if vt in cds.NARRATOR_VOICES else "woman_warm"}
+    return story
 
 
 # ------------------------------------------------------------------ voices
@@ -161,6 +169,17 @@ def kokoro():
     from kokoro_onnx import Kokoro
     d = Path(os.environ.get("RGAI_KOKORO_DIR", "/opt/kokoro"))
     return Kokoro(str(d / "kokoro-v1.0.onnx"), str(d / "voices-v1.0.bin"))
+
+
+# Words the Hindi voice misreads, written the way it says them right. The
+# subtitle keeps the script's spelling. (DEV 2026-12-14: "मैम" came out as "मैं".)
+SPEECH_FIXES = ((re.compile(r"मैम(?![\u0900-\u097f])"), "मैडम"), (re.compile(r"मेम(?=\s*(?:जी|,|!|\?|।|$))"), "मैडम"))
+
+
+def speech_text(text):
+    for pat, repl in SPEECH_FIXES:
+        text = pat.sub(repl, text)
+    return text
 
 
 def synth(k, spk, text, sing, out, appearance=None, planned=None):
@@ -175,7 +194,7 @@ def synth(k, spk, text, sing, out, appearance=None, planned=None):
             voice = "hm_psi" if spk in ("grey", "host", "chiku", "mishti") else "hm_omega"
     if sing:
         speed *= 0.85
-    s, sr = k.create(text, voice=voice, speed=speed, lang="hi")
+    s, sr = k.create(speech_text(text), voice=voice, speed=speed, lang="hi")
     raw = out + ".raw.wav"
     sf.write(raw, s, sr)
     r = 2 ** (pitch / 12)
@@ -200,7 +219,7 @@ def envelope(path):
     return np.convolve(e, [0.25, 0.5, 0.25], mode="same")
 
 
-def make_voices(story_scenes, k=None, progress=lambda *args: None):
+def make_voices(story_scenes, k=None, progress=lambda *args: None, narrator=None):
     import numpy as np
     import soundfile as sf
     import engine
@@ -210,6 +229,9 @@ def make_voices(story_scenes, k=None, progress=lambda *args: None):
     lines = engine.all_lines(story_scenes)
     appearances = {slot: actor.get("st", {}).get("appearance")
                    for scene in story_scenes for slot, actor in scene.cast.items()}
+    if narrator:
+        # The storyteller takes part in voice planning so no character sounds like them.
+        appearances[NARRATOR] = {"species": "human", "voice_type": narrator.get("voice_type") or "woman_warm"}
     planned = voice_plan(appearances)
     progress("voices", 0, len(lines))
     for i, (spk, text, sing) in enumerate(lines, 1):
@@ -301,7 +323,7 @@ def render(script_doc, photo, out, *, shop_name="", work=None, workers=None, pro
     import engine
     engine.VO = str(work / "vo")
     scenes, _ = director.build(str(spath))
-    voices = make_voices(scenes, progress=progress)
+    voices = make_voices(scenes, progress=progress, narrator=story.get("narrator"))
     progress("music")
     tl = engine.Timeline(scenes)
     tl.export(str(work / "timeline.json"))

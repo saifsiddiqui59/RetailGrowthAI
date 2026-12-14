@@ -2,9 +2,11 @@
 from pathlib import Path
 import importlib.util
 import json
+import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts/ops"))
@@ -333,6 +335,7 @@ class CartoonStoryTests(unittest.TestCase):
                     "usage": {"prompt_tokens": 1000, "completion_tokens": 500}}
         return fake
 
+    @mock.patch.dict(os.environ, {"RGAI_STORY_WRITER": "v2"})
     def test_story_draft_uses_ticked_cast_rewrite_and_saves_reviewable_scenes(self):
         sys.path.insert(0, str(ROOT / "scripts/ops/story_video"))
         import story_render
