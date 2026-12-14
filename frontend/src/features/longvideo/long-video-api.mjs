@@ -278,7 +278,7 @@ export function longVideoError(cause) {
 const STORY_FAILURE_MESSAGES = Object.freeze({
   STORY_PLAN_INVALID: 'The story plan could not fit the requested events, characters or timing.',
   STORY_REVIEW_INVALID: 'The automated reviewer returned an invalid assessment. The script could not be verified.',
-  STORY_QUALITY_REJECTED_PLOT: 'Required plot events or their cause and effect were not verified.',
+  STORY_QUALITY_REJECTED_PLOT: 'The writer could not make every main part of your story happen clearly on screen. Nothing was charged. Tap Try again. It helps to write each main moment as its own sentence, in order.',
   STORY_QUALITY_REJECTED_DIALOGUE: 'Dialogue did not meet the natural Hindi, meaning or repetition checks.',
   STORY_QUALITY_REJECTED_CONTINUITY: 'The story had unresolved continuity or sequence problems.',
   STORY_QUALITY_REJECTED_CHARACTERS: 'Character consistency did not pass review.',
