@@ -867,6 +867,7 @@ def write_dialogue(b, plan, call, plan_call, progress, log):
         log("narrative review: " + json.dumps({"attempt":attempt + 1, "scores":receipt["scores"],
             "missing_events":sum(not e["verified"] for e in receipt["events"]),
             "unmatched_quotes":sum(e.get("claimed", False) and not e["verified"] for e in receipt["events"]),
+            "events":[[e["id"], e["scene"], int(bool(e.get("claimed"))), int(e["verified"])] for e in receipt["events"]],
             "structural_categories":sorted({x["category"] for x in issues}), "issues":len(receipt["issues"]),
             "blockers":receipt["blockers"], "passed":receipt["passed"]}, sort_keys=True))
         quality = {"engine": "creative_director_v2_narrative", "passed": receipt["passed"],
