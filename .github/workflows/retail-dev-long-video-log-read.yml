@@ -1,0 +1,72 @@
+name: Long video worker log read (read only)
+# DEV only, read only: prints the Long video story writer's own status lines
+# (counts and scores only, no story text) for recent drafts, from the CPU
+# Container Apps environment's Log Analytics. Changes nothing, costs nothing.
+on:
+  workflow_dispatch:
+    inputs:
+      hours:
+        description: How many hours back to read (1-72)
+        required: false
+        type: string
+        default: "12"
+permissions:
+  contents: read
+concurrency:
+  group: rgai-dev-long-video-log-read
+  cancel-in-progress: false
+jobs:
+  read:
+    if: github.repository == 'saifsiddiqui59/RetailGrowthAI' && github.ref == 'refs/heads/main'
+    environment: dev
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+      contents: read
+    env:
+      RG: rg-retailgrowth-dev
+      CAE: rgai-dev-p0249-cpu-env
+      JOB: rgai-dev-ad-reel-worker
+      HOURS: ${{ inputs.hours }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Read the worker's story status lines
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$HOURS" =~ ^[0-9]{1,2}$ ]] && (( HOURS >= 1 && HOURS <= 72 ))
+          az config set extension.use_dynamic_install=yes_without_prompt -o none 2>/dev/null || true
+          dest="$(az containerapp env show -g "$RG" -n "$CAE" --query properties.appLogsConfiguration.destination -o tsv 2>/dev/null || true)"
+          cid="$(az containerapp env show -g "$RG" -n "$CAE" --query properties.appLogsConfiguration.logAnalyticsConfiguration.customerId -o tsv 2>/dev/null || true)"
+          echo "log destination: ${dest:-none}"
+          if [ -z "$cid" ]; then
+            echo "::warning::This environment does not send console logs to Log Analytics; nothing to read."
+            exit 0
+          fi
+          : > "$RUNNER_TEMP/rows.json"
+          for table in ContainerAppConsoleLogs_CL ContainerAppConsoleLogs; do
+            if [ "$table" = ContainerAppConsoleLogs_CL ]; then
+              q="ContainerAppConsoleLogs_CL | where TimeGenerated > ago(${HOURS}h) | where ContainerJobName_s == '$JOB' or ContainerAppName_s == '$JOB' | project TimeGenerated, Line=Log_s | order by TimeGenerated asc | take 5000"
+            else
+              q="ContainerAppConsoleLogs | where TimeGenerated > ago(${HOURS}h) | where JobName == '$JOB' or ContainerAppName == '$JOB' | project TimeGenerated, Line=Log | order by TimeGenerated asc | take 5000"
+            fi
+            if az monitor log-analytics query -w "$cid" --analytics-query "$q" -o json > "$RUNNER_TEMP/try.json" 2>/dev/null \
+               && [ "$(jq length "$RUNNER_TEMP/try.json")" -gt 0 ]; then
+              cp "$RUNNER_TEMP/try.json" "$RUNNER_TEMP/rows.json"; echo "table: $table"; break
+            fi
+          done
+          [ -s "$RUNNER_TEMP/rows.json" ] || { echo "no worker lines in the last ${HOURS}h"; exit 0; }
+          # Public repository: print only the writer's own status lines (counts,
+          # scores, codes). Never story text, prompts, keys or URLs.
+          python3 scripts/ops/long_video_log_filter.py "$RUNNER_TEMP/rows.json" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Clear Azure session
+        if: always()
+        run: az logout || true
