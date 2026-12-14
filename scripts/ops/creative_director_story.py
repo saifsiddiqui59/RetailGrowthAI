@@ -896,14 +896,19 @@ def write_dialogue(b, plan, call, plan_call, progress, log):
                       "Keep every line that is already good; rewrite only what the fixes name. ")
             sc["beats"] = build_beats(call(repair + narrative_scene_prompt(b, outline, i),
                                           json.dumps(payload, ensure_ascii=False), 3500), sc)
-    if receipt is not None and near_pass(receipt):
-        # Complete story with every event shown: give it to the retailer with
-        # the reviewer's notes instead of discarding it.
+    if receipt is not None:
+        # OWNER 2026-12-14: never throw away a finished story (two paid drafts
+        # were lost). Every scene is written, so give it to the retailer with the
+        # editor's notes; they approve, edit or rewrite. Near-pass stories and
+        # ones the editor still has doubts about differ only in the notes shown.
         quality["needs_check"] = True
+        if not near_pass(receipt):
+            quality["review_failed"] = quality_failure(receipt, issues)
         outline["quality"] = quality
-        log("narrative review: saved with notes after " + str(attempt + 1) + " rounds")
+        log("narrative review: saved with notes after " + str(attempt + 1) + " rounds"
+            + ("; " + quality["review_failed"] if "review_failed" in quality else ""))
         return outline
-    raise StoryError(quality_failure(receipt, issues))
+    raise StoryError("STORY_QUALITY_REVIEW_INVALID")
 
 
 

@@ -62,6 +62,9 @@ DISPATCH_SECRET, DISPATCH_ENV = "actions-dispatch", "RGAI_ACTIONS_DISPATCH_TOKEN
 # (reels over 1 minute). Without it a long reel fails and is refunded.
 REELS_SECRET, REELS_ENV = "reels-sas-url", "RGAI_REELS_SAS_URL"
 REELS_URL = re.compile(r"https://[a-z0-9]{3,24}\.blob\.core\.windows\.net/[a-z0-9-]{3,63}\?.+")
+INSIGHTS_SECRET, INSIGHTS_ENV = "appinsights", "APPLICATIONINSIGHTS_CONNECTION_STRING"
+INSIGHTS = re.compile(r"InstrumentationKey=[0-9a-f-]{36};.*IngestionEndpoint=https://[a-z0-9.-]+\.applicationinsights\.azure\.com/?(;.*)?",
+                      re.IGNORECASE)
 
 
 def require(ok, reason):
@@ -144,6 +147,10 @@ def body(cae, image, run, sha, env):
     if story_plan:  # stronger model for Long video story plots and review; the writer model is the fallback
         require(re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", story_plan) is not None, "STORY_PLAN_DEPLOYMENT")
         container_env.append({"name": "RGAI_STORY_PLAN_DEPLOYMENT", "value": story_plan})
+    if env.get(INSIGHTS_ENV):  # worker status lines to the capped App Insights (no story text)
+        require(INSIGHTS.fullmatch(env[INSIGHTS_ENV]) is not None, "APPINSIGHTS_CONNECTION")
+        secrets.append({"name": INSIGHTS_SECRET, "value": _secret(env, INSIGHTS_ENV)})
+        container_env.append({"name": INSIGHTS_ENV, "secretRef": INSIGHTS_SECRET})
     if env.get(REELS_ENV):
         require(REELS_URL.fullmatch(env[REELS_ENV]) is not None, "REELS_SAS_URL")
         secrets.append({"name": REELS_SECRET, "value": _secret(env, REELS_ENV)})
@@ -202,7 +209,7 @@ def tick_body(cae, image, run, sha, env):
 
 def _secrets_by_reference(container, problems):
     for e in container.get("env") or []:
-        if e.get("name", "").endswith(("_KEY", "_SAS", "_TOKEN")) and "value" in e:
+        if e.get("name", "").endswith(("_KEY", "_SAS", "_TOKEN", "_CONNECTION_STRING")) and "value" in e:
             problems.append("secret_not_by_reference " + e["name"])
 
 

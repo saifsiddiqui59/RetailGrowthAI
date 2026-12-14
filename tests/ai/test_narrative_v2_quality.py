@@ -109,14 +109,20 @@ class NarrativeQualityTests(unittest.TestCase):
                     return receipt(payload["mandatory_events"],payload["scenes"],good=len(reports)>1 and not reject_forever)
                 return {"beats":BEATS}
             out=cds.write_narrative_v2(dict(brief),fake,lambda *args:None,lambda *_:None)
-            self.assertEqual(len(reports),2)
-            self.assertEqual(sum("Repair the identified defects" in s for s in seen),1)
-            self.assertTrue(out["quality"]["passed"])
-            self.assertEqual(out["quality"]["repair_rounds"],1)
             self.assertEqual(out["quality"]["engine"],"creative_director_v2_narrative")
-        run(False)
-        with self.assertRaisesRegex(cds.StoryError,"STORY_QUALITY_REJECTED"):
-            run(True)
+            return out, reports, seen
+        out, reports, seen = run(False)
+        self.assertEqual(len(reports),2)
+        self.assertEqual(sum("Repair the identified defects" in s for s in seen),1)
+        self.assertTrue(out["quality"]["passed"])
+        self.assertEqual(out["quality"]["repair_rounds"],1)
+        # OWNER 2026-12-14: a finished story that never passes is kept with notes, not thrown away.
+        out, reports, _ = run(True)
+        self.assertEqual(len(reports),cds.REVIEW_ROUNDS)
+        self.assertFalse(out["quality"]["passed"])
+        self.assertTrue(out["quality"]["needs_check"])
+        self.assertTrue(out["quality"]["review_failed"].startswith("STORY_QUALITY_REJECTED"))
+        self.assertTrue(out["quality"]["notes"])
 
     def test_native_hindi_and_scoped_revision_preserves_structure(self):
         import copy
@@ -282,8 +288,10 @@ class FairReviewGateTests(unittest.TestCase):
         self.assertFalse(out["quality"]["passed"])
         self.assertTrue(out["quality"]["needs_check"])
         self.assertEqual(out["quality"]["notes"][0]["fix"],"Tighten line 3.")
-        with self.assertRaisesRegex(cds.StoryError,"STORY_QUALITY_REJECTED_DIALOGUE"):
-            run(60)
+        kept = run(60)  # editor still unhappy: the story is kept with its failure category and notes
+        self.assertTrue(kept["quality"]["needs_check"])
+        self.assertEqual(kept["quality"]["review_failed"],"STORY_QUALITY_REJECTED_DIALOGUE")
+        self.assertNotIn("review_failed", out["quality"])
 
     def test_budget_prices_dashed_deployment_names_at_their_model_price(self):
         sent=[]

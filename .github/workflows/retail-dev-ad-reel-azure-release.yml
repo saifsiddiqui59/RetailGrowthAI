@@ -147,6 +147,12 @@ jobs:
                   if src.endswith(("KEY", "STORAGE")):
                       print("::add-mask::" + s[src])
                   env.write(f"{dst}<<RGAI_EOF\n{s[src]}\nRGAI_EOF\n")
+              # Optional: the worker's status lines go to the same capped
+              # App Insights / rgai-dev-law the API already uses.
+              ai = s.get("APPLICATIONINSIGHTS_CONNECTION_STRING", "")
+              if ai:
+                  print("::add-mask::" + ai)
+              env.write(f"APPLICATIONINSIGHTS_CONNECTION_STRING<<RGAI_EOF\n{ai}\nRGAI_EOF\n")
           PY
           rm -f "$RUNNER_TEMP/y1.json"
       - name: Check the reel director deployment exists (else the base model directs)

@@ -26,8 +26,7 @@ jobs:
       contents: read
     env:
       RG: rg-retailgrowth-dev
-      CAE: rgai-dev-p0249-cpu-env
-      JOB: rgai-dev-ad-reel-worker
+      JOB: rgai-ad-reel-worker
       HOURS: ${{ inputs.hours }}
     steps:
       - uses: actions/checkout@v7
@@ -44,26 +43,13 @@ jobs:
           set -euo pipefail
           [[ "$HOURS" =~ ^[0-9]{1,2}$ ]] && (( HOURS >= 1 && HOURS <= 72 ))
           az config set extension.use_dynamic_install=yes_without_prompt -o none 2>/dev/null || true
-          dest="$(az containerapp env show -g "$RG" -n "$CAE" --query properties.appLogsConfiguration.destination -o tsv 2>/dev/null || true)"
-          cid="$(az containerapp env show -g "$RG" -n "$CAE" --query properties.appLogsConfiguration.logAnalyticsConfiguration.customerId -o tsv 2>/dev/null || true)"
-          echo "log destination: ${dest:-none}"
-          if [ -z "$cid" ]; then
-            echo "::warning::This environment does not send console logs to Log Analytics; nothing to read."
-            exit 0
-          fi
           : > "$RUNNER_TEMP/rows.json"
-          for table in ContainerAppConsoleLogs_CL ContainerAppConsoleLogs; do
-            if [ "$table" = ContainerAppConsoleLogs_CL ]; then
-              q="ContainerAppConsoleLogs_CL | where TimeGenerated > ago(${HOURS}h) | where ContainerJobName_s == '$JOB' or ContainerAppName_s == '$JOB' | project TimeGenerated, Line=Log_s | order by TimeGenerated asc | take 5000"
-            else
-              q="ContainerAppConsoleLogs | where TimeGenerated > ago(${HOURS}h) | where JobName == '$JOB' or ContainerAppName == '$JOB' | project TimeGenerated, Line=Log | order by TimeGenerated asc | take 5000"
-            fi
-            if az monitor log-analytics query -w "$cid" --analytics-query "$q" -o json > "$RUNNER_TEMP/try.json" 2>/dev/null \
-               && [ "$(jq length "$RUNNER_TEMP/try.json")" -gt 0 ]; then
-              cp "$RUNNER_TEMP/try.json" "$RUNNER_TEMP/rows.json"; echo "table: $table"; break
-            fi
-          done
-          [ -s "$RUNNER_TEMP/rows.json" ] || { echo "no worker lines in the last ${HOURS}h"; exit 0; }
+          # Since 2026-12-14 the worker sends its status lines to App Insights
+          # (rgai-dev-law, cap 0.15 GB/day); the CPU environment keeps no console logs.
+          cid="$(az monitor log-analytics workspace show -g "$RG" -n rgai-dev-law --query customerId -o tsv)"
+          q="AppTraces | where TimeGenerated > ago(${HOURS}h) | where AppRoleName == '$JOB' or tostring(Properties.source) == 'long_video' | project TimeGenerated, Line=Message, Video=tostring(Properties.video) | order by TimeGenerated asc | take 5000"
+          az monitor log-analytics query -w "$cid" --analytics-query "$q" -o json > "$RUNNER_TEMP/rows.json" 2>/dev/null || echo '[]' > "$RUNNER_TEMP/rows.json"
+          [ "$(jq length "$RUNNER_TEMP/rows.json")" -gt 0 ] || { echo "no worker lines in the last ${HOURS}h"; exit 0; }
           # Public repository: print only the writer's own status lines (counts,
           # scores, codes). Never story text, prompts, keys or URLs.
           python3 scripts/ops/long_video_log_filter.py "$RUNNER_TEMP/rows.json" | tee -a "$GITHUB_STEP_SUMMARY"

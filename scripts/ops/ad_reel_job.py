@@ -40,6 +40,32 @@ def run(cmd, *, capture=False):
     return out.stdout if capture else ""
 
 
+def run_traced(cmd, props):
+    """Like run(capture=True), and every stderr line also goes to the console
+    and (status lines only) to App Insights, so a failed story leaves a trace."""
+    from worker_trace import trace
+    proc = subprocess.Popen(cmd, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    import threading
+    out = []
+    reader = threading.Thread(target=lambda: out.append(proc.stdout.read()), daemon=True)
+    reader.start()
+    for line in proc.stderr:
+        sys.stderr.write(line)
+        trace(line, props)
+    proc.wait()
+    reader.join()
+    if proc.returncode:
+        raise subprocess.CalledProcessError(proc.returncode, cmd)
+    return out[0] if out else ""
+
+
+def say(line, props=None):
+    """Print a worker status line and send it to App Insights."""
+    from worker_trace import trace
+    print(line, flush=True)
+    trace(line, props)
+
+
 def usd_inr(fetch=urlopen):
     """Owner rule: today's USD/INR rate, never below 95."""
     try:
@@ -188,18 +214,19 @@ def write_draft_once():
             summary = json.loads(run(QUEUE + ["draft-claim", "--out-dir", str(work)], capture=True))
         except (subprocess.CalledProcessError, ValueError):  # Long video not released on this database yet
             return False
-        print("long video script: " + json.dumps(summary), flush=True)
+        props = {"video": str(summary.get("video", ""))[:8]}
+        say("long video script: " + json.dumps(summary), props)
         if not summary.get("claimed"):
             return False
         started = time.time()
         try:
-            usage = json.loads(run(MAKE + ["draft", "--draft", str(draft), "--out-dir", str(work / "parts"),
-                                           "--out", str(out)], capture=True))
-            print("script written: " + json.dumps(usage), flush=True)
+            usage = json.loads(run_traced(MAKE + ["draft", "--draft", str(draft), "--out-dir", str(work / "parts"),
+                                                  "--out", str(out)], props))
+            say("script written: " + json.dumps(usage), props)
             print(run(QUEUE + ["draft-save", "--draft", str(draft), "--script", str(out)], capture=True).strip(),
                   flush=True)
             cost = cost_inr(float(usage.get("usd") or 0), time.time() - started, usd_inr())
-            print("script cost to us: INR %.2f" % cost, flush=True)
+            say("script cost to us: INR %.2f" % cost, props)
         except (subprocess.CalledProcessError, ValueError, KeyError) as exc:
             from ad_reel_make import STORY_DRAFT_FAILURES
             code = (STORY_DRAFT_FAILURES.get(exc.returncode,
@@ -207,7 +234,7 @@ def write_draft_once():
                     if isinstance(exc, subprocess.CalledProcessError) else "SCRIPT_FAILED")
             if isinstance(exc, subprocess.CalledProcessError) and exc.returncode == 75:
                 code = "CANCELLED_BY_USER"
-            print("script failed: " + code, flush=True)
+            say("script failed: " + code, props)
             try:
                 run(QUEUE + ["draft-save", "--draft", str(draft), "--error",
                              code])

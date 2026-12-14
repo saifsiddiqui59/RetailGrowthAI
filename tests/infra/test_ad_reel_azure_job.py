@@ -166,6 +166,20 @@ class AdReelAzureJobTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             job.body(CAE, IMAGE, "123", "b" * 40, {**SECRETS, "RGAI_REELS_SAS_URL": "https://evil.example/x?y=1"})
 
+    def test_app_insights_connection_is_an_optional_secret(self):
+        plain = job.body(CAE, IMAGE, "123", "b" * 40, SECRETS)
+        self.assertNotIn("appinsights", {s["name"] for s in plain["properties"]["configuration"]["secrets"]})
+        conn = ("InstrumentationKey=00000000-0000-4000-8000-000000000001;"
+                "IngestionEndpoint=https://centralindia-0.in.applicationinsights.azure.com/;LiveEndpoint=https://x")
+        b = job.body(CAE, IMAGE, "123", "b" * 40, {**SECRETS, "APPLICATIONINSIGHTS_CONNECTION_STRING": conn})
+        self.assertIn("appinsights", {s["name"] for s in b["properties"]["configuration"]["secrets"]})
+        self.assertNotIn("InstrumentationKey", json.dumps(b["properties"]["template"]))
+        with self.assertRaises(ValueError):
+            job.body(CAE, IMAGE, "123", "b" * 40, {**SECRETS, "APPLICATIONINSIGHTS_CONNECTION_STRING": "InstrumentationKey=x;IngestionEndpoint=https://evil.example/"})
+        problems = []
+        job._secrets_by_reference({"env": [{"name": "APPLICATIONINSIGHTS_CONNECTION_STRING", "value": conn}]}, problems)
+        self.assertTrue(problems)
+
     def test_reel_director_model_is_an_optional_plain_setting(self):
         env = {e["name"]: e.get("value") for e in self.make()["properties"]["template"]["containers"][0]["env"]}
         self.assertNotIn("RGAI_DIRECTOR_DEPLOYMENT", env)
