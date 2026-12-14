@@ -39,8 +39,10 @@ def stage_cast(setk, cast):
     if setk in ('classroom', 'village'):
         # At most five foreground actors; other actors form a second row.
         front, back = rest[:5], rest[5:]
+        # Stand together (at most 270 px apart) so a two-shot can come close.
+        step = 0 if len(front) < 2 else min(270, 810 / (len(front) - 1))
         for i, n in enumerate(front):
-            x = 540 if len(front) == 1 else 135 + 810 * i / (len(front) - 1)
+            x = 540 + step * (i - (len(front) - 1) / 2)
             put(n, x, gy(0.72, 1740), 0.72)
         for i, n in enumerate(back):
             x = 540 if len(back) == 1 else 160 + 760 * i / (len(back) - 1)
@@ -85,6 +87,38 @@ def stage_cast(setk, cast):
     return out
 
 
+# Pace (owner 2026-12-14): about 0.25 s between two lines, no silent shot
+# over 3 s, no silent run over 4 s.
+LINE_GAP = 0.12
+SILENT_MAX = 3.0
+SILENT_RUN_MAX = 4.0
+
+
+def closer_shot(spk, subject, placed, turn=0):
+    """A 'wide' shot after the scene's first one comes closer, so characters
+    fill the frame instead of standing tiny in a wide: who speaks gets a
+    medium shot; the narrator shows who the line is about with the actor
+    next to them, or the whole group on screen."""
+    if spk in placed:
+        return f'mcu:{spk}'
+    on = [n for n in placed if 0 < placed[n]['x'] < 1080]
+    who = subject if subject in on else None
+    if who is None:
+        front = sorted([n for n in on if placed[n].get('layer', 1) == 1] or on, key=lambda n: placed[n]['x'])
+        if len(front) < 2:
+            return f'mcu:{front[0]}' if front else None
+        # Neighbours only (a group of three or more is tiny in a tall frame);
+        # the pair changes from shot to shot.
+        i = turn % (len(front) - 1)
+        return f'two:{front[i]},{front[i + 1]}'
+    near = [n for n in on if n != who and placed[n].get('layer', 1) == placed[who].get('layer', 1)
+            and abs(placed[n]['x'] - placed[who]['x']) <= 450]
+    if not near:
+        return f'mcu:{who}'
+    mate = min(near, key=lambda n: abs(placed[n]['x'] - placed[who]['x']))
+    return f'two:{who},{mate}'
+
+
 def to_fx(fx, spk, subj, cast):
     tgt = spk if spk and spk != 'all' else (subj or (cast[0] if cast else 'sheru'))
     if fx in ('money', 'confetti', 'fireworks', 'drama', 'flash'):
@@ -121,16 +155,20 @@ def build(path=STORY_JSON):
         beats = []
         cur_pos = {}
         screen_on = False
-        for bt in sc.get('beats', []):
+        silent_run = 0.0
+        for bi, bt in enumerate(sc.get('beats', [])):
             spk, line = bt['speaker'], bt['line']
             cam = bt['camera']
             names = [n for n in re.split(r'[:,]', cam)[1:]]
             if any(n not in placed for n in names):
                 cam = 'wide'
+            if cam == 'wide' and bi > 0:
+                cam = closer_shot(spk, bt.get('subject'), placed, bi) or cam
             if cam == 'wide' and set_ in ('roof', 'lane', 'stage') and len(placed) > 1:
                 cam = 'group:' + ','.join(placed)
+            names = [n for n in re.split(r'[:,]', cam)[1:]]
             subj = names[0] if names else None
-            who = spk if spk in placed else subj
+            who = spk if spk in placed else (bt.get('subject') if bt.get('subject') in placed else subj)
             pose = {}
             if who in placed:
                 p = dict(RESET)
@@ -185,11 +223,16 @@ def build(path=STORY_JSON):
                     beats.append(B(chorus=[('all', line, 0.1)], cam=cam, pose=pose, fx=fx, sfx=sfx, opts=o))
                 else:
                     beats.append(B(say=(spk, line), cam=cam, pose=pose, fx=fx, sfx=sfx, opts=o, move=mv,
-                                   sing=bt['emotion'] == 'singing'))
+                                   sing=bt['emotion'] == 'singing', gap=LINE_GAP))
+                silent_run = 0.0
             else:
-                dur = bt['seconds'] or 2.0
+                dur = min(bt['seconds'] or 2.0, SILENT_MAX)
                 if move_k in ('run_across', 'enter_left', 'enter_right', 'exit_left', 'exit_right'):
                     dur = max(dur, 1.6)
+                dur = min(dur, SILENT_RUN_MAX - silent_run)
+                if dur < 0.8:
+                    continue        # no dead air: a long silent run is cut short
+                silent_run += dur
                 beats.append(B(dur=dur, cam=cam, pose=pose, fx=fx, sfx=sfx, opts=o, move=mv))
         story.append(Scene(f"{si}. {sc['title']}", set_, dict(opts), placed, beats, music=sc['music']))
     return story, data

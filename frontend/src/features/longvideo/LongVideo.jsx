@@ -220,7 +220,7 @@ export default function LongVideo() {
   const shown = ready ? withEdits(ready.script, edits) : null
   const storyReady = isStory(ready?.script)
   const overLimit = shown && !storyReady ? shown.parts.some(p => partWords(p) > PART_WORD_LIMIT) : false
-  const castName = key => ready?.script?.cast?.[key]?.name || key
+  const castName = key => key === 'narrator' ? 'कथावाचक (Narrator)' : (ready?.script?.cast?.[key]?.name || key)
   const dirty = Object.keys(edits).length > 0
   const planReady = isPlan(ready?.script)
   const planDirty = Object.keys(plan.characters).length > 0 || Object.keys(plan.scenes).length > 0
@@ -447,7 +447,17 @@ export default function LongVideo() {
 
       {ready && shown && storyReady && !planReady && <>
         <h3>{ready.script.title}</h3>
-        {ready.script.quality?.passed && !ready.edited && !dirty ? <div className="rg-job-progress" aria-label="Creative Director V2 narrative review">
+        {ready.script.quality?.writer === 'narrator' && !ready.edited && !dirty ? <div className="rg-job-progress" aria-label="Story checks">
+          <strong>{ready.script.quality.passed ? 'Your story is ready' : 'Your story is ready. Please check these notes'}</strong>
+          <p className="rg-subtle">Told by a narrator, written in one step. Estimated length: {mmss(ready.script.quality.estimated_seconds)} / {mmss(ready.length_seconds)} requested.</p>
+          <details><summary>Story checks</summary><ul>
+            <li>Narrator lines: {Math.round((ready.script.quality.checks?.narrator_share || 0) * 100)}%</li>
+            <li>Repeated line comes back: {ready.script.quality.checks?.refrain_times ?? 0} times</li>
+            <li>Ends with the moral: {ready.script.quality.checks?.moral_last ? 'yes' : 'no'}</li>
+          </ul></details>
+          {(ready.script.quality.notes || []).length > 0 && <ol>{ready.script.quality.notes.map((n,i) => <li key={i}>{n.scene ? "Scene " + n.scene + ": " : "Whole story: "}{n.fix}</li>)}</ol>}
+          <p className="rg-subtle">Read the story yourself before you approve it.</p>
+        </div> : ready.script.quality?.passed && !ready.edited && !dirty ? <div className="rg-job-progress" aria-label="Creative Director V2 narrative review">
           <strong>Creative Director V2 · saved draft passed automated review</strong>
           <p className="rg-subtle">Estimated screenplay: {mmss(ready.script.quality.estimated_seconds)} / {mmss(ready.length_seconds)} requested. Actual duration depends on voices and animation.</p>
           <details><summary>Review scores</summary><ul>{Object.entries(ready.script.quality.scores || {}).map(([dimension,score]) => <li key={dimension}>{dimension.replaceAll("_"," ")}: {score}/100</li>)}</ul></details>

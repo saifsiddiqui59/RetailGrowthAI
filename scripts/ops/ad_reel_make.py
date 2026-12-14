@@ -1326,7 +1326,7 @@ def story_failure_exit(code):
         return 29
     if code in ("STORY_QUALITY_PREVIOUS_INVALID","STORY_QUALITY_EVENT_MAPPING","STORY_QUALITY_DIALOGUE_INVALID"):
         return 30
-    if code in ("STORY_SCENE_INVALID","STORY_SCENE_TOO_SHORT","STORY_MODEL_REPLY_INVALID"):
+    if code in ("STORY_SCENE_INVALID","STORY_SCENE_TOO_SHORT","STORY_MODEL_REPLY_INVALID") or code.startswith("STORY_NARRATOR_"):
         return 31
     if code.startswith("STORY_QUALITY_"):
         return 32
@@ -1370,7 +1370,9 @@ def write_story_draft(draft, out, *, endpoint, deployment, api_key, transport=No
     import story_render
     revision = story_revision_mode(draft.get("feedback"))
     stage = story_stage(draft, revision)
-    previous = draft.get("previous_script") if (revision is not None or stage == "dialogue") else None
+    # A plain rewrite also shows the writer the earlier draft (narrator writer).
+    previous = draft.get("previous_script") if (revision is not None or stage == "dialogue"
+                                                or (stage is None and draft.get("feedback"))) else None
     try:
         story = cds.write_story(story_brief(draft), creds=(endpoint, deployment, api_key), transport=transport,
                                 sleep=sleep, log=lambda m: print(m, file=sys.stderr), progress=progress,

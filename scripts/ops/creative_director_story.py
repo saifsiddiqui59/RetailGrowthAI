@@ -354,6 +354,20 @@ def build_outline(raw, b):
             "callback_line": clean(raw.get("callback_line"), MAX_LINE), "scenes": scenes}
 
 
+# A silent shot never holds the screen longer than this (owner 2026-12-14:
+# 4-6 s silent beats back to back felt like dead air).
+SILENT_MAX = 3.0
+# The voice-only storyteller: no body on screen, no lip-sync.
+NARRATOR = "narrator"
+
+
+def _seconds(v):
+    try:
+        return float(v or 2)
+    except (TypeError, ValueError):
+        return 2.0
+
+
 def min_lines():
     return max(8, round(SECONDS_PER_SCENE / 3.2 * 0.8))
 
@@ -368,7 +382,7 @@ def build_beats(raw, scene):
             continue
         spk = bt.get("speaker") or ""
         line = clean(bt.get("line"), MAX_LINE)
-        if spk and spk != "all" and spk not in cast:
+        if spk and spk not in ("all", NARRATOR) and spk not in cast:
             spk, line = "", ""
         if line and not speakable(line):
             line = ""
@@ -377,14 +391,14 @@ def build_beats(raw, scene):
         cam = str(bt.get("camera") or "wide")
         names = re.split(r"[:,]", cam)[1:]
         if not CAMERA.match(cam) or any(n not in cast for n in names):
-            cam = f"cu:{spk}" if spk and spk != "all" else "wide"
+            cam = f"cu:{spk}" if spk and spk not in ("all", NARRATOR) else "wide"
         beats.append({
             "speaker": spk, "line": line,
             "emotion": bt.get("emotion") if bt.get("emotion") in EMOTIONS else "neutral",
             "camera": cam, "action": clean(bt.get("action"), 200),
             "move": bt.get("move") if bt.get("move") in MOVES else "none",
             "subject": bt.get("subject") if bt.get("subject") in cast else (spk if spk in cast else ""),
-            "seconds": 0 if line else max(1.0, min(6.0, float(bt.get("seconds") or 2))),
+            "seconds": 0 if line else max(0.8, min(SILENT_MAX, _seconds(bt.get("seconds")))),
             "fx": [f for f in (bt.get("fx") or []) if f in FX][:2],
             "sfx": [s for s in (bt.get("sfx") or []) if s in SFX][:2],
         })
@@ -1021,6 +1035,305 @@ def revise_existing_story(b, previous, mode, call, progress, plan_call=None):
 
 
 
+# ------------------------------------------------------------------ narrator writer
+# Owner 2026-12-14 (review of our school story vs a top Hindi kids' channel):
+# a NARRATOR carries the story in short lines, characters say only short
+# emotional lines, rule of three, one clear flaw and its consequence shown,
+# the moral once as the last narrator line. ONE model call per script
+# (about INR 5-15 by length) instead of plot + scenes + 3 review rounds
+# (about INR 40-70). Checks after the call are code only: they fix what they
+# can and leave notes for the retailer, they never call the model again.
+NARRATOR_VOICES = ("woman_warm", "woman", "old_woman", "man", "man_deep", "old_man")
+NARRATOR_SPLIT_WORDS = 10      # the prompt asks <= 8; longer lines become two turns
+SILENT_RUN_MAX = 4.0           # silent shots back to back never hold longer than this
+SECONDS_PER_WORD = 0.42        # Kokoro Hindi pace, measured on DEV renders
+LINE_OVERHEAD = 0.3            # lead-in + gap between two lines
+NARRATOR_SHARE = (0.4, 0.7)
+MAX_NARRATOR_CALLS = 2         # one call; a second only if the first reply is unusable
+
+_BEAT_KEYS = {"s": "speaker", "t": "line", "e": "emotion", "c": "camera", "m": "move", "w": "subject",
+              "d": "seconds", "a": "action", "fx": "fx", "sfx": "sfx"}
+
+
+def narrator_writer_enabled():
+    return os.environ.get("RGAI_STORY_WRITER", "narrator").strip().lower() != "v2"
+
+
+def narrator_targets(minutes):
+    seconds = round(minutes * 60)
+    lines = max(12, round(seconds / 2.8))
+    return seconds, lines, scene_count(minutes)
+
+
+def narrator_prompt(b):
+    seconds, lines, scenes = narrator_targets(b["minutes"])
+    slots = "; ".join(b["cast"])
+    return NATIVE_HINDI + (
+        "You are the head writer of a top Hindi kids' and family story channel (folk tale, Panchatantra, "
+        "dadi-nani ki kahani style), writing a narrated 2D cartoon. Follow the user's premise: its characters, "
+        "setting, events and ending. Write ONE story told straight from start to end: do not add a frame story "
+        "(if the premise asks for one, keep the frame to one short opening and one short closing scene). "
+        f"Audience: {b['audience']}. Tone: {b['tone']}. "
+        "Template (adapt it to the premise, never copy any existing channel's lines): "
+        "1) A NARRATOR (speaker \"narrator\", voice only, never on screen) carries the story: 50-60% of all "
+        "spoken lines, simple past tense, everyday Hindi, 5-8 words per line, one idea per line, so a child "
+        "follows it. 2) Characters say only short, natural, emotional lines (2-8 words): a cry, a question, a "
+        "boast, a joke, a plea. Children talk like children and never preach or explain the moral. "
+        "3) One hero plus 2-3 side characters (crowd extras only if needed). 4) The hero has ONE clear flaw, "
+        "shown in an action or a line early on; its consequence is SHOWN on screen, not just told. "
+        "5) Rule of three: one refrain line (a cry, a trick, a promise) comes back three times with rising "
+        "stakes; the third time is different (real, failed or reversed). Write the refrain the same way each "
+        "time. 6) The moral appears exactly once, as the LAST narrator line, short and warm. "
+        "7) Each shot is 2-5 seconds: one line per shot, change the camera often (wide only to open a scene, "
+        "then medium and close shots of who speaks or acts). Silent shots are rare, at most 3 seconds, never "
+        "two in a row, and only for a visible move. 8) Kind and age-appropriate: no violence, injury, "
+        "insults about bodies, alcohol or romance beyond sweetness. Write मैडम or टीचर जी, never मैम. "
+        f"Length: about {seconds} seconds = about {lines} spoken lines in {max(1, scenes - 1)}-{scenes + 1} "
+        "scenes. A scene changes only when the place or time changes. "
+        "Actor slots (internal keys, not characters; invent the characters for the premise): " + slots + ". "
+        "Sets (key: description): " + "; ".join(f"{k}: {v}" for k, v in SETS.items()) + ". "
+        "Return JSON only: {\"title\": Hindi title, \"logline\": one English sentence, "
+        "\"refrain\": the Hindi refrain line, \"moral\": the Hindi moral line (same as the last narrator line), "
+        "\"narrator\": {\"voice_type\": one of " + "/".join(NARRATOR_VOICES) + "}, "
+        "\"characters\": {slot: {\"name\": Hindi name, \"role\": short English, \"appearance\": {"
+        + ", ".join(k + ": " + "/".join(v) for k, v in APPEARANCE_VALUES.items())
+        + "}, \"sheet\": {\"personality\", \"want\", \"flaw\", \"speech\", \"arc\"} (English, under 20 words each)}}, "
+        "\"scenes\": [{\"title\": Hindi 1-4 words, \"set\": set key, \"music\": one of " + "/".join(MUSIC)
+        + ", \"summary\": one English sentence, \"cast\": [slots on screen], \"beats\": [{\"s\": \"narrator\" or a "
+        "slot or \"\" for a silent shot, \"t\": the Hindi line in Devanagari (\"\" if silent), \"c\": camera "
+        "(\"wide\", \"mcu:<slot>\", \"cu:<slot>\" or \"two:<slot>,<slot>\"), \"w\": slot the shot shows (for narrator "
+        "and silent shots), \"m\": one move of " + "/".join(MOVES) + ", \"e\": emotion of the shown character, one of "
+        + "/".join(EMOTIONS) + ", \"d\": seconds for a silent shot (1-3), \"sfx\": [up to 1 of " + "/".join(SFX)
+        + "]}]}]}. Omit a beat key when it is the default (c wide, m none, e neutral, no sfx). "
+        "Pick voice_type by age and gender (a child gets boy/girl); characters in the same scene get different "
+        "voice types; the narrator voice differs from the hero's."
+    )
+
+
+def _narrator_scene_cast(raw_scene, cast):
+    """Scene cast = listed slots plus every slot that speaks or is shown."""
+    listed = [k for k in (raw_scene.get("cast") or []) if k in cast]
+    for bt in raw_scene.get("beats") or []:
+        if isinstance(bt, dict):
+            for key in ("s", "w"):
+                k = bt.get(key)
+                if k in cast and k not in listed:
+                    listed.append(k)
+    return listed[:6]
+
+
+def _expand_beat(bt):
+    return {_BEAT_KEYS[k]: v for k, v in bt.items() if k in _BEAT_KEYS} if isinstance(bt, dict) else None
+
+
+def cap_silence(beats):
+    """No silent shot over SILENT_MAX, no silent run over SILENT_RUN_MAX:
+    later shots of a long run are shortened, then dropped."""
+    out, run = [], 0.0
+    for bt in beats:
+        if bt["line"]:
+            run = 0.0
+            out.append(bt)
+            continue
+        room = SILENT_RUN_MAX - run
+        if room < 0.8:
+            continue
+        bt = {**bt, "seconds": round(min(bt["seconds"], SILENT_MAX, room), 2)}
+        run += bt["seconds"]
+        out.append(bt)
+    return out
+
+
+def split_long_lines(beats, limit=NARRATOR_SPLIT_WORDS):
+    out = []
+    for bt in beats:
+        parts = _split_line(bt["line"], limit) if bt["line"] else [""]
+        out.append({**bt, "line": parts[0]})
+        out.extend({**bt, "line": p, "move": "none", "fx": [], "sfx": []} for p in parts[1:])
+    return out
+
+
+def estimate_seconds(scenes):
+    total = 0.0
+    for sc in scenes:
+        for bt in sc["beats"]:
+            total += (len(bt["line"].split()) * SECONDS_PER_WORD + LINE_OVERHEAD) if bt["line"] else bt["seconds"]
+    return round(total)
+
+
+def _norm(s):
+    return re.sub(r"[^ऀ-ॿA-Za-z0-9 ]+", " ", s or "").split()
+
+
+def refrain_times(refrain, scenes):
+    """How many spoken lines carry the refrain (>= 70% of its words, in any order)."""
+    words = set(_norm(refrain))
+    if not words:
+        return 0
+    return sum(1 for sc in scenes for bt in sc["beats"]
+               if bt["line"] and len(words & set(_norm(bt["line"]))) >= 0.7 * len(words))
+
+
+def narrator_checks(scenes, cast, refrain, minutes):
+    """Code-only checks: numbers for the retailer plus short notes. They never
+    fail the story (the retailer reads it before anything is rendered)."""
+    target = round(minutes * 60)
+    spoken = [bt for sc in scenes for bt in sc["beats"] if bt["line"]]
+    narr = sum(1 for bt in spoken if bt["speaker"] == NARRATOR)
+    share = round(narr / len(spoken), 2) if spoken else 0.0
+    estimated = estimate_seconds(scenes)
+    used = sorted({bt["speaker"] for bt in spoken} - {NARRATOR, "all"})
+    times = refrain_times(refrain, scenes)
+    moral_last = bool(spoken) and spoken[-1]["speaker"] == NARRATOR
+    long_lines = sum(1 for bt in spoken if len(bt["line"].split()) > NARRATOR_SPLIT_WORDS)
+    notes = []
+    if not NARRATOR_SHARE[0] <= share <= NARRATOR_SHARE[1]:
+        notes.append({"scene": 0, "fix": f"The narrator says {round(share * 100)}% of the lines; about half reads best."})
+    if refrain and times < 3:
+        notes.append({"scene": 0, "fix": f"The repeated line comes back {times} time(s); three times works best."})
+    if not moral_last:
+        notes.append({"scene": len(scenes), "fix": "End with one short narrator line that gives the moral."})
+    if not 0.7 * target <= estimated <= 1.3 * target:
+        notes.append({"scene": 0, "fix": f"The story reads as about {estimated // 60}:{estimated % 60:02d} for a "
+                                          f"{target // 60}:{target % 60:02d} video."})
+    if len(used) > 5:
+        notes.append({"scene": 0, "fix": f"{len(used)} characters speak; 3-4 are easier to follow."})
+    checks = {"narrator_share": share, "refrain_times": times, "moral_last": moral_last, "speaking_characters": len(used),
+              "spoken_lines": len(spoken), "long_lines": long_lines}
+    return {"engine": "narrator_v1", "writer": "narrator", "passed": not notes, "needs_check": bool(notes),
+            "estimated_seconds": estimated, "target_seconds": target, "checks": checks, "notes": notes[:8]}
+
+
+def build_narrator_story(raw, b):
+    """One model reply -> the usual outline (title, scenes with beats, cast)
+    the review page and renderer already read."""
+    if not isinstance(raw, dict) or not isinstance(raw.get("scenes"), list):
+        raise StoryError("NARRATOR_STORY_INVALID")
+    src = [sc for sc in raw["scenes"] if isinstance(sc, dict) and isinstance(sc.get("beats"), list)][:16]
+    if not src:
+        raise StoryError("NARRATOR_STORY_INVALID")
+    b["cast"] = design_cast(raw, b)
+    b["cast_designed"] = True
+    for sc in src:
+        sc["cast"] = _narrator_scene_cast(sc, b["cast"]) or list(b["cast"])[:2]
+    outline = build_outline({**raw, "scenes": src}, b)
+    scenes = []
+    for sc, raw_sc in zip(outline["scenes"], src):
+        beats = [x for x in (_expand_beat(bt) for bt in raw_sc["beats"][:80]) if x]
+        try:
+            sc["beats"] = cap_silence(split_long_lines(build_beats({"beats": beats}, sc)))
+        except StoryError:
+            continue          # a scene without 3 spoken lines is dropped, the story stays
+        scenes.append(sc)
+    seconds, lines, _ = narrator_targets(b["minutes"])
+    spoken = sum(1 for sc in scenes for bt in sc["beats"] if bt["line"])
+    if not scenes or spoken < 0.4 * lines:
+        raise StoryError("NARRATOR_STORY_TOO_SHORT")
+    moral = clean(raw.get("moral"), MAX_LINE)
+    last = [bt for bt in scenes[-1]["beats"] if bt["line"]]
+    if moral and speakable(moral) and last and not (last[-1]["speaker"] == NARRATOR
+                                                    and refrain_times(moral, [{"beats": last[-1:]}])):
+        scenes[-1]["beats"].append({"speaker": NARRATOR, "line": moral, "emotion": "happy", "camera": "wide",
+                                    "action": "", "move": "none", "subject": "", "seconds": 0, "fx": [], "sfx": []})
+    used = {k for sc in scenes for k in sc["cast"]}
+    b["cast"] = {k: v for k, v in b["cast"].items() if k in used}
+    vt = (raw.get("narrator") or {}).get("voice_type") if isinstance(raw.get("narrator"), dict) else None
+    outline.update(scenes=scenes, writer="narrator", refrain=clean(raw.get("refrain"), MAX_LINE), moral=moral,
+                   narrator={"voice_type": vt if vt in NARRATOR_VOICES else "woman_warm"})
+    outline["quality"] = narrator_checks(scenes, b["cast"], outline["refrain"], b["minutes"])
+    return outline
+
+
+def _story_lines(previous):
+    """A saved script -> compact text the writer can read (earlier draft)."""
+    cast = previous.get("cast") or {}
+    out = []
+    for i, part in enumerate(previous.get("parts") or [], 1):
+        out.append(f"[{i}] {part.get('title') or ''}")
+        for ln in part.get("lines") or []:
+            if isinstance(ln, dict) and ln.get("say"):
+                who = "कथावाचक" if ln.get("speaker") == NARRATOR else (cast.get(ln.get("speaker")) or {}).get("name", "")
+                out.append(f"{who}: {ln['say']}")
+    return "\n".join(out)[:12000]
+
+
+def write_narrator_story(b, plan_call, progress, log, previous=None):
+    if not b.get("premise"):
+        raise StoryError("BRIEF_INVALID")
+    seconds, lines, _ = narrator_targets(b["minutes"])
+    user = {"premise": b["premise"], "must_have": b["must_have"]}
+    if isinstance(previous, dict) and previous.get("parts"):
+        user["earlier_draft"] = _story_lines(previous)
+    original = b["cast"]
+    last = None
+    for attempt in range(MAX_NARRATOR_CALLS):
+        progress("writing", attempt, MAX_NARRATOR_CALLS)
+        b["cast"] = original
+        try:
+            raw = plan_call(narrator_prompt(b), json.dumps(user, ensure_ascii=False), 800 + lines * 16)
+            outline = build_narrator_story(raw, b)
+        except StoryError as exc:
+            if str(exc) in ("STORY_COST_BUDGET_EXCEEDED", "STORY_CALL_BUDGET_EXCEEDED", "STORY_PROVIDER_UNAVAILABLE"):
+                raise
+            last = exc
+            log(f"narrator writer: attempt {attempt + 1} unusable ({exc})")
+            user["correction"] = "The last reply was unusable (" + str(exc) + "). Follow the JSON shape exactly."
+            continue
+        q = outline["quality"]
+        log("narrator writer: " + json.dumps({"scenes": len(outline["scenes"]), **q["checks"],
+                                              "estimated_seconds": q["estimated_seconds"], "notes": len(q["notes"])}))
+        return outline
+    raise StoryError(str(last) if last else "NARRATOR_STORY_INVALID")
+
+
+def revise_narrator_story(b, previous, mode, plan_call, progress, log):
+    """Scoped rewrite of a narrator story in ONE call: "hindi" = the same
+    shots with better Hindi words; N = scene N written again."""
+    import story_render
+    try:
+        restored = story_render.from_review(previous)
+    except (story_render.RenderError, ValueError, TypeError, KeyError):
+        raise StoryError("STORY_QUALITY_PREVIOUS_INVALID") from None
+    scenes = restored["scenes"]
+    b["cast"] = restored["brief"]["cast"]
+    b["cast_designed"] = True
+    if mode != "hindi" and not (type(mode) is int and 1 <= mode <= len(scenes)):
+        raise StoryError("STORY_QUALITY_PREVIOUS_INVALID")
+    seconds, lines, _ = narrator_targets(b["minutes"])
+    progress("writing", 0, 1)
+    story = {"premise": b["premise"], "story": _story_lines(previous)}
+    if mode == "hindi":
+        ask = ("Improve only the Hindi wording of every spoken line: natural, simple, short (narrator 5-8 words). "
+               "Keep each line's meaning, speaker and position. Return JSON {\"scenes\": [[line, line, ...], ...]}: "
+               "for every scene, exactly its spoken lines in the same order and count. Write मैडम, never मैम.")
+        raw = plan_call(narrator_prompt(b) + " TASK: " + ask, json.dumps(story, ensure_ascii=False), 800 + lines * 8)
+        got = raw.get("scenes") if isinstance(raw, dict) else None
+        if not isinstance(got, list) or len(got) != len(scenes):
+            raise StoryError("STORY_QUALITY_DIALOGUE_INVALID")
+        for sc, new in zip(scenes, got):
+            spoken = [bt for bt in sc["beats"] if bt["line"]]
+            if not isinstance(new, list) or len(new) != len(spoken):
+                raise StoryError("STORY_QUALITY_DIALOGUE_INVALID")
+            for bt, text in zip(spoken, new):
+                text = clean(text, MAX_LINE)
+                if speakable(text):
+                    bt["line"] = text
+    else:
+        sc = scenes[mode - 1]
+        ask = (f"Write scene {mode} again (same place, same characters, same part of the plot) following the request "
+               "in the premise. Return JSON {\"beats\": [...]} in the beat format above, for this scene only.")
+        raw = plan_call(narrator_prompt(b) + " TASK: " + ask, json.dumps(story, ensure_ascii=False), 800 + 40 * 16)
+        beats = [x for x in (_expand_beat(bt) for bt in (raw.get("beats") or [] if isinstance(raw, dict) else [])[:80]) if x]
+        sc["beats"] = cap_silence(split_long_lines(build_beats({"beats": beats}, sc)))
+    outline = {"title": restored["title"], "logline": previous.get("logline", ""), "callback_line": "",
+               "scenes": scenes, "writer": "narrator", "refrain": clean(previous.get("refrain"), MAX_LINE),
+               "moral": clean(previous.get("moral"), MAX_LINE),
+               "narrator": restored.get("narrator") or {"voice_type": "woman_warm"}}
+    outline["quality"] = narrator_checks(scenes, b["cast"], outline["refrain"], b["minutes"])
+    log("narrator revision: " + json.dumps({"mode": mode, **outline["quality"]["checks"]}))
+    return outline
+
+
 # ------------------------------------------------------------------ model passes
 def _call(arm, system, user, *, transport, sleep, creds, max_tokens, model=""):
     """model: a deployment to ask directly (the story plan model). No
@@ -1145,6 +1458,10 @@ def write_story(brief, *, transport=None, sleep=time.sleep, creds=None, review=T
             if stage == "dialogue":
                 plan = plan_from_doc(b, previous)
                 outline = write_dialogue(b, plan, call, plan_call, progress, log)
+            elif revision_mode is not None and isinstance(previous, dict) and previous.get("writer") == "narrator":
+                outline = revise_narrator_story(b, previous, revision_mode, plan_call, progress, log)
+            elif revision_mode is None and narrator_writer_enabled():
+                outline = write_narrator_story(b, plan_call, progress, log, previous)
             else:
                 outline = (revise_existing_story(b, previous, revision_mode, call, progress, plan_call)
                            if revision_mode is not None else write_narrative_v2(b, call, progress, log, plan_call))

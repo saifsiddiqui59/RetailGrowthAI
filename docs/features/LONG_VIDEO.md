@@ -164,3 +164,29 @@ Owner: "add it and we need child and other voices as well ... selection should b
 - OWNER 2026-12-14: never throw away a finished story. After the review rounds, a story the editor still rejects is saved with `quality.needs_check` and `quality.review_failed` (the failure category), plus the editor's notes. The page says "Your story is ready, but the editor has doubts". Only an unusable review (`STORY_QUALITY_REVIEW_INVALID`) or a writing error still fails a draft.
 - The ad reel worker's Container Apps environment keeps no console logs. The worker therefore sends its status lines (an allow-list in `long_video_log_filter.py`: counts, scores, codes, never story text) to the existing App Insights / `rgai-dev-law` (cap 0.15 GB/day) through `worker_trace.py`. The App Insights connection string comes from the Y1 app settings at release and is stored as job secret `appinsights`.
 - To read them, dispatch `retail-dev-long-video-log-read.yml` on main (read only).
+
+## Narrator-led story writer and free video fixes (2026-12-14)
+Owner review of a rendered school story against a top Hindi kids' channel
+(narrator ~60% of lines, short lines, rule of three, moral once at the end) and
+the cost of three review rounds (about INR 40-70 per draft).
+
+- Automatic cartoon stories now use `write_narrator_story` in
+  `scripts/ops/creative_director_story.py`: ONE call on the story plan model
+  (GPT-5.2) returns characters, narrator voice, refrain, moral and every
+  scene's shots. A second call happens only when the first reply is unusable
+  (`MAX_NARRATOR_CALLS = 2`). Estimated cost about INR 5-15 per script by length.
+- Checks after the call are code only (`narrator_checks`): narrator share
+  40-70%, refrain three times, moral as the last narrator line (added from the
+  reply's `moral` if missing), length estimate, speaking characters. They leave
+  notes (`quality.needs_check`), they never call the model again.
+- `speaker: "narrator"` is a voice-only storyteller: own Kokoro voice
+  (`narrator.voice_type`, planned apart from the cast), no lip-sync, subtitle
+  without a name in warm yellow. Rewrites: a plain rewrite shows the writer the
+  earlier draft; "Hindi only" and "this scene" rewrites of a narrator story are
+  one call each (`revise_narrator_story`).
+- Manual mode (plan first) and `RGAI_STORY_WRITER=v2` keep Narrative V2.
+- Renderer (all stories, CPU, free): silent shot max 3 s and silent run max 4 s,
+  ~0.25 s between lines, "मैम" spoken as "मैडम" (subtitle unchanged), "Name — line"
+  subtitles, no chapter cards (`RGAI_STORY_CHAPTERS=1` brings them back), only the
+  first shot of a scene is wide: speakers get medium shots, narrator lines show a
+  two-shot, and classroom/village actors stand closer together.
