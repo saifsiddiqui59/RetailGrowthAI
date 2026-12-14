@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "purpose": "Painted backgrounds and puppet-ready characters for Long video cartoon stories (CPU render). Made in ChatGPT, committed as PNG.",
+  "character_files": ["sheet", "face", "poses"],
+  "animal_files": ["sheet", "walk"],
+  "sizes": {"character": [1536, 1024], "background": [1024, 1536]},
+  "characters": [
+    {"id": "raju", "kind": "person", "priority": 1, "description": "10-year-old village boy, short messy black hair, light-brown skin, cheeky grin, pale-blue half-sleeve kurta, white dhoti, barefoot, carries a thin wooden stick"},
+    {"id": "meera", "kind": "person", "priority": 2, "description": "9-year-old village girl, two black braids with red ribbons, light-brown skin, mustard-yellow frock with small white flowers, brown sandals"},
+    {"id": "maa", "kind": "person", "priority": 1, "description": "Raju's mother, about 35, kind face, black hair in a bun, red bindi, green cotton saree with orange border, glass bangles"},
+    {"id": "baba", "kind": "person", "priority": 2, "description": "Raju's father, farmer about 40, thick black moustache, sun-tanned skin, white vest, brown lungi, orange gamchha on shoulder"},
+    {"id": "dadi", "kind": "person", "priority": 2, "description": "grandmother about 70, grey hair in a bun, round glasses, white saree with thin blue border, gentle smile, walking stick"},
+    {"id": "teacher_sunita", "kind": "person", "priority": 2, "description": "school teacher about 30, hair in a neat plait, purple salwar kameez with dupatta, small spectacles, holds a book"},
+    {"id": "sarpanch", "kind": "person", "priority": 3, "description": "village head about 55, grey moustache, white kurta-pyjama, brown Nehru jacket, white Gandhi cap"},
+    {"id": "lalu", "kind": "person", "priority": 3, "description": "shopkeeper about 45, round belly, bald with side hair, yellow kurta, red tilak, cheerful"},
+    {"id": "wolf", "kind": "animal", "priority": 2, "description": "grey-brown wolf, kid-friendly but sneaky, sharp eyes, bushy tail, big toothy grin"},
+    {"id": "sheep", "kind": "animal", "priority": 2, "description": "small fluffy white sheep with a cream face and black hooves, cute"},
+    {"id": "cow", "kind": "animal", "priority": 3, "description": "gentle white Indian cow with small horns, brown spots, bell on neck"},
+    {"id": "dog", "kind": "animal", "priority": 3, "description": "Moti, brown-and-white desi street dog, floppy ears, loyal"}
+  ],
+  "backgrounds": [
+    {"id": "village_lane_day", "priority": 1, "scene": "mud-walled village houses with tiled roofs, a dusty lane, neem tree, cot outside a house, morning light"},
+    {"id": "jungle_clearing_day", "priority": 1, "scene": "grassy clearing at the edge of a lush jungle, a huge old tree with a low thick branch on the left, bushes with small flowers"},
+    {"id": "fields_day", "priority": 2, "scene": "green farm fields in rows, a small hut, distant blue hills, a well on the side"},
+    {"id": "pasture_hill", "priority": 2, "scene": "gentle grassy hill pasture, scattered rocks, a few trees, wide sky"},
+    {"id": "banyan_chaupal", "priority": 2, "scene": "village square under a giant banyan tree with a round stone platform, small temple bell on a post"},
+    {"id": "home_inside", "priority": 2, "scene": "inside a clean mud house: clay stove (chulha), brass pots on shelves, rolled mats, a small window"},
+    {"id": "courtyard", "priority": 3, "scene": "house courtyard with tulsi plant pot, washing line, steel buckets, wooden door"},
+    {"id": "classroom", "priority": 2, "scene": "village school classroom: big green blackboard, wooden benches in rows seen from the side, chart posters, open window with tree outside"},
+    {"id": "school_ground", "priority": 3, "scene": "school building with a verandah, a playground with a flagpole, trees around"},
+    {"id": "market_street", "priority": 3, "scene": "small village market street with a sweet shop, vegetable stall, colourful awnings"},
+    {"id": "riverbank", "priority": 3, "scene": "calm river with stone steps (ghat), reeds, a small boat tied up"},
+    {"id": "village_lane_night", "priority": 3, "scene": "the same village lane at night, moonlight, warm lantern light in windows"},
+    {"id": "jungle_night", "priority": 3, "scene": "the same jungle clearing at night, blue moonlight, glowing fireflies, dark bushes"}
+  ]
+}
