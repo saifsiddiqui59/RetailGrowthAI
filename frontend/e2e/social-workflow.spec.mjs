@@ -18,7 +18,7 @@ async function draft(page, state) {
   await page.locator('#social-authoring-account').selectOption(ACCOUNT)
   await page.locator('#social-authoring-date').fill('2027-02-01')
   await page.getByRole('button', { name: 'Save publishing draft' }).click()
-  await expect(page.getByText('Review this offer before publication')).toBeVisible()
+  await expect(page.getByRole('article').getByText('Review this offer before publication', { exact: true })).toBeVisible()
 }
 
 test('mock-only retailer creates, revises, explicitly re-reviews, approves; no provider call', async ({ page }) => {
@@ -31,7 +31,7 @@ test('mock-only retailer creates, revises, explicitly re-reviews, approves; no p
   await page.locator('#social-revise-date-' + JOB).fill('2027-02-02')
   await page.locator('#social-revise-time-' + JOB).fill('10:30')
   await page.getByRole('button', { name: 'Save revised draft' }).click()
-  await expect(page.getByText('Revised and checked sale copy')).toBeVisible()
+  await expect(page.getByRole('article').getByText('Revised and checked sale copy', { exact: true })).toBeVisible()
   expect(state.jobs[0].revision).toBe(2)
   await page.getByRole('checkbox', { name: /reviewed this exact text/ }).check()
   await page.getByRole('button', { name: 'Approve and reserve publishing quota' }).click()
@@ -49,7 +49,7 @@ test('mock-only retailer creates, revises, explicitly re-reviews, approves; no p
 test('quota denial remains visible and viewer never gets browser authoring controls', async ({ page }) => {
   const state = await mockSocial(page, { quotaDenied: true })
   await page.goto('/social')
-  await draft(page)
+  await draft(page, state)
   await page.getByRole('checkbox', { name: /reviewed this exact text/ }).check()
   await page.getByRole('button', { name: 'Approve and reserve publishing quota' }).click()
   await expect(page.getByRole('alert')).toContainText('publishing quota')
