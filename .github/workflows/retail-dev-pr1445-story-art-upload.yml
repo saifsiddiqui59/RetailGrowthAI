@@ -5,6 +5,12 @@ on:
     paths:
       - '.github/workflows/retail-dev-pr1445-story-art-upload.yml'
   workflow_dispatch:
+    inputs:
+      create_container:
+        description: "Create the dedicated private retailgrowth-assets container if missing (existing DEV account only)"
+        required: false
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -18,12 +24,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: 23830a5d7b8a4e9aee0efb36c0f0dda135912aeb
+          ref: 4244435da88d5017f5410266b977292f80e147d8
           persist-credentials: false
       - name: Validate four PNGs and manifest
         run: python3 adls-staging/pr1445/v1/upload_adls.py
   upload:
-    name: Upload and read back private DEV ADLS candidates
+    name: Upload and read back private DEV Blob or ADLS candidates
     needs: verify
     if: github.repository == 'saifsiddiqui59/RetailGrowthAI' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
     environment: dev
@@ -35,7 +41,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: 23830a5d7b8a4e9aee0efb36c0f0dda135912aeb
+          ref: 4244435da88d5017f5410266b977292f80e147d8
           persist-credentials: false
       - name: Verify pinned inputs before authentication
         run: python3 adls-staging/pr1445/v1/upload_adls.py
@@ -45,9 +51,15 @@ jobs:
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
       - name: Upload without overwrite and verify SHA-256 readback
+        env:
+          CREATE_CONTAINER: ${{ inputs.create_container }}
         run: |
           set -euo pipefail
-          python3 adls-staging/pr1445/v1/upload_adls.py --apply | tee -a "$GITHUB_STEP_SUMMARY"
+          args=(--apply --allow-standard-blob)
+          if [[ "$CREATE_CONTAINER" == "true" ]]; then
+            args+=(--create-container)
+          fi
+          python3 adls-staging/pr1445/v1/upload_adls.py "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: End Azure session
         if: always()
         run: az logout || true
