@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Guarded one-off transfer of PR1445's exact candidate assets to DEV ADLS."""
+"""Guarded one-off transfer of PR1445's exact candidate assets to private DEV Blob or ADLS."""
 import argparse, hashlib, json, pathlib, subprocess, tempfile, re
 ROOT=pathlib.Path(__file__).resolve().parent
 ACCOUNT="rgaid4e5ddbdf0d21d96"
@@ -18,6 +18,7 @@ def sha(p): return hashlib.sha256(p.read_bytes()).hexdigest()
 def main():
     p=argparse.ArgumentParser()
     p.add_argument("--apply",action="store_true")
+    p.add_argument("--allow-standard-blob",action="store_true",help="Explicitly permit standard Blob when HNS is disabled")
     p.add_argument("--create-container",action="store_true")
     a=p.parse_args()
     for rel,(size,h) in EXPECTED.items():
@@ -28,7 +29,17 @@ def main():
     info=az("storage","account","show","--name",ACCOUNT,"--resource-group",RG)
     rid=info.get("id","")
     if info.get("name")!=ACCOUNT or not re.fullmatch(r"/subscriptions/[0-9a-f-]+/resourceGroups/"+RG+r"/providers/Microsoft.Storage/storageAccounts/"+ACCOUNT,rid,re.I): raise SystemExit("DEV identity mismatch")
-    if info.get("isHnsEnabled") is not True: raise SystemExit("ADLS HNS disabled; no account upgrade attempted")
+    active=az("account","show").get("id","")
+    if not active or rid.split("/")[2].lower()!=active.lower(): raise SystemExit("Active DEV subscription mismatch")
+    if info.get("allowBlobPublicAccess") is not False or info.get("enableHttpsTrafficOnly") is not True or info.get("minimumTlsVersion") not in ("TLS1_2","TLS1_3"): raise SystemExit("Storage account privacy/HTTPS/TLS not verified")
+    hns=info.get("isHnsEnabled")
+    if hns is True:
+        mode="ADLS_GEN2"
+    elif hns is False and a.allow_standard_blob:
+        mode="STANDARD_BLOB"
+    else:
+        raise SystemExit("ADLS HNS disabled or unknown; no account upgrade attempted")
+    print("STORAGE_MODE="+mode,flush=True)
     if info.get("primaryEndpoints",{}).get("blob","").rstrip("/")!="https://"+ACCOUNT+".blob.core.windows.net": raise SystemExit("Unexpected endpoint")
     common=["--account-name",ACCOUNT,"--auth-mode","login"]
     exists=az("storage","container","exists","--name",CONTAINER,*common).get("exists")
@@ -51,5 +62,10 @@ def main():
             az("storage","blob","download",*args,"--file",str(target))
             if target.stat().st_size!=size or sha(target)!=h: raise SystemExit("Remote checksum mismatch: "+rel)
             print("VERIFIED "+name)
-    print("ADLS_UPLOAD_VERIFIED")
+    latest=az("storage","account","show","--name",ACCOUNT,"--resource-group",RG)
+    if latest.get("id","").lower()!=rid.lower() or latest.get("allowBlobPublicAccess") is not False or latest.get("enableHttpsTrafficOnly") is not True or latest.get("minimumTlsVersion") not in ("TLS1_2","TLS1_3"): raise SystemExit("Final account privacy/identity check failed")
+    final=az("rest","--method","get","--url","https://management.azure.com"+resource+"?api-version=2023-05-01")
+    if final.get("id","").lower()!=resource.lower() or not isinstance(final.get("properties"),dict) or final["properties"].get("publicAccess") not in (None,"None"): raise SystemExit("Final container privacy check failed")
+    print("STORY_ART_UPLOAD_VERIFIED")
+    print(mode+"_UPLOAD_VERIFIED")
 if __name__=="__main__": main()
