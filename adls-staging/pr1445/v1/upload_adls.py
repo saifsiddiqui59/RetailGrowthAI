@@ -15,10 +15,20 @@ EXPECTED={
 def az(*args):
     return json.loads(subprocess.check_output(["az",*args,"--only-show-errors","-o","json"],text=True))
 def sha(p): return hashlib.sha256(p.read_bytes()).hexdigest()
+def storage_mode(hns, allow_blob):
+    """HNS is optional for the Blob API. Never infer HNS support from null."""
+    if hns is True:
+        return "ADLS_GEN2"
+    if allow_blob and hns is False:
+        return "STANDARD_BLOB"
+    if allow_blob and hns is None:
+        return "BLOB_HNS_UNREPORTED"
+    raise SystemExit("Unsupported HNS response or Blob not authorized; no account upgrade attempted")
+
 def main():
     p=argparse.ArgumentParser()
     p.add_argument("--apply",action="store_true")
-    p.add_argument("--allow-standard-blob",action="store_true",help="Explicitly permit standard Blob when HNS is disabled")
+    p.add_argument("--allow-standard-blob",action="store_true",help="Explicitly permit private Blob API when HNS is disabled or unreported")
     p.add_argument("--create-container",action="store_true")
     a=p.parse_args()
     for rel,(size,h) in EXPECTED.items():
@@ -33,12 +43,8 @@ def main():
     if not active or rid.split("/")[2].lower()!=active.lower(): raise SystemExit("Active DEV subscription mismatch")
     if info.get("allowBlobPublicAccess") is not False or info.get("enableHttpsTrafficOnly") is not True or info.get("minimumTlsVersion") not in ("TLS1_2","TLS1_3"): raise SystemExit("Storage account privacy/HTTPS/TLS not verified")
     hns=info.get("isHnsEnabled")
-    if hns is True:
-        mode="ADLS_GEN2"
-    elif hns is False and a.allow_standard_blob:
-        mode="STANDARD_BLOB"
-    else:
-        raise SystemExit("ADLS HNS disabled or unknown; no account upgrade attempted")
+    print("HNS_REPORTED="+("true" if hns is True else "false" if hns is False else "unset" if hns is None else "unexpected"),flush=True)
+    mode=storage_mode(hns,a.allow_standard_blob)
     print("STORAGE_MODE="+mode,flush=True)
     if info.get("primaryEndpoints",{}).get("blob","").rstrip("/")!="https://"+ACCOUNT+".blob.core.windows.net": raise SystemExit("Unexpected endpoint")
     common=["--account-name",ACCOUNT,"--auth-mode","login"]
