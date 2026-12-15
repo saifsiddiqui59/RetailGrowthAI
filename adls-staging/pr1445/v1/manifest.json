@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "status": "candidate-only",
+  "account": "rgaid4e5ddbdf0d21d96",
+  "container": "retailgrowth-assets",
+  "prefix": "story-art/pr1445/v1/",
+  "files": [
+    {
+      "path": "candidates/characters/raju_sheet.png",
+      "bytes": 1303337,
+      "sha256": "27ad0a1ea662e9254fa5d3d17087e7ebf32bf3620d998ffe0ddd11c779ee544c",
+      "dimensions": [
+        1536,
+        1024
+      ],
+      "status": "dimension-validated-candidate"
+    },
+    {
+      "path": "candidates/characters/raju_face.png",
+      "bytes": 746844,
+      "sha256": "91e460c6ec6dc16014c4bb8dc3e81208c2e60b93e975efa4b3fa7384cf2375bb",
+      "dimensions": [
+        1536,
+        1024
+      ],
+      "status": "dimension-validated-candidate"
+    },
+    {
+      "path": "preview-only/backgrounds/village_lane_day.png",
+      "bytes": 1031808,
+      "sha256": "465ad3ea413c98d45a9a854f3e5dd4099165607fb3e10741fa632b7c7bc14c7c",
+      "dimensions": [
+        1024,
+        1536
+      ],
+      "status": "preview-only"
+    },
+    {
+      "path": "preview-only/backgrounds/jungle_clearing_day.png",
+      "bytes": 1270010,
+      "sha256": "da1621dae7ed01a1ec23542738e2ce56cb4c1d86e30d22e0c8c209d89cc9df36",
+      "dimensions": [
+        1024,
+        1536
+      ],
+      "status": "preview-only"
+    }
+  ]
+}
