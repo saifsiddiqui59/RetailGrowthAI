@@ -24,10 +24,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: 4244435da88d5017f5410266b977292f80e147d8
+          ref: 958b8e20c0308a11dae8bbc3be9159f20b26fcfb
           persist-credentials: false
       - name: Validate four PNGs and manifest
-        run: python3 adls-staging/pr1445/v1/upload_adls.py
+        run: |
+          set -euo pipefail
+          python3 adls-staging/pr1445/v1/test_storage_mode.py
+          python3 adls-staging/pr1445/v1/upload_adls.py
   upload:
     name: Upload and read back private DEV Blob or ADLS candidates
     needs: verify
@@ -41,7 +44,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: 4244435da88d5017f5410266b977292f80e147d8
+          ref: 958b8e20c0308a11dae8bbc3be9159f20b26fcfb
           persist-credentials: false
       - name: Verify pinned inputs before authentication
         run: python3 adls-staging/pr1445/v1/upload_adls.py
