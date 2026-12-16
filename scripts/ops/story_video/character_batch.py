@@ -58,13 +58,21 @@ def cutout(image):
     im.putalpha(ImageChops.multiply(im.getchannel("A"),alpha))
     return im
 
-def extract(root, layout_path, assets, out):
+def extract(root, layout_path, assets, out, character):
     """Explicit per-character coordinates only. Output is unapproved crop candidates."""
     if layout_path.stat().st_size > 65536:
         raise ValueError("oversized rig layout")
     layout = json.loads(layout_path.read_text())
     if not isinstance(layout,dict) or layout.get("version") != 1:
         raise ValueError("invalid rig layout")
+    if layout.get("character_id") != character:
+        raise ValueError("layout character mismatch")
+    hashes = layout.get("source_hashes")
+    if not isinstance(hashes,dict) or not hashes or any(
+        part not in assets or not isinstance(digest,str) or not SHA.fullmatch(digest)
+        or sha(assets[part]) != digest for part,digest in hashes.items()
+    ):
+        raise ValueError("layout source hash mismatch")
     layers = layout.get("layers")
     if not isinstance(layers,list) or not 1 <= len(layers) <= 100:
         raise ValueError("invalid layers")
@@ -72,7 +80,7 @@ def extract(root, layout_path, assets, out):
     records = []
     for layer in layers:
         name,part,box,pivot = (layer[k] for k in ("id","sheet","box","pivot"))
-        if not isinstance(name,str) or not ID.fullmatch(name) or name in names or part not in assets:
+        if not isinstance(name,str) or not ID.fullmatch(name) or name in names or part not in hashes:
             raise ValueError("invalid layer id or source")
         if not isinstance(box,list) or len(box)!=4 or any(type(v) is not int for v in box):
             raise ValueError("invalid crop")
@@ -83,12 +91,12 @@ def extract(root, layout_path, assets, out):
             if not (0<=x<x2<=im.width and 0<=y<y2<=im.height):
                 raise ValueError("crop outside sheet")
             sprite=cutout(im.crop(box))
-            if sprite.getchannel("A").getbbox() is None:
-                raise ValueError("empty crop")
+            if sprite.getchannel("A").getbbox() is None or sprite.getchannel("A").getextrema()[0] != 0:
+                raise ValueError("empty or opaque crop")
             out.mkdir(parents=True,exist_ok=True)
             sprite.save(out/(name+".png"))
         names.add(name)
-        records.append({"id":name,"sheet":part,"box":box,"pivot":pivot,"sha256":sha(out/(name+".png"))})
+        records.append({"id":name,"sheet":part,"source_sha256":hashes[part],"box":box,"pivot":pivot,"width":sprite.width,"height":sprite.height,"sha256":sha(out/(name+".png"))})
     return records
 
 def process(source,out,character,kind,source_sha):
@@ -123,9 +131,16 @@ def process(source,out,character,kind,source_sha):
         except (ValueError,OSError) as exc:
             report["invalid"][part]=str(exc)
     layout=safe(source,book/"rig_layout.json")
+    if not layout.exists() and character == "raju":
+        # Built-in legacy candidate only applies to the exact original sheets.
+        candidate=Path(__file__).with_name("character_batch_raju_layout.json")
+        expected=json.loads(candidate.read_text())["source_hashes"]
+        if all(part in assets and report["files"][part]["sha256"] == digest for part,digest in expected.items()):
+            layout=candidate
     if layout.exists():
         try:
-            report["crop_candidates"]=extract(source,layout,assets,out/"rig_candidates")
+            report["crop_candidates"]=extract(source,layout,assets,out/"rig_candidates",character)
+            report["layout_sha256"]=sha(layout)
             report["rig_status"]="CROPS_ONLY_NOT_VERIFIED"
         except (ValueError,OSError,TypeError,KeyError) as exc:
             shutil.rmtree(out/"rig_candidates",ignore_errors=True)
