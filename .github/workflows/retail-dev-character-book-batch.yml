@@ -45,7 +45,7 @@ jobs:
       - id: matrix
         env:
           UPLOAD_CANDIDATES: ${{ inputs.upload_candidates || false }}
-          CHARACTER_SELECTION: ${{ inputs.selection || 'raju' }}
+          CHARACTER_SELECTION: ${{ github.event_name == 'pull_request' && 'raju,maa,meera,baba,dadi' || inputs.selection || 'raju' }}
           ART_SOURCE_SHA: ${{ inputs.art_source_sha || '54e43d4aa97fe6eb61b86d98b80b478e6cadc854' }}
         run: node scripts/ops/story_video/character_batch_plan.mjs
   process:
@@ -120,7 +120,7 @@ jobs:
               p=pathlib.Path("results")/("character-"+cid)/"report.json"
               report=json.loads(p.read_text()) if p.is_file() else {}
               status=report.get("status","NO_REPORT")
-              if report.get("source_sha")!=os.environ["SOURCE_SHA"] or report.get("id")!=cid or report.get("render_ready") is not False:
+              if report.get("source_sha")!=os.environ["SOURCE_SHA"] or report.get("id")!=cid or report.get("kind")!=job["kind"] or report.get("render_ready") is not False:
                   status="NO_VALID_REPORT"
               if status not in ("TECHNICAL_CANDIDATE","INCOMPLETE","INVALID","NO_VALID_REPORT"):
                   status="NO_VALID_REPORT"
