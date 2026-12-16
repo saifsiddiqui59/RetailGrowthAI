@@ -85,7 +85,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git -C artwork rev-parse HEAD)" = "$SOURCE_SHA"
-          python tools/scripts/ops/story_video/character_batch.py --source artwork --out output --id "$CHARACTER_ID" --kind "$CHARACTER_KIND" --sha "$SOURCE_SHA"
+          python tools/scripts/ops/story_video/character_batch.py --source artwork --out "output/character-$CHARACTER_ID" --id "$CHARACTER_ID" --kind "$CHARACTER_KIND" --sha "$SOURCE_SHA"
       - name: Retain candidate report and artifacts
         if: always()
         uses: actions/upload-artifact@v7
@@ -104,6 +104,7 @@ jobs:
         with:
           pattern: character-*
           path: results
+          merge-multiple: true
       - name: Summarize all expected character reports
         env:
           MATRIX_JSON: ${{ needs.plan.outputs.matrix }}
@@ -123,6 +124,7 @@ jobs:
                   status="NO_VALID_REPORT"
               if status not in ("TECHNICAL_CANDIDATE","INCOMPLETE","INVALID","NO_VALID_REPORT"):
                   status="NO_VALID_REPORT"
+              print(cid,status,flush=True)
               counts[status]=counts.get(status,0)+1
               lines.append(f"| {cid} | {status} | {', '.join(report.get('missing',[]))} |")
           lines+=["","Counts: "+json.dumps(counts,sort_keys=True),"","Custom render-ready: 0. Visual review, rights, rig, lip-sync and hosted acceptance are separate."]
@@ -146,6 +148,7 @@ jobs:
         with:
           pattern: character-*
           path: results
+          merge-multiple: true
       - name: Install CPU image dependency
         run: |
           python3 -m venv "$RUNNER_TEMP/character-venv"
