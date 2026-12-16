@@ -161,6 +161,7 @@ def process(source,out,character,kind,source_sha):
         (package/"manifest.json").write_text(json.dumps(manifest,sort_keys=True,indent=2)+"\n")
     (out/"report.json").write_text(json.dumps(report,sort_keys=True,indent=2)+"\n")
     print(character,report["status"],"missing",",".join(report["missing"]),"invalid",",".join(report["invalid"]))
+    print(character,"RIG_CROP_CANDIDATES",len(report.get("crop_candidates",[])),report["rig_status"],flush=True)
     return report
 
 def main():
