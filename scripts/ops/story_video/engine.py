@@ -14,6 +14,8 @@ NAMES_HI = {'sheru': 'शेरू', 'mishti': 'मिष्टी', 'chiku': '�
 STYLE_OF = {'chiku': 'ginger'}
 SET_FN = {'classroom': S.set_classroom, 'village': S.set_village, 'room': S.set_room, 'lane': S.set_lane, 'mwindow': S.set_mwindow, 'door': S.set_door,
           'stage': S.set_stage, 'roof': S.set_roof}
+import story_library  # noqa: E402  (library backgrounds: lib_* image sets)
+SET_FN.update(story_library.set_functions())
 
 
 def line_id(spk, text):

@@ -7,6 +7,9 @@ SET_MAP = {'classroom': ('classroom', {}), 'village': ('village', {}), 'room': (
            'lane': ('lane', {}), 'mwindow': ('mwindow', dict(aunty_lit=True)), 'door': ('door', dict(door=1)),
            'stage': ('stage', dict(spot=None, cheer=0)), 'roof': ('roof', {}),
            'roof_party': ('roof', dict(party=True, lanterns=True, screen='title'))}
+import story_library  # noqa: E402
+SET_MAP.update(story_library.set_map())
+OUTDOOR_LIB = {k for k, b in story_library.library_sets().items() if b.get('staging') == 'outdoor'}
 RESET = dict(eyes='open', mouth='neutral', brows=None, blush=None, cry=None, tear=None, sing=None, dance=None,
              cheer=None, typing=None, arms=None, look=None, prop=None, tilt=None)
 EMO = {
@@ -36,7 +39,7 @@ def stage_cast(setk, cast):
     def put(n, x, y, s, layer=1, **st):
         out[n] = dict(x=x, y=y, s=s, layer=layer, st=st)
         rest.remove(n)
-    if setk in ('classroom', 'village'):
+    if setk in ('classroom', 'village') or setk in OUTDOOR_LIB:
         # At most five foreground actors; other actors form a second row.
         front, back = rest[:5], rest[5:]
         # Stand together (at most 270 px apart) so a two-shot can come close.
