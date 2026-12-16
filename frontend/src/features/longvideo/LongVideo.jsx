@@ -6,6 +6,7 @@ import { useSelectedShop } from '../dashboard/useSelectedShop.js'
 import { Button } from '../../components/ui/button.jsx'
 import { Card } from '../../components/ui/card.jsx'
 import JobProgress from '../../components/JobProgress.jsx'
+import { CharacterLibrary, CastAvailability } from './CharacterLibrary.jsx'
 import { remainingSeconds } from '../../components/job-progress.mjs'
 import { createAdReelApi, eligibleAdReelImages } from '../reel/ad-reel-api.mjs'
 import {
@@ -248,6 +249,8 @@ export default function LongVideo() {
     </label>}
     {configured && user && shopsQuery.isSuccess && !shops.length && <p role="status">No business yet. <Link to="/account">Create a business first.</Link></p>}
 
+    {shopId && story && !writing && !ready && !making && <CharacterLibrary />}
+
     {shopId && !writing && !ready && !making && <>
       {restored && <p role="status" className="rg-subtle">Your unfinished draft is back.{' '}
         <Button type="button" variant="outline" onClick={() => { clearFormDraft(storage, shopId); setLine(''); setPicked([]); setOptions({ ...DEFAULT_OPTIONS }); setDetail('auto'); setMinutes(3); setRestored(false) }}>Start empty</Button></p>}
@@ -406,6 +409,7 @@ export default function LongVideo() {
         <p>Nothing is written as dialogue yet. Check who the characters are, how they sound and what happens in each scene. Change anything, save, then tap "Write the dialogue". Writing the dialogue does not use a rewrite.</p>
         {(ready.script.plan?.plot_check || []).length > 0 && <div className="rg-job-progress"><strong>Plot check by the senior editor</strong>
           <ul>{ready.script.plan.plot_check.map((n, i) => <li key={i}>{n}</li>)}</ul></div>}
+        <CastAvailability cast={Object.fromEntries(Object.entries(ready.script.cast || {}).map(([slot, c]) => [slot, { ...c, name: charValue(slot, 'name') }]))} />
         <h4>Characters</h4>
         <ol className="rg-long-video-cast">
           {Object.entries(ready.script.cast || {}).map(([slot, c]) => <li key={slot}>
@@ -447,6 +451,7 @@ export default function LongVideo() {
 
       {ready && shown && storyReady && !planReady && <>
         <h3>{ready.script.title}</h3>
+        <CastAvailability cast={ready.script.cast} />
         {ready.script.quality?.writer === 'narrator' && !ready.edited && !dirty ? <div className="rg-job-progress" aria-label="Story checks">
           <strong>{ready.script.quality.passed ? 'Your story is ready' : 'Your story is ready. Please check these notes'}</strong>
           <p className="rg-subtle">Told by a narrator, written in one step. Estimated length: {mmss(ready.script.quality.estimated_seconds)} / {mmss(ready.length_seconds)} requested.</p>
