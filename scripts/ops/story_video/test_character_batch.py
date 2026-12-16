@@ -10,7 +10,9 @@ class BatchTests(unittest.TestCase):
             root=Path(d)
             p=root/"scripts/ops/story_video/assets/story_art/characters"
             p.mkdir(parents=True)
-            Image.new("RGB",(1536,1024),"white").save(p/"raju_sheet.png")
+            im=Image.new("RGB",(1536,1024),"white")
+            ImageDraw.Draw(im).rectangle((50,50,100,100),fill="black")
+            im.save(p/"raju_sheet.png")
             report=process(root,root/"out","raju","human","a"*40)
             self.assertEqual(report["status"],"INCOMPLETE")
             self.assertEqual(len(report["missing"]),6)
@@ -23,7 +25,9 @@ class BatchTests(unittest.TestCase):
             p.mkdir(parents=True)
             from character_batch import HUMAN
             for i,part in enumerate(HUMAN):
-                Image.new("RGB",(1536,1024),(i,0,0)).save(p/(part+".png"))
+                im=Image.new("RGB",(1536,1024),"white")
+                ImageDraw.Draw(im).rectangle((50+i,50,100+i,100),fill="black")
+                im.save(p/(part+".png"))
             report=process(root,root/"out","raju","human","a"*40)
             self.assertEqual(report["status"],"TECHNICAL_CANDIDATE")
             self.assertFalse(report["render_ready"])
