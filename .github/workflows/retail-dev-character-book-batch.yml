@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       selection:
-        description: "Catalog ID (raju default) or all (100 characters)"
+        description: "Catalog ID, comma-separated IDs, or all (100 characters)"
         type: string
         default: raju
       art_source_sha:
@@ -18,7 +18,7 @@ on:
         type: string
         default: '54e43d4aa97fe6eb61b86d98b80b478e6cadc854'
       upload_candidates:
-        description: "Explicitly upload technically complete UNAPPROVED candidates to private DEV storage"
+        description: "Upload complete UNAPPROVED candidates to private DEV storage (max 5 selected)"
         type: boolean
         default: false
 permissions:
@@ -44,6 +44,7 @@ jobs:
         run: node scripts/ops/story_video/character_batch_plan.mjs --self-test
       - id: matrix
         env:
+          UPLOAD_CANDIDATES: ${{ inputs.upload_candidates || false }}
           CHARACTER_SELECTION: ${{ inputs.selection || 'raju' }}
           ART_SOURCE_SHA: ${{ inputs.art_source_sha || '54e43d4aa97fe6eb61b86d98b80b478e6cadc854' }}
         run: node scripts/ops/story_video/character_batch_plan.mjs
@@ -133,7 +134,7 @@ jobs:
     if: ${{ github.repository == 'saifsiddiqui59/RetailGrowthAI' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.upload_candidates }}
     environment: dev
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 40
     permissions:
       contents: read
       id-token: write
