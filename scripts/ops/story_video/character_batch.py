@@ -40,6 +40,9 @@ def png(path):
         im.verify()
     with Image.open(path) as im:
         im.load()
+        rgb=im.convert("RGB")
+        if all(lo==hi for lo,hi in rgb.getextrema()):
+            raise ValueError("blank or flat-color sheet")
     return {"bytes":path.stat().st_size,"sha256":sha(path),"width":w,"height":h}
 
 def cutout(image):
