@@ -1,0 +1,180 @@
+{
+  "version": 1,
+  "character_id": "raju",
+  "status": "UNREVIEWED_CROP_CANDIDATE",
+  "provenance": "PR #1445 puppet_test.py at 54e43d4aa97fe6eb61b86d98b80b478e6cadc854; original pixel crops, not an articulated rig",
+  "source_hashes": {
+    "sheet": "27ad0a1ea662e9254fa5d3d17087e7ebf32bf3620d998ffe0ddd11c779ee544c",
+    "face": "91e460c6ec6dc16014c4bb8dc3e81208c2e60b93e975efa4b3fa7384cf2375bb"
+  },
+  "layers": [
+    {
+      "id": "body_front",
+      "sheet": "sheet",
+      "box": [
+        35,
+        20,
+        530,
+        1000
+      ],
+      "pivot": [
+        0.5,
+        1
+      ]
+    },
+    {
+      "id": "mouth_a",
+      "sheet": "face",
+      "box": [
+        48,
+        110,
+        176,
+        200
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ]
+    },
+    {
+      "id": "mouth_b",
+      "sheet": "face",
+      "box": [
+        219,
+        110,
+        343,
+        200
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ]
+    },
+    {
+      "id": "mouth_c",
+      "sheet": "face",
+      "box": [
+        386,
+        110,
+        504,
+        210
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ]
+    },
+    {
+      "id": "mouth_d",
+      "sheet": "face",
+      "box": [
+        549,
+        95,
+        673,
+        215
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ]
+    },
+    {
+      "id": "mouth_e",
+      "sheet": "face",
+      "box": [
+        733,
+        95,
+        813,
+        215
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ]
+    },
+    {
+      "id": "mouth_f",
+      "sheet": "face",
+      "box": [
+        891,
+        110,
+        969,
+        205
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ]
+    },
+    {
+      "id": "mouth_g",
+      "sheet": "face",
+      "box": [
+        1031,
+        120,
+        1150,
+        195
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ]
+    },
+    {
+      "id": "mouth_h",
+      "sheet": "face",
+      "box": [
+        1194,
+        110,
+        1317,
+        200
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ]
+    },
+    {
+      "id": "mouth_x",
+      "sheet": "face",
+      "box": [
+        1362,
+        130,
+        1481,
+        185
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ]
+    },
+    {
+      "id": "blink_left",
+      "sheet": "face",
+      "box": [
+        470,
+        480,
+        550,
+        515
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ]
+    },
+    {
+      "id": "blink_right",
+      "sheet": "face",
+      "box": [
+        566,
+        480,
+        646,
+        515
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ]
+    }
+  ]
+}

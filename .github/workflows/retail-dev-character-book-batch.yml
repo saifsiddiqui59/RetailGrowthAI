@@ -1,0 +1,171 @@
+name: RetailGrowthAI character book CPU batch
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/retail-dev-character-book-batch.yml'
+      - 'scripts/ops/story_video/character_batch*'
+      - 'scripts/ops/story_video/test_character_batch.py'
+      - 'frontend/src/features/longvideo/character-catalog.mjs'
+  workflow_dispatch:
+    inputs:
+      selection:
+        description: "Catalog ID, comma-separated IDs, or all (100 characters)"
+        type: string
+        default: raju
+      art_source_sha:
+        description: "Immutable commit containing input artwork (default PR 1445 checkpoint)"
+        type: string
+        default: '54e43d4aa97fe6eb61b86d98b80b478e6cadc854'
+      upload_candidates:
+        description: "Upload complete UNAPPROVED candidates to private DEV storage (max 5 selected)"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: character-book-batch-${{ github.event_name == 'workflow_dispatch' && 'manual' || github.ref }}
+  cancel-in-progress: false
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+      source: ${{ steps.matrix.outputs.source }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Validate matrix contract
+        run: node scripts/ops/story_video/character_batch_plan.mjs --self-test
+      - id: matrix
+        env:
+          UPLOAD_CANDIDATES: ${{ inputs.upload_candidates || false }}
+          CHARACTER_SELECTION: ${{ github.event_name == 'pull_request' && 'raju,maa,meera,baba,dadi' || inputs.selection || 'raju' }}
+          ART_SOURCE_SHA: ${{ inputs.art_source_sha || '54e43d4aa97fe6eb61b86d98b80b478e6cadc854' }}
+        run: node scripts/ops/story_video/character_batch_plan.mjs
+  process:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          path: tools
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.plan.outputs.source }}
+          persist-credentials: false
+          path: artwork
+          sparse-checkout: |
+            scripts/ops/story_video/assets/story_art/characters
+            scripts/ops/story_video/character_books
+          sparse-checkout-cone-mode: true
+      - name: Install bounded CPU image dependency
+        run: |
+          python3 -m venv "$RUNNER_TEMP/character-venv"
+          "$RUNNER_TEMP/character-venv/bin/pip" install --disable-pip-version-check Pillow==11.3.0
+          echo "$RUNNER_TEMP/character-venv/bin" >> "$GITHUB_PATH"
+      - name: Technical regression tests
+        run: python tools/scripts/ops/story_video/test_character_batch.py
+      - name: Process character using trusted workflow code, data only from art checkout
+        env:
+          CHARACTER_ID: ${{ matrix.id }}
+          CHARACTER_KIND: ${{ matrix.kind }}
+          SOURCE_SHA: ${{ needs.plan.outputs.source }}
+        run: |
+          set -euo pipefail
+          test "$(git -C artwork rev-parse HEAD)" = "$SOURCE_SHA"
+          python tools/scripts/ops/story_video/character_batch.py --source artwork --out "output/character-$CHARACTER_ID" --id "$CHARACTER_ID" --kind "$CHARACTER_KIND" --sha "$SOURCE_SHA"
+      - name: Retain candidate report and artifacts
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: character-${{ matrix.id }}
+          path: output/
+          if-no-files-found: warn
+          retention-days: 3
+  summary:
+    needs: [plan, process]
+    if: ${{ always() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: character-*
+          path: results
+          merge-multiple: true
+      - name: Summarize all expected character reports
+        env:
+          MATRIX_JSON: ${{ needs.plan.outputs.matrix }}
+          SOURCE_SHA: ${{ needs.plan.outputs.source }}
+        run: |
+          python3 - <<'PY'
+          import os,json,pathlib
+          jobs=json.loads(os.environ["MATRIX_JSON"])["include"]
+          counts={}
+          lines=["## Character batch: technical processing only","","| Character | Status | Missing sheets |","|---|---|---|"]
+          for job in jobs:
+              cid=job["id"]
+              p=pathlib.Path("results")/("character-"+cid)/"report.json"
+              report=json.loads(p.read_text()) if p.is_file() else {}
+              status=report.get("status","NO_REPORT")
+              if report.get("source_sha")!=os.environ["SOURCE_SHA"] or report.get("id")!=cid or report.get("kind")!=job["kind"] or report.get("render_ready") is not False:
+                  status="NO_VALID_REPORT"
+              if status not in ("TECHNICAL_CANDIDATE","INCOMPLETE","INVALID","NO_VALID_REPORT"):
+                  status="NO_VALID_REPORT"
+              print(cid,status,flush=True)
+              counts[status]=counts.get(status,0)+1
+              lines.append(f"| {cid} | {status} | {', '.join(report.get('missing',[]))} |")
+          lines+=["","Counts: "+json.dumps(counts,sort_keys=True),"","Custom render-ready: 0. Visual review, rights, rig, lip-sync and hosted acceptance are separate."]
+          with open(os.environ["GITHUB_STEP_SUMMARY"],"a") as f: f.write("\n".join(lines)+"\n")
+          if counts.get("INVALID") or counts.get("NO_VALID_REPORT"): raise SystemExit(1)
+          PY
+  upload:
+    needs: [plan, process, summary]
+    if: ${{ github.repository == 'saifsiddiqui59/RetailGrowthAI' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.upload_candidates }}
+    environment: dev
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: character-*
+          path: results
+          merge-multiple: true
+      - name: Install CPU image dependency
+        run: |
+          python3 -m venv "$RUNNER_TEMP/character-venv"
+          "$RUNNER_TEMP/character-venv/bin/pip" install --disable-pip-version-check Pillow==11.3.0
+          echo "$RUNNER_TEMP/character-venv/bin" >> "$GITHUB_PATH"
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Store only complete technical candidates, verify readback
+        env:
+          MATRIX_JSON: ${{ needs.plan.outputs.matrix }}
+          SOURCE_SHA: ${{ needs.plan.outputs.source }}
+        run: |
+          set -euo pipefail
+          python scripts/ops/story_video/character_batch_upload.py --root results --source "$SOURCE_SHA" --matrix "$MATRIX_JSON" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: End Azure session
+        if: always()
+        run: az logout || true
