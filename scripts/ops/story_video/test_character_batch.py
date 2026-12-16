@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from PIL import Image, ImageDraw
-from character_batch import process, cutout, png
+from character_batch import process, cutout, png, sha
 from character_batch_upload import validate
 import json
 
@@ -48,12 +48,25 @@ class BatchTests(unittest.TestCase):
             im=Image.new("RGB",(1536,1024),"white")
             ImageDraw.Draw(im).rectangle((50,50,100,100),fill="black")
             im.save(p/"sheet.png")
-            layout={"version":1,"layers":[{"id":"head","sheet":"sheet","box":[30,30,120,120],"pivot":[0.5,0.5]}]}
+            layout={"version":1,"character_id":"raju","source_hashes":{"sheet":sha(p/"sheet.png")},"layers":[{"id":"head","sheet":"sheet","box":[30,30,120,120],"pivot":[0.5,0.5]}]}
             (book/"rig_layout.json").write_text(json.dumps(layout))
             report=process(root,root/"out","raju","human","a"*40)
             self.assertEqual(report["rig_status"],"CROPS_ONLY_NOT_VERIFIED")
             self.assertFalse(report["render_ready"])
             self.assertTrue((root/"out/rig_candidates/head.png").is_file())
+            self.assertEqual(report["crop_candidates"][0]["source_sha256"],sha(p/"sheet.png"))
+            layout["source_hashes"]["sheet"]="0"*64
+            (book/"rig_layout.json").write_text(json.dumps(layout))
+            bad=process(root,root/"bad","raju","human","a"*40)
+            self.assertEqual(bad["status"],"INVALID")
+            self.assertEqual(bad["rig_status"],"INVALID_LAYOUT")
+            self.assertFalse((root/"bad/rig_candidates").exists())
+    def test_raju_builtin_layout_contract(self):
+        layout=json.loads(Path(__file__).with_name("character_batch_raju_layout.json").read_text())
+        self.assertEqual(layout["character_id"],"raju")
+        self.assertEqual({x["id"] for x in layout["layers"]},
+                         {"body_front","blink_left","blink_right"}|{"mouth_"+x for x in "abcdefghx"})
+        self.assertEqual(set(layout["source_hashes"]),{"sheet","face"})
     def test_wrong_size_rejected(self):
         with tempfile.TemporaryDirectory() as d:
             p=Path(d)/"wrong.png"
