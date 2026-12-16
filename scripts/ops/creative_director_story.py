@@ -46,6 +46,19 @@ SETS = {
     "roof": "a rooftop terrace at night under stars and a city skyline",
     "roof_party": "the same rooftop decorated: fairy lights, cushions, snacks, a projector screen",
 }
+
+
+def _library_sets():
+    """Ready backgrounds from the story asset library (story_video/library/catalog.json)."""
+    try:
+        cat = json.loads((Path(__file__).resolve().parent / "story_video/library/catalog.json").read_text("utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return {b["set"]: b["writer"] for b in cat.get("backgrounds", [])
+            if b.get("status") == "ready" and b.get("file") and b.get("set") and b.get("writer")}
+
+
+SETS.update(_library_sets())
 EMOTIONS = ("neutral", "happy", "sad", "angry", "surprised", "shy", "smug", "crying", "laughing", "singing",
             "dancing", "cheering", "worried", "sleepy", "loving", "serious", "busy_typing")
 FX = ("hearts", "bulb", "sweat", "anger", "stars", "sparkle", "money", "confetti", "fireworks", "notes",

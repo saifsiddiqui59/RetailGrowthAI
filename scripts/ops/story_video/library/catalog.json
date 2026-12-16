@@ -1,0 +1,1133 @@
+{
+ "version": 1,
+ "about": "Permanent story asset library (characters, backgrounds, layers) for Long video cartoon stories. Status: ready = file in repo and usable by the renderer; candidate = made, waiting for the owner's OK; planned = still to be made. The story writer only sees ready backgrounds.",
+ "vocabulary": {
+  "location": [
+   "city",
+   "countryside",
+   "desert",
+   "fields",
+   "forest",
+   "hills",
+   "home",
+   "jungle",
+   "kingdom",
+   "market",
+   "meadow",
+   "mountains",
+   "palace",
+   "park",
+   "river",
+   "rooftop",
+   "school",
+   "snow",
+   "stage",
+   "street",
+   "village"
+  ],
+  "time": [
+   "day",
+   "dusk",
+   "night"
+  ],
+  "mood": [
+   "adventurous",
+   "calm",
+   "cheerful",
+   "comic",
+   "festive",
+   "magical",
+   "mysterious",
+   "nostalgic",
+   "romantic",
+   "spooky",
+   "tense"
+  ],
+  "staging": [
+   "indoor",
+   "outdoor"
+  ]
+ },
+ "sources": {
+  "builtin_cairo": {
+   "licence": "project code",
+   "credit": null,
+   "licence_file": null
+  },
+  "kenney_bg_redux": {
+   "licence": "CC0-1.0",
+   "credit": "Kenney (www.kenney.nl), optional",
+   "licence_file": "library/kenney_bg_redux/License.txt",
+   "origin": "https://opengameart.org/content/background-elements-redux"
+  },
+  "open_peeps": {
+   "licence": "CC0-1.0",
+   "credit": "Pablo Stanley, optional",
+   "licence_file": "assets/characters/LICENSES.md",
+   "origin": "https://www.openpeeps.com/"
+  },
+  "fluent_emoji": {
+   "licence": "MIT",
+   "credit": "Microsoft, notice must stay",
+   "licence_file": "assets/characters/LICENSES.md",
+   "origin": "https://github.com/microsoft/fluentui-emoji"
+  },
+  "owner_chatgpt": {
+   "licence": "owner-made (ChatGPT Plus, owner owns the output)",
+   "credit": null,
+   "licence_file": null,
+   "origin": "PR #1445"
+  }
+ },
+ "characters": [
+  {
+   "id": "peeps_human",
+   "title": "Open Peeps people (built from parts)",
+   "source": "open_peeps",
+   "status": "ready",
+   "species": "human",
+   "variants": {
+    "hair": [
+     "short",
+     "long",
+     "bun",
+     "curly",
+     "bald"
+    ],
+    "hair_color": [
+     "black",
+     "grey"
+    ],
+    "skin": [
+     "light",
+     "medium",
+     "deep"
+    ],
+    "faces": [
+     "calm",
+     "smile",
+     "smileBig",
+     "smileLOL",
+     "cheeky",
+     "cute",
+     "awe",
+     "concerned",
+     "explaining",
+     "eyesClosed",
+     "fear",
+     "rage",
+     "solemn",
+     "suspicious"
+    ],
+    "accessory": [
+     "none",
+     "glasses"
+    ]
+   },
+   "lip_sync": "face swap",
+   "how": "any human cast member; appearance picks the parts (RGAI_STORY_CHARACTERS=people)",
+   "tags": {
+    "age": [
+     "child",
+     "teen",
+     "adult",
+     "older"
+    ],
+    "region": "india",
+    "style": "line_art"
+   }
+  },
+  {
+   "id": "vector_cats",
+   "title": "Vector cats (built-in)",
+   "source": "builtin_cairo",
+   "status": "ready",
+   "species": "cat",
+   "variants": {
+    "slots": [
+     "sheru",
+     "mishti",
+     "chiku",
+     "grey",
+     "black",
+     "tux",
+     "fluffy",
+     "aunty",
+     "host"
+    ]
+   },
+   "lip_sync": "drawn mouth",
+   "tags": {
+    "age": [
+     "adult"
+    ],
+    "region": "generic",
+    "style": "flat_vector"
+   }
+  },
+  {
+   "id": "fluent_cats",
+   "title": "Fluent Emoji cats (opt-in)",
+   "source": "fluent_emoji",
+   "status": "ready",
+   "species": "cat",
+   "variants": {
+    "expressions": [
+     "happy",
+     "angry",
+     "crying",
+     "kissing",
+     "laughing",
+     "love",
+     "shocked",
+     "smug"
+    ]
+   },
+   "lip_sync": "no-mouth sprite + drawn mouth",
+   "how": "RGAI_STORY_CHARACTERS=all",
+   "tags": {
+    "age": [
+     "adult"
+    ],
+    "region": "generic",
+    "style": "3d_emoji"
+   }
+  },
+  {
+   "id": "art_raju",
+   "title": "raju",
+   "source": "owner_chatgpt",
+   "status": "candidate",
+   "species": "human",
+   "look": "10-year-old village boy, short messy black hair, light-brown skin, cheeky grin, pale-blue half-sleeve kurta, white dhoti, barefoot, carries a thin wooden stick",
+   "priority": 1,
+   "rig": {
+    "sheet": true,
+    "mouths_A_to_X": false,
+    "poses": false
+   },
+   "tags": {
+    "region": "india",
+    "style": "painted"
+   }
+  },
+  {
+   "id": "art_meera",
+   "title": "meera",
+   "source": "owner_chatgpt",
+   "status": "planned",
+   "species": "human",
+   "look": "9-year-old village girl, two black braids with red ribbons, light-brown skin, mustard-yellow frock with small white flowers, brown sandals",
+   "priority": 2,
+   "rig": {
+    "sheet": false,
+    "mouths_A_to_X": false,
+    "poses": false
+   },
+   "tags": {
+    "region": "india",
+    "style": "painted"
+   }
+  },
+  {
+   "id": "art_maa",
+   "title": "maa",
+   "source": "owner_chatgpt",
+   "status": "planned",
+   "species": "human",
+   "look": "Raju's mother, about 35, kind face, black hair in a bun, red bindi, green cotton saree with orange border, glass bangles",
+   "priority": 1,
+   "rig": {
+    "sheet": false,
+    "mouths_A_to_X": false,
+    "poses": false
+   },
+   "tags": {
+    "region": "india",
+    "style": "painted"
+   }
+  },
+  {
+   "id": "art_baba",
+   "title": "baba",
+   "source": "owner_chatgpt",
+   "status": "planned",
+   "species": "human",
+   "look": "Raju's father, farmer about 40, thick black moustache, sun-tanned skin, white vest, brown lungi, orange gamchha on shoulder",
+   "priority": 2,
+   "rig": {
+    "sheet": false,
+    "mouths_A_to_X": false,
+    "poses": false
+   },
+   "tags": {
+    "region": "india",
+    "style": "painted"
+   }
+  },
+  {
+   "id": "art_dadi",
+   "title": "dadi",
+   "source": "owner_chatgpt",
+   "status": "planned",
+   "species": "human",
+   "look": "grandmother about 70, grey hair in a bun, round glasses, white saree with thin blue border, gentle smile, walking stick",
+   "priority": 2,
+   "rig": {
+    "sheet": false,
+    "mouths_A_to_X": false,
+    "poses": false
+   },
+   "tags": {
+    "region": "india",
+    "style": "painted"
+   }
+  },
+  {
+   "id": "art_teacher_sunita",
+   "title": "teacher sunita",
+   "source": "owner_chatgpt",
+   "status": "planned",
+   "species": "human",
+   "look": "school teacher about 30, hair in a neat plait, purple salwar kameez with dupatta, small spectacles, holds a book",
+   "priority": 2,
+   "rig": {
+    "sheet": false,
+    "mouths_A_to_X": false,
+    "poses": false
+   },
+   "tags": {
+    "region": "india",
+    "style": "painted"
+   }
+  },
+  {
+   "id": "art_sarpanch",
+   "title": "sarpanch",
+   "source": "owner_chatgpt",
+   "status": "planned",
+   "species": "human",
+   "look": "village head about 55, grey moustache, white kurta-pyjama, brown Nehru jacket, white Gandhi cap",
+   "priority": 3,
+   "rig": {
+    "sheet": false,
+    "mouths_A_to_X": false,
+    "poses": false
+   },
+   "tags": {
+    "region": "india",
+    "style": "painted"
+   }
+  },
+  {
+   "id": "art_lalu",
+   "title": "lalu",
+   "source": "owner_chatgpt",
+   "status": "planned",
+   "species": "human",
+   "look": "shopkeeper about 45, round belly, bald with side hair, yellow kurta, red tilak, cheerful",
+   "priority": 3,
+   "rig": {
+    "sheet": false,
+    "mouths_A_to_X": false,
+    "poses": false
+   },
+   "tags": {
+    "region": "india",
+    "style": "painted"
+   }
+  },
+  {
+   "id": "art_wolf",
+   "title": "wolf",
+   "source": "owner_chatgpt",
+   "status": "planned",
+   "species": "wolf",
+   "look": "grey-brown wolf, kid-friendly but sneaky, sharp eyes, bushy tail, big toothy grin",
+   "priority": 2,
+   "rig": {
+    "sheet": false,
+    "mouths_A_to_X": false,
+    "poses": false
+   },
+   "tags": {
+    "region": "india",
+    "style": "painted"
+   }
+  },
+  {
+   "id": "art_sheep",
+   "title": "sheep",
+   "source": "owner_chatgpt",
+   "status": "planned",
+   "species": "sheep",
+   "look": "small fluffy white sheep with a cream face and black hooves, cute",
+   "priority": 2,
+   "rig": {
+    "sheet": false,
+    "mouths_A_to_X": false,
+    "poses": false
+   },
+   "tags": {
+    "region": "india",
+    "style": "painted"
+   }
+  },
+  {
+   "id": "art_cow",
+   "title": "cow",
+   "source": "owner_chatgpt",
+   "status": "planned",
+   "species": "cow",
+   "look": "gentle white Indian cow with small horns, brown spots, bell on neck",
+   "priority": 3,
+   "rig": {
+    "sheet": false,
+    "mouths_A_to_X": false,
+    "poses": false
+   },
+   "tags": {
+    "region": "india",
+    "style": "painted"
+   }
+  },
+  {
+   "id": "art_dog",
+   "title": "dog",
+   "source": "owner_chatgpt",
+   "status": "planned",
+   "species": "dog",
+   "look": "Moti, brown-and-white desi street dog, floppy ears, loyal",
+   "priority": 3,
+   "rig": {
+    "sheet": false,
+    "mouths_A_to_X": false,
+    "poses": false
+   },
+   "tags": {
+    "region": "india",
+    "style": "painted"
+   }
+  }
+ ],
+ "backgrounds": [
+  {
+   "id": "classroom",
+   "title": "classroom",
+   "source": "builtin_cairo",
+   "status": "ready",
+   "set": "classroom",
+   "staging": "indoor",
+   "tags": {
+    "location": [
+     "school"
+    ],
+    "time": "day",
+    "mood": [
+     "cheerful"
+    ],
+    "region": "india",
+    "season": "any",
+    "style": "flat_vector"
+   }
+  },
+  {
+   "id": "village",
+   "title": "village",
+   "source": "builtin_cairo",
+   "status": "ready",
+   "set": "village",
+   "staging": "outdoor",
+   "tags": {
+    "location": [
+     "village"
+    ],
+    "time": "day",
+    "mood": [
+     "cheerful",
+     "calm"
+    ],
+    "region": "india",
+    "season": "any",
+    "style": "flat_vector"
+   }
+  },
+  {
+   "id": "room",
+   "title": "room",
+   "source": "builtin_cairo",
+   "status": "ready",
+   "set": "room",
+   "staging": "indoor",
+   "tags": {
+    "location": [
+     "home",
+     "city"
+    ],
+    "time": "day",
+    "mood": [
+     "calm"
+    ],
+    "region": "india",
+    "season": "any",
+    "style": "flat_vector"
+   }
+  },
+  {
+   "id": "room_night",
+   "title": "room night",
+   "source": "builtin_cairo",
+   "status": "ready",
+   "set": "room_night",
+   "staging": "indoor",
+   "tags": {
+    "location": [
+     "home",
+     "city"
+    ],
+    "time": "night",
+    "mood": [
+     "calm",
+     "romantic"
+    ],
+    "region": "india",
+    "season": "any",
+    "style": "flat_vector"
+   }
+  },
+  {
+   "id": "lane",
+   "title": "lane",
+   "source": "builtin_cairo",
+   "status": "ready",
+   "set": "lane",
+   "staging": "outdoor",
+   "tags": {
+    "location": [
+     "street",
+     "city"
+    ],
+    "time": "day",
+    "mood": [
+     "comic"
+    ],
+    "region": "india",
+    "season": "any",
+    "style": "flat_vector"
+   }
+  },
+  {
+   "id": "mwindow",
+   "title": "mwindow",
+   "source": "builtin_cairo",
+   "status": "ready",
+   "set": "mwindow",
+   "staging": "outdoor",
+   "tags": {
+    "location": [
+     "street",
+     "city"
+    ],
+    "time": "night",
+    "mood": [
+     "comic",
+     "romantic"
+    ],
+    "region": "india",
+    "season": "any",
+    "style": "flat_vector"
+   }
+  },
+  {
+   "id": "door",
+   "title": "door",
+   "source": "builtin_cairo",
+   "status": "ready",
+   "set": "door",
+   "staging": "outdoor",
+   "tags": {
+    "location": [
+     "home",
+     "city"
+    ],
+    "time": "day",
+    "mood": [
+     "calm"
+    ],
+    "region": "india",
+    "season": "any",
+    "style": "flat_vector"
+   }
+  },
+  {
+   "id": "stage",
+   "title": "stage",
+   "source": "builtin_cairo",
+   "status": "ready",
+   "set": "stage",
+   "staging": "indoor",
+   "tags": {
+    "location": [
+     "stage",
+     "school"
+    ],
+    "time": "night",
+    "mood": [
+     "festive",
+     "tense"
+    ],
+    "region": "india",
+    "season": "any",
+    "style": "flat_vector"
+   }
+  },
+  {
+   "id": "roof",
+   "title": "roof",
+   "source": "builtin_cairo",
+   "status": "ready",
+   "set": "roof",
+   "staging": "outdoor",
+   "tags": {
+    "location": [
+     "rooftop",
+     "city"
+    ],
+    "time": "night",
+    "mood": [
+     "romantic",
+     "calm"
+    ],
+    "region": "india",
+    "season": "any",
+    "style": "flat_vector"
+   }
+  },
+  {
+   "id": "roof_party",
+   "title": "roof party",
+   "source": "builtin_cairo",
+   "status": "ready",
+   "set": "roof_party",
+   "staging": "outdoor",
+   "tags": {
+    "location": [
+     "rooftop",
+     "city"
+    ],
+    "time": "night",
+    "mood": [
+     "festive"
+    ],
+    "region": "india",
+    "season": "any",
+    "style": "flat_vector"
+   }
+  },
+  {
+   "id": "lib_meadow_day",
+   "title": "meadow day",
+   "source": "kenney_bg_redux",
+   "status": "ready",
+   "set": "lib_meadow_day",
+   "file": "library/backgrounds/meadow_day.png",
+   "staging": "outdoor",
+   "writer": "Green meadow on a sunny day: rolling hills, round trees, bushes, white clouds",
+   "tags": {
+    "location": [
+     "meadow",
+     "hills",
+     "countryside"
+    ],
+    "time": "day",
+    "mood": [
+     "cheerful",
+     "calm"
+    ],
+    "region": "generic",
+    "season": "summer",
+    "style": "flat_vector"
+   }
+  },
+  {
+   "id": "lib_forest_edge_day",
+   "title": "forest edge day",
+   "source": "kenney_bg_redux",
+   "status": "ready",
+   "set": "lib_forest_edge_day",
+   "file": "library/backgrounds/forest_edge_day.png",
+   "staging": "outdoor",
+   "writer": "Edge of a pine forest by day: rows of pine trees, misty blue mountains behind",
+   "tags": {
+    "location": [
+     "forest",
+     "jungle"
+    ],
+    "time": "day",
+    "mood": [
+     "calm",
+     "adventurous"
+    ],
+    "region": "generic",
+    "season": "any",
+    "style": "flat_vector"
+   }
+  },
+  {
+   "id": "lib_autumn_park",
+   "title": "autumn park",
+   "source": "kenney_bg_redux",
+   "status": "ready",
+   "set": "lib_autumn_park",
+   "file": "library/backgrounds/autumn_park.png",
+   "staging": "outdoor",
+   "writer": "Autumn park: orange trees, orange grass, a wooden fence, warm afternoon sun",
+   "tags": {
+    "location": [
+     "park",
+     "countryside"
+    ],
+    "time": "day",
+    "mood": [
+     "calm",
+     "nostalgic"
+    ],
+    "region": "generic",
+    "season": "autumn",
+    "style": "flat_vector"
+   }
+  },
+  {
+   "id": "lib_village_outskirts",
+   "title": "village outskirts",
+   "source": "kenney_bg_redux",
+   "status": "ready",
+   "set": "lib_village_outskirts",
+   "file": "library/backgrounds/village_outskirts.png",
+   "staging": "outdoor",
+   "writer": "Edge of a small village: cottages with tiled roofs, a wooden fence, trees, dusty ground",
+   "tags": {
+    "location": [
+     "village",
+     "home"
+    ],
+    "time": "day",
+    "mood": [
+     "cheerful",
+     "calm"
+    ],
+    "region": "generic",
+    "season": "any",
+    "style": "flat_vector"
+   }
+  },
+  {
+   "id": "lib_mountain_valley",
+   "title": "mountain valley",
+   "source": "kenney_bg_redux",
+   "status": "ready",
+   "set": "lib_mountain_valley",
+   "file": "library/backgrounds/mountain_valley.png",
+   "staging": "outdoor",
+   "writer": "Green valley with tall blue mountains behind and pine trees on both sides",
+   "tags": {
+    "location": [
+     "mountains",
+     "hills"
+    ],
+    "time": "day",
+    "mood": [
+     "adventurous",
+     "calm"
+    ],
+    "region": "generic",
+    "season": "any",
+    "style": "flat_vector"
+   }
+  },
+  {
+   "id": "lib_desert_road",
+   "title": "desert road",
+   "source": "kenney_bg_redux",
+   "status": "ready",
+   "set": "lib_desert_road",
+   "file": "library/backgrounds/desert_road.png",
+   "staging": "outdoor",
+   "writer": "Sandy desert: dunes, palm trees and cactus under a hot sun",
+   "tags": {
+    "location": [
+     "desert"
+    ],
+    "time": "day",
+    "mood": [
+     "adventurous",
+     "tense"
+    ],
+    "region": "generic",
+    "season": "summer",
+    "style": "flat_vector"
+   }
+  },
+  {
+   "id": "lib_snowy_hills",
+   "title": "snowy hills",
+   "source": "kenney_bg_redux",
+   "status": "ready",
+   "set": "lib_snowy_hills",
+   "file": "library/backgrounds/snowy_hills.png",
+   "staging": "outdoor",
+   "writer": "Snowy hills in winter: snow-covered pine trees, white ground, pale sky",
+   "tags": {
+    "location": [
+     "snow",
+     "mountains"
+    ],
+    "time": "day",
+    "mood": [
+     "calm",
+     "magical"
+    ],
+    "region": "generic",
+    "season": "winter",
+    "style": "flat_vector"
+   }
+  },
+  {
+   "id": "lib_kingdom_gate",
+   "title": "kingdom gate",
+   "source": "kenney_bg_redux",
+   "status": "ready",
+   "set": "lib_kingdom_gate",
+   "file": "library/backgrounds/kingdom_gate.png",
+   "staging": "outdoor",
+   "writer": "Fairy-tale kingdom: a small castle with red-roofed towers on a green hill",
+   "tags": {
+    "location": [
+     "kingdom",
+     "palace"
+    ],
+    "time": "day",
+    "mood": [
+     "magical",
+     "festive"
+    ],
+    "region": "generic",
+    "season": "any",
+    "style": "flat_vector"
+   }
+  },
+  {
+   "id": "lib_riverside_fields",
+   "title": "riverside fields",
+   "source": "kenney_bg_redux",
+   "status": "ready",
+   "set": "lib_riverside_fields",
+   "file": "library/backgrounds/riverside_fields.png",
+   "staging": "outdoor",
+   "writer": "Green fields by a small river, a cottage and trees on the far bank",
+   "tags": {
+    "location": [
+     "river",
+     "fields",
+     "village"
+    ],
+    "time": "day",
+    "mood": [
+     "calm",
+     "cheerful"
+    ],
+    "region": "generic",
+    "season": "any",
+    "style": "flat_vector"
+   }
+  },
+  {
+   "id": "lib_meadow_night",
+   "title": "meadow night",
+   "source": "kenney_bg_redux",
+   "status": "ready",
+   "set": "lib_meadow_night",
+   "file": "library/backgrounds/meadow_night.png",
+   "staging": "outdoor",
+   "writer": "The meadow at night: full moon, dark hills and tree silhouettes",
+   "tags": {
+    "location": [
+     "meadow",
+     "hills",
+     "countryside"
+    ],
+    "time": "night",
+    "mood": [
+     "mysterious",
+     "spooky",
+     "romantic"
+    ],
+    "region": "generic",
+    "season": "any",
+    "style": "flat_vector"
+   }
+  },
+  {
+   "id": "art_village_lane_day",
+   "title": "village lane day",
+   "source": "owner_chatgpt",
+   "status": "candidate",
+   "staging": "outdoor",
+   "writer": "mud-walled village houses with tiled roofs, a dusty lane, neem tree, cot outside a house, morning light",
+   "where": "PR #1445 branch + private Blob (story-art candidates)",
+   "tags": {
+    "location": [
+     "village",
+     "street"
+    ],
+    "time": "day",
+    "mood": [],
+    "region": "india",
+    "season": "any",
+    "style": "painted"
+   }
+  },
+  {
+   "id": "art_jungle_clearing_day",
+   "title": "jungle clearing day",
+   "source": "owner_chatgpt",
+   "status": "candidate",
+   "staging": "outdoor",
+   "writer": "grassy clearing at the edge of a lush jungle, a huge old tree with a low thick branch on the left, bushes with small flowers",
+   "where": "PR #1445 branch + private Blob (story-art candidates)",
+   "tags": {
+    "location": [
+     "jungle",
+     "forest"
+    ],
+    "time": "day",
+    "mood": [],
+    "region": "india",
+    "season": "any",
+    "style": "painted"
+   }
+  },
+  {
+   "id": "art_fields_day",
+   "title": "fields day",
+   "source": "owner_chatgpt",
+   "status": "planned",
+   "staging": "outdoor",
+   "writer": "green farm fields in rows, a small hut, distant blue hills, a well on the side",
+   "where": "to be made in ChatGPT (PR #1445 task)",
+   "tags": {
+    "location": [
+     "fields",
+     "village"
+    ],
+    "time": "day",
+    "mood": [],
+    "region": "india",
+    "season": "any",
+    "style": "painted"
+   }
+  },
+  {
+   "id": "art_pasture_hill",
+   "title": "pasture hill",
+   "source": "owner_chatgpt",
+   "status": "planned",
+   "staging": "outdoor",
+   "writer": "gentle grassy hill pasture, scattered rocks, a few trees, wide sky",
+   "where": "to be made in ChatGPT (PR #1445 task)",
+   "tags": {
+    "location": [
+     "hills",
+     "meadow"
+    ],
+    "time": "day",
+    "mood": [],
+    "region": "india",
+    "season": "any",
+    "style": "painted"
+   }
+  },
+  {
+   "id": "art_banyan_chaupal",
+   "title": "banyan chaupal",
+   "source": "owner_chatgpt",
+   "status": "planned",
+   "staging": "outdoor",
+   "writer": "village square under a giant banyan tree with a round stone platform, small temple bell on a post",
+   "where": "to be made in ChatGPT (PR #1445 task)",
+   "tags": {
+    "location": [
+     "village"
+    ],
+    "time": "day",
+    "mood": [],
+    "region": "india",
+    "season": "any",
+    "style": "painted"
+   }
+  },
+  {
+   "id": "art_home_inside",
+   "title": "home inside",
+   "source": "owner_chatgpt",
+   "status": "planned",
+   "staging": "indoor",
+   "writer": "inside a clean mud house: clay stove (chulha), brass pots on shelves, rolled mats, a small window",
+   "where": "to be made in ChatGPT (PR #1445 task)",
+   "tags": {
+    "location": [
+     "home",
+     "village"
+    ],
+    "time": "day",
+    "mood": [],
+    "region": "india",
+    "season": "any",
+    "style": "painted"
+   }
+  },
+  {
+   "id": "art_courtyard",
+   "title": "courtyard",
+   "source": "owner_chatgpt",
+   "status": "planned",
+   "staging": "outdoor",
+   "writer": "house courtyard with tulsi plant pot, washing line, steel buckets, wooden door",
+   "where": "to be made in ChatGPT (PR #1445 task)",
+   "tags": {
+    "location": [
+     "home",
+     "village"
+    ],
+    "time": "day",
+    "mood": [],
+    "region": "india",
+    "season": "any",
+    "style": "painted"
+   }
+  },
+  {
+   "id": "art_classroom",
+   "title": "classroom",
+   "source": "owner_chatgpt",
+   "status": "planned",
+   "staging": "indoor",
+   "writer": "village school classroom: big green blackboard, wooden benches in rows seen from the side, chart posters, open window with tree outside",
+   "where": "to be made in ChatGPT (PR #1445 task)",
+   "tags": {
+    "location": [
+     "school"
+    ],
+    "time": "day",
+    "mood": [],
+    "region": "india",
+    "season": "any",
+    "style": "painted"
+   }
+  },
+  {
+   "id": "art_school_ground",
+   "title": "school ground",
+   "source": "owner_chatgpt",
+   "status": "planned",
+   "staging": "outdoor",
+   "writer": "school building with a verandah, a playground with a flagpole, trees around",
+   "where": "to be made in ChatGPT (PR #1445 task)",
+   "tags": {
+    "location": [
+     "school"
+    ],
+    "time": "day",
+    "mood": [],
+    "region": "india",
+    "season": "any",
+    "style": "painted"
+   }
+  },
+  {
+   "id": "art_market_street",
+   "title": "market street",
+   "source": "owner_chatgpt",
+   "status": "planned",
+   "staging": "outdoor",
+   "writer": "small village market street with a sweet shop, vegetable stall, colourful awnings",
+   "where": "to be made in ChatGPT (PR #1445 task)",
+   "tags": {
+    "location": [
+     "market",
+     "village"
+    ],
+    "time": "day",
+    "mood": [],
+    "region": "india",
+    "season": "any",
+    "style": "painted"
+   }
+  },
+  {
+   "id": "art_riverbank",
+   "title": "riverbank",
+   "source": "owner_chatgpt",
+   "status": "planned",
+   "staging": "outdoor",
+   "writer": "calm river with stone steps (ghat), reeds, a small boat tied up",
+   "where": "to be made in ChatGPT (PR #1445 task)",
+   "tags": {
+    "location": [
+     "river",
+     "village"
+    ],
+    "time": "day",
+    "mood": [],
+    "region": "india",
+    "season": "any",
+    "style": "painted"
+   }
+  },
+  {
+   "id": "art_village_lane_night",
+   "title": "village lane night",
+   "source": "owner_chatgpt",
+   "status": "planned",
+   "staging": "outdoor",
+   "writer": "the same village lane at night, moonlight, warm lantern light in windows",
+   "where": "to be made in ChatGPT (PR #1445 task)",
+   "tags": {
+    "location": [
+     "village",
+     "street"
+    ],
+    "time": "night",
+    "mood": [],
+    "region": "india",
+    "season": "any",
+    "style": "painted"
+   }
+  },
+  {
+   "id": "art_jungle_night",
+   "title": "jungle night",
+   "source": "owner_chatgpt",
+   "status": "planned",
+   "staging": "outdoor",
+   "writer": "the same jungle clearing at night, blue moonlight, glowing fireflies, dark bushes",
+   "where": "to be made in ChatGPT (PR #1445 task)",
+   "tags": {
+    "location": [
+     "jungle",
+     "forest"
+    ],
+    "time": "night",
+    "mood": [],
+    "region": "india",
+    "season": "any",
+    "style": "painted"
+   }
+  }
+ ],
+ "layers": {
+  "source": "kenney_bg_redux",
+  "dir": "library/kenney_bg_redux",
+  "note": "90 CC0 parts (clouds, hills, mountains, trees, houses, castles, fences, sun, moon) for new backgrounds via library/recipes.json"
+ }
+}
