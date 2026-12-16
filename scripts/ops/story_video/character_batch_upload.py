@@ -56,7 +56,7 @@ def main():
     a=p.parse_args()
     if not re.fullmatch(r"[0-9a-f]{40}",a.source): raise ValueError("invalid source")
     jobs=json.loads(a.matrix)["include"]
-    if not 1<=len(jobs)<=100 or len({j["id"] for j in jobs})!=len(jobs): raise ValueError("invalid matrix")
+    if not 1<=len(jobs)<=5 or len({j["id"] for j in jobs})!=len(jobs): raise ValueError("invalid matrix")
     candidates=[]
     for j in jobs:
         cid,kind=j["id"],j["kind"]
@@ -66,7 +66,7 @@ def main():
         report_path=root/"report.json"
         if report_path.is_symlink() or report_path.stat().st_size>65536: raise ValueError("invalid report")
         report=json.loads(report_path.read_text())
-        if report.get("id")!=cid or report.get("source_sha")!=a.source or report.get("render_ready") is not False:
+        if report.get("id")!=cid or report.get("kind")!=kind or report.get("source_sha")!=a.source or report.get("render_ready") is not False:
             raise ValueError("report identity mismatch")
         if report.get("status")=="INCOMPLETE":
             print("SKIP_INCOMPLETE",cid)
