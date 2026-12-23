@@ -13,6 +13,8 @@ import subprocess
 import sys
 import tempfile
 import time
+import shutil
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'video-engine'))
 
 PINS = {
     "editing": ("kajisho5/video-editing-skill", "4512dbf5c904402354ef396b39233f12cdb8678a"),
@@ -77,42 +79,24 @@ def audio_frequency(file, start):
 def kajiyama(root):
     editing = fetch("editing", root)
     engine = fetch("ffmpeg", root)
-    env = dict(os.environ, PYTHONPATH=str(editing / "src"))
+    from kajiyama_runner import run_local_edit
+    venv = root / "editing-venv"
+    run([sys.executable, "-m", "venv", str(venv)])
+    run([str(venv / "bin/python"), "-m", "pip", "install", "--no-deps", "--no-input", str(editing)], timeout=180)
     work = root / "work"
     (work / "in").mkdir(parents=True)
     (work / "out").mkdir()
     tone(work / "in/a.mp4", "red", 440)
     tone(work / "in/b.mp4", "blue", 880)
     source_hashes = [sha256(work / "in" / name) for name in ("a.mp4", "b.mp4")]
-    request = {"schema": "video-editing/request@1", "project": {
-        "id": "rgai-synthetic", "sources": [
-            {"id": "a", "path": "in/a.mp4"}, {"id": "b", "path": "in/b.mp4"}],
-        "operations": [
-            {"id": "ta", "type": "TRIM", "input": "a", "params": {"start": 0.25, "end": 1.25}},
-            {"id": "tb", "type": "TRIM", "input": "b", "params": {"start": 0.25, "end": 1.25}},
-            {"id": "fa", "type": "FILL", "input": "ta", "params": {"aspect": "9:16", "width": 1080}},
-            {"id": "fb", "type": "FILL", "input": "tb", "params": {"aspect": "9:16", "width": 1080}},
-            {"id": "joined", "type": "CONCAT", "inputs": ["fa", "fb"],
-             "params": {"width": 1080, "height": 1920, "fps": 24}}],
-        "outputs": [{"id": "final", "operation": "joined", "path": "out/final.mp4"}]},
-        "options": {"timeout_seconds": 90, "overwrite": False, "reuse": False}}
-    payload = json.dumps(request, sort_keys=True, separators=(",", ":"),
-                         ensure_ascii=False).encode("utf-8")
     start = time.monotonic()
-    receipt = json.loads(run([sys.executable, "-m", "video_editing_skill", "run",
-                              "-", "--json", "--workspace", str(work),
-                              "--allowed-input", str(work / "in"),
-                              "--ffmpeg-skill-dir", str(engine)],
-                             env=env, payload=payload, timeout=300))
+    receipt = run_local_edit(workspace=work, authorized_sources={"a":work/"in/a.mp4","b":work/"in/b.mp4"},
+                             clips=[{"asset_id":"a","start":.25,"end":1.25},{"asset_id":"b","start":.25,"end":1.25}],
+                             job_id="rgai-synthetic",cli=venv/"bin/video-editing",engine_root=engine,
+                             ffprobe=shutil.which("ffprobe"),enabled=True,timeout_seconds=300)
     elapsed = time.monotonic() - start
-    require(receipt.get("ok") is True and receipt.get("status") == "completed",
-            "Upstream execution not completed")
-    require(receipt.get("request_sha256") == hashlib.sha256(payload).hexdigest(),
-            "Upstream request identity mismatch")
-    require(receipt.get("skill", {}).get("version") == "0.10.5", "Unexpected editing version")
-    output = work / "out/final.mp4"
-    require(output.is_file() and not output.is_symlink() and
-            0 < output.stat().st_size <= 50*1024*1024, "Unsafe or missing output")
+    output = Path(receipt["file_path"])
+    require(receipt["output_probe"]["sha256"] == sha256(output), "Adapter checksum mismatch")
     data = probe(output)
     video = [x for x in data["streams"] if x["codec_type"] == "video"]
     audio = [x for x in data["streams"] if x["codec_type"] == "audio"]
@@ -140,14 +124,13 @@ def earshot(root):
     py = str(venv / "bin/python")
     # Install only the upstream base package, never listen/LLM extras.
     run([py, "-m", "pip", "install", "--no-input", str(source)], timeout=360)
-    output = root / "whoosh.wav"
+    from production_extensions import render_earshot_cue
     start = time.monotonic()
-    run([str(venv / "bin/earshot"), "--threads", "2", "sfx", "render",
-         "whoosh_fast/crisp", "-o", str(output), "--seed", "42",
-         "--dur", "0.8", "--peak", "-6", "--sr", "48000"], timeout=180)
+    result = render_earshot_cue(cue="transition",duration_seconds=.8,seed=42,output_dir=root,
+                               executable=venv/"bin/earshot",enabled=True)
+    output = Path(result["path"])
     elapsed = time.monotonic() - start
-    require(output.is_file() and not output.is_symlink() and
-            0 < output.stat().st_size < 5*1024*1024, "Missing or unsafe sound")
+    require(result["sha256"] == sha256(output), "SFX adapter checksum mismatch")
     data = probe(output)
     stream = data["streams"][0]
     require(len(data["streams"]) == 1 and stream["codec_type"] == "audio"

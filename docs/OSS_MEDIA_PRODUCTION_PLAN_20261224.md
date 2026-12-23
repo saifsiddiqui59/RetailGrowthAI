@@ -19,3 +19,6 @@ Pinned public upstream: kajisho5/video-editing-skill 4512dbf5c904402354ef396b392
 - WORK_LOG: record commit and exact workflow results after observation; no simulated pass as hosted proof.
 
 This branch's workflow is a review candidate, not a release workflow. No workflow permissions beyond read; no secrets, schedules, or paid runners. Existing workflows are unchanged. Canonical updates proposed for coordinator review.
+
+## First real upstream acceptance — PASS (source lab only)
+Run 51446042385, commit 1ef24bd7e9793dc84ddf52be4b6e8ac8423a34d7: both jobs succeeded. Kajiyama two-second 1080x1920 24fps H264/AAC edit in 8.035s; audio 438.75 and 878.75 Hz in correct order; 43,474 bytes; SHA256 48bfb4d18c7b72c099da9c6b0b9c519160483d29bc4158e141789e2ae988d5e6. Earshot 0.8s WAV in 3.615s; 230,444 bytes, peak PCM16 15994; SHA256 bee3a125118e1d2eacefb8c3650134465415fa7e2968ccf5b895be8f8aa6f108. Both actual upstream engines ran, no Azure or model calls. This is synthetic evidence, not production or realistic story quality. Follow-up source adapters are disabled by default; F7 projection uses the actual existing approval compiler, no final render replacement. Second run pending at commit. Earshot dependencies still not hash-locked. No claim of completed hosted integration or exact-head mandatory Part 1 CI.

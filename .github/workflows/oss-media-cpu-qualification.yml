@@ -48,4 +48,7 @@ jobs:
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/rg-source"
+          if [ "$ENGINE" = kajiyama ]; then
+            python3 -m unittest discover -s tests/media -p test_oss_media_production.py -v
+          fi
           python3 scripts/ops/oss_media_cpu_qualification.py "$ENGINE"
