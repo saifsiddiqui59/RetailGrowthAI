@@ -1,0 +1,51 @@
+name: OSS media CPU qualification (no cloud)
+on:
+  push:
+    branches: [lab/oss-media-20261224]
+permissions:
+  contents: read
+concurrency:
+  group: oss-media-cpu-lab
+  cancel-in-progress: true
+jobs:
+  qualify:
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [kajiyama, earshot]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      ENGINE: ${{ matrix.engine }}
+      EARSHOT_OFFLINE: "1"
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
+      OMP_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "2"
+      NUMBA_NUM_THREADS: "2"
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+      GIT_TERMINAL_PROMPT: "0"
+    steps:
+      - name: Fetch exact public source without credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init "$RUNNER_TEMP/rg-source"
+          git -C "$RUNNER_TEMP/rg-source" fetch --depth=1 https://github.com/saifsiddiqui59/RetailGrowthAI.git "$GITHUB_SHA"
+          git -C "$RUNNER_TEMP/rg-source" checkout --detach FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/rg-source" rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Verify or install CPU FFmpeg
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          ffmpeg -version | head -n 1
+      - name: Fetch pinned engine and execute real synthetic media acceptance
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/rg-source"
+          python3 scripts/ops/oss_media_cpu_qualification.py "$ENGINE"
