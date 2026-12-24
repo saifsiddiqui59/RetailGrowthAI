@@ -12,9 +12,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        engine: [kajiyama, earshot]
+        engine: [kajiyama, earshot, sfx-compose]
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     env:
       ENGINE: ${{ matrix.engine }}
       EARSHOT_OFFLINE: "1"
@@ -50,5 +50,14 @@ jobs:
           cd "$RUNNER_TEMP/rg-source"
           if [ "$ENGINE" = kajiyama ]; then
             python3 -m unittest discover -s tests/media -p test_oss_media_production.py -v
+            python3 -m unittest discover -s tests/media -p test_oss_sfx_handoff.py -v
           fi
-          python3 scripts/ops/oss_media_cpu_qualification.py "$ENGINE"
+          if [ "$ENGINE" = sfx-compose ]; then
+            test "$(node -p 'process.versions.node.split(".")[0]')" -ge 22
+            python3 video-engine/hyperframes/lock_guard.py --lock video-engine/hyperframes/package-lock.json --report "$RUNNER_TEMP/oss-lock.json"
+            timeout 240s npm ci --prefix video-engine/hyperframes --no-audit --no-fund
+            timeout 140s video-engine/hyperframes/node_modules/.bin/puppeteer browsers install chrome-headless-shell
+            python3 scripts/ops/oss_sfx_composition_qualification.py
+          else
+            python3 scripts/ops/oss_media_cpu_qualification.py "$ENGINE"
+          fi

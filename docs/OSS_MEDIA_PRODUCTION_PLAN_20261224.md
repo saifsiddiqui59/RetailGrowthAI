@@ -1,6 +1,6 @@
 # OSS media production qualification — 2026-12-24
 
-Status: SOURCE CANDIDATE; first actual upstream qualification pending GitHub runner result.
+Status: SOURCE CANDIDATE; upstream and adapter qualification passed; composed output qualification pending.
 Baseline main: b66e339ed95b8c8e35ec2201d3f7a035ea39b96a. Owner authorized standard public GitHub CPU runners for source development; Azure/GPU/paid APIs, automatic deployment and schedules remain out of scope. No main merge.
 
 ## Plan and acceptance gates
@@ -22,3 +22,6 @@ This branch's workflow is a review candidate, not a release workflow. No workflo
 
 ## First real upstream acceptance — PASS (source lab only)
 Run 51446042385, commit 1ef24bd7e9793dc84ddf52be4b6e8ac8423a34d7: both jobs succeeded. Kajiyama two-second 1080x1920 24fps H264/AAC edit in 8.035s; audio 438.75 and 878.75 Hz in correct order; 43,474 bytes; SHA256 48bfb4d18c7b72c099da9c6b0b9c519160483d29bc4158e141789e2ae988d5e6. Earshot 0.8s WAV in 3.615s; 230,444 bytes, peak PCM16 15994; SHA256 bee3a125118e1d2eacefb8c3650134465415fa7e2968ccf5b895be8f8aa6f108. Both actual upstream engines ran, no Azure or model calls. This is synthetic evidence, not production or realistic story quality. Follow-up source adapters are disabled by default; F7 projection uses the actual existing approval compiler, no final render replacement. Second run pending at commit. Earshot dependencies still not hash-locked. No claim of completed hosted integration or exact-head mandatory Part 1 CI.
+
+## 2026-12-25 — Adapter evidence and free-only handoff
+Run 51447160784 at ee7d7fc213eb5499540171131dfa50b6b4019dfc: 2/2 jobs and 8/8 contract tests passed; actual Kajiyama adapter 7.81s, Earshot adapter 3.175s, same output SHA values as first run. Owner explicitly excludes commercial Higgsfield; deny unknown/paid engines, no automatic fallback, no paid compute. Free route policy is lab-only; existing deployment/provider code untouched. Added independently reviewed WAV digest/draft/snapshot binding using existing F4 compiler, real synthetic Earshot-to-HyperFrames qualification and negative tests. Candidate pending third run; no DB writes, hosted approval, deployment, main merge or commercial rights certification. Production still requires transitive license/dependency review, immutable asset registration, claim fences, exact mandatory CI and two-tenant hosted acceptance. Proposed canonical PROJECT_STATE/NEXT_TASK/DECISIONS/WORK_LOG append after review.
