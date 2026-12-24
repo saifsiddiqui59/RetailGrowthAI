@@ -12,7 +12,7 @@ def fixture():
     d.update(mode="text",duration_seconds=15,music_asset_id=None,output={"width":540,"height":960,"fps":24})
     d["scenes"]=[{"start":i*5,"duration":5,"headline":t} for i,t in enumerate(("Diwali Fashion","Luxury Boutique","Visit Our Store"))]
     d["scenes"][1]["sfx_asset_id"]="transition"
-    s["brand"].pop("logo_asset_id")
+    s["brand"]["logo_asset_id"]=None
     s["assets"]={"transition":{**s["assets"]["musicowned"],"mime_type":"audio/wav",
              "object_path":s["shop_id"]+"/feature4/synthetic-transition.wav",
              "rights_source":"Synthetic qualification only","rights_evidence":"Local synthetic test fixture; no commercial authorization"}}
@@ -58,7 +58,7 @@ class HandoffTests(unittest.TestCase):
     def test_existing_composition(self):
         original=copy.deepcopy((self.d,self.s))
         result=self.call();html=(Path(result["project"])/"index.html").read_text()
-        self.assertIn('id="sfx1"',html);self.assertIn('data-start="5.0"',html)
+        self.assertIn('id="sfx1"',html);self.assertRegex(html,r'id="sfx1"[^>]*data-start="5(?:\.0)?"')
         self.assertEqual(result["wav_sha256"],self.r["wav_sha256"])
         self.assertEqual((self.d,self.s),original)
     def test_stale_draft(self):
