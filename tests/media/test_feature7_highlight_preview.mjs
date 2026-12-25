@@ -49,7 +49,7 @@ test('subtitle cues use clip-relative time and preserve Indic words',()=>{
   const words=[{word:'नमस्कार',startMs:4000,endMs:4500},{word:'मित्रांनो.',startMs:4500,endMs:5000}];
   const c=captionsForReviewedInterval({words,start_ms:4000,end_ms:8000,asset_id});
   assert.match(c.srt,/00:00:00,000 --> 00:00:01,000/);
-  assert.match(c.srt,/नमस्कार मित्रांनो\./);
+  assert.match(c.srt,/नमस्कार मित्रांनो(?:\n|\r)/);
   assert.equal(c.sha256,crypto.createHash('sha256').update(c.srt).digest('hex'));
 });
 test('subtitle generation rejects clipped words and malformed trailing data',()=>{
@@ -81,7 +81,7 @@ test('real signed highlight -> independently reviewed single clip -> pinned Kaji
       '[0:v][0:a][1:v][1:a][2:v][2:a]concat=n=3:v=1:a=1[v][a]','-map','[v]','-map','[a]',
       '-c:v','libx264','-threads','2','-c:a','aac','-pix_fmt','yuv420p',source]);
     const expected_sha256=crypto.createHash('sha256').update(fs.readFileSync(source)).digest('hex');
-    const words=Array.from({length:24},(_,i)=>({word:i%8===7?'finish.':'word',start:i*.5,end:i%8===7?(i+1)*.5:i*.5+.45}));
+    const words=Array.from({length:24},(_,i)=>({word:i%8===7?'finish.':['red','blue','green'][Math.floor(i/8)],start:i*.5,end:i%8===7?(i+1)*.5:i*.5+.45}));
     const whisperx_json={segments:[{words}]};
     const normalized=normalizeWhisperx({asset_id,shop_id,source_sha256:expected_sha256,source_duration_seconds:12,transcript:whisperx_json});
     const asr_key=crypto.randomBytes(32),expected_asr_model_id='synthetic-fixture',now_ms=Date.now();
@@ -122,6 +122,8 @@ test('real signed highlight -> independently reviewed single clip -> pinned Kaji
     const beforeBatch=fs.readdirSync(preview_root).sort();
     assert.throws(()=>renderReviewedShortsBatch({...batchInput,grant:{...grant,active:false}}));
     assert.deepEqual(fs.readdirSync(preview_root).sort(),beforeBatch);
+    assert.throws(()=>renderReviewedShortsBatch({...batchInput,cli:'/bin/false'}));
+    assert.deepEqual(fs.readdirSync(preview_root).sort(),beforeBatch);
     const batch=renderReviewedShortsBatch(batchInput);
     assert.equal(batch.clips.length,2);assert.equal(batch.publishable,false);
     assert.equal(fs.readdirSync(batch.private_directory).length,5);
@@ -129,6 +131,10 @@ test('real signed highlight -> independently reviewed single clip -> pinned Kaji
       const media=path.join(batch.private_directory,c.media),srt=fs.readFileSync(path.join(batch.private_directory,c.subtitles),'utf8');
       assert.match(srt,/00:00:00,000 --> /);
       assert.ok(c.subtitle_count>0);
+      assert.match(srt,i===0?/\bred\b/:/\bgreen\b/);
+      assert.doesNotMatch(srt,i===0?/\b(?:blue|green)\b/:/\b(?:red|blue)\b/);
+      const subtitleProbe=run('ffprobe',['-v','error','-show_streams','-of','json',path.join(batch.private_directory,c.subtitles)],'utf8');
+      assert.equal(JSON.parse(subtitleProbe).streams[0].codec_name,'subrip');
       assert.equal(c.subtitle_sha256,crypto.createHash('sha256').update(srt).digest('hex'));
       const pcm=run('ffmpeg',['-v','error','-ss','1','-i',media,'-t','0.5','-vn','-ac','1','-ar','48000','-f','s16le','-']);
       let n=0,prior=pcm.readInt16LE(0);for(let k=2;k<pcm.length;k+=2){const v=pcm.readInt16LE(k);if((v<0)!==(prior<0))n++;prior=v;}
