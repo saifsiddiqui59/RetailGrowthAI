@@ -9,6 +9,7 @@ import {proposeVerifiedHighlights} from '../../video-engine/feature7/highlight_a
 import {normalizeWhisperx} from '../../video-engine/feature7/transcript_adapter.mjs';
 import {sealTranscriptEvidence} from '../../video-engine/feature7/transcript_evidence.mjs';
 import {validateReviewedHighlight,renderReviewedHighlightPreview} from '../../video-engine/feature7/highlight_preview.mjs';
+import {captionsForReviewedInterval,prepareReviewedBatch,renderReviewedShortsBatch} from '../../video-engine/feature7/highlight_batch.mjs';
 const sha=o=>crypto.createHash('sha256').update(JSON.stringify(o)).digest('hex');
 const source_sha256='1'.repeat(64),transcript_sha256='2'.repeat(64),shop_id='testshop',job_id='testjob',asset_id='clip';
 const now_ms=100000;
@@ -44,6 +45,18 @@ test('rejects disabled, cloud compute or wrong source',()=>{
     assert.throws(()=>validateReviewedHighlight({...reviewFixture(),...patch}));
   }
 });
+test('subtitle cues use clip-relative time and preserve Indic words',()=>{
+  const words=[{word:'नमस्कार',startMs:4000,endMs:4500},{word:'मित्रांनो.',startMs:4500,endMs:5000}];
+  const c=captionsForReviewedInterval({words,start_ms:4000,end_ms:8000,asset_id});
+  assert.match(c.srt,/00:00:00,000 --> 00:00:01,000/);
+  assert.match(c.srt,/नमस्कार मित्रांनो\./);
+  assert.equal(c.sha256,crypto.createHash('sha256').update(c.srt).digest('hex'));
+});
+test('subtitle generation rejects clipped words and malformed trailing data',()=>{
+  const words=[{word:'hello',startMs:3900,endMs:4500}];
+  assert.throws(()=>captionsForReviewedInterval({words,start_ms:4000,end_ms:8000,asset_id}));
+  assert.throws(()=>captionsForReviewedInterval({words:[{word:'<b>',startMs:4000,endMs:4500}],start_ms:4000,end_ms:8000,asset_id}));
+});
 const run=(cmd,args,encoding)=>{const p=spawnSync(cmd,args,{encoding,timeout:45000,maxBuffer:2*1024*1024});
   assert.equal(p.status,0,String(p.stderr));return p.stdout;};
 
@@ -74,7 +87,7 @@ test('real signed highlight -> independently reviewed single clip -> pinned Kaji
     const asr_key=crypto.randomBytes(32),expected_asr_model_id='synthetic-fixture',now_ms=Date.now();
     const asr_evidence=sealTranscriptEvidence({key:asr_key,now_ms,data:{shop_id,asset_id,job_id,
       source_sha256:expected_sha256,transcript_sha256:normalized.transcript_sha256,model_id:expected_asr_model_id,
-      issued_at_ms:now_ms,expires_at_ms:now_ms+60000}});
+      issued_at_ms:now_ms,expires_at_ms:now_ms+600000}});
     const grant={shop_id,asset_id,issued_by:'trusted_server',source:'retailer_upload',active:true,rights_status:'APPROVED',
       media_type:'video',mime_type:'video/mp4',relative_path,sha256:expected_sha256,has_audio:true};
     const scope={shop_id,asset_id,job_id,root,relative_path,grant,expected_sha256,whisperx_json,
@@ -100,6 +113,31 @@ test('real signed highlight -> independently reviewed single clip -> pinned Kaji
     const frequency=crossings*48000/pcm.length;
     assert.ok(Math.abs(frequency-880)<50,'original middle tone not preserved');
     assert.equal(crypto.createHash('sha256').update(fs.readFileSync(source)).digest('hex'),expected_sha256);
+    const first={...review,review_id:'first',start_ms:0,end_ms:4000};
+    const third={...review,review_id:'third',start_ms:8000,end_ms:12000};
+    const selections=[first,third].map(review=>({review,trusted_review_sha256:sha(review)}));
+    const batchInput={...input,selections};
+    assert.throws(()=>prepareReviewedBatch({...batchInput,selections:[selections[0],selections[0]]}));
+    assert.throws(()=>prepareReviewedBatch({...batchInput,whisperx_json:{segments:[{words:[{word:'forged',start:0,end:1}]}]}}));
+    const beforeBatch=fs.readdirSync(preview_root).sort();
+    assert.throws(()=>renderReviewedShortsBatch({...batchInput,grant:{...grant,active:false}}));
+    assert.deepEqual(fs.readdirSync(preview_root).sort(),beforeBatch);
+    const batch=renderReviewedShortsBatch(batchInput);
+    assert.equal(batch.clips.length,2);assert.equal(batch.publishable,false);
+    assert.equal(fs.readdirSync(batch.private_directory).length,5);
+    for(const [i,c] of batch.clips.entries()){
+      const media=path.join(batch.private_directory,c.media),srt=fs.readFileSync(path.join(batch.private_directory,c.subtitles),'utf8');
+      assert.match(srt,/00:00:00,000 --> /);
+      assert.ok(c.subtitle_count>0);
+      assert.equal(c.subtitle_sha256,crypto.createHash('sha256').update(srt).digest('hex'));
+      const pcm=run('ffmpeg',['-v','error','-ss','1','-i',media,'-t','0.5','-vn','-ac','1','-ar','48000','-f','s16le','-']);
+      let n=0,prior=pcm.readInt16LE(0);for(let k=2;k<pcm.length;k+=2){const v=pcm.readInt16LE(k);if((v<0)!==(prior<0))n++;prior=v;}
+      const f=n*48000/pcm.length;assert.ok(Math.abs(f-[440,660][i])<50,'Wrong source audio in batch');
+      assert.equal(c.output_probe.width,1080);assert.equal(c.output_probe.height,1920);
+      assert.ok(Math.abs(c.output_probe.duration_seconds-4)<.25);
+    }
+    assert.equal(crypto.createHash('sha256').update(fs.readFileSync(source)).digest('hex'),expected_sha256);
+    console.log(JSON.stringify({status:'PASS',engine:'reviewed_shorts_batch',synthetic:true,clips:batch.clips,paid_model_calls:0}));
     console.log(JSON.stringify({status:'PASS',engine:'reviewed_highlight_preview',synthetic:true,
       selected_ms:[4000,8000],audio_hz:frequency,proof:result.output_probe,paid_model_calls:0}));
   }finally{fs.rmSync(temp,{recursive:true,force:true});}
