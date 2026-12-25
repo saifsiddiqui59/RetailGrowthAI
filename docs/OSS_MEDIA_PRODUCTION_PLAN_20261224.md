@@ -1,6 +1,6 @@
 # OSS media production qualification — 2026-12-24
 
-Status: SOURCE CANDIDATE; upstream, adapter and synthetic composition qualification passed. Highlight ranking qualification pending.
+Status: SOURCE CANDIDATE; upstream, adapter and synthetic composition qualification passed. Highlight ranking qualification passed; reviewed preview qualification pending.
 Baseline main: b66e339ed95b8c8e35ec2201d3f7a035ea39b96a. Owner authorized standard public GitHub CPU runners for source development; Azure/GPU/paid APIs, automatic deployment and schedules remain out of scope. No main merge.
 
 ## Plan and acceptance gates
@@ -30,3 +30,6 @@ Run 51678347979: Kajiyama job failed during added SFX test fixture setup; approv
 
 ## 2026-12-25 — Composed audio acceptance and Feature 7 highlight batch
 Run 51678460491 on 75c38e4e8d730acb72c4b664fd140bd2de420f54 passed 3/3 jobs, 19/19 contract tests. Actual 15s 540x960 H264/AAC HyperFrames output (616873 bytes); decoded RMS before/after cue 0, during cue 329.619 PCM16. Kajiyama 9.058s and Earshot 2.561s, identical fixture output hashes to earlier runs. This is synthetic proof only. Added source-private highlight advisory reusing existing grant/hash preflight, signed ASR, FFmpeg audio/visual/scene detection. Whole word boundaries, disjoint bounded candidates, transparent pacing/activity scores, no virality or emotion inference, no automated cut or publish. New tests use synthetic word timings and actual FFmpeg media; no model calls. Next: verify run, bind independently reviewed candidate to preview executor, then hosted rights/approval/lease integration after separate authorization. No Higgsfield, paid fallback, GPU, cloud deployment or main changes.
+
+## 2026-12-25 — Highlight evidence and reviewed preview
+Run 51741004253 at ed2ecac781abd38955b0dd99d320d7c4d1254e49 passed 4/4 lab jobs and 24/24 targeted tests (19 Python, 5 Node). Actual FFmpeg synthetic 12s source produced three disjoint four-second advisory intervals, score 78 each, no provider calls. Added independent persisted review digest gate (exact candidate, tenant/job/source/transcript, bounded expiry and explicit center crop consent) and a one-clip CPU preview bridge to pinned Kajiyama. Synthetic acceptance checks actual middle blue scene and original 880Hz audio, 1080x1920 H264/AAC output, original SHA unchanged; pending new runner evidence. No public endpoint, automatic approval or publication. Current grants/immutable source root must be server-owned; hosted claim fencing, revocation checks, private storage and no-egress isolation remain separate. No paid or scheduled execution, no main merge.

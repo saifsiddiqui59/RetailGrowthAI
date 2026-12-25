@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        engine: [kajiyama, earshot, sfx-compose, highlight]
+        engine: [kajiyama, earshot, sfx-compose, highlight, reviewed-preview]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -54,6 +54,8 @@ jobs:
           fi
           if [ "$ENGINE" = highlight ]; then
             node --test tests/media/test_feature7_highlight_advisory.mjs
+          elif [ "$ENGINE" = reviewed-preview ]; then
+            python3 scripts/ops/oss_highlight_preview_qualification.py
           elif [ "$ENGINE" = sfx-compose ]; then
             test "$(node -p 'process.versions.node.split(".")[0]')" -ge 22
             python3 video-engine/hyperframes/lock_guard.py --lock video-engine/hyperframes/package-lock.json --report "$RUNNER_TEMP/oss-lock.json"

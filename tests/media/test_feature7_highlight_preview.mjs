@@ -1,0 +1,106 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import {spawnSync} from 'node:child_process';
+import {proposeVerifiedHighlights} from '../../video-engine/feature7/highlight_advisory.mjs';
+import {normalizeWhisperx} from '../../video-engine/feature7/transcript_adapter.mjs';
+import {sealTranscriptEvidence} from '../../video-engine/feature7/transcript_evidence.mjs';
+import {validateReviewedHighlight,renderReviewedHighlightPreview} from '../../video-engine/feature7/highlight_preview.mjs';
+const sha=o=>crypto.createHash('sha256').update(JSON.stringify(o)).digest('hex');
+const source_sha256='1'.repeat(64),transcript_sha256='2'.repeat(64),shop_id='testshop',job_id='testjob',asset_id='clip';
+const now_ms=100000;
+function reviewFixture(overrides={}){
+  const body={version:'feature7_highlight_advisory_v1',shop_id,job_id,asset_id,source_sha256,transcript_sha256,
+    source_duration_ms:12000,candidates:[{start_ms:4000,end_ms:8000,score:78}],
+    status:'NEEDS_REVIEW',approved:false,renderable:false,preserve_original_audio:true,paid_model_calls:0,...overrides};
+  const advisory={...body,advisory_sha256:sha(body)};
+  const review={version:'feature7_highlight_preview_review_v1',decision:'APPROVED_PREVIEW_ONLY',review_id:'review1',
+    shop_id,job_id,asset_id,source_sha256:body.source_sha256,transcript_sha256:body.transcript_sha256,
+    advisory_sha256:advisory.advisory_sha256,start_ms:4000,end_ms:8000,crop_mode:'CENTER_CROP_9_16_ACCEPTED',
+    issued_at_ms:now_ms,expires_at_ms:now_ms+60000};
+  return {advisory,review,trusted_review_sha256:sha(review),shop_id,job_id,asset_id,
+    expected_sha256:body.source_sha256,now_ms,execution:'github_standard_public_cpu',enabled:true};
+}
+test('only exact reviewed candidate can enter preview',()=>{
+  assert.deepEqual(validateReviewedHighlight(reviewFixture()),{asset_id,start:4,end:8});
+});
+test('rejects tampered advisory or stale review digest',()=>{
+  const i=reviewFixture();i.advisory.candidates[0].end_ms=9000;
+  assert.throws(()=>validateReviewedHighlight(i));
+  const j=reviewFixture();j.review.end_ms=9000;
+  assert.throws(()=>validateReviewedHighlight(j));
+});
+test('rejects non-candidate, foreign tenant, revoked consent and expired review',()=>{
+  for(const patch of [{start_ms:3000},{shop_id:'foreign'},{crop_mode:'UNREVIEWED'},{decision:'PUBLISH'},{expires_at_ms:now_ms-1}]){
+    const i=reviewFixture();Object.assign(i.review,patch);i.trusted_review_sha256=sha(i.review);
+    assert.throws(()=>validateReviewedHighlight(i));
+  }
+});
+test('rejects disabled, cloud compute or wrong source',()=>{
+  for(const patch of [{enabled:false},{execution:'azure_cpu'},{expected_sha256:'3'.repeat(64)}]){
+    assert.throws(()=>validateReviewedHighlight({...reviewFixture(),...patch}));
+  }
+});
+const run=(cmd,args,encoding)=>{const p=spawnSync(cmd,args,{encoding,timeout:45000,maxBuffer:2*1024*1024});
+  assert.equal(p.status,0,String(p.stderr));return p.stdout;};
+
+test('real signed highlight -> independently reviewed single clip -> pinned Kajiyama output',()=>{
+  // Integration runner sets all four paths only after checking exact upstream
+  // commits. Never synthesize success or skip this CI integration silently.
+  const {RG_PREVIEW_PYTHON:python,RG_PREVIEW_CLI:cli,RG_PREVIEW_ENGINE:engine_root,RG_PREVIEW_FFPROBE:ffprobe}=process.env;
+  assert.ok(python&&cli&&engine_root&&ffprobe,'Pinned qualification runtime required');
+  const temp=fs.mkdtempSync(path.join(os.tmpdir(),'rg-reviewed-preview-'));
+  try{
+    const root=path.join(temp,'source'),preview_root=path.join(temp,'preview');fs.mkdirSync(root);fs.mkdirSync(preview_root);
+    const relative_path='source.mp4',source=path.join(root,relative_path);
+    // Distinct colors and tones prove the selected middle window, not merely duration.
+    const inputs=[];
+    for(const [color,freq] of [['red',440],['blue',880],['green',660]]){
+      const p=path.join(temp,color+'.mp4');inputs.push(p);
+      run('ffmpeg',['-v','error','-nostdin','-f','lavfi','-i','color='+color+':s=320x240:r=24:d=4',
+        '-f','lavfi','-i','sine=frequency='+freq+':sample_rate=48000:duration=4','-c:v','libx264','-threads','2',
+        '-pix_fmt','yuv420p','-c:a','aac','-shortest',p]);
+    }
+    run('ffmpeg',['-v','error','-nostdin',...inputs.flatMap(p=>['-i',p]),'-filter_complex',
+      '[0:v][0:a][1:v][1:a][2:v][2:a]concat=n=3:v=1:a=1[v][a]','-map','[v]','-map','[a]',
+      '-c:v','libx264','-threads','2','-c:a','aac','-pix_fmt','yuv420p',source]);
+    const expected_sha256=crypto.createHash('sha256').update(fs.readFileSync(source)).digest('hex');
+    const words=Array.from({length:24},(_,i)=>({word:i%8===7?'finish.':'word',start:i*.5,end:i%8===7?(i+1)*.5:i*.5+.45}));
+    const whisperx_json={segments:[{words}]};
+    const normalized=normalizeWhisperx({asset_id,shop_id,source_sha256:expected_sha256,source_duration_seconds:12,transcript:whisperx_json});
+    const asr_key=crypto.randomBytes(32),expected_asr_model_id='synthetic-fixture',now_ms=Date.now();
+    const asr_evidence=sealTranscriptEvidence({key:asr_key,now_ms,data:{shop_id,asset_id,job_id,
+      source_sha256:expected_sha256,transcript_sha256:normalized.transcript_sha256,model_id:expected_asr_model_id,
+      issued_at_ms:now_ms,expires_at_ms:now_ms+60000}});
+    const grant={shop_id,asset_id,issued_by:'trusted_server',source:'retailer_upload',active:true,rights_status:'APPROVED',
+      media_type:'video',mime_type:'video/mp4',relative_path,sha256:expected_sha256,has_audio:true};
+    const scope={shop_id,asset_id,job_id,root,relative_path,grant,expected_sha256,whisperx_json,
+      asr_key,asr_evidence,expected_asr_model_id,now_ms,enabled:true,min_seconds:4,max_seconds:4,max_clips:3};
+    const advisory=proposeVerifiedHighlights(scope);
+    assert.ok(advisory.candidates.some(c=>c.start_ms===4000&&c.end_ms===8000));
+    const review={version:'feature7_highlight_preview_review_v1',decision:'APPROVED_PREVIEW_ONLY',
+      review_id:'synthetic-review',shop_id,job_id,asset_id,source_sha256:expected_sha256,
+      transcript_sha256:advisory.transcript_sha256,advisory_sha256:advisory.advisory_sha256,start_ms:4000,end_ms:8000,
+      crop_mode:'CENTER_CROP_9_16_ACCEPTED',issued_at_ms:now_ms,expires_at_ms:now_ms+600000};
+    // Synthetic independent review fixture only; never a real customer approval.
+    const input={...scope,advisory,review,trusted_review_sha256:sha(review),preview_root,python,cli,engine_root,ffprobe,
+      execution:'github_standard_public_cpu'};
+    assert.throws(()=>renderReviewedHighlightPreview({...input,grant:{...grant,active:false}}));
+    assert.deepEqual(fs.readdirSync(preview_root),[]);
+    const result=renderReviewedHighlightPreview(input);
+    assert.equal(result.status,'PRIVATE_PREVIEW_ONLY');assert.equal(result.publishable,false);
+    assert.equal(result.output_probe.width,1080);assert.equal(result.output_probe.height,1920);
+    const pixels=run('ffmpeg',['-v','error','-ss','1','-i',result.file_path,'-frames:v','1','-vf','scale=1:1','-pix_fmt','rgb24','-f','rawvideo','-']);
+    assert.ok(pixels[2]>180&&pixels[0]<60&&pixels[1]<60,'middle blue scene not selected');
+    const pcm=run('ffmpeg',['-v','error','-ss','1','-i',result.file_path,'-t','0.5','-vn','-ac','1','-ar','48000','-f','s16le','-']);
+    let crossings=0,prior=pcm.readInt16LE(0);for(let i=2;i<pcm.length;i+=2){let v=pcm.readInt16LE(i);if((v<0)!==(prior<0))crossings++;prior=v;}
+    const frequency=crossings*48000/pcm.length;
+    assert.ok(Math.abs(frequency-880)<50,'original middle tone not preserved');
+    assert.equal(crypto.createHash('sha256').update(fs.readFileSync(source)).digest('hex'),expected_sha256);
+    console.log(JSON.stringify({status:'PASS',engine:'reviewed_highlight_preview',synthetic:true,
+      selected_ms:[4000,8000],audio_hz:frequency,proof:result.output_probe,paid_model_calls:0}));
+  }finally{fs.rmSync(temp,{recursive:true,force:true});}
+});
