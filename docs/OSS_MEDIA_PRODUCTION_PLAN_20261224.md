@@ -1,6 +1,6 @@
 # OSS media production qualification — 2026-12-24
 
-Status: SOURCE CANDIDATE; upstream and adapter qualification passed; composed output qualification pending.
+Status: SOURCE CANDIDATE; upstream, adapter and synthetic composition qualification passed. Highlight ranking qualification pending.
 Baseline main: b66e339ed95b8c8e35ec2201d3f7a035ea39b96a. Owner authorized standard public GitHub CPU runners for source development; Azure/GPU/paid APIs, automatic deployment and schedules remain out of scope. No main merge.
 
 ## Plan and acceptance gates
@@ -27,3 +27,6 @@ Run 51446042385, commit 1ef24bd7e9793dc84ddf52be4b6e8ac8423a34d7: both jobs succ
 Run 51447160784 at ee7d7fc213eb5499540171131dfa50b6b4019dfc: 2/2 jobs and 8/8 contract tests passed; actual Kajiyama adapter 7.81s, Earshot adapter 3.175s, same output SHA values as first run. Owner explicitly excludes commercial Higgsfield; deny unknown/paid engines, no automatic fallback, no paid compute. Free route policy is lab-only; existing deployment/provider code untouched. Added independently reviewed WAV digest/draft/snapshot binding using existing F4 compiler, real synthetic Earshot-to-HyperFrames qualification and negative tests. Candidate pending third run; no DB writes, hosted approval, deployment, main merge or commercial rights certification. Production still requires transitive license/dependency review, immutable asset registration, claim fences, exact mandatory CI and two-tenant hosted acceptance. Proposed canonical PROJECT_STATE/NEXT_TASK/DECISIONS/WORK_LOG append after review.
 
 Run 51678347979: Kajiyama job failed during added SFX test fixture setup; approved brand requires explicit logo_asset_id (None for no logo). Fixed fixture and assert equivalent numeric HTML start value without altering compiler/rights gates. Other jobs not yet verified at this checkpoint; rerun uses unchanged acceptance thresholds.
+
+## 2026-12-25 — Composed audio acceptance and Feature 7 highlight batch
+Run 51678460491 on 75c38e4e8d730acb72c4b664fd140bd2de420f54 passed 3/3 jobs, 19/19 contract tests. Actual 15s 540x960 H264/AAC HyperFrames output (616873 bytes); decoded RMS before/after cue 0, during cue 329.619 PCM16. Kajiyama 9.058s and Earshot 2.561s, identical fixture output hashes to earlier runs. This is synthetic proof only. Added source-private highlight advisory reusing existing grant/hash preflight, signed ASR, FFmpeg audio/visual/scene detection. Whole word boundaries, disjoint bounded candidates, transparent pacing/activity scores, no virality or emotion inference, no automated cut or publish. New tests use synthetic word timings and actual FFmpeg media; no model calls. Next: verify run, bind independently reviewed candidate to preview executor, then hosted rights/approval/lease integration after separate authorization. No Higgsfield, paid fallback, GPU, cloud deployment or main changes.
