@@ -25,7 +25,10 @@ VERSION = "rg_video_v2"
 MODES = {"text", "image", "poster", "media", "music_sync"}
 TEMPLATES = {"streetwear", "cinematic", "festival"}
 # Fixed renderer-authorized vocabulary shared with editor validation.
-SUPPORTED_ANIMATIONS = frozenset({"subtle_zoom", "fade", "slide", "pop", "glow"})
+SUPPORTED_ANIMATIONS = frozenset({"subtle_zoom", "fade", "slide", "pop", "glow",
+                                  # OSS-08 original motion templates (geometry = production_extensions.frame_layout)
+                                  "offer_cards", "orbit_product", "step_sequence"})
+TEMPLATE_LAYERS = {"offer_cards": "tpl-cards", "orbit_product": "tpl-orbit", "step_sequence": "tpl-steps"}
 SUPPORTED_TRANSITIONS = frozenset({"fade", "slide", "cut"})
 # Four strictly bounded, server-reviewed channel gains. No arbitrary filters.
 AUDIO_GAIN_LIMITS = {
@@ -430,7 +433,10 @@ def compile_composition(plan, manifest, asset_root, output_dir, allow_test_media
             f'{leading_video}<section id="scene{i}" class="clip scene s{i%3}{video_layer}{poster_layer} role-{role} anim-{animation} trans-{transition}" '
             f'data-start="{start}" data-duration="{length}" data-track-index="1" '
             f'style="--span:{length}s">'
-            f'<div class="halo"></div><div class="editorial-rule"></div>' 
+            f'<div class="halo"></div><div class="editorial-rule"></div>'
+            # Fixed decorative elements only; no reviewed or user text inside the template layer.
+            + (f'<div class="tpl {TEMPLATE_LAYERS[animation]}"><i></i><i></i><i></i></div>'
+               if animation in TEMPLATE_LAYERS else '') +
             f'<div class="photo-wrap">{scene_image}</div>{poster_markup}'
             f'<div class="glass"><p class="kicker">{k} / {i+1:02d}</p>'
             f'<h1 style="font-size:{title_font}px">{headline}</h1>{offer_markup}</div>'
@@ -517,6 +523,28 @@ h1{{font-weight:800;font-size:{width//12}px;line-height:1.06;letter-spacing:-.01
 .anim-glow .glass{{animation:presetGlow var(--span) ease-in-out both}}
 .anim-glow .offer{{text-shadow:0 0 15px {accent},0 0 30px {accent}75}}
 .anim-slide .photo-wrap{{animation:editorialDrift var(--span) ease both}}
+/* OSS-08 templates: positions are frame_layout's 1080x1920 boxes as percentages. */
+.tpl{{position:absolute;inset:0;pointer-events:none;z-index:1}}
+.tpl i{{position:absolute;display:block}}
+.tpl-cards i{{left:11.1%;width:61.1%;height:14.6%;border-radius:{max(8,width//60)}px;
+ background:linear-gradient(115deg,{accent}d9,{accent}55);box-shadow:0 18px 40px #0008;
+ animation:tplCard var(--span) cubic-bezier(.2,.7,.2,1) both}}
+.tpl-cards i:nth-child(1){{top:14.6%}}.tpl-cards i:nth-child(2){{top:33.9%;animation-delay:calc(var(--span)*.08)}}
+.tpl-cards i:nth-child(3){{top:53.1%;animation-delay:calc(var(--span)*.16)}}
+.tpl-orbit i{{left:50%;top:41.7%;width:22.2%;height:12.5%;margin:-6.25% 0 0 -11.1%;border-radius:50%;
+ background:radial-gradient(circle at 35% 35%,{fg},{accent} 60%,transparent 72%);opacity:.85;
+ animation:tplOrbit var(--span) linear both}}
+.tpl-orbit i:nth-child(2){{animation-delay:calc(var(--span)*-.3333)}}
+.tpl-orbit i:nth-child(3){{animation-delay:calc(var(--span)*-.6667)}}
+.tpl-steps i{{left:13%;height:11.5%;width:74%;border-radius:{max(8,width//60)}px;background:{accent};
+ transform-origin:left center;animation:tplStep var(--span) ease-in-out both}}
+.tpl-steps i:nth-child(1){{top:18.2%}}.tpl-steps i:nth-child(2){{top:37.5%;animation-name:tplStep2}}
+.tpl-steps i:nth-child(3){{top:56.8%;animation-name:tplStep3}}
+@keyframes tplCard{{0%{{opacity:0;transform:translateX(27%)}}35%{{opacity:1;transform:translateX(0)}}100%{{opacity:1;transform:translateX(0)}}}}
+@keyframes tplOrbit{{from{{transform:rotate(0turn) translateX(150%) rotate(0turn)}}to{{transform:rotate(1turn) translateX(150%) rotate(-1turn)}}}}
+@keyframes tplStep{{0%{{transform:scaleX(.04)}}33%{{transform:scaleX(1)}}100%{{transform:scaleX(1)}}}}
+@keyframes tplStep2{{0%,33%{{transform:scaleX(.04)}}66%{{transform:scaleX(1)}}100%{{transform:scaleX(1)}}}}
+@keyframes tplStep3{{0%,66%{{transform:scaleX(.04)}}100%{{transform:scaleX(1)}}}}
 @keyframes presetSubtleZoom{{0%{{opacity:.72;transform:scale(.975)}}30%{{opacity:1}}100%{{opacity:1;transform:scale(1.03)}}}}
 @keyframes presetFade{{0%{{opacity:0}}20%{{opacity:1}}100%{{opacity:1}}}}
 @keyframes presetSlide{{0%{{opacity:0;transform:translate3d(-10%,0,0)}}25%{{opacity:1;transform:translate3d(0,0,0)}}100%{{opacity:1;transform:translate3d(0,0,0)}}}}

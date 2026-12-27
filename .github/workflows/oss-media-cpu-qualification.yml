@@ -68,6 +68,7 @@ jobs:
             timeout 240s npm ci --prefix video-engine/hyperframes --no-audit --no-fund
             timeout 140s video-engine/hyperframes/node_modules/.bin/puppeteer browsers install chrome-headless-shell
             python3 scripts/ops/oss_sfx_composition_qualification.py
+            python3 scripts/ops/oss_template_qualification.py
           else
             python3 scripts/ops/oss_media_cpu_qualification.py "$ENGINE"
           fi
