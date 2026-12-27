@@ -87,10 +87,11 @@ const audioMd5=(ffmpeg,file)=>{
  * Renders `<name>.captioned.mp4` next to a reviewed clip inside a private work dir.
  * fontsdir: trusted absolute dir holding the CAPTION_FONTS files (regular files).
  */
-export function burnReviewedCaptions({work,media,cues,fontsdir,ffmpeg='ffmpeg',ffprobe='ffprobe'}={}){
+export function burnReviewedCaptions({work,media,cues,fontsdir,ffmpeg='ffmpeg',ffprobe='ffprobe',label=null}={}){
   check(typeof work==='string'&&path.isAbsolute(work)&&typeof media==='string'&&
     /^[a-z0-9-]{1,40}\.mp4$/.test(media)&&typeof fontsdir==='string'&&path.isAbsolute(fontsdir),
     'Trusted private paths required');
+  check(label===null||/^[a-z]{2}$/.test(label),'Invalid caption label');
   const input=path.join(work,media),st=fs.lstatSync(input);
   check(st.isFile()&&!st.isSymbolicLink(),'Reviewed clip required');
   const before=probe(ffprobe,input),inputSha=sha(fs.readFileSync(input));
@@ -126,7 +127,7 @@ export function burnReviewedCaptions({work,media,cues,fontsdir,ffmpeg='ffmpeg',f
     const audio=audioMd5(ffmpeg,input);
     check(audioMd5(ffmpeg,out)===audio,'Original audio not preserved bit-exact');
     check(sha(fs.readFileSync(input))===inputSha,'Reviewed clip changed during burn');
-    const target=name+'.captioned.mp4';
+    const target=name+(label?'.'+label:'')+'.captioned.mp4';
     fs.renameSync(out,path.join(work,target));
     const bytes=fs.readFileSync(path.join(work,target));
     return {media:target,sha256:sha(bytes),bytes:bytes.length,ass_sha256:sha(ass),fonts,

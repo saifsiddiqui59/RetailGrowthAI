@@ -48,6 +48,38 @@ export function captionsForReviewedInterval({words,start_ms,end_ms,asset_id}){
   return {cues,srt,sha256:sha(srt)};
 }
 
+// OSS-09: languages whose script caption_burn can draw; others stay SRT-only.
+const BURNABLE=new Set(['en','hi','mr']);
+const LANGS=new Set(['en','hi','mr','te','ta','bn','kn','gu']);
+const TR_FIELDS=['version','review_id','shop_id','job_id','asset_id','transcript_sha256','source_srt_sha256',
+  'target_language','target_texts','translator','issued_at_ms','expires_at_ms'];
+
+/**
+ * Human-reviewed caption translation for one reviewed clip. Same cue count and
+ * timing as the source SRT; text only. `translator` records who drafted it
+ * (human or a free local model) — this module never calls a provider.
+ */
+export function translatedCaptions({translation,trusted_translation_sha256,captions,shop_id,job_id,asset_id,
+  transcript_sha256,now_ms=Date.now()}){
+  check(translation&&typeof translation==='object'&&Object.keys(translation).length===TR_FIELDS.length&&
+    TR_FIELDS.every(k=>Object.hasOwn(translation,k))&&typeof trusted_translation_sha256==='string'&&
+    crypto.createHash('sha256').update(JSON.stringify(translation)).digest('hex')===trusted_translation_sha256,
+    'Independently persisted translation review required');
+  const t=translation;
+  check(t.version==='feature7_caption_translation_review_v1'&&t.shop_id===shop_id&&t.job_id===job_id&&
+    t.asset_id===asset_id&&t.transcript_sha256===transcript_sha256&&t.source_srt_sha256===captions.sha256&&
+    LANGS.has(t.target_language)&&['human','local_model_reviewed'].includes(t.translator),
+    'Translation review is foreign, stale or for another clip');
+  check([t.issued_at_ms,t.expires_at_ms,now_ms].every(Number.isSafeInteger)&&t.issued_at_ms<=now_ms&&
+    now_ms<=t.expires_at_ms&&t.expires_at_ms-t.issued_at_ms<=86400000,'Expired translation review');
+  check(Array.isArray(t.target_texts)&&t.target_texts.length===captions.cues.length&&t.target_texts.every(x=>
+    typeof x==='string'&&x.length>0&&x.length<=240&&x===x.trim()&&!/[<>\r\n{}\\\u0000-\u001f\u202a-\u202e\u2066-\u2069]/u.test(x)),
+    'Translated text must match cue count and be plain text');
+  const cues=captions.cues.map((c,i)=>({...c,text:t.target_texts[i]}));
+  const srt=cues.map((c,i)=>String(i+1)+'\n'+timestamp(c.start_ms)+' --> '+timestamp(c.end_ms)+'\n'+c.text+'\n').join('\n');
+  return {language:t.target_language,cues,srt,sha256:sha(srt),burnable:BURNABLE.has(t.target_language)};
+}
+
 export function prepareReviewedBatch(input={}){
   const {selections,advisory,shop_id,job_id,asset_id,expected_sha256,whisperx_json,
     asr_evidence,asr_key,expected_asr_model_id}=input;
@@ -68,8 +100,19 @@ export function prepareReviewedBatch(input={}){
   check(transcript.transcript_sha256===advisory.transcript_sha256,'Transcript differs from reviewed advisory');
   verifyTranscriptEvidence({evidence:asr_evidence,key:asr_key,now_ms,expect:{shop_id,job_id,asset_id,
     source_sha256:expected_sha256,transcript_sha256:transcript.transcript_sha256,model_id:expected_asr_model_id}});
-  return plans.map(p=>({...p,captions:captionsForReviewedInterval({words:transcript.words,
-    start_ms:p.review.start_ms,end_ms:p.review.end_ms,asset_id})}));
+  const translations=input.translations??[];
+  check(Array.isArray(translations)&&translations.length<=plans.length,'Too many translations');
+  const out=plans.map(p=>{
+    const captions=captionsForReviewedInterval({words:transcript.words,start_ms:p.review.start_ms,end_ms:p.review.end_ms,asset_id});
+    const mine=translations.filter(x=>x?.translation?.review_id===p.review.review_id);
+    check(mine.length<=1,'Duplicate translation for clip');
+    const translated=mine.length?translatedCaptions({...mine[0],captions,shop_id,job_id,asset_id,
+      transcript_sha256:transcript.transcript_sha256,now_ms}):null;
+    return {...p,captions,translated};
+  });
+  check(translations.every(x=>out.some(p=>p.translated&&p.review.review_id===x?.translation?.review_id)),
+    'Translation for a clip that is not in this batch');
+  return out;
 }
 
 export function renderReviewedShortsBatch(input={}){
@@ -100,7 +143,16 @@ export function renderReviewedShortsBatch(input={}){
       // Optional OSS-05 burned-in preview; the clean clip and SRT stay the reviewed originals.
       const burned=input.caption_burn?burnReviewedCaptions({work,media,cues:p.captions.cues,
         fontsdir:input.caption_burn.fontsdir,ffmpeg:input.caption_burn.ffmpeg,ffprobe:input.ffprobe}):null;
-      clips.push({media,subtitles,burned,review_sha256:p.trusted_review_sha256,
+      let translated=null;
+      if(p.translated){
+        const lang=p.translated.language,file=name+'.'+lang+'.srt';
+        fs.writeFileSync(path.join(work,file),p.translated.srt,{flag:'wx',mode:0o600});
+        check(sha(fs.readFileSync(path.join(work,file)))===p.translated.sha256,'Translated subtitle integrity mismatch');
+        const burnedT=input.caption_burn&&p.translated.burnable?burnReviewedCaptions({work,media,cues:p.translated.cues,
+          fontsdir:input.caption_burn.fontsdir,ffmpeg:input.caption_burn.ffmpeg,ffprobe:input.ffprobe,label:lang}):null;
+        translated={language:lang,subtitles:file,subtitle_sha256:p.translated.sha256,burned:burnedT};
+      }
+      clips.push({media,subtitles,burned,translated,review_sha256:p.trusted_review_sha256,
         start_ms:p.review.start_ms,end_ms:p.review.end_ms,output_probe:result.output_probe,
         subtitle_sha256:p.captions.sha256,subtitle_count:p.captions.cues.length});
     }
