@@ -1,7 +1,7 @@
 name: OSS media CPU qualification (no cloud)
 on:
   push:
-    branches: [lab/oss-media-20261224]
+    branches: [lab/oss-media-20261224, claude/project-thread-hdu67x]
 permissions:
   contents: read
 concurrency:
@@ -55,6 +55,12 @@ jobs:
           if [ "$ENGINE" = highlight ]; then
             node --test tests/media/test_feature7_highlight_advisory.mjs
           elif [ "$ENGINE" = reviewed-preview ]; then
+            # OSS-05 burned captions: Ubuntu-signed OFL Noto fonts, copied into a private dir.
+            dpkg -s fonts-noto-core >/dev/null 2>&1 || { sudo apt-get update -qq; sudo apt-get install -y --no-install-recommends fonts-noto-core; }
+            export RG_CAPTION_FONTS="$RUNNER_TEMP/caption-fonts"
+            mkdir -p "$RG_CAPTION_FONTS"
+            cp /usr/share/fonts/truetype/noto/NotoSans-Bold.ttf /usr/share/fonts/truetype/noto/NotoSansDevanagari-Bold.ttf "$RG_CAPTION_FONTS/"
+            node --test tests/media/test_feature7_caption_burn.mjs
             python3 scripts/ops/oss_highlight_preview_qualification.py
           elif [ "$ENGINE" = sfx-compose ]; then
             test "$(node -p 'process.versions.node.split(".")[0]')" -ge 22

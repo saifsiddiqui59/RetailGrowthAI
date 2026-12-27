@@ -143,6 +143,22 @@ test('real signed highlight -> independently reviewed single clip -> pinned Kaji
       assert.ok(Math.abs(c.output_probe.duration_seconds-4)<.25);
     }
     assert.equal(crypto.createHash('sha256').update(fs.readFileSync(source)).digest('hex'),expected_sha256);
+    // OSS-05: same reviewed batch with burned-in caption previews next to the clean clips and SRTs.
+    assert.ok(process.env.RG_CAPTION_FONTS,'Caption font directory required');
+    const burnedBatch=renderReviewedShortsBatch({...batchInput,caption_burn:{fontsdir:process.env.RG_CAPTION_FONTS}});
+    assert.equal(burnedBatch.subtitles,'BURNED_PREVIEW_AND_SRT_SIDECAR_REVIEW_REQUIRED');
+    assert.equal(fs.readdirSync(burnedBatch.private_directory).length,7);
+    for(const c of burnedBatch.clips){
+      const file=path.join(burnedBatch.private_directory,c.burned.media);
+      assert.equal(c.burned.sha256,crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex'));
+      assert.equal(c.burned.probe.width,1080);assert.equal(c.burned.probe.height,1920);
+      const clean=run('ffmpeg',['-v','error','-ss','0.3','-i',path.join(burnedBatch.private_directory,c.media),'-frames:v','1','-vf','scale=270:480','-pix_fmt','gray','-f','rawvideo','-']);
+      const burned=run('ffmpeg',['-v','error','-ss','0.3','-i',file,'-frames:v','1','-vf','scale=270:480','-pix_fmt','gray','-f','rawvideo','-']);
+      let changed=0;for(let k=270*264;k<270*360;k++)if(Math.abs(burned[k]-clean[k])>60)changed++;
+      assert.ok(changed>20,'burned caption not visible in caption band');
+    }
+    console.log(JSON.stringify({status:'PASS',engine:'reviewed_shorts_batch_burned_captions',synthetic:true,
+      clips:burnedBatch.clips.map(c=>c.burned),paid_model_calls:0}));
     console.log(JSON.stringify({status:'PASS',engine:'reviewed_shorts_batch',synthetic:true,clips:batch.clips,paid_model_calls:0}));
     console.log(JSON.stringify({status:'PASS',engine:'reviewed_highlight_preview',synthetic:true,
       selected_ms:[4000,8000],audio_hz:frequency,proof:result.output_probe,paid_model_calls:0}));
