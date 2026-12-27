@@ -1539,3 +1539,8 @@ Branch-only source qualification checkpoint (proposed shared-doc receipt; not ac
 - Burned captions use FFmpeg libass + HarfBuzz with local OFL Noto fonts, not the HyperFrames browser path: a reviewed clip is already encoded, so a second encode of video only (audio stream copy) is the smallest change. Clean clip and SRT stay the reviewed originals; the burned file is an extra preview.
 - Only Latin and Devanagari are burned; other scripts are refused rather than rendered with missing glyphs.
 - Face framing uses MIT YuNet via OpenCV (Apache-2.0) on CPU, boxes only, no identity. Weak face coverage is a hard refusal; centre crop only when the reviewer explicitly picked it. Face-track rendering is a direct FFmpeg crop, because the Kajiyama adapter has no crop-track input.
+
+
+## 2026-12-28 IST — OSS-08/09 decisions (lab source only)
+- Templates are new animation presets in the existing compositor, not a new renderer or scene type, so the approved-storyboard, rights and render validation paths are unchanged. Template layers carry no text.
+- Caption translation is review-first: the module only accepts reviewed target text bound to the exact source SRT; a future local model may draft it, but drafts are never rendered without review and there is no paid fallback.
