@@ -11,6 +11,7 @@ import {normalizeWhisperx} from './transcript_adapter.mjs';
 import {verifyTranscriptEvidence} from './transcript_evidence.mjs';
 import {verifyPrivateVideo} from './media_preflight.mjs';
 import {buildCaptions} from './autobroll_semantics.mjs';
+import {burnReviewedCaptions} from './caption_burn.mjs';
 
 const check=(ok,msg)=>{if(!ok)throw new Error(msg);};
 const sha=bytes=>crypto.createHash('sha256').update(bytes).digest('hex');
@@ -96,7 +97,10 @@ export function renderReviewedShortsBatch(input={}){
       fs.writeFileSync(path.join(work,subtitles),p.captions.srt,{flag:'wx',mode:0o600});
       check(sha(fs.readFileSync(path.join(work,media)))===result.output_probe.sha256&&
         sha(fs.readFileSync(path.join(work,subtitles)))===p.captions.sha256,'Output integrity mismatch');
-      clips.push({media,subtitles,review_sha256:p.trusted_review_sha256,
+      // Optional OSS-05 burned-in preview; the clean clip and SRT stay the reviewed originals.
+      const burned=input.caption_burn?burnReviewedCaptions({work,media,cues:p.captions.cues,
+        fontsdir:input.caption_burn.fontsdir,ffmpeg:input.caption_burn.ffmpeg,ffprobe:input.ffprobe}):null;
+      clips.push({media,subtitles,burned,review_sha256:p.trusted_review_sha256,
         start_ms:p.review.start_ms,end_ms:p.review.end_ms,output_probe:result.output_probe,
         subtitle_sha256:p.captions.sha256,subtitle_count:p.captions.cues.length});
     }
@@ -107,7 +111,8 @@ export function renderReviewedShortsBatch(input={}){
     const receipt={version:'feature7_private_shorts_batch_v1',status:'PRIVATE_PREVIEW_ONLY',
       shop_id,asset_id,job_id:input.job_id,source_sha256:expected_sha256,
       advisory_sha256:input.advisory.advisory_sha256,clips,paid_model_calls:0,
-      subtitles:'SRT_SIDECAR_REVIEW_REQUIRED',publishable:false};
+      subtitles:input.caption_burn?'BURNED_PREVIEW_AND_SRT_SIDECAR_REVIEW_REQUIRED':'SRT_SIDECAR_REVIEW_REQUIRED',
+      publishable:false};
     fs.writeFileSync(path.join(work,'receipt.json'),JSON.stringify(receipt,null,2)+'\n',{flag:'wx',mode:0o600});
     return {...receipt,private_directory:work};
   }catch(e){

@@ -26,7 +26,11 @@ function reviewFixture(overrides={}){
     expected_sha256:body.source_sha256,now_ms,execution:'github_standard_public_cpu',enabled:true};
 }
 test('only exact reviewed candidate can enter preview',()=>{
-  assert.deepEqual(validateReviewedHighlight(reviewFixture()),{asset_id,start:4,end:8});
+  assert.deepEqual(validateReviewedHighlight(reviewFixture()),{asset_id,start:4,end:8,crop_mode:'CENTER_CROP_9_16_ACCEPTED'});
+});
+test('explicit face-track review is a separate accepted crop mode',()=>{
+  const i=reviewFixture();i.review.crop_mode='FACE_TRACK_9_16_ACCEPTED';i.trusted_review_sha256=sha(i.review);
+  assert.equal(validateReviewedHighlight(i).crop_mode,'FACE_TRACK_9_16_ACCEPTED');
 });
 test('rejects tampered advisory or stale review digest',()=>{
   const i=reviewFixture();i.advisory.candidates[0].end_ms=9000;
@@ -113,6 +117,15 @@ test('real signed highlight -> independently reviewed single clip -> pinned Kaji
     const frequency=crossings*48000/pcm.length;
     assert.ok(Math.abs(frequency-880)<50,'original middle tone not preserved');
     assert.equal(crypto.createHash('sha256').update(fs.readFileSync(source)).digest('hex'),expected_sha256);
+    // OSS-06: reviewer chose face tracking, the synthetic source has no face -> refused, no centre fallback.
+    assert.ok(process.env.RG_FACE_MODEL,'Pinned face model required');
+    const faceReview={...review,review_id:'face-review',crop_mode:'FACE_TRACK_9_16_ACCEPTED'};
+    const beforeFace=fs.readdirSync(preview_root).sort();
+    assert.throws(()=>renderReviewedHighlightPreview({...input,review:faceReview,trusted_review_sha256:sha(faceReview)}),
+      /choose centre crop explicitly|Pinned face model/);
+    assert.throws(()=>renderReviewedHighlightPreview({...input,review:faceReview,trusted_review_sha256:sha(faceReview),
+      face_model:process.env.RG_FACE_MODEL}),/choose centre crop explicitly/);
+    assert.deepEqual(fs.readdirSync(preview_root).sort(),beforeFace);
     const first={...review,review_id:'first',start_ms:0,end_ms:4000};
     const third={...review,review_id:'third',start_ms:8000,end_ms:12000};
     const selections=[first,third].map(review=>({review,trusted_review_sha256:sha(review)}));
@@ -143,6 +156,22 @@ test('real signed highlight -> independently reviewed single clip -> pinned Kaji
       assert.ok(Math.abs(c.output_probe.duration_seconds-4)<.25);
     }
     assert.equal(crypto.createHash('sha256').update(fs.readFileSync(source)).digest('hex'),expected_sha256);
+    // OSS-05: same reviewed batch with burned-in caption previews next to the clean clips and SRTs.
+    assert.ok(process.env.RG_CAPTION_FONTS,'Caption font directory required');
+    const burnedBatch=renderReviewedShortsBatch({...batchInput,caption_burn:{fontsdir:process.env.RG_CAPTION_FONTS}});
+    assert.equal(burnedBatch.subtitles,'BURNED_PREVIEW_AND_SRT_SIDECAR_REVIEW_REQUIRED');
+    assert.equal(fs.readdirSync(burnedBatch.private_directory).length,7);
+    for(const c of burnedBatch.clips){
+      const file=path.join(burnedBatch.private_directory,c.burned.media);
+      assert.equal(c.burned.sha256,crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex'));
+      assert.equal(c.burned.probe.width,1080);assert.equal(c.burned.probe.height,1920);
+      const clean=run('ffmpeg',['-v','error','-ss','0.3','-i',path.join(burnedBatch.private_directory,c.media),'-frames:v','1','-vf','scale=270:480','-pix_fmt','gray','-f','rawvideo','-']);
+      const burned=run('ffmpeg',['-v','error','-ss','0.3','-i',file,'-frames:v','1','-vf','scale=270:480','-pix_fmt','gray','-f','rawvideo','-']);
+      let changed=0;for(let k=270*264;k<270*360;k++)if(Math.abs(burned[k]-clean[k])>60)changed++;
+      assert.ok(changed>20,'burned caption not visible in caption band');
+    }
+    console.log(JSON.stringify({status:'PASS',engine:'reviewed_shorts_batch_burned_captions',synthetic:true,
+      clips:burnedBatch.clips.map(c=>c.burned),paid_model_calls:0}));
     console.log(JSON.stringify({status:'PASS',engine:'reviewed_shorts_batch',synthetic:true,clips:batch.clips,paid_model_calls:0}));
     console.log(JSON.stringify({status:'PASS',engine:'reviewed_highlight_preview',synthetic:true,
       selected_ms:[4000,8000],audio_hz:frequency,proof:result.output_probe,paid_model_calls:0}));
