@@ -20,6 +20,8 @@ const hashFile=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest(
 const SHA=/^[a-f0-9]{64}$/;
 const KEY=/^[A-Za-z0-9_-]{1,80}$/;
 const MAX_BYTES=50*1024*1024;
+// Reviewer picks one explicitly; a face-track failure never falls back to centre.
+const CROP_MODES=['CENTER_CROP_9_16_ACCEPTED','FACE_TRACK_9_16_ACCEPTED'];
 const exact=(o,keys)=>o&&typeof o==='object'&&!Array.isArray(o)&&
   Object.keys(o).length===keys.length&&keys.every(k=>Object.hasOwn(o,k));
 const driver=fileURLToPath(new URL('../highlight_preview_driver.py',import.meta.url));
@@ -46,7 +48,7 @@ export function validateReviewedHighlight({advisory,review,trusted_review_sha256
     typeof review.review_id==='string'&&KEY.test(review.review_id)&&
     review.shop_id===shop_id&&review.job_id===job_id&&review.asset_id===asset_id&&
     review.source_sha256===expected_sha256&&review.transcript_sha256===body.transcript_sha256&&
-    review.advisory_sha256===advisory_sha256&&review.crop_mode==='CENTER_CROP_9_16_ACCEPTED',
+    review.advisory_sha256===advisory_sha256&&CROP_MODES.includes(review.crop_mode),
     'Review scope or explicit crop consent mismatch');
   check([now_ms,review.issued_at_ms,review.expires_at_ms].every(Number.isSafeInteger)&&
     review.issued_at_ms>=0&&review.issued_at_ms<=now_ms&&now_ms<=review.expires_at_ms&&
@@ -58,13 +60,13 @@ export function validateReviewedHighlight({advisory,review,trusted_review_sha256
   check(Array.isArray(body.candidates)&&body.candidates.length>=1&&body.candidates.length<=10&&
     body.candidates.filter(c=>c&&c.start_ms===review.start_ms&&c.end_ms===review.end_ms).length===1,
     'Selected interval is not an exact reviewed recommendation');
-  return Object.freeze({asset_id,start:review.start_ms/1000,end:review.end_ms/1000});
+  return Object.freeze({asset_id,start:review.start_ms/1000,end:review.end_ms/1000,crop_mode:review.crop_mode});
 }
 
 export function renderReviewedHighlightPreview(input={}){
   const clip=validateReviewedHighlight(input);
   const {shop_id,job_id,asset_id,grant,root,relative_path,expected_sha256,preview_root,
-    python,cli,engine_root,ffprobe,execution}=input;
+    python,cli,engine_root,ffprobe,execution,face_model=null}=input;
   const source={shop_id,asset_id,grant,root,relative_path,expected_sha256};
   const before=verifyPrivateVideo(source);
   check(before.has_audio&&grant.has_audio===true&&before.bytes<=MAX_BYTES&&
@@ -84,7 +86,10 @@ export function renderReviewedHighlightPreview(input={}){
     const staged=path.join(work,'in',asset_id+'.mp4');
     fs.copyFileSync(resolveApprovedLocalVideo({root,relative_path}),staged,fs.constants.COPYFILE_EXCL);
     check(fs.statSync(staged).size===before.bytes&&hashFile(staged)===expected_sha256,'Staged source mismatch');
-    const payload={workspace:work,asset_id,source_sha256:expected_sha256,clip,
+    const face=clip.crop_mode==='FACE_TRACK_9_16_ACCEPTED';
+    check(!face||(typeof face_model==='string'&&path.isAbsolute(face_model)),'Pinned face model path required');
+    const payload={workspace:work,asset_id,source_sha256:expected_sha256,
+      clip:{asset_id:clip.asset_id,start:clip.start,end:clip.end},crop_mode:clip.crop_mode,face_model,
       job_id,cli,engine_root,ffprobe,execution};
     const outcome=spawnSync(python,['-I',driver],{cwd:work,input:JSON.stringify(payload),encoding:'utf8',
       timeout:360000,maxBuffer:1024*1024,
@@ -93,7 +98,7 @@ export function renderReviewedHighlightPreview(input={}){
     check(!outcome.error&&outcome.status===0,'CPU preview failed: '+String(outcome.stderr??'').slice(-1200));
     const report=JSON.parse(outcome.stdout);
     const out=path.join(work,'out','final.mp4'),st=fs.lstatSync(out),p=report.output_probe;
-    check(report.backend==='kajiyama_local_evaluation'&&report.file_path===out&&
+    check(report.backend===(face?'yunet_ffmpeg_face_track':'kajiyama_local_evaluation')&&report.file_path===out&&
       st.isFile()&&!st.isSymbolicLink()&&st.nlink===1&&st.size>0&&st.size<=MAX_BYTES&&p&&
       p.bytes===st.size&&p.sha256===hashFile(out)&&p.width===1080&&p.height===1920&&p.fps===24&&
       p.video_codec==='h264'&&p.audio_codec==='aac'&&Math.abs(p.duration_seconds-(clip.end-clip.start))<=.25,
@@ -103,7 +108,7 @@ export function renderReviewedHighlightPreview(input={}){
     return {status:'PRIVATE_PREVIEW_ONLY',file_path:out,output_probe:p,review_sha256:input.trusted_review_sha256,
       advisory_sha256:input.advisory.advisory_sha256,source_sha256:expected_sha256,
       start_ms:input.review.start_ms,end_ms:input.review.end_ms,paid_model_calls:0,
-      publishable:false,final_render:false};
+      crop_mode:clip.crop_mode,face_track:face?report.plan:null,publishable:false,final_render:false};
   }catch(e){
     fs.rmSync(work,{recursive:true,force:true});
     throw e;

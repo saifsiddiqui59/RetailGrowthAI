@@ -26,7 +26,11 @@ function reviewFixture(overrides={}){
     expected_sha256:body.source_sha256,now_ms,execution:'github_standard_public_cpu',enabled:true};
 }
 test('only exact reviewed candidate can enter preview',()=>{
-  assert.deepEqual(validateReviewedHighlight(reviewFixture()),{asset_id,start:4,end:8});
+  assert.deepEqual(validateReviewedHighlight(reviewFixture()),{asset_id,start:4,end:8,crop_mode:'CENTER_CROP_9_16_ACCEPTED'});
+});
+test('explicit face-track review is a separate accepted crop mode',()=>{
+  const i=reviewFixture();i.review.crop_mode='FACE_TRACK_9_16_ACCEPTED';i.trusted_review_sha256=sha(i.review);
+  assert.equal(validateReviewedHighlight(i).crop_mode,'FACE_TRACK_9_16_ACCEPTED');
 });
 test('rejects tampered advisory or stale review digest',()=>{
   const i=reviewFixture();i.advisory.candidates[0].end_ms=9000;
@@ -113,6 +117,15 @@ test('real signed highlight -> independently reviewed single clip -> pinned Kaji
     const frequency=crossings*48000/pcm.length;
     assert.ok(Math.abs(frequency-880)<50,'original middle tone not preserved');
     assert.equal(crypto.createHash('sha256').update(fs.readFileSync(source)).digest('hex'),expected_sha256);
+    // OSS-06: reviewer chose face tracking, the synthetic source has no face -> refused, no centre fallback.
+    assert.ok(process.env.RG_FACE_MODEL,'Pinned face model required');
+    const faceReview={...review,review_id:'face-review',crop_mode:'FACE_TRACK_9_16_ACCEPTED'};
+    const beforeFace=fs.readdirSync(preview_root).sort();
+    assert.throws(()=>renderReviewedHighlightPreview({...input,review:faceReview,trusted_review_sha256:sha(faceReview)}),
+      /choose centre crop explicitly|Pinned face model/);
+    assert.throws(()=>renderReviewedHighlightPreview({...input,review:faceReview,trusted_review_sha256:sha(faceReview),
+      face_model:process.env.RG_FACE_MODEL}),/choose centre crop explicitly/);
+    assert.deepEqual(fs.readdirSync(preview_root).sort(),beforeFace);
     const first={...review,review_id:'first',start_ms:0,end_ms:4000};
     const third={...review,review_id:'third',start_ms:8000,end_ms:12000};
     const selections=[first,third].map(review=>({review,trusted_review_sha256:sha(review)}));

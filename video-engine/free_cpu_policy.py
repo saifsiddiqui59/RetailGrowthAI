@@ -9,6 +9,7 @@ class CostPolicyError(ValueError):
 
 FREE_CPU_ROUTES=MappingProxyType({
     "source_preview": ("kajiyama",),
+    "face_framing": ("yunet_ffmpeg",),
     "sound_effect": ("earshot",),
     "compose": ("hyperframes",),
     "caption_review": ("local_contract",),
