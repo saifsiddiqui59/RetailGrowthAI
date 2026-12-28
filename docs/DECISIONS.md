@@ -1544,3 +1544,6 @@ Branch-only source qualification checkpoint (proposed shared-doc receipt; not ac
 ## 2026-12-28 IST — OSS-08/09 decisions (lab source only)
 - Templates are new animation presets in the existing compositor, not a new renderer or scene type, so the approved-storyboard, rights and render validation paths are unchanged. Template layers carry no text.
 - Caption translation is review-first: the module only accepts reviewed target text bound to the exact source SRT; a future local model may draft it, but drafts are never rendered without review and there is no paid fallback.
+
+## 2026-12-28 — Shorts ride inside the F7 auto-edit attempt
+Preview Shorts reuse the auto-edit request's claim and attempt token instead of a new queue or credit path: same verified bytes and transcript, SQL fence on RUNNING + attempt token, private GENERATED media assets, retailer keep/discard. Previews never block or fail the review and are not charged. Discarded previews hide their asset id from the list.

@@ -56,6 +56,9 @@ FEATURE7_REVIEW_ENGINE = (
     "private_media_snapshot.mjs", "private_review_pipeline.mjs", "review_actions.mjs",
     "semantic_suggestions.mjs", "sha256_sync.mjs", "transcript_adapter.mjs",
     "transcript_evidence.mjs", "visual_activity.mjs",
+    # "Shorts from my video" (flag OFF): highlight pick, framing, burned captions.
+    "shorts_producer.mjs", "highlight_advisory.mjs", "highlight_batch.mjs",
+    "highlight_preview.mjs", "caption_burn.mjs",
 )
 FEATURE7_ASR_RUNTIME = ("requirements.txt", "model_manifest.json", "fetch_model.py")
 STATIC_FILES = ("render.mjs", "package.json", "package-lock.json")
@@ -86,6 +89,7 @@ def sources():
         mapping["feature7/" + name] = VIDEO / "feature7" / name
     for name in FEATURE7_ASR_RUNTIME:
         mapping["asr_runtime/" + name] = VIDEO / "feature7" / "asr_runtime" / name
+    mapping["face_runtime/requirements.txt"] = VIDEO / "face_framing_requirements.txt"
     for name in STATIC_FILES:
         mapping["hyperframes/" + name] = VIDEO / "hyperframes" / name
     for rel, file in mapping.items():

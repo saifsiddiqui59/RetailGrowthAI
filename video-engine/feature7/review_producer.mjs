@@ -19,13 +19,14 @@ import {transcribePrivateVideoWithFasterWhisperCPU} from './faster_whisper_cpu.m
 import {sealMediaRightsEvidence} from './media_rights_evidence.mjs';
 import {prepareAuthoritativePrivateReview} from './authoritative_private_review.mjs';
 import {assemblePersistedReview} from './persisted_review_producer.mjs';
+import {produceShorts} from './shorts_producer.mjs';
 
 const ID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const SHA=/^[0-9a-f]{64}$/;
 export class ReviewProducerError extends Error {}
 const need=(ok,code)=>{if(!ok)throw new ReviewProducerError(code);};
 
-export function produceReview(job,{now_ms=Date.now(),transcribe=transcribePrivateVideoWithFasterWhisperCPU}={}){
+export function produceReview(job,{now_ms=Date.now(),transcribe=transcribePrivateVideoWithFasterWhisperCPU,shorts=produceShorts}={}){
   need(job&&[job.shop_id,job.campaign_id,job.actor_id,job.request_id].every(x=>typeof x==='string'&&ID.test(x))&&
     ['OWNER','EDITOR'].includes(job.role),'producer_identity');
   const v=job.video,asr=job.asr;
@@ -66,7 +67,18 @@ export function produceReview(job,{now_ms=Date.now(),transcribe=transcribePrivat
   const {request}=assemblePersistedReview({f4View:view,verifiedProposal,actor_id:job.actor_id,role:job.role});
   const gaps=(verifiedProposal.silence_jump_cut_advisory??[])
     .flatMap(g=>g.removable_gap_candidates??[]);
-  return {request,summary:{language:t.language,word_count:t.words.length,
+  // Optional private Shorts previews (worker flag); never blocks the auto-edit review.
+  let shortsResult=null;
+  if(job.shorts){
+    try{
+      shortsResult=shorts({cfg:job.shorts,scope:{shop_id:job.shop_id,job_id,asset_id:v.asset_id,root:v.root,
+        relative_path:v.relative_path,grant:current,expected_sha256:v.sha256,whisperx_json:whisperx,
+        asr_evidence:t.evidence,asr_key:asrKey,expected_asr_model_id:t.model_id,now_ms}});
+    }catch(e){
+      shortsResult={error:/^[a-z_]{1,40}$/.test(e?.message??'')?e.message:'shorts_failed'};
+    }
+  }
+  return {request,shorts:shortsResult,summary:{language:t.language,word_count:t.words.length,
     pause_trim_candidates:gaps.length,decode_wall_seconds:t.actual_decode_wall_seconds,
     realtime_factor:t.actual_decode_realtime_factor,model_revision:t.model_revision}};
 }

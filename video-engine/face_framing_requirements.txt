@@ -1,6 +1,7 @@
-# OSS-06 local CPU face detection (lab qualification only). Apache-2.0 / BSD-3.
+# OSS-06 local CPU face detection (lab CI + F4 CPU image face-env). Apache-2.0 / BSD-3.
 # pip install --require-hashes --only-binary=:all: -r this file
 numpy==2.2.6 \
+    --hash=sha256:ba10f8411898fc418a521833e014a77d3ca01c15b0c6cdcce6a0d2897e6dbbdf \
     --hash=sha256:fd83c01228a688733f1ded5201c678f0c53ecc1006ffbc404db9f7a899ac6249 \
     --hash=sha256:1bc23a79bfabc5d056d106f9befb8d50c31ced2fbc70eedb8155aec74a45798f
 opencv-python-headless==4.12.0.88 \
