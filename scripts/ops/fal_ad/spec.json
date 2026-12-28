@@ -1,0 +1,23 @@
+{
+ "actress": "an elegant Indian woman in her late 20s, warm brown skin, long dark wavy hair loosely tied, soft natural makeup, wearing a cream knit sweater and wide beige trousers",
+ "look": "photorealistic, cinematic 35mm film still, soft warm lamplight, shallow depth of field, natural skin texture",
+ "sheet": [
+  {
+   "id": "turnaround",
+   "prompt": "Professional character turnaround sheet of ONE consistent woman: {actress}. Four views side by side on a plain warm grey backdrop: front head-and-shoulders, three-quarter view, side profile, and full body standing. Same face, hair and clothes in every view, evenly lit, {look}",
+   "aspect_ratio": "16:9"
+  },
+  {
+   "id": "expressions",
+   "ref": "turnaround",
+   "prompt": "Expression sheet of the exact same woman as in the reference image (same face, hair, clothes): four head-and-shoulders panels side by side on a plain warm grey backdrop - tired with eyes half closed, relaxed and content, warm genuine smile, speaking warmly to camera. {look}",
+   "aspect_ratio": "16:9"
+  }
+ ],
+ "shot_test": {
+  "scene_prompt": "The exact same woman as in the reference images (same face, hair, clothes) sits comfortably in a dusty-pink velvet armchair in a cosy living room at evening, warm lamplight, looking into the camera with a soft smile, medium close-up, vertical 9:16 frame, {look}",
+  "line": "दिन कितना भी लंबा हो... ये कोना सिर्फ़ मेरा है।",
+  "voice": "Charlotte",
+  "avatar_prompt": "She speaks softly and warmly to camera, small natural head movements, gentle smile at the end."
+ }
+}
