@@ -1,0 +1,74 @@
+name: "RetailGrowthAI DEV fal.ai chair ad run (owner-approved, capped, manual)"
+# Owner 2026-12-28: make the "Mera kona" chair ad with hosted fal.ai models
+# (Nano Banana Pro, Kling AI Avatar, Kling 2.5 Turbo Pro, ElevenLabs). Manual
+# dispatch only, one run at a time; scripts/ops/fal_ad/fal_ad.py refuses before
+# any call if the worst-case cost is above cap_inr. No Azure, no GPU of ours.
+# Outputs are printed encrypted to the operator's public key, never in clear.
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: sheet (character sheet) or shot (talking test from sheet images)
+        type: choice
+        options: [sheet, shot]
+      cap_inr:
+        description: hard spend cap for this run in INR (max 150)
+        type: string
+        default: "100"
+      refs:
+        description: "shot only: comma-separated https image URLs from the sheet run"
+        type: string
+        default: ""
+      recipient_pubkey_b64:
+        description: base64 RSA public key PEM; outputs are printed encrypted to it
+        type: string
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: rgai-fal-ad
+  cancel-in-progress: false
+jobs:
+  run:
+    if: github.repository == 'saifsiddiqui59/RetailGrowthAI' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Guards
+        env:
+          CAP: ${{ inputs.cap_inr }}
+          PUBKEY: ${{ inputs.recipient_pubkey_b64 }}
+        run: |
+          set -euo pipefail
+          python3 -c "import os,sys; c=float(os.environ['CAP']); sys.exit(0 if 0 < c <= 150 else 'cap_inr must be 1-150')"
+          echo "$PUBKEY" | base64 -d > "$RUNNER_TEMP/recipient.pem"
+          openssl pkey -pubin -in "$RUNNER_TEMP/recipient.pem" -noout
+          python3 -m unittest tests/infra/test_fal_ad.py
+      - name: Generate on fal.ai
+        env:
+          FAL_KEY: ${{ secrets.FAL_KEY }}
+          MODE: ${{ inputs.mode }}
+          CAP: ${{ inputs.cap_inr }}
+          REFS: ${{ inputs.refs }}
+        run: |
+          set -euo pipefail
+          test -n "$FAL_KEY" || { echo "::error::repo secret FAL_KEY is not set"; exit 1; }
+          python3 scripts/ops/fal_ad/fal_ad.py "$MODE" --cap-inr "$CAP" --refs "$REFS" --out "$RUNNER_TEMP/out"
+          ls -la "$RUNNER_TEMP/out"
+      - name: Outputs for the operator, encrypted, in the log
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d)"
+          tar -C "$RUNNER_TEMP/out" -czf "$work/out.tgz" .
+          openssl rand -out "$work/k.bin" 32
+          openssl enc -aes-256-cbc -pbkdf2 -salt -in "$work/out.tgz" -out "$work/v.enc" -pass "file:$work/k.bin"
+          openssl pkeyutl -encrypt -pubin -inkey "$RUNNER_TEMP/recipient.pem" -pkeyopt rsa_padding_mode:oaep \
+            -pkeyopt rsa_oaep_md:sha256 -in "$work/k.bin" -out "$work/k.enc"
+          echo "FAL_AD_KEY_B64=$(base64 -w0 "$work/k.enc")"
+          echo "FAL_AD_BEGIN"
+          base64 -w 76 "$work/v.enc"
+          echo "FAL_AD_END"
+          rm -rf "$work" "$RUNNER_TEMP/out"
