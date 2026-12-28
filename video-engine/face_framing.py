@@ -9,9 +9,11 @@ import hashlib
 import json
 import math
 import subprocess
+import sys
 from pathlib import Path
 
-from kajiyama_runner import canonical_sha, fingerprint
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # run with python -I as a CLI
+from kajiyama_runner import canonical_sha, fingerprint  # noqa: E402
 
 MODEL_SHA256 = "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4"
 MODEL_SOURCE = ("https://huggingface.co/opencv/face_detection_yunet/resolve/"
@@ -140,3 +142,65 @@ def frame_reviewed_clip(*, source, start_ms, end_ms, model_path, out, ffmpeg="ff
     plan = plan_crop(w, h, samples)
     size, digest = render_framed(source, start_ms, end_ms, plan, out, ffmpeg=ffmpeg)
     return {"plan": plan, "bytes": size, "sha256": digest}
+
+
+def center_plan(src_w, src_h):
+    """Fixed centre 9:16 crop, used only when the caller labels the result CENTER."""
+    crop_w = int(src_h * 9 / 16) // 2 * 2
+    _require(crop_w < src_w, "Source is not wider than 9:16; no reframing needed")
+    plan = {"version": "feature7_face_track_plan_v1", "crop_w": crop_w, "crop_h": src_h // 2 * 2,
+            "src_w": src_w, "src_h": src_h, "keyframes": [[0, (src_w - crop_w) // 4 * 2]], "coverage": 0.0,
+            "model_sha256": MODEL_SHA256, "identity_inference": False}
+    return {**plan, "plan_sha256": canonical_sha(plan)}
+
+
+def frame_preview(*, source, start_ms, end_ms, model_path, out, ffmpeg="ffmpeg", ffprobe="ffprobe"):
+    """Auto preview for a private Short: follow the face, else a labelled centre crop.
+    Portrait or square sources (not wider than 9:16) are scaled/padded, never cropped."""
+    info = json.loads(subprocess.run([ffprobe, "-v", "error", "-select_streams", "v:0", "-show_entries",
+                                      "stream=width,height", "-of", "json", str(source)],
+                                     capture_output=True, timeout=30, check=True).stdout)["streams"][0]
+    w, h = int(info["width"]), int(info["height"])
+    if int(h * 9 / 16) // 2 * 2 >= w:
+        vf = "scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2,fps=24,setsar=1"
+        subprocess.run([ffmpeg, "-v", "error", "-nostdin", "-ss", f"{start_ms/1000:.3f}", "-t",
+                        f"{(end_ms-start_ms)/1000:.3f}", "-i", str(source), "-vf", vf, "-map", "0:v:0", "-map", "0:a:0",
+                        "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", "-threads", "2",
+                        "-c:a", "aac", "-ar", "48000", "-b:a", "128k", "-movflags", "+faststart", str(out)],
+                       capture_output=True, timeout=300, check=True)
+        size, digest = fingerprint(Path(out))
+        return {"crop_mode": "FIT", "plan": None, "bytes": size, "sha256": digest}
+    try:
+        plan = plan_crop(w, h, sample_faces(source, start_ms, end_ms, model_path, ffmpeg=ffmpeg, src_w=w, src_h=h))
+        mode = "FACE_TRACK"
+    except NoReliableFace:
+        plan, mode = center_plan(w, h), "CENTER"
+    size, digest = render_framed(source, start_ms, end_ms, plan, out, ffmpeg=ffmpeg)
+    return {"crop_mode": mode, "plan": plan, "bytes": size, "sha256": digest}
+
+
+def fetch_model(dest, attempts=3):
+    """Image build only: download the pinned YuNet file and refuse any other bytes."""
+    import time
+    import urllib.request
+    for attempt in range(attempts):  # anonymous Hugging Face downloads can rate-limit (429)
+        try:
+            data = urllib.request.urlopen(MODEL_SOURCE, timeout=60).read()
+            break
+        except OSError:
+            if attempt == attempts - 1:
+                raise
+            time.sleep(20 * (attempt + 1))
+    _require(hashlib.sha256(data).hexdigest() == MODEL_SHA256, "Face model digest mismatch")
+    with open(dest, "xb") as out:
+        out.write(data)
+
+
+if __name__ == "__main__":
+    if sys.argv[1:2] == ["--fetch-model"] and len(sys.argv) == 3:
+        fetch_model(sys.argv[2])
+        raise SystemExit(0)
+    req = json.loads(sys.stdin.read(4096))
+    if set(req) != {"source", "start_ms", "end_ms", "model_path", "out", "ffmpeg", "ffprobe"}:
+        raise SystemExit("Unexpected preview request")
+    print(json.dumps(frame_preview(**req), sort_keys=True))

@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import Feature7Shorts from './Feature7Shorts.jsx'
 import { listAutoEditCampaigns, listMyAutoEdits, requestAutoEdit, autoEditMessage } from './feature7-auto-edit.mjs'
 
+const SHORTS=import.meta.env?.VITE_FEATURE7_SHORTS_ENABLED==='true'
 const LABEL={QUEUED:'Waiting to start',RUNNING:'Listening and editing…',STAGED:'Ready to review below',FAILED:'Could not finish'}
 
 /** "Auto-edit this video": upload a spoken MP4 and get a private review with
@@ -51,5 +53,6 @@ export default function Feature7AutoEdit({shopId,ctx,onStaged}){
    {mine.data.map((r,i)=><li key={r.requestId}>Video {i+1}: {LABEL[r.state]}
     {r.state==='FAILED'&&<> ({autoEditMessage(r.failure)})</>}</li>)}
   </ul>}
+  {SHORTS&&<Feature7Shorts shopId={shopId} ctx={ctx}/>}
  </div>
 }

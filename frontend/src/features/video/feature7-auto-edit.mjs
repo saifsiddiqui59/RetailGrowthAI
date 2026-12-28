@@ -103,3 +103,42 @@ export async function requestAutoEdit({shopId,campaignId,file,confirmedRights,
  need(id(out.request_id)&&out.state==='QUEUED')
  return {requestId:out.request_id,state:'QUEUED'}
 }
+
+/* "Shorts from my video" (VITE_FEATURE7_SHORTS_ENABLED, OFF by default): up to
+ * three PRIVATE 9:16 previews the worker made from the retailer's own upload.
+ * The database lists only the caller's own requests; Keep/Discard is the
+ * retailer's choice; video links come only from the private-media gateway. */
+const SHORT_STATES=new Set(['PREVIEW','KEPT','DISCARDED'])
+const CROPS={FACE_TRACK:'Follows the speaker',CENTER:'Centre crop',FIT:'Full frame'}
+export const shortCropLabel=c=>CROPS[c]||'Centre crop'
+
+export async function listMyShorts({shopId,fetchImpl=fetch,...ctx}={}){
+ need(id(shopId))
+ const rows=await call({...ctx,fetchImpl},'/rest/v1/rpc/feature7_my_shorts',
+  {method:'POST',body:JSON.stringify({p_shop:shopId})})
+ need(Array.isArray(rows)&&rows.length<=30&&rows.every(r=>r&&id(r.short_id)&&id(r.request_id)&&
+  [1,2,3].includes(r.index)&&Number.isSafeInteger(r.start_ms)&&Number.isSafeInteger(r.end_ms)&&
+  r.end_ms>r.start_ms&&Object.hasOwn(CROPS,r.crop_mode)&&typeof r.captions_burned==='boolean'&&SHORT_STATES.has(r.state)&&
+  (r.state==='DISCARDED'?r.asset_id==null:id(r.asset_id))))
+ return rows.map(r=>({shortId:r.short_id,requestId:r.request_id,index:r.index,
+  seconds:Math.round((r.end_ms-r.start_ms)/1000),cropMode:r.crop_mode,captionsBurned:r.captions_burned,
+  state:r.state,assetId:r.asset_id??null}))
+}
+
+export async function decideShort({shopId,shortId,keep,fetchImpl=fetch,...ctx}={}){
+ need(id(shopId)&&id(shortId)&&typeof keep==='boolean')
+ return await call({...ctx,fetchImpl},'/rest/v1/rpc/feature7_shorts_decide',
+  {method:'POST',body:JSON.stringify({p_shop:shopId,p_short:shortId,p_keep:keep})})===true
+}
+
+/** A 60-second signed link from the private-media gateway, after its own checks. */
+export async function shortLink({shopId,assetId,download=false,fetchImpl=fetch,...ctx}={}){
+ need(id(shopId)&&id(assetId))
+ const out=await call({...ctx,fetchImpl},'/functions/v1/private-media?'+
+  new URLSearchParams({shop_id:shopId,asset_id:assetId,mode:'sign'}),{method:'GET'})
+ need(out&&out.mime_type==='video/mp4'&&typeof out.url==='string'&&
+  out.url.startsWith(DEV+'/storage/v1/object/sign/retailgrowth-media/'+shopId+'/renders/'))
+ const u=new URL(out.url)
+ if(download)u.searchParams.set('download','short.mp4')
+ return u.toString()
+}

@@ -36,3 +36,6 @@ with tempfile.TemporaryDirectory(prefix="rg-preview-runtime-") as tmp:
              RG_PREVIEW_ENGINE=str(engine),RG_PREVIEW_FFPROBE=shutil.which("ffprobe"))
     subprocess.run(["node","--test",str(ROOT/"tests/media/test_feature7_highlight_preview.mjs")],
                    env=env,cwd=ROOT,check=True,timeout=420)
+    # OSS-07 "Shorts from my video": highlight pick + framing + burned captions, end to end.
+    subprocess.run(["node","--test",str(ROOT/"tests/media/test_feature7_shorts_producer.mjs")],
+                   env=env,cwd=ROOT,check=True,timeout=600)

@@ -25,6 +25,12 @@ class Feature7ReviewDeps:
     def download(self, shop_id, object_path, destination):
         self._media.download(shop_id, object_path, destination)
 
+    def upload_short(self, shop_id, short_id, media_file, token):
+        # Private preview Short at <shop>/renders/<short id>/<attempt token>.mp4, SHA read back.
+        from cpu_backend import VerifiedFeature4Media
+        return VerifiedFeature4Media(self._media).upload(shop_id, short_id, media_file,
+                                                         lease_token=token)
+
     def snapshot(self, shop_id, campaign_id, request_id, asset_id, object_path):
         try:
             return self._store.feature7_auto_edit_snapshot(

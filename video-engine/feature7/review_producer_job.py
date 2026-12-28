@@ -5,7 +5,8 @@ claim request -> read the exact upload generation -> download the private MP4
 bytes -> register it as a verified F7 video source -> build a
 one-scene F4 draft from the campaign's APPROVED plan -> real CPU faster-whisper
 transcript + review engine (review_producer.mjs) -> stage a PENDING F7 review
-for the same retailer -> attach the server-held draft -> settle the request.
+for the same retailer -> attach the server-held draft -> (optional, flag OFF)
+save private preview Shorts -> settle the request.
 
 All database and storage access is injected (``deps``); nothing comes from the
 queue body except two canonical UUIDs. No render, credit, approval, URL or GPU.
@@ -22,6 +23,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import uuid
 from pathlib import Path
 
 from creative_contract import CreativeContractError
@@ -33,6 +35,8 @@ MAX_BYTES = 25 * 1024 * 1024
 DURATIONS = (60, 30, 15)
 HERE = Path(__file__).resolve().parent
 DEPS = ("claim", "rpc", "download", "snapshot", "fail", "finish")
+SHORT_MEDIA = re.compile(r"short-0([1-3])(\.captioned)?\.mp4")
+SHORT_CROPS = ("FACE_TRACK", "CENTER", "FIT")
 
 
 class Feature7ProducerError(RuntimeError):
@@ -115,8 +119,10 @@ def _engine():
     raise RuntimeError("Feature7 review engine missing from this image")
 
 
-def run_producer(job, *, node="node", env=None, timeout=600):
+def run_producer(job, *, node="node", env=None, timeout=None):
     script = _engine()
+    # Shorts add up to three CPU 9:16 renders; still inside the 20 min host limit.
+    timeout = timeout or (1080 if job.get("shorts") else 600)
     proc = subprocess.run([node, str(script)], input=json.dumps(job),
                           capture_output=True, text=True, timeout=timeout, env=env,
                           cwd=str(script.parent))
@@ -126,8 +132,43 @@ def run_producer(job, *, node="node", env=None, timeout=600):
     return json.loads(proc.stdout)
 
 
+def _save_shorts(deps, shop_id, request_id, token, manifest, out):
+    """Best effort: a preview problem never fails or delays the auto-edit request."""
+    saved = 0
+    if not callable(getattr(deps, "upload_short", None)):
+        return saved
+    try:
+        items = manifest.get("shorts") if isinstance(manifest, dict) else None
+        for item in (items if isinstance(items, list) else [])[:3]:
+            media = SHORT_MEDIA.fullmatch(str(item.get("media")))
+            index = item.get("index")
+            if not (media and type(index) is int and media.group(1) == str(index)
+                    and item.get("subtitles") == f"short-0{index}.srt"
+                    and item.get("crop_mode") in SHORT_CROPS
+                    and type(item.get("start_ms")) is int and type(item.get("end_ms")) is int
+                    and type(item.get("captions_burned")) is bool):
+                continue
+            local, srt = out / media.group(0), out / item["subtitles"]
+            if (local.is_symlink() or not local.is_file() or srt.is_symlink() or not srt.is_file()
+                    or _sha256(local) != item.get("media_sha256")):
+                continue
+            short_id = str(uuid.uuid4())
+            key = deps.upload_short(shop_id, short_id, local, token)
+            if key != f"{shop_id}/renders/{short_id}/{token}.mp4":
+                continue
+            if deps.rpc("feature7_shorts_save", {
+                    "p_shop": shop_id, "p_request": request_id, "p_token": token, "p_short": short_id,
+                    "p_index": index, "p_start_ms": item["start_ms"], "p_end_ms": item["end_ms"],
+                    "p_crop": item["crop_mode"], "p_burned": item["captions_burned"],
+                    "p_subtitles": srt.read_text(encoding="utf-8")}) == short_id:
+                saved += 1
+    except Exception:  # noqa: BLE001 - previews are optional; the review is already staged
+        pass
+    return saved
+
+
 def process_feature7_auto_edit(shop_id, request_id, *, deps, asr, producer=run_producer,
-                               ffprobe="ffprobe", workroot=None):
+                               ffprobe="ffprobe", workroot=None, shorts=None):
     if not (_uuid(shop_id) and _uuid(request_id)) or not all(callable(getattr(deps, n, None)) for n in DEPS):
         raise ValueError("Trusted worker dependencies and request identity required")
     claim = deps.claim(shop_id, request_id)
@@ -180,12 +221,16 @@ def process_feature7_auto_edit(shop_id, request_id, *, deps, asr, producer=run_p
                 view = build_feature7_review_view(draft, snapshot)
             except (CreativeContractError, KeyError, TypeError, ValueError) as exc:
                 raise Feature7ProducerError("approve_video_plan_first") from exc
-            result = producer({
+            job = {
                 "shop_id": shop_id, "campaign_id": campaign, "actor_id": actor,
                 "request_id": request_id, "role": "EDITOR", "f4_view": view,
                 "video": {"asset_id": asset, "root": str(root), "relative_path": local.name,
                           "sha256": sha, "rights_revision": "1", "has_audio": True},
-                "asr": asr})
+                "asr": asr}
+            if shorts:
+                (work / "shorts").mkdir(mode=0o700)
+                job["shorts"] = {**shorts, "out_dir": str(work / "shorts")}
+            result = producer(job)
             req = result.get("request") if isinstance(result, dict) else None
             if not (isinstance(req, dict) and req.get("shop_id") == shop_id
                     and req.get("campaign_id") == campaign and req.get("actor_id") == actor
@@ -205,12 +250,16 @@ def process_feature7_auto_edit(shop_id, request_id, *, deps, asr, producer=run_p
         if deps.rpc("feature7_attach_review_draft", {"p_shop": shop_id, "p_review": review,
                                                     "p_draft": req["canonical_draft_text"]}) is not True:
             raise RuntimeError("Server-held draft not attached")
+        # Saved while this attempt still holds the RUNNING request (SQL fence).
+        saved = _save_shorts(deps, shop_id, request_id, token, result.get("shorts"),
+                             work / "shorts") if shorts else 0
         if not deps.finish(shop_id, request_id, token, review):
             raise RuntimeError("Auto-edit request not settled")
         summary = result.get("summary") or {}
         return {"status": "STAGED", "request_id": request_id, "review_id": review,
                 "word_count": summary.get("word_count"),
-                "pause_trim_candidates": summary.get("pause_trim_candidates")}
+                "pause_trim_candidates": summary.get("pause_trim_candidates"),
+                "shorts_saved": saved}
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
@@ -222,3 +271,19 @@ def asr_runtime_from_env(environ=os.environ):
     if not all(v.startswith("/") for v in values):
         raise RuntimeError("Feature7 ASR runtime not provisioned in this image")
     return {"python_bin": values[0], "model_dir": values[1], "model_manifest": values[2], "threads": 2}
+
+
+def shorts_runtime_from_env(environ=os.environ):
+    """"Shorts from my video" runtime, or None while FEATURE7_SHORTS_ENABLED is not "true"."""
+    flag = environ.get("FEATURE7_SHORTS_ENABLED", "false")
+    if flag not in ("true", "false"):
+        raise ValueError("FEATURE7_SHORTS_ENABLED must be exactly true or false")
+    if flag == "false":
+        return None
+    keys = {"python": "FEATURE7_SHORTS_PYTHON", "face_model": "FEATURE7_SHORTS_FACE_MODEL",
+            "fontsdir": "FEATURE7_SHORTS_FONTS", "ffmpeg": "FEATURE7_SHORTS_FFMPEG",
+            "ffprobe": "FEATURE7_SHORTS_FFPROBE"}
+    cfg = {k: environ.get(v, "") for k, v in keys.items()}
+    if not all(v.startswith("/") and Path(v).exists() for v in cfg.values()):
+        raise RuntimeError("Feature7 Shorts runtime not provisioned in this image")
+    return cfg

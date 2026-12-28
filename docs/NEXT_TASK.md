@@ -2076,3 +2076,6 @@ OSS-05 and OSS-06 are LAB PASS (see OSS_MEDIA_PRODUCTION_PLAN_20261224.md). Next
 
 ## 2026-12-28 IST — OSS media next after OSS-08/09 (lab source only)
 Lab source items OSS-05, 06, 08, 09 are LAB PASS. Remaining lab-only work: free local MT draft adapter (opus-mt Apache-2.0 first), consented real-face fixture for OSS-06, and OSS-10 UI (template picker, translation review, preview/select/discard). OSS-07 app integration and OSS-12 release gate need the owner's go-ahead before anything reaches main.
+
+## 2026-12-28 IST — after OSS-07 PR
+Restore the paused DEV database (owner's choice), let the auto-release apply `feature7_shorts`, deploy the F4 CPU image, then turn on `FEATURE7_SHORTS_ENABLED` and `VITE_FEATURE7_SHORTS_ENABLED` for shop A only and watch telemetry. Still open lab items: free local MT draft adapter, consented real-face fixture, OSS-10 template picker/translation review UI.

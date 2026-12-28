@@ -112,15 +112,21 @@ if os.environ.get("RETAIL_FEATURE4_CPU_WORKER_ENABLED") == "true":
             connection="RETAIL_STORAGE")
         def feature7_review_produce_message(message: func.QueueMessage):
             from review_producer_job import (asr_runtime_from_env, parse_queue_message,
-                                             process_feature7_auto_edit)
+                                             process_feature7_auto_edit,
+                                             shorts_runtime_from_env)
             from feature7_review_worker import Feature7ReviewDeps
             store, media, _ = _feature4_cpu_dependencies()
             shop_id, request_id = parse_queue_message(
                 message.get_body().decode("ascii", "strict"))
             try:
+                # Optional preview Shorts (OFF by default); a missing runtime never blocks the review.
+                shorts = shorts_runtime_from_env()
+            except RuntimeError:
+                shorts = None
+            try:
                 process_feature7_auto_edit(shop_id, request_id,
                                            deps=Feature7ReviewDeps(store, media),
-                                           asr=asr_runtime_from_env())
+                                           asr=asr_runtime_from_env(), shorts=shorts)
             except Exception as exc:
                 # The request stays RUNNING (reclaimable); log the real reason once.
                 log_feature7_auto_edit_failure(request_id, exc)

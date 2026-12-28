@@ -137,7 +137,67 @@ class Feature7ReviewProducerTests(unittest.TestCase):
     def run_job(self, **kw):
         return job.process_feature7_auto_edit(self.i["shop"], self.i["request"], deps=self.deps,
                                               asr={"python_bin": "/x", "model_dir": "/x", "model_manifest": "/x"},
-                                              producer=kw.get("producer", self.producer))
+                                              producer=kw.get("producer", self.producer),
+                                              shorts=kw.get("shorts"))
+
+    def test_preview_shorts_are_saved_inside_the_attempt_and_never_block_the_review(self):
+        cfg = {"python": "/x", "face_model": "/x", "fontsdir": "/x", "ffmpeg": "/x", "ffprobe": "/x"}
+        uploads, saves = [], []
+
+        def producer(payload):
+            # The real review engine; the rendered Shorts are covered by
+            # test_feature7_shorts_producer.mjs, so only their files are faked here.
+            out = Path(payload["shorts"]["out_dir"])
+            self.assertEqual(oct(out.stat().st_mode & 0o777), "0o700")
+            data = self.producer({k: v for k, v in payload.items() if k != "shorts"})
+            items = []
+            for n, crop in ((1, "FACE_TRACK"), (2, "CENTER"), (3, "FIT")):
+                media = out / (f"short-0{n}.captioned.mp4")
+                media.write_bytes(b"mp4-%d" % n)
+                (out / f"short-0{n}.srt").write_text(f"1\n00:00:00,000 --> 00:00:01,000\nSale {n}\n")
+                items.append({"index": n, "start_ms": 1000 * n, "end_ms": 1000 * n + 9000, "crop_mode": crop,
+                              "media": media.name, "media_sha256": hashlib.sha256(media.read_bytes()).hexdigest(),
+                              "subtitles": f"short-0{n}.srt", "captions_burned": True})
+            items[2]["media_sha256"] = "0" * 64  # changed bytes are never uploaded
+            data["shorts"] = {"version": "feature7_shorts_v1", "shorts": items}
+            return data
+
+        rpc = self.deps.rpc
+
+        def deps_rpc(name, body):
+            if name == "feature7_shorts_save":
+                self.calls.append(name)
+                saves.append(body)
+                return body["p_short"]
+            return rpc(name, body)
+
+        def upload_short(shop, short_id, media, token):
+            uploads.append(Path(media).name)
+            return f"{shop}/renders/{short_id}/{token}.mp4"
+
+        self.deps.rpc, self.deps.upload_short = deps_rpc, upload_short
+        result = self.run_job(producer=producer, shorts=cfg)
+        self.assertEqual(result["status"], "STAGED", (result, self.failed))
+        self.assertEqual(result["shorts_saved"], 2)
+        self.assertEqual(uploads, ["short-01.captioned.mp4", "short-02.captioned.mp4"])
+        self.assertEqual([b["p_crop"] for b in saves], ["FACE_TRACK", "CENTER"])
+        self.assertTrue(all(b["p_token"] == self.i["token"] and b["p_request"] == self.i["request"] for b in saves))
+        self.assertIn("Sale 1", saves[0]["p_subtitles"])
+        # Saved after the review is attached and while the attempt still holds the request.
+        self.assertLess(self.calls.index("feature7_attach_review_draft"), self.calls.index("feature7_shorts_save"))
+        self.assertEqual(self.calls[-1], "finish")
+
+        # A storage failure on the previews still settles the review.
+        self.calls.clear()
+        saves.clear()
+        self.i["request"] = str(uuid4())
+
+        def broken_upload(*a):
+            raise OSError("storage down")
+        self.deps.upload_short = broken_upload
+        result = self.run_job(producer=producer, shorts=cfg)
+        self.assertEqual((result["status"], result["shorts_saved"]), ("STAGED", 0))
+        self.assertEqual(self.calls[-1], "finish")
 
     def test_upload_becomes_pending_review_with_pause_trim(self):
         result = self.run_job()
@@ -202,6 +262,21 @@ class Feature7ReviewProducerTests(unittest.TestCase):
                 job.probe(short)
             self.assertEqual(err.exception.code, "no_speech_audio")
 
+
+
+
+class ShortsRuntimeFlagTests(unittest.TestCase):
+    def test_shorts_stay_off_unless_exactly_true_and_provisioned(self):
+        self.assertIsNone(job.shorts_runtime_from_env({}))
+        self.assertIsNone(job.shorts_runtime_from_env({"FEATURE7_SHORTS_ENABLED": "false"}))
+        with self.assertRaises(ValueError):
+            job.shorts_runtime_from_env({"FEATURE7_SHORTS_ENABLED": "1"})
+        with self.assertRaises(RuntimeError):
+            job.shorts_runtime_from_env({"FEATURE7_SHORTS_ENABLED": "true", "FEATURE7_SHORTS_PYTHON": "/nope"})
+        env = {"FEATURE7_SHORTS_ENABLED": "true"}
+        for k in ("PYTHON", "FACE_MODEL", "FONTS", "FFMPEG", "FFPROBE"):
+            env["FEATURE7_SHORTS_" + k] = sys.executable
+        self.assertEqual(set(job.shorts_runtime_from_env(env)), {"python", "face_model", "fontsdir", "ffmpeg", "ffprobe"})
 
 if __name__ == "__main__":
     unittest.main()
