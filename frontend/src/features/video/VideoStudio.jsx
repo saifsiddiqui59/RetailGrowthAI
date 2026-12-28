@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  VIDEO_MODES, VIDEO_TEMPLATES, VIDEO_ANIMATIONS, VIDEO_TRANSITIONS, compatibleMedia, makeVideoDraft,
+  VIDEO_MODES, VIDEO_TEMPLATES, VIDEO_ANIMATION_LABELS, editorAnimations, VIDEO_TRANSITIONS, compatibleMedia, makeVideoDraft,
   shiftVideoScene, retimeVideoDraft, validateVideoDraft, sourceClipPlaybackWindow, sourceClipTimeForPlayhead,
 } from './video-model.mjs'
 import { privateMediaPreviewUrl } from './video-transport.mjs'
@@ -204,7 +204,7 @@ export default function VideoStudio({
                   <label>Motion
                     <select disabled={Boolean(creativeDirection)} value={scene.animation_preset || 'subtle_zoom'}
                       onChange={e => patchScene(index, { animation_preset: e.target.value })}>
-                      {VIDEO_ANIMATIONS.map(value => <option key={value} value={value}>{value.replace('_', ' ')}</option>)}
+                      {editorAnimations(import.meta.env).map(value => <option key={value} value={value}>{VIDEO_ANIMATION_LABELS[value] || value.replace('_', ' ')}</option>)}
                     </select>
                   </label>
                   <label>Scene transition

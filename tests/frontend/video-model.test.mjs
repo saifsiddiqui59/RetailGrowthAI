@@ -114,3 +114,12 @@ test('F4-08 timeline frame jog seeks only inside the same authorized original vi
   assert.equal(sourceClipTimeForPlayhead(scene, {...source, kind: 'image'}, 11), null)
   assert.throws(() => sourceClipTimeForPlayhead(scene, {...source, duration_seconds: 4}, 11), /verified video length/)
 })
+
+test('motion templates are valid drafts but listed in the editor only with the flag on', async () => {
+  const { editorAnimations, VIDEO_MOTION_TEMPLATES } = await import('../../frontend/src/features/video/video-model.mjs')
+  const plan = makeVideoDraft({ shopId, mode: 'text' })
+  plan.scenes.forEach((s, i) => { s.animation_preset = VIDEO_MOTION_TEMPLATES[i] })
+  assert.deepEqual(validateVideoDraft(plan, media, tracks), [])
+  assert.ok(!editorAnimations({}).some(a => VIDEO_MOTION_TEMPLATES.includes(a)))
+  assert.ok(VIDEO_MOTION_TEMPLATES.every(a => editorAnimations({ VITE_OSS_MOTION_TEMPLATES_ENABLED: 'true' }).includes(a)))
+})

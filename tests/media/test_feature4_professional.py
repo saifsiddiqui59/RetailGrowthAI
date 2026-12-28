@@ -235,6 +235,20 @@ class ProfessionalVideoTests(unittest.TestCase):
         self.assertEqual(transitions.count('data-volume="1" style="--span:5s"'), 3)
 
 
+    def test_oss08_motion_templates_compile_to_fixed_decorative_layers(self):
+        """OSS-08: template layers hold no text; geometry/keyframes are app-owned."""
+        templates = ("offer_cards", "orbit_product", "step_sequence")
+        self.plan["scenes"] = [{"start": i * 5, "duration": 5, "headline": f"REVIEWED SCENE {i}",
+                                "animation_preset": t} for i, t in enumerate(templates)]
+        page = (compile_composition(self.plan, self.manifest, self.media, self.output) / "index.html").read_text(encoding="utf-8")
+        for cls, frames in (("tpl-cards", "tplCard"), ("tpl-orbit", "tplOrbit"), ("tpl-steps", "tplStep3")):
+            with self.subTest(template=cls):
+                self.assertIn(f'<div class="tpl {cls}"><i></i><i></i><i></i></div>', page)
+                self.assertIn(f"@keyframes {frames}", page)
+        self.plan["scenes"][0]["animation_preset"] = "offer_cards<script>"
+        with self.assertRaises(Exception):
+            compile_composition(self.plan, self.manifest, self.media, self.output / "bad")
+
     def test_all_supported_editor_effects_compile_to_actual_css_keyframes(self):
         """F4-05 source parity; no fake encoded-video/Chromium frame claim."""
         self.assertEqual(ANIMATIONS, SUPPORTED_ANIMATIONS)

@@ -11,7 +11,13 @@ export const VIDEO_TEMPLATES = Object.freeze([
   ['cinematic', 'Cinematic Fashion'],
   ['festival', 'Festival Sale'],
 ])
-export const VIDEO_ANIMATIONS = Object.freeze(['subtle_zoom', 'pop', 'fade', 'slide', 'glow'])
+// Motion templates (offer cards, product orbit, step by step) render in the F4 CPU
+// compositor; the editor lists them only when VITE_OSS_MOTION_TEMPLATES_ENABLED is on.
+export const VIDEO_MOTION_TEMPLATES = Object.freeze(['offer_cards', 'orbit_product', 'step_sequence'])
+export const VIDEO_ANIMATIONS = Object.freeze(['subtle_zoom', 'pop', 'fade', 'slide', 'glow', ...VIDEO_MOTION_TEMPLATES])
+export const VIDEO_ANIMATION_LABELS = Object.freeze({ offer_cards: 'Offer cards', orbit_product: 'Product orbit', step_sequence: 'Step by step' })
+export const editorAnimations = (env) => env?.VITE_OSS_MOTION_TEMPLATES_ENABLED === 'true'
+  ? VIDEO_ANIMATIONS : VIDEO_ANIMATIONS.filter(a => !VIDEO_MOTION_TEMPLATES.includes(a))
 export const VIDEO_TRANSITIONS = Object.freeze(['fade', 'slide', 'cut'])
 const LIMITS = { text: null, image: ['image'], poster: ['poster'], media: ['image', 'poster', 'video'], music_sync: ['image', 'poster', 'video'] }
 const valid = (n) => typeof n === 'number' && Number.isFinite(n)
