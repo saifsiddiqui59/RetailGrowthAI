@@ -247,8 +247,8 @@ jobs:
           az extension add --name containerapp --upgrade --only-show-errors -y
           az containerapp env show -g "$RG" -n "$CPU_ENV" -o json > "$RUNNER_TEMP/cae.json"
           sub="$(az account show --query id -o tsv)"
-          # Worker first, so the timer never wakes an old worker definition.
-          for kind in worker tick; do
+          # Owner 2026-12-28: the 2-minute timer is stopped (cost); deploy the worker only.
+          for kind in worker; do
             name="$JOB"; [ "$kind" = tick ] && name="$TICK_JOB"
             python3 scripts/deploy/ad_reel_azure_job.py body --kind "$kind" --env-json "$RUNNER_TEMP/cae.json" \
               --image "$IMAGE" --run "$GITHUB_RUN_ID" --sha "$GITHUB_SHA" > "$RUNNER_TEMP/job.json"
@@ -265,6 +265,39 @@ jobs:
             python3 scripts/deploy/ad_reel_azure_job.py verify --kind "$kind" --job-json "$RUNNER_TEMP/live.json" --image "$IMAGE" | tee -a "$GITHUB_STEP_SUMMARY"
             rm -f "$RUNNER_TEMP/live.json"
           done
+      - name: Sign out from Azure
+        if: always()
+        run: az logout >/dev/null 2>&1 || true
+
+  stop-timer:
+    # Owner 2026-12-28 "Stop the timer": the 2-minute tick job cost ~INR 18/day.
+    # Deletes it, independent of the image build. Reels now wait in the queue
+    # until a worker is woken (no automatic start).
+    needs: offline
+    if: github.repository == 'saifsiddiqui59/RetailGrowthAI' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && (github.event_name == 'push' || inputs.mode == 'deploy')
+    environment: dev
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Delete the timer job and read back that it is gone
+        run: |
+          set -euo pipefail
+          sub="$(az account show --query id -o tsv)"
+          url="https://management.azure.com/subscriptions/$sub/resourceGroups/$RG/providers/Microsoft.App/jobs/$TICK_JOB?api-version=2025-01-01"
+          az rest --method delete --url "$url" -o none || true
+          for i in $(seq 1 20); do
+            if ! az rest --method get --url "$url" -o none 2>/dev/null; then echo "TIMER_JOB=deleted ($TICK_JOB)" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi
+            sleep 15
+          done
+          echo "::error::$TICK_JOB still exists"; exit 1
       - name: Sign out from Azure
         if: always()
         run: az logout >/dev/null 2>&1 || true
