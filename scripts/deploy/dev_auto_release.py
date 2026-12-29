@@ -97,6 +97,7 @@ def stages():
     import long_video_manual_plan_dev_release as longmanual
     import long_video_cancel_dev_release as longcancel
     import feature7_shorts_dev_release as f7shorts
+    import long_video_look_dev_release as longlook
     return (
         Stage("feature3", f3.VERSION, f3.NAME, "retailgrowthai-feature3-workstreams.yml", "YES-F3-DEV-APPLY", True),
         Stage("feature7", f7.VERSION, f7.NAME, "retail-dev-f7-private-release.yml", "YES-F7-DEV-APPLY", False),
@@ -129,6 +130,7 @@ def stages():
         Stage("long_video_manual_plan", longmanual.VERSION, longmanual.NAME, "retail-dev-long-video-manual-plan-release.yml", longmanual.CONFIRM, False),
         Stage("long_video_cancel", longcancel.VERSION, longcancel.NAME, "retail-dev-long-video-cancel-release.yml", longcancel.CONFIRM, False),
         Stage("feature7_shorts", f7shorts.VERSION, f7shorts.NAME, "retail-dev-f7-shorts-release.yml", f7shorts.CONFIRM, False),
+        Stage("long_video_look", longlook.VERSION, longlook.NAME, "retail-dev-long-video-look-release.yml", longlook.CONFIRM, False),
     )
 
 
@@ -215,6 +217,9 @@ def bundle_identity(key):
     if key == "feature7_shorts":
         import feature7_shorts_dev_release as f7shorts
         return f7shorts.build_bundle()[1]["bundle_sha256"]
+    if key == "long_video_look":
+        import long_video_look_dev_release as longlook
+        return longlook.build_bundle()[1]["bundle_sha256"]
     raise ValueError("Unknown stage")
 
 

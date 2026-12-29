@@ -64,6 +64,8 @@ export const LANGUAGES = Object.freeze([
   { id: 'english', label: 'English' },
   { id: 'hinglish', label: 'Hinglish (Hindi in English letters)' },
 ])
+export const LOOKS = Object.freeze([{ id: '3d', label: '3D cartoon (new)' }, { id: '2d', label: '2D cartoon' }])
+
 export const DEFAULT_OPTIONS = Object.freeze({
   video_type: 'product_showcase', audience: [], mood: 'fun', style: 'auto', language: 'english',
   captions: true, music: true, notes: '',
@@ -492,6 +494,17 @@ export function createLongVideoApi({ origin, publishableKey, tokenProvider, fetc
     if (result?.cancelled !== true) throw new Error('Cancel not confirmed. Refresh script status.')
     return result
   }
+  /** Cartoon looks this shop may choose, best first; ['2d'] when only the 2D cartoon is on. */
+  async function looks(shopId) {
+    try {
+      const list = await rpc('long_video_looks', { p_shop: shopId })
+      return Array.isArray(list) && list.length && list.every(x => LOOKS.some(l => l.id === x)) ? list : ['2d']
+    } catch { return ['2d'] }
+  }
+  async function setLook(videoId, look) {
+    need(videoId, 'script')
+    if (await rpc('long_video_set_look', { p_video: videoId, p_look: look }) !== look) throw new Error('Look not confirmed. Refresh script status.')
+  }
   async function versions(videoId) {
     need(videoId, 'script')
     const result = await rpc('long_video_versions', {p_video:videoId})
@@ -504,5 +517,5 @@ export function createLongVideoApi({ origin, publishableKey, tokenProvider, fetc
     if (!UUID.test(id || '')) throw new Error('Video request was not confirmed')
     return id
   }
-  return Object.freeze({ draft, list, edit, revise, approve, standaloneAvailable, progress, recentEvents, draftControlsAvailable, discard, cancelAvailable, cancel, versions, manualAvailable, savePlan, writeDialogue })
+  return Object.freeze({ draft, list, edit, revise, approve, standaloneAvailable, progress, recentEvents, draftControlsAvailable, discard, cancelAvailable, cancel, looks, setLook, versions, manualAvailable, savePlan, writeDialogue })
 }

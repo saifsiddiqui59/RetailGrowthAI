@@ -190,3 +190,18 @@ the cost of three review rounds (about INR 40-70 per draft).
   subtitles, no chapter cards (`RGAI_STORY_CHAPTERS=1` brings them back), only the
   first shot of a scene is wide: speakers get medium shots, narrator lines show a
   two-shot, and classroom/village actors stand closer together.
+
+## 3D cartoon look (2026-12-29)
+Owner: move story videos from 2D to 3D, keep the 2D code. Same script, voices, timeline, music, subtitles and
+effects; only the frames differ, so a finished script can be made in either look without a new AI call.
+
+- `story_render.py render --look 2d|3d` (default: `options.look` saved with the approved script, else 2D). The 2D
+  path is unchanged.
+- `three_render.py` turns the shared timeline into a small state per frame (who, where, feeling, action, loudness,
+  camera) and draws it with Three.js (MIT) in headless Chromium on CPU. No network, no GPU, no extra AI call.
+- `three_d/people.js` builds people and cats from `appearance`; `three_d/sets.js` has a 3D place for every set the
+  writer may use; `three_d/stage.js` does acting, light and camera. New set, move or appearance value in
+  `creative_director_story.py` needs a 3D entry (`tests/ai/test_story_three_d.py` fails until it has one).
+- Choice: "Cartoon look" beside "Looks good, make my video". `long_video_looks(shop)` offers 3D to DEV test shop A
+  only; `long_video_set_look` saves it on a finished story script. DB stage `long_video_look` v20261229160000.
+- Cost: about 4.6 s of a 4 CPU machine per second of video (measured in a cloud session), before voices.

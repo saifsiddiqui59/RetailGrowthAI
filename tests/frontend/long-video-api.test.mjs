@@ -283,6 +283,19 @@ test('automatic mode sends only the video type; manual choices live behind the M
   assert.match(page, /<summary><strong>More tools/)
 })
 
+test('the 3D look is offered only where the server allows it, and is saved before approval', async () => {
+  const { calls, api } = fake([{ status: 200, body: ['3d', '2d'] }, { status: 200, body: '3d' }, { status: 200, body: '2d' },
+    { status: 404, body: {} }, { status: 200, body: ['hologram'] }])
+  assert.deepEqual(await api.looks(SHOP), ['3d', '2d'])
+  await api.setLook(VID, '3d')
+  assert.deepEqual(calls[1].body, { p_video: VID, p_look: '3d' })
+  await assert.rejects(api.setLook(VID, '3d'), /not confirmed/)
+  assert.deepEqual(await api.looks(SHOP), ['2d'])
+  assert.deepEqual(await api.looks(SHOP), ['2d'])
+  const page = readFileSync(new URL('../../frontend/src/features/longvideo/LongVideo.jsx', import.meta.url), 'utf8')
+  assert.match(page, /await api\.setLook\(ready\.id, chosenLook\); await api\.approve\(ready\.id\)/)
+})
+
 test('Cancel stops running steps only, and is confirmed by the server', async () => {
   assert.equal(canCancel({ status: 'QUEUED' }), true)
   assert.equal(canCancel({ status: 'WRITING', script: {} }), true)

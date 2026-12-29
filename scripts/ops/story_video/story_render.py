@@ -6,7 +6,8 @@ writes a Hindi cartoon script; the retailer reads and edits it in the app;
 this turns the approved script into a vertical 1080x1920 MP4:
 
   voices  Kokoro (kokoro-onnx, CPU) Hindi voices per character
-  frames  2D cairo puppets and sets (engine.py, sets.py, catlib.py)
+  frames  2D cairo puppets and sets (engine.py, sets.py, catlib.py), or the
+          3D cartoon look (three_render.py, three_d/) with --look 3d
   audio   synthesised music + SFX + dialogue with ducking (audio2.py)
   end     a 4-second end card with the shop's own photo and name
 
@@ -309,8 +310,13 @@ def end_card(photo, shop_name, out_png):
     card.save(out_png)
 
 
-def render(script_doc, photo, out, *, shop_name="", work=None, workers=None, progress=lambda *args: None):
-    """Approved script -> MP4 (story + end card). Returns numbers only."""
+def render(script_doc, photo, out, *, shop_name="", work=None, workers=None, progress=lambda *args: None, look="2d"):
+    """Approved script -> MP4 (story + end card). Returns numbers only. `look`
+    picks who draws the frames (2D cairo puppets or 3D cartoon); all else is shared."""
+    draw_init, draw_frame = _init, _frame
+    if look == "3d":
+        import three_render
+        draw_init, draw_frame = three_render.init, three_render.frame
     started = time.time()
     work = Path(work or os.environ.get("RGAI_STORY_WORK", "/tmp/rgai-story"))
     work.mkdir(parents=True, exist_ok=True)
@@ -337,8 +343,8 @@ def render(script_doc, photo, out, *, shop_name="", work=None, workers=None, pro
                            "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-", "-c:v", "libx264", "-preset", "medium",
                            "-crf", "21", "-pix_fmt", "yuv420p", str(vid)], stdin=subprocess.PIPE)
     from multiprocessing import Pool
-    with Pool(workers or max(1, os.cpu_count() or 1), initializer=_init, initargs=(str(spath),)) as pool:
-        for i, b in enumerate(pool.imap(_frame, range(n), chunksize=16), 1):
+    with Pool(workers or max(1, os.cpu_count() or 1), initializer=draw_init, initargs=(str(spath),)) as pool:
+        for i, b in enumerate(pool.imap(draw_frame, range(n), chunksize=16), 1):
             ff.stdin.write(b)
             if i % FPS == 0 or i == n:
                 progress("animating", i, n, i // FPS, n // FPS)
@@ -388,6 +394,7 @@ def main(argv=None):
     r.add_argument("--work")
     r.add_argument("--workers", type=int)
     r.add_argument("--claim")
+    r.add_argument("--look", choices=["2d", "3d"], help="default: the look saved with the approved script, else 2d")
     s = sub.add_parser("sample")
     s.add_argument("--out-dir", required=True)
     a = p.parse_args(argv)
@@ -404,12 +411,13 @@ def main(argv=None):
         print(json.dumps({"review": str(out / "review.json")}))
         return 0
     doc = json.loads(Path(a.script).read_text(encoding="utf-8"))
+    look = a.look or ("3d" if (doc.get("options") or {}).get("look") == "3d" else "2d")
     doc = doc.get("script", doc)  # accepts long_video_for_reel's answer as is
     report = lambda *args: None
     if a.claim:
         from ad_reel_queue import progress_reporter
         report = progress_reporter(json.loads(Path(a.claim).read_text()), "render")
-    print(json.dumps(render(doc, a.photo, a.out, shop_name=a.shop_name[:40], work=a.work, workers=a.workers, progress=report)))
+    print(json.dumps(render(doc, a.photo, a.out, shop_name=a.shop_name[:40], work=a.work, workers=a.workers, progress=report, look=look)))
     return 0
 
 
