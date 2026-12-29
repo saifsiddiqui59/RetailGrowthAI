@@ -13,7 +13,7 @@ import {
   LONG_VIDEO_MIN_MINUTES, MOODS, PART_WORD_LIMIT, STYLES, VIDEO_TYPES, clean, createLongVideoApi, editsFrom,
   estimate, longVideoError, partWords, statusText, draftFailureMessage, rewriteHint, videoQuote, withEdits,
   CONTROLS, VOICE_TYPES, SHEET_FIELDS, SHEET_MAX, isPlan, planEdits,
-  PRODUCT_TYPES, canCancel, saveFormDraft, loadFormDraft, clearFormDraft, autoOptions,
+  PRODUCT_TYPES, LOOKS, canCancel, saveFormDraft, loadFormDraft, clearFormDraft, autoOptions,
 } from './long-video-api.mjs'
 import '../reel/quick-reel.css'
 import './long-video.css'
@@ -61,6 +61,8 @@ export default function LongVideo() {
   const [disconnected, setDisconnected] = useState(false)
   const previousProgress = useRef(null)
   const [quote, setQuote] = useState(null)
+  const [looks, setLooks] = useState(['2d'])
+  const [look, setLook] = useState('')
   const [edits, setEdits] = useState({})
   const [feedback, setFeedback] = useState('')
   const [busy, setBusy] = useState(false)
@@ -117,9 +119,11 @@ export default function LongVideo() {
     let cancelled = false
     client.listMediaAssets(shopId).then(list => { if (!cancelled) setAssets(list) })
       .catch(cause => { if (!cancelled) setError(cause?.message || 'Your photos could not be loaded.') })
+    setLooks(['2d']); setLook('')
+    api?.looks(shopId).then(list => { if (!cancelled) setLooks(list) })
     reelApi?.quote(shopId).then(q => { if (!cancelled) setQuote(q) }).catch(() => {})
     return () => { cancelled = true }
-  }, [client, reelApi, user?.id, shopId, configured])
+  }, [client, api, reelApi, user?.id, shopId, configured])
 
   // Keep the unfinished form on this device so closing the app never loses it.
   useEffect(() => {
@@ -215,6 +219,7 @@ export default function LongVideo() {
   const togglePhoto = id => setPicked(now => now.includes(id) ? now.filter(x => x !== id) : now.length >= LONG_VIDEO_MAX_PHOTOS ? now : [...now, id])
 
   const canDiscard = draftControls && latest && (cancelOk ? ['READY','FAILED'] : ['READY','FAILED','QUEUED']).includes(latest.status) && !latest.reel
+  const chosenLook = [look, latest?.options?.look].find(x => looks.includes(x)) || looks[0]
   const showCancel = cancelOk && canCancel(latest)
   const ready = latest?.status === 'READY' && latest.script?.parts ? latest : null
   const shown = ready ? withEdits(ready.script, edits) : null
@@ -555,12 +560,17 @@ export default function LongVideo() {
             placeholder="Make part 3 funnier, mention the free fall-pico, end with our WhatsApp number"
             onChange={e => setFeedback(e.target.value)} />
         </label>
+        {storyReady && !planReady && looks.length > 1 && <label className="rg-field">Cartoon look
+          <select value={chosenLook} disabled={busy} onChange={e => setLook(e.target.value)}>
+            {LOOKS.filter(l => looks.includes(l.id)).map(l => <option key={l.id} value={l.id}>{l.label}</option>)}
+          </select>
+        </label>}
         <div className="rg-guided-actions">
           <Button type="button" variant="outline" disabled={busy || ready.rewrites_left < 1 || clean(feedback).length < 3 || dirty}
             onClick={() => act(async () => { await api.revise(ready.id, feedback); setFeedback('') },
               'The Creative Director is rewriting your script.')}>Rewrite script</Button>
           {!planReady && <Button type="button" disabled={busy || dirty || overLimit || (readyQuote && !readyQuote.enough)}
-            onClick={() => act(async () => { await api.approve(ready.id) }, 'Approved. Your video is on its way.')}>
+            onClick={() => act(async () => { if (storyReady && looks.length > 1) await api.setLook(ready.id, chosenLook); await api.approve(ready.id) }, 'Approved. Your video is on its way.')}>
             Looks good, make my video</Button>}
         </div>
         {dirty && <p className="rg-subtle">Save your changes first.</p>}

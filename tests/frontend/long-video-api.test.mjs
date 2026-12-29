@@ -283,6 +283,19 @@ test('automatic mode sends only the video type; manual choices live behind the M
   assert.match(page, /<summary><strong>More tools/)
 })
 
+test('the 3D look is offered only where the server allows it, and is saved before approval', async () => {
+  const { calls, api } = fake([{ status: 200, body: ['3d', '2d'] }, { status: 200, body: '3d' }, { status: 200, body: '2d' },
+    { status: 404, body: {} }, { status: 200, body: ['hologram'] }])
+  assert.deepEqual(await api.looks(SHOP), ['3d', '2d'])
+  await api.setLook(VID, '3d')
+  assert.deepEqual(calls[1].body, { p_video: VID, p_look: '3d' })
+  await assert.rejects(api.setLook(VID, '3d'), /not confirmed/)
+  assert.deepEqual(await api.looks(SHOP), ['2d'])
+  assert.deepEqual(await api.looks(SHOP), ['2d'])
+  const page = readFileSync(new URL('../../frontend/src/features/longvideo/LongVideo.jsx', import.meta.url), 'utf8')
+  assert.match(page, /await api\.setLook\(ready\.id, chosenLook\); await api\.approve\(ready\.id\)/)
+})
+
 test('Cancel stops running steps only, and is confirmed by the server', async () => {
   assert.equal(canCancel({ status: 'QUEUED' }), true)
   assert.equal(canCancel({ status: 'WRITING', script: {} }), true)
@@ -303,4 +316,24 @@ test('Cancel stops running steps only, and is confirmed by the server', async ()
   assert.match(page, /keeps running on our server/)
   assert.match(page, /Yes, cancel/)
   assert.match(page, /Keep going/)
+})
+
+test('listing wakes the worker once per waiting item, and a failed wake never breaks the list', async () => {
+  const row = (status, reel = null) => ({ id: VID, status, length_seconds: 60, script: null, reel })
+  let rows = [row('QUEUED')]
+  const wakes = []
+  const api = createLongVideoApi({ origin: ORIGIN, publishableKey: 'k', tokenProvider: async () => 'jwt', fetchImpl: async (url, init) => {
+    if (url.includes('/functions/v1/')) { wakes.push({ url, init }); throw new Error('network') }
+    return { ok: true, status: 200, text: async () => JSON.stringify(rows) }
+  } })
+  const tick = () => new Promise(r => setTimeout(r, 0))
+  assert.equal((await api.list(SHOP)).length, 1); await tick()
+  await api.list(SHOP); await tick()
+  assert.equal(wakes.length, 1)
+  assert.equal(wakes[0].url, ORIGIN + '/functions/v1/ad-reel-link?shop_id=' + SHOP)
+  assert.equal(wakes[0].init.method, 'POST')
+  rows = [row('WRITING')]; await api.list(SHOP); await tick()
+  assert.equal(wakes.length, 1)
+  rows = [row('APPROVED', { id: REEL, status: 'QUEUED' })]; await api.list(SHOP); await tick()
+  assert.equal(wakes.length, 2)
 })

@@ -1330,3 +1330,6 @@ Claude, branch `claude/project-thread-hdu67x`, proposed into `lab/oss-media-2026
 
 ## 2026-12-28 IST — OSS-07 Shorts from my video (Claude, main PR, flags OFF)
 Worker glue in `review_producer_job.py` (+ `shorts_producer.mjs`), F4 CPU image face-env (hash-locked OpenCV/numpy incl. cp311), SHA-pinned YuNet, Noto fonts; DB candidate + protected release + negative SQL + DEV auto-release stage `feature7_shorts`; frontend `Feature7Shorts.jsx` (Watch / Keep / Discard / Download kept). Tests: shorts producer (synthetic 30 s), review producer glue (8), infra release (5), auto-release (19), frontend 566. Negative SQL runs in the release workflow rehearsal on the PR. DEV database is currently paused, so the stage cannot apply until it is restored.
+
+## 2026-12-29 IST — 3D cartoon look for story videos (Claude, test shop A only)
+Second renderer for the approved story script (`scripts/ops/story_video/three_render.py`, `three_d/`): same voices, timeline, music and subtitles, Three.js frames on CPU. 2D frames byte-identical before and after (6 sampled frames). DB stage `long_video_look`, "Cartoon look" choice in Long video. Details: docs/features/LONG_VIDEO.md. Not yet judged by the owner on a full-length story.

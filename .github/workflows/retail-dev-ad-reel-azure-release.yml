@@ -185,6 +185,11 @@ jobs:
           echo "::add-mask::$sas"
           { echo "RGAI_AD_REEL_QUEUE_SAS<<RGAI_EOF"; echo "$sas"; echo "RGAI_EOF"; } >> "$GITHUB_ENV"
           echo "RGAI_AD_REEL_QUEUE_URL=https://$account.queue.core.windows.net/$QUEUE" >> "$GITHUB_ENV"
+          # The app wakes the worker on a button press (ad-reel-link POST): read count + add only.
+          wake="$(az storage queue generate-sas --name "$QUEUE" --permissions ra --expiry "$expiry" \
+                 --https-only --connection-string "$RETAIL_STORAGE" --only-show-errors -o tsv)"
+          echo "::add-mask::$wake"
+          { echo "RGAI_WAKE_QUEUE_SAS<<RGAI_EOF"; echo "$wake"; echo "RGAI_EOF"; } >> "$GITHUB_ENV"
           echo "AD_REEL_WAKE_QUEUE=ready (SAS valid until $expiry)" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: supabase/setup-cli@v3
         with:
@@ -223,7 +228,8 @@ jobs:
           echo "::add-mask::$sas"
           { echo "RGAI_REELS_SAS_URL<<RGAI_EOF"; echo "https://$acct.blob.core.windows.net/$REELS_CONTAINER?$sas"; echo "RGAI_EOF"; } >> "$GITHUB_ENV"
           supabase secrets set --project-ref "$PROJECT_REF" "RGAI_REELS_ACCOUNT=$acct" "RGAI_REELS_KEY=$key" \
-            "RGAI_REELS_CONTAINER=$REELS_CONTAINER" "RGAI_ALLOWED_ORIGINS=$APP_ORIGIN" >/dev/null
+            "RGAI_REELS_CONTAINER=$REELS_CONTAINER" "RGAI_ALLOWED_ORIGINS=$APP_ORIGIN" \
+            "RGAI_WAKE_QUEUE_URL=$RGAI_AD_REEL_QUEUE_URL" "RGAI_WAKE_QUEUE_SAS=$RGAI_WAKE_QUEUE_SAS" >/dev/null
           supabase functions deploy ad-reel-link --project-ref "$PROJECT_REF" --no-verify-jwt --use-api >/dev/null
           fn="https://$PROJECT_REF.supabase.co/functions/v1/ad-reel-link"
           shop=11111111-1111-4111-8111-111111111111; reel=22222222-2222-4222-8222-222222222222
@@ -234,6 +240,8 @@ jobs:
           done
           test "$code" = 401
           test "$(curl -sS -o /dev/null -w '%{http_code}' "$fn?shop_id=x&reel_id=$reel" -H 'Authorization: Bearer x.y.z')" = 400
+          test "$(curl -sS -o /dev/null -w '%{http_code}' -X POST "$fn?shop_id=$shop")" = 401
+          echo "WORKER_WAKE=ready (POST denies callers without a session)" | tee -a "$GITHUB_STEP_SUMMARY"
           echo "LONG_REEL_STORAGE=ready (private container, worker SAS until $expiry; link function denies unauthenticated and malformed requests)" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Deploy the worker and the 2-minute timer, verify both
         env:

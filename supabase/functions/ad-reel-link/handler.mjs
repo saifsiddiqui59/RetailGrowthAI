@@ -8,11 +8,19 @@
 //   3. returns a read-only service SAS for that ONE blob, valid 30 minutes
 //      (long enough to watch a 15-minute reel), never cached.
 // The browser never names a storage path; the account key stays here.
+//
+// POST ?shop_id=... wakes the video worker for a script or video that shop has
+// waiting (owner 2026-12-29: the 2-minute timer is off, so pressing the button
+// starts the work). Same session check; the queue SAS can only read and add.
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const BLOB = /^([0-9a-f-]{36})\/renders\/([0-9a-f-]{36})\.mp4$/
 export const SAS_VERSION = '2022-11-02'
 export const LINK_MINUTES = 30
+
+const QUEUE_URL = /^https:\/\/[a-z0-9]{3,24}\.queue\.core\.windows\.net\/[a-z0-9-]{3,63}$/
+const WAKE_MAX = 2  // the worker job runs at most 2 at once
+const WAKE_TTL = 6 * 3600  // a message may wait behind two 50-minute videos
 
 const enc = new TextEncoder()
 const b64 = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes)))
@@ -61,7 +69,7 @@ export function createHandler({env, fetchImpl = fetch, now = () => new Date()}) 
     const o = req.headers.get('Origin')
     const h = {'Vary': 'Origin, Authorization'}
     if (o && allowedOrigins.has(o)) {
-      Object.assign(h, {'Access-Control-Allow-Origin': o, 'Access-Control-Allow-Methods': 'GET, OPTIONS',
+      Object.assign(h, {'Access-Control-Allow-Origin': o, 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
         'Access-Control-Allow-Headers': 'authorization, apikey, x-client-info', 'Access-Control-Max-Age': '600'})
     }
     return h
@@ -77,19 +85,49 @@ export function createHandler({env, fetchImpl = fetch, now = () => new Date()}) 
     } finally { clearTimeout(t) }
   }
 
+  // One wake message, only while this shop (asked AS THE CALLER) has work queued.
+  async function wake(req, user, shopId) {
+    const queue = env.get('RGAI_WAKE_QUEUE_URL') || ''
+    const sas = env.get('RGAI_WAKE_QUEUE_SAS') || ''
+    if (!QUEUE_URL.test(queue) || !sas.includes('sig=')) return reply(req, 503, {error: 'WAKE_NOT_CONFIGURED'})
+    try {
+      const r = await call(origin + '/rest/v1/rpc/long_videos', {method: 'POST',
+        headers: {...user, 'Content-Type': 'application/json', Accept: 'application/json'},
+        body: JSON.stringify({p_shop: shopId, p_limit: 5})})
+      if (!r.ok) return reply(req, 404, {error: 'SHOP_NOT_FOUND'})
+      const rows = await r.json()
+      if (!Array.isArray(rows) || !rows.some(v => v?.status === 'QUEUED' || v?.reel?.status === 'QUEUED')) {
+        return reply(req, 200, {woken: false})
+      }
+    } catch { return reply(req, 503, {error: 'DATABASE_UNAVAILABLE'}) }
+    try {
+      const headers = {'x-ms-version': '2021-08-06'}
+      const meta = await call(`${queue}?comp=metadata&${sas}`, {method: 'GET', headers})
+      const count = Number(meta.headers.get('x-ms-approximate-messages-count') ?? NaN)
+      if (!meta.ok || !Number.isInteger(count)) return reply(req, 503, {error: 'WAKE_UNAVAILABLE'})
+      if (count >= WAKE_MAX) return reply(req, 200, {woken: true})
+      const put = await call(`${queue}/messages?messagettl=${WAKE_TTL}&${sas}`, {method: 'POST',
+        headers: {...headers, 'Content-Type': 'application/xml'},
+        body: `<QueueMessage><MessageText>${btoa('ad-reel')}</MessageText></QueueMessage>`})
+      return put.ok ? reply(req, 200, {woken: true}) : reply(req, 503, {error: 'WAKE_UNAVAILABLE'})
+    } catch { return reply(req, 503, {error: 'WAKE_UNAVAILABLE'}) }
+  }
+
   return async function handle(req) {
     if (!origin.startsWith('https://') || !publishable || !/^[a-z0-9]{3,24}$/.test(account) ||
         key.length < 40 || !/^[a-z0-9-]{3,63}$/.test(container)) {
       return reply(req, 503, {error: 'REEL_LINK_NOT_CONFIGURED'})
     }
     if (req.method === 'OPTIONS') return new Response(null, {status: 204, headers: {...cors(req), ...NO_STORE}})
-    if (req.method !== 'GET') return reply(req, 405, {error: 'METHOD_NOT_ALLOWED'})
+    const waking = req.method === 'POST'
+    if (!waking && req.method !== 'GET') return reply(req, 405, {error: 'METHOD_NOT_ALLOWED'})
     const url = new URL(req.url)
     const shopId = url.searchParams.get('shop_id') || ''
     const reelId = url.searchParams.get('reel_id') || ''
     const download = url.searchParams.get('download') || '0'
-    if (!UUID.test(shopId) || !UUID.test(reelId) || !['0', '1'].includes(download) ||
-        [...url.searchParams.keys()].some(k => !['shop_id', 'reel_id', 'download'].includes(k))) {
+    const allowed = waking ? ['shop_id'] : ['shop_id', 'reel_id', 'download']
+    if (!UUID.test(shopId) || (!waking && !UUID.test(reelId)) || !['0', '1'].includes(download) ||
+        [...url.searchParams.keys()].some(k => !allowed.includes(k))) {
       return reply(req, 400, {error: 'INVALID_REEL_REQUEST'})
     }
     const auth = req.headers.get('Authorization') || ''
@@ -105,6 +143,7 @@ export function createHandler({env, fetchImpl = fetch, now = () => new Date()}) 
     } catch { return reply(req, 503, {error: 'AUTH_UNAVAILABLE'}) }
     if (!who || !UUID.test(who.id || '') || who.is_anonymous === true ||
         (who.role && who.role !== 'authenticated')) return reply(req, 401, {error: 'UNAUTHORIZED'})
+    if (waking) return wake(req, user, shopId)
     let path
     try {
       const r = await call(origin + '/rest/v1/rpc/ad_reel_link', {method: 'POST',

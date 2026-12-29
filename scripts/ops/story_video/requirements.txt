@@ -3,3 +3,4 @@
 pycairo==1.29.0
 kokoro-onnx==0.6.1
 scipy==1.15.3
+playwright==1.66.1

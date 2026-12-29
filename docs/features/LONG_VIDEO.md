@@ -8,8 +8,8 @@ CPU only: no GPU path exists on this page or in its database functions.
    uploaded photos, one line, voice, and tick-box options: video type, audience, mood, style (Creative
    Director style library), language (English / Hinglish), captions, background music, notes.
 2. **Write my script (free)** -> `long_video_draft` (OWNER/EDITOR, 10 a day per shop, 100 a day in all, one
-   being written per shop). The ad reel worker (Azure job, woken by the 2-minute timer; `ad_reel_pending`
-   now counts waiting scripts too) claims it (`long_video_claim`), the Creative Director v2 writes one
+   being written per shop). The ad reel worker (Azure job; since 2026-12-29 woken by the page itself, see "Starting the
+   worker"; the 2-minute timer is off) claims it (`long_video_claim`), the Creative Director v2 writes one
    script per 30-second part with the ticks as rules (`ad_reel_make.py draft`), and saves it
    (`long_video_save`) with the scene count per part.
 3. The retailer reads it, **edits any spoken line or caption** (`long_video_edit`; 3-180 / 34 chars; the page
@@ -21,6 +21,13 @@ CPU only: no GPU path exists on this page or in its database functions.
    minute). The worker reads the approved script with the reel's lease (`long_video_for_reel`),
    re-validates every part (`ad_reel_make.py parts-approved`) and renders it; unticked captions / music are
    honoured by the renderer.
+
+## Starting the worker
+The 2-minute timer was stopped on 2026-12-28 (about INR 18 a day). While a shop has a script or video
+waiting, the page's status check posts to the `ad-reel-link` function. That function checks the session,
+asks `long_videos` as the caller whether something is QUEUED, and puts one message on `retail-ad-reel`
+(at most 2 waiting), which starts the worker. The page repeats this every 3 minutes until the work starts,
+so a lost start heals when the page is open. The ad reel page does not do this yet.
 
 ## Release
 DB stage `long_video` (`supabase/candidates/long_video_20261208.sql`, v20261208080000) via
@@ -190,3 +197,18 @@ the cost of three review rounds (about INR 40-70 per draft).
   subtitles, no chapter cards (`RGAI_STORY_CHAPTERS=1` brings them back), only the
   first shot of a scene is wide: speakers get medium shots, narrator lines show a
   two-shot, and classroom/village actors stand closer together.
+
+## 3D cartoon look (2026-12-29)
+Owner: move story videos from 2D to 3D, keep the 2D code. Same script, voices, timeline, music, subtitles and
+effects; only the frames differ, so a finished script can be made in either look without a new AI call.
+
+- `story_render.py render --look 2d|3d` (default: `options.look` saved with the approved script, else 2D). The 2D
+  path is unchanged.
+- `three_render.py` turns the shared timeline into a small state per frame (who, where, feeling, action, loudness,
+  camera) and draws it with Three.js (MIT) in headless Chromium on CPU. No network, no GPU, no extra AI call.
+- `three_d/people.js` builds people and cats from `appearance`; `three_d/sets.js` has a 3D place for every set the
+  writer may use; `three_d/stage.js` does acting, light and camera. New set, move or appearance value in
+  `creative_director_story.py` needs a 3D entry (`tests/ai/test_story_three_d.py` fails until it has one).
+- Choice: "Cartoon look" beside "Looks good, make my video". `long_video_looks(shop)` offers 3D to DEV test shop A
+  only; `long_video_set_look` saves it on a finished story script. DB stage `long_video_look` v20261229160000.
+- Cost: about 4.6 s of a 4 CPU machine per second of video (measured in a cloud session), before voices.

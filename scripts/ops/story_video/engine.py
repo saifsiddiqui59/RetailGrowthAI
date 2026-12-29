@@ -509,6 +509,21 @@ def title_banner(ctx, TL, t):
             S.hindi_text(ctx, sc['title'], 540, y - 4, 66, col=(1, 1, 1), a=a, maxw=760)
 
 
+def overlay(ctx, TL, bt, t):
+    """Subtitle, chapter card and scene fades: the same on the 2D and the 3D look."""
+    subtitle(ctx, bt, t)
+    title_banner(ctx, TL, t)
+    # scene dip-to-black
+    for s_ in TL.scenes:
+        d = abs(t - s_['t0'])
+        if d < 0.25 and s_['t0'] > 0 and s_['title']:
+            ctx.set_source_rgba(0, 0, 0, 1 - d / 0.25)
+            ctx.paint()
+            break
+    if t < 0.4:
+        ctx.set_source_rgba(0, 0, 0, 1 - t / 0.4); ctx.paint()
+
+
 def frame(TL, story, t):
     surf = cairo.ImageSurface(cairo.FORMAT_RGB24, W, H)
     ctx = cairo.Context(surf)
@@ -555,15 +570,5 @@ def frame(TL, story, t):
     ctx.restore()
     if PRO:
         grade(ctx, bool(o.get('night')) or bt['set'] in ('roof', 'stage'))
-    subtitle(ctx, bt, t)
-    title_banner(ctx, TL, t)
-    # scene dip-to-black
-    for s_ in TL.scenes:
-        d = abs(t - s_['t0'])
-        if d < 0.25 and s_['t0'] > 0 and s_['title']:
-            ctx.set_source_rgba(0, 0, 0, 1 - d / 0.25)
-            ctx.paint()
-            break
-    if t < 0.4:
-        ctx.set_source_rgba(0, 0, 0, 1 - t / 0.4); ctx.paint()
+    overlay(ctx, TL, bt, t)
     return surf
