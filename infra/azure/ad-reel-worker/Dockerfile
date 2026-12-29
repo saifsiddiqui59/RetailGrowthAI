@@ -9,7 +9,7 @@ LABEL org.opencontainers.image.source="https://github.com/saifsiddiqui59/RetailG
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HF_HOME=/opt/hf \
     RGAI_SUPABASE_URL=https://jeearzffnjbvghwjjjrf.supabase.co
 RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends ffmpeg ca-certificates curl \
-    libcairo2 libcairo2-dev pkg-config gcc fontconfig \
+    libcairo2 libcairo2-dev pkg-config gcc fontconfig libatomic1 \
     && rm -rf /var/lib/apt/lists/*
 COPY scripts/ops/ad_reel_requirements.txt /tmp/req.txt
 COPY scripts/ops/story_video/requirements.txt /tmp/req-story.txt
