@@ -7,15 +7,16 @@ The owner asked on 2026-12-29 for one permanent art library for story videos and
 1. Read this whole file first. Block A is the style for every character picture. Block B is for places only, so do not mix them.
 2. The owner names a character or a place, for example "do Raju" or "do place 1". Use that block, make one picture at a time and wait for "next".
 3. Style reference for every character: [raju_sheet.png](https://raw.githubusercontent.com/saifsiddiqui59/RetailGrowthAI/54e43d4aa97fe6eb61b86d98b80b478e6cadc854/scripts/ops/story_video/assets/story_art/characters/raju_sheet.png). Open it before you draw. If you cannot open it, ask the owner to attach it.
-4. **First batch: Raju (6 pictures) and `village_lane_day` (cartoon and real). Then stop** until the owner says the test passed.
+4. **First batch: Raju (7 pictures) and `village_lane_day` (cartoon only). Then stop** until the owner says the test passed.
 5. Save to branch `chatgpt/story-art`, created from `main`. Never commit to `main`. Commit after each finished character or place, with the original full-size PNG, never a preview or thumbnail.
-6. If you cannot commit PNG files, say so. The owner will save the pictures and send them to Claude.
+6. Cartoon first. Make the photo-real places only when the owner asks for them.
+7. If you cannot commit PNG files, say so. The owner will save the pictures and send them to Claude.
 
 Folders, all under `scripts/ops/story_video/assets/story_art/`:
 
 | Folder | Files | Size |
 | --- | --- | --- |
-| `characters/` | `<id>_sheet.png`, `<id>_face.png`, `<id>_poses.png`, `<id>_walk.png` | 1536x1024 |
+| `characters/` | `<id>_sheet.png`, `<id>_face.png`, `<id>_poses.png`, `<id>_expressions.png`, `<id>_walk.png` | 1536x1024 |
 | `outfits/` | `<id>_outfit_<name>.png` | 1536x1024 |
 | `backgrounds/` | `<place>.png` | 1024x1536 |
 | `backgrounds_real/` | `<place>_real.png` | 1024x1536 |
@@ -70,6 +71,12 @@ Row 3: four pairs of EYEBROWS: neutral, raised, angry, worried. Then one large H
 POSES
 Four full-body poses side by side, EVERYDAY outfit: 1 pointing to the right while talking | 2 both hands raised, shouting | 3 both hands on cheeks, scared | 4 walking, side view facing right.
 
+EXPRESSIONS
+Eight large heads of the same character with the neck, front view, in a grid of 4 across and 2 down. Same head size, same angle, same hair in all eight. Exaggerate the feeling so it reads on a small phone screen.
+Row 1: happy, big smile | laughing, eyes closed | sad, mouth turned down | crying, tears on the cheeks
+Row 2: angry, eyebrows down, teeth together | scared, wide eyes, open mouth | surprised, raised eyebrows, round mouth | shy, blushing cheeks, small smile
+No letters and no names under the heads.
+
 OUTFIT (one picture for each outfit)
 A paper-puppet kit of the character in that outfit. Five separate items side by side:
 1 body with head, front view, WITHOUT arms
@@ -93,7 +100,7 @@ Every person gets 4 outfits: everyday, school or work, festive, and night. The a
 
 ### 1. Raju, the boy (first batch)
 
-His first picture already exists, so attach it and this block makes the other 6.
+His first picture already exists, so attach it and this block makes the other 7.
 
 ```
 CHARACTER: Raju, id raju. The attached picture is Raju himself: keep exactly this face, hair and body. It counts as picture 1 and is already done.
@@ -110,6 +117,7 @@ PICTURES IN ORDER
 4 raju_outfit_school.png = OUTFIT school
 5 raju_outfit_festive.png = OUTFIT festive
 6 raju_outfit_night.png = OUTFIT night
+7 raju_expressions.png = EXPRESSIONS
 Make picture 1 now.
 ```
 
@@ -131,6 +139,7 @@ PICTURES IN ORDER
 5 meera_outfit_school.png = OUTFIT school
 6 meera_outfit_festive.png = OUTFIT festive
 7 meera_outfit_night.png = OUTFIT night
+8 meera_expressions.png = EXPRESSIONS
 Make picture 1 now.
 ```
 
@@ -152,6 +161,7 @@ PICTURES IN ORDER
 5 arjun_outfit_school.png = OUTFIT school
 6 arjun_outfit_festive.png = OUTFIT festive
 7 arjun_outfit_night.png = OUTFIT night
+8 arjun_expressions.png = EXPRESSIONS
 Make picture 1 now.
 ```
 
@@ -173,6 +183,7 @@ PICTURES IN ORDER
 5 pooja_outfit_work.png = OUTFIT work
 6 pooja_outfit_festive.png = OUTFIT festive
 7 pooja_outfit_night.png = OUTFIT night
+8 pooja_expressions.png = EXPRESSIONS
 Make picture 1 now.
 ```
 
@@ -194,6 +205,7 @@ PICTURES IN ORDER
 5 rohit_outfit_work.png = OUTFIT work
 6 rohit_outfit_festive.png = OUTFIT festive
 7 rohit_outfit_night.png = OUTFIT night
+8 rohit_expressions.png = EXPRESSIONS
 Make picture 1 now.
 ```
 
@@ -215,6 +227,7 @@ PICTURES IN ORDER
 5 maa_outfit_work.png = OUTFIT work
 6 maa_outfit_festive.png = OUTFIT festive
 7 maa_outfit_night.png = OUTFIT night
+8 maa_expressions.png = EXPRESSIONS
 Make picture 1 now.
 ```
 
@@ -236,6 +249,7 @@ PICTURES IN ORDER
 5 baba_outfit_work.png = OUTFIT work
 6 baba_outfit_festive.png = OUTFIT festive
 7 baba_outfit_night.png = OUTFIT night
+8 baba_expressions.png = EXPRESSIONS
 Make picture 1 now.
 ```
 
@@ -257,6 +271,7 @@ PICTURES IN ORDER
 5 dada_outfit_work.png = OUTFIT work
 6 dada_outfit_festive.png = OUTFIT festive
 7 dada_outfit_night.png = OUTFIT night
+8 dada_expressions.png = EXPRESSIONS
 Make picture 1 now.
 ```
 
@@ -278,6 +293,7 @@ PICTURES IN ORDER
 5 dadi_outfit_work.png = OUTFIT work
 6 dadi_outfit_festive.png = OUTFIT festive
 7 dadi_outfit_night.png = OUTFIT night
+8 dadi_expressions.png = EXPRESSIONS
 Make picture 1 now.
 ```
 
@@ -299,6 +315,7 @@ PICTURES IN ORDER (for this character, SHEET and POSES use the WORK outfit)
 5 teacher_sunita_outfit_work.png = OUTFIT work
 6 teacher_sunita_outfit_festive.png = OUTFIT festive
 7 teacher_sunita_outfit_night.png = OUTFIT night
+8 teacher_sunita_expressions.png = EXPRESSIONS
 Make picture 1 now.
 ```
 
@@ -320,6 +337,7 @@ PICTURES IN ORDER
 5 lalu_outfit_work.png = OUTFIT work
 6 lalu_outfit_festive.png = OUTFIT festive
 7 lalu_outfit_night.png = OUTFIT night
+8 lalu_expressions.png = EXPRESSIONS
 Make picture 1 now.
 ```
 
@@ -332,6 +350,7 @@ PICTURES IN ORDER
 1 dog_sheet.png = the same dog twice: front view | side view facing right. Standing on four legs, legs apart, nothing overlapping.
 2 dog_walk.png = the same dog three times, side view facing right, a walk cycle: legs together | mid-stride | full stride. Same size.
 3 dog_face.png = the FACE picture for this dog, with dog mouths and the blank dog head.
+4 dog_expressions.png = the EXPRESSIONS picture for this dog.
 Make picture 1 now.
 ```
 
@@ -344,6 +363,7 @@ PICTURES IN ORDER
 1 mishti_cat_sheet.png = the same cat twice: front view | side view facing right. Standing on four legs, legs apart, tail up, nothing overlapping.
 2 mishti_cat_walk.png = the same cat three times, side view facing right, a walk cycle: legs together | mid-stride | full stride. Same size.
 3 mishti_cat_face.png = the FACE picture for this cat, with cat mouths and the blank cat head.
+4 mishti_cat_expressions.png = the EXPRESSIONS picture for this cat.
 Make picture 1 now.
 ```
 
