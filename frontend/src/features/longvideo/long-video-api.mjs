@@ -16,6 +16,8 @@ export const LINE_MAX = 180
 export const CAPTION_MAX = 34
 // Words a 30-second part can hold when it is voiced (the worker refuses more).
 export const PART_WORD_LIMIT = 100
+const WAKE_AGAIN_MS = 3 * 60000
+const WAKE_RETRY_MS = 30000
 
 // The tick-box options. Values must match retail_private.long_video_options_ok.
 export const VIDEO_TYPES = Object.freeze([
@@ -441,7 +443,25 @@ export function createLongVideoApi({ origin, publishableKey, tokenProvider, fetc
   }
   async function list(shopId, limit = 5) {
     need(shopId)
-    return checkRows(await rpc('long_videos', { p_shop: shopId, p_limit: limit }))
+    const rows = checkRows(await rpc('long_videos', { p_shop: shopId, p_limit: limit }))
+    void wake(shopId, rows)
+    return rows
+  }
+  // No timer runs on the server: whatever this shop has waiting starts the
+  // worker from here, and again every few minutes in case a start was lost.
+  const woken = new Map()
+  async function wake(shopId, rows) {
+    const waiting = rows.filter(r => r.status === 'QUEUED' || r.reel?.status === 'QUEUED').map(r => r.id + r.status)
+    const now = Date.now()
+    if (!waiting.some(k => now - (woken.get(k) ?? -Infinity) > WAKE_AGAIN_MS)) return
+    for (const k of waiting) woken.set(k, now)
+    try {
+      const token = await tokenProvider()
+      const res = await fetchImpl(base + '/functions/v1/ad-reel-link?' + new URLSearchParams({ shop_id: shopId }), {
+        method: 'POST', redirect: 'error', cache: 'no-store',
+        headers: { apikey: publishableKey, Authorization: 'Bearer ' + token } })
+      if (!res.ok) throw new Error('not woken')
+    } catch { for (const k of waiting) woken.set(k, now - WAKE_AGAIN_MS + WAKE_RETRY_MS) }
   }
   async function recentEvents(shopId) {
     need(shopId)

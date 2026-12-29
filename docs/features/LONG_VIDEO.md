@@ -8,8 +8,8 @@ CPU only: no GPU path exists on this page or in its database functions.
    uploaded photos, one line, voice, and tick-box options: video type, audience, mood, style (Creative
    Director style library), language (English / Hinglish), captions, background music, notes.
 2. **Write my script (free)** -> `long_video_draft` (OWNER/EDITOR, 10 a day per shop, 100 a day in all, one
-   being written per shop). The ad reel worker (Azure job, woken by the 2-minute timer; `ad_reel_pending`
-   now counts waiting scripts too) claims it (`long_video_claim`), the Creative Director v2 writes one
+   being written per shop). The ad reel worker (Azure job; since 2026-12-29 woken by the page itself, see "Starting the
+   worker"; the 2-minute timer is off) claims it (`long_video_claim`), the Creative Director v2 writes one
    script per 30-second part with the ticks as rules (`ad_reel_make.py draft`), and saves it
    (`long_video_save`) with the scene count per part.
 3. The retailer reads it, **edits any spoken line or caption** (`long_video_edit`; 3-180 / 34 chars; the page
@@ -21,6 +21,13 @@ CPU only: no GPU path exists on this page or in its database functions.
    minute). The worker reads the approved script with the reel's lease (`long_video_for_reel`),
    re-validates every part (`ad_reel_make.py parts-approved`) and renders it; unticked captions / music are
    honoured by the renderer.
+
+## Starting the worker
+The 2-minute timer was stopped on 2026-12-28 (about INR 18 a day). While a shop has a script or video
+waiting, the page's status check posts to the `ad-reel-link` function. That function checks the session,
+asks `long_videos` as the caller whether something is QUEUED, and puts one message on `retail-ad-reel`
+(at most 2 waiting), which starts the worker. The page repeats this every 3 minutes until the work starts,
+so a lost start heals when the page is open. The ad reel page does not do this yet.
 
 ## Release
 DB stage `long_video` (`supabase/candidates/long_video_20261208.sql`, v20261208080000) via

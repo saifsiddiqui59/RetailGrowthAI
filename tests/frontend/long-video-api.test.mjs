@@ -317,3 +317,23 @@ test('Cancel stops running steps only, and is confirmed by the server', async ()
   assert.match(page, /Yes, cancel/)
   assert.match(page, /Keep going/)
 })
+
+test('listing wakes the worker once per waiting item, and a failed wake never breaks the list', async () => {
+  const row = (status, reel = null) => ({ id: VID, status, length_seconds: 60, script: null, reel })
+  let rows = [row('QUEUED')]
+  const wakes = []
+  const api = createLongVideoApi({ origin: ORIGIN, publishableKey: 'k', tokenProvider: async () => 'jwt', fetchImpl: async (url, init) => {
+    if (url.includes('/functions/v1/')) { wakes.push({ url, init }); throw new Error('network') }
+    return { ok: true, status: 200, text: async () => JSON.stringify(rows) }
+  } })
+  const tick = () => new Promise(r => setTimeout(r, 0))
+  assert.equal((await api.list(SHOP)).length, 1); await tick()
+  await api.list(SHOP); await tick()
+  assert.equal(wakes.length, 1)
+  assert.equal(wakes[0].url, ORIGIN + '/functions/v1/ad-reel-link?shop_id=' + SHOP)
+  assert.equal(wakes[0].init.method, 'POST')
+  rows = [row('WRITING')]; await api.list(SHOP); await tick()
+  assert.equal(wakes.length, 1)
+  rows = [row('APPROVED', { id: REEL, status: 'QUEUED' })]; await api.list(SHOP); await tick()
+  assert.equal(wakes.length, 2)
+})

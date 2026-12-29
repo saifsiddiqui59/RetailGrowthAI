@@ -62,3 +62,46 @@ test('fails closed: no config, bad input, no or dead session, not a member, mism
   assert.equal((await createHandler({ env: env(), fetchImpl: fakeFetch({ path: other }).fetchImpl })(req(ok))).status, 404)
   assert.equal((await createHandler({ env: env(), fetchImpl: fakeFetch({ path: '../../x' }).fetchImpl })(req(ok))).status, 404)
 })
+
+const WAKE = { RGAI_WAKE_QUEUE_URL: 'https://rgaiqueue.queue.core.windows.net/retail-ad-reel', RGAI_WAKE_QUEUE_SAS: 'sp=ra&sig=x' }
+function wakeFetch({ rows = [{ status: 'QUEUED' }], rpcStatus = 200, waiting = 0, authStatus = 200 } = {}) {
+  const calls = []
+  return { calls, fetchImpl: async (url, init) => {
+    calls.push({ url, init })
+    if (url.endsWith('/auth/v1/user')) return new Response(JSON.stringify({ id: '9c010000-0000-4000-8000-000000000001' }), { status: authStatus })
+    if (url.includes('/rpc/')) return new Response(JSON.stringify(rows), { status: rpcStatus })
+    if (init.method === 'GET') return new Response('', { headers: { 'x-ms-approximate-messages-count': String(waiting) } })
+    return new Response('', { status: 201 })
+  } }
+}
+const wakeReq = (q = 'shop_id=' + SHOP, jwt = 'a.b.c') => new Request('https://x.supabase.co/functions/v1/ad-reel-link?' + q,
+  { method: 'POST', headers: jwt ? { Authorization: 'Bearer ' + jwt } : {} })
+const wake = async (opts, r = wakeReq(), over = WAKE) => {
+  const f = wakeFetch(opts)
+  const res = await createHandler({ env: env(over), fetchImpl: f.fetchImpl })(r)
+  return { status: res.status, body: await res.json(), added: f.calls.filter(c => c.url.includes('/messages?')), calls: f.calls }
+}
+
+test('a waiting script or approved video adds one wake message, checked as the caller', async () => {
+  for (const rows of [[{ status: 'QUEUED' }], [{ status: 'APPROVED', reel: { status: 'QUEUED' } }]]) {
+    const w = await wake({ rows })
+    assert.deepEqual([w.status, w.body, w.added.length], [200, { woken: true }, 1])
+    assert.equal(w.calls[1].init.headers.Authorization, 'Bearer a.b.c')
+    assert.match(w.added[0].init.body, /YWQtcmVlbA==/)
+  }
+})
+
+test('no wake message: nothing queued, already waiting, no session, other shop, bad input, no config', async () => {
+  const cases = [
+    [await wake({ rows: [{ status: 'READY', reel: null }] }), 200],
+    [await wake({ waiting: 2 }), 200],
+    [await wake({}, wakeReq(undefined, '')), 401],
+    [await wake({ authStatus: 401 }), 401],
+    [await wake({ rpcStatus: 403 }), 404],
+    [await wake({}, wakeReq('shop_id=x')), 400],
+    [await wake({}, wakeReq('shop_id=' + SHOP + '&reel_id=' + REEL)), 400],
+    [await wake({}, wakeReq(), {}), 503],
+  ]
+  for (const [w, status] of cases) { assert.equal(w.status, status); assert.equal(w.added.length, 0) }
+  assert.ok(!JSON.stringify(cases.map(([w]) => w.body)).includes('sig='))
+})
