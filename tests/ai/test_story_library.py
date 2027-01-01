@@ -56,6 +56,14 @@ class StoryLibraryTest(unittest.TestCase):
         self.assertEqual(smap["lib_meadow_night"][1], {"night": True})
         self.assertEqual(smap["lib_meadow_day"][1], {})
 
+    def test_owner_cast_is_sorted(self):
+        cast = {c["id"]: c for c in lib.characters("ready") if c["source"] == "owner_chatgpt"}
+        self.assertEqual(set(cast), {"art_raju", "art_meera", "art_arjun", "art_pooja", "art_rohit"})
+        for c in cast.values():
+            self.assertTrue({"everyday", "festive", "night"} <= set(c["outfits"]), c["id"])
+        self.assertEqual([c["id"] for c in lib.characters() if c.get("role") == "guest"], ["guest_kabir"])
+        self.assertEqual(len(lib.stored_art()), 63)
+
     def test_licences_kept(self):
         lic = (STORY / "library/kenney_bg_redux/License.txt").read_text()
         self.assertIn("CC0", lic)

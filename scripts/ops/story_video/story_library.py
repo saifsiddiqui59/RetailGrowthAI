@@ -3,6 +3,7 @@
 library/catalog.json is the single list of what exists, with tags (location,
 time, mood, staging), source and licence, and a status:
   ready     - file in the repo, the renderer can use it
+              (owner characters: art in private Blob, not drawn yet)
   candidate - made (e.g. owner's ChatGPT art), waiting for the owner's OK
   planned   - still to be made
 The story writer only sees ready backgrounds, so it never asks for a place
@@ -51,6 +52,13 @@ def find(kind="background", status="ready", **tags):
 def library_sets():
     """Ready image backgrounds the renderer can draw: set key -> entry."""
     return {b["set"]: b for b in backgrounds("ready") if b.get("file")}
+
+
+def stored_art():
+    """Owner originals kept in private Blob: {blob, sha256, bytes, ...}."""
+    cat = catalog()
+    return [a for c in cat["characters"] for a in c.get("art", [])] + [
+        b["original"] for b in cat["backgrounds"] if "original" in b]
 
 
 def writer_sets():
@@ -114,6 +122,17 @@ def validate():
                     errs.append(f"{i}: ready but file missing {it['file']}")
                 if it["status"] == "ready" and not it.get("set"):
                     errs.append(f"{i}: ready background without a set key")
+    art = stored_art()
+    for a in art:
+        if not a["blob"].startswith(cat["art_store"]["prefix"]) or len(a["sha256"]) != 64:
+            errs.append(f"bad stored art {a['blob']}")
+    if len({a["blob"] for a in art}) != len(art) or len({a["sha256"] for a in art}) != len(art):
+        errs.append("stored art: duplicate blob name or picture")
+    for c in cat["characters"]:
+        if c["source"] == "owner_chatgpt" and c["status"] == "ready":
+            missing = {"sheet", "face", "expressions", "poses", "outfit"} - {a["kind"] for a in c.get("art", [])}
+            if missing:
+                errs.append(f"{c['id']}: ready but no {sorted(missing)} picture")
     return errs
 
 

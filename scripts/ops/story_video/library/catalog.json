@@ -1,6 +1,6 @@
 {
  "version": 1,
- "about": "Permanent story asset library (characters, backgrounds, layers) for Long video cartoon stories. Status: ready = file in repo and usable by the renderer; candidate = made, waiting for the owner's OK; planned = still to be made. The story writer only sees ready backgrounds.",
+ "about": "Permanent story asset library (characters, backgrounds, layers) for Long video cartoon stories. Status: ready = file in repo and usable by the renderer; candidate = made, waiting for the owner's OK; planned = still to be made. Owner characters marked ready have their pictures sorted in private Blob (art list), but the renderer does not draw them yet. The story writer only sees ready backgrounds.",
  "vocabulary": {
   "location": [
    "city",
@@ -76,7 +76,7 @@
    "licence": "owner-made (ChatGPT Plus, owner owns the output)",
    "credit": null,
    "licence_file": null,
-   "origin": "PR #1445"
+   "origin": "PR #1445, and the 63 pictures the owner sent on 2027-01-01"
   }
  },
  "characters": [
@@ -195,39 +195,637 @@
   },
   {
    "id": "art_raju",
-   "title": "raju",
+   "title": "Raju",
    "source": "owner_chatgpt",
-   "status": "candidate",
+   "status": "ready",
    "species": "human",
-   "look": "10-year-old village boy, short messy black hair, light-brown skin, cheeky grin, pale-blue half-sleeve kurta, white dhoti, barefoot, carries a thin wooden stick",
+   "look": "10-year-old village boy, short messy black hair, light-brown skin, cheeky grin, pale-blue half-sleeve kurta, white dhoti",
    "priority": 1,
    "rig": {
     "sheet": true,
-    "mouths_A_to_X": false,
-    "poses": false
+    "mouths_A_to_X": true,
+    "poses": true
    },
+   "outfits": [
+    "everyday",
+    "farm",
+    "festive",
+    "night",
+    "school"
+   ],
+   "art": [
+    {
+     "kind": "sheet",
+     "outfit": "everyday",
+     "blob": "story-art/owner-2027-01/characters/raju/raju_sheet.png",
+     "sha256": "45d9d9602b613e76569b27034a042ffffd7fdccf0a3f633c243482dce581e925",
+     "bytes": 2196478,
+     "note": "5 views, 8 heads, arms and hand shapes"
+    },
+    {
+     "kind": "face",
+     "outfit": null,
+     "blob": "story-art/owner-2027-01/characters/raju/raju_face.png",
+     "sha256": "0fdbef244f1eb49e90a140cee55b428b369ccf401fe24d221ae606f8459733d7",
+     "bytes": 737449,
+     "note": "mouths A-H and X, eyes, eyebrows, blank head"
+    },
+    {
+     "kind": "expressions",
+     "outfit": "everyday",
+     "blob": "story-art/owner-2027-01/characters/raju/raju_expressions.png",
+     "sha256": "200901d848bfb0fd96749388c67d6fafa25adaf4f5474f3339b99ea5c2388968",
+     "bytes": 1977573,
+     "note": "faint haze in the transparent area, clean before cutting"
+    },
+    {
+     "kind": "poses",
+     "outfit": "everyday",
+     "blob": "story-art/owner-2027-01/characters/raju/raju_poses.png",
+     "sha256": "a764e009d3057cce370f302705c610dd8e99c603e0433a3b0a568e43696b28f6",
+     "bytes": 1861297,
+     "note": "barefoot here, sandals in the sheet"
+    },
+    {
+     "kind": "outfit",
+     "outfit": "school",
+     "blob": "story-art/owner-2027-01/characters/raju/raju_outfit_school.png",
+     "sha256": "9eab5f50aabda8db607fe7dc204f2e1894c307cb203dc19e2d30d9d67f07ab04",
+     "bytes": 1642898,
+     "note": "short sleeves stay on the body, cover them with the arms"
+    },
+    {
+     "kind": "outfit",
+     "outfit": "festive",
+     "blob": "story-art/owner-2027-01/characters/raju/raju_outfit_festive.png",
+     "sha256": "555b023dc215e285a0f3a2414474675f9f76dec1bb13f506eaa10b36cea8b952",
+     "bytes": 1791476,
+     "note": "short sleeves stay on the body, cover them with the arms"
+    },
+    {
+     "kind": "outfit",
+     "outfit": "night",
+     "blob": "story-art/owner-2027-01/characters/raju/raju_outfit_night.png",
+     "sha256": "719f8f6ed645ab98d990f1dd1dd8d485e1615ebefdab6093fb0c1658e8f2556c",
+     "bytes": 1740921,
+     "note": "faint haze in the transparent area; short sleeves stay on the body"
+    },
+    {
+     "kind": "sheet",
+     "outfit": "farm",
+     "blob": "story-art/owner-2027-01/characters/raju/raju_sheet_farm.png",
+     "sha256": "9c7380e8425e4c1232a282414b8d4dc14b92aa6b289f9a87c9c1775067762184",
+     "bytes": 1900844,
+     "note": "4 views with fixed arms (hands on hips, folded), no loose arms"
+    }
+   ],
+   "how": "pictures only: the renderer does not draw this character yet",
    "tags": {
     "region": "india",
-    "style": "painted"
-   }
+    "style": "painted",
+    "who": "boy",
+    "age": 10
+   },
+   "role": "main"
   },
   {
    "id": "art_meera",
-   "title": "meera",
+   "title": "Meera",
    "source": "owner_chatgpt",
-   "status": "planned",
+   "status": "ready",
    "species": "human",
-   "look": "9-year-old village girl, two black braids with red ribbons, light-brown skin, mustard-yellow frock with small white flowers, brown sandals",
-   "priority": 2,
+   "look": "9-year-old village girl, two dark braids with red bows, red bindi, light-brown skin, mustard-yellow frock with white flowers, brown sandals",
+   "priority": 1,
    "rig": {
-    "sheet": false,
-    "mouths_A_to_X": false,
-    "poses": false
+    "sheet": true,
+    "mouths_A_to_X": true,
+    "poses": true
    },
+   "outfits": [
+    "everyday",
+    "festive",
+    "night",
+    "salwar",
+    "school"
+   ],
+   "art": [
+    {
+     "kind": "sheet",
+     "outfit": "everyday",
+     "blob": "story-art/owner-2027-01/characters/meera/meera_sheet.png",
+     "sha256": "c6fff6d97f0471ed695825802e2cc95c0b07ebca61c43c450c9df0cde35b8187",
+     "bytes": 1851146,
+     "note": "3 views"
+    },
+    {
+     "kind": "face",
+     "outfit": null,
+     "blob": "story-art/owner-2027-01/characters/meera/meera_face.png",
+     "sha256": "f1c74cfe1490939183446beb7dff8488434efe863aa4741af257d11c22941c84",
+     "bytes": 714571,
+     "note": "mouths A-H and X; the blank head has a centre parting and darker hair than every other picture, and its braids touch the bottom edge"
+    },
+    {
+     "kind": "face",
+     "outfit": "everyday",
+     "blob": "story-art/owner-2027-01/characters/meera/meera_face_2.png",
+     "sha256": "5d26d64d906aa8bc22cbbbbd7608f20244f54b1eee3e120ca12788caf2f94642",
+     "bytes": 2015322,
+     "alt": true,
+     "note": "matching blank head; mouths have no letters; also 8 small expressions"
+    },
+    {
+     "kind": "expressions",
+     "outfit": "everyday",
+     "blob": "story-art/owner-2027-01/characters/meera/meera_expressions.png",
+     "sha256": "26047efcabbc02b89e10c6aa3652f514b1037f14e43a7a38335939777b4aef63",
+     "bytes": 2160205
+    },
+    {
+     "kind": "poses",
+     "outfit": "everyday",
+     "blob": "story-art/owner-2027-01/characters/meera/meera_poses.png",
+     "sha256": "888eca53b3ec425f972e7e26acb55112d41051f01f0ec3e783f0bd9883238e8a",
+     "bytes": 2009331
+    },
+    {
+     "kind": "outfit",
+     "outfit": "everyday",
+     "blob": "story-art/owner-2027-01/characters/meera/meera_outfit_everyday.png",
+     "sha256": "c63c181d6c1f7dc0bda773b025d85cff01cbfc62aa4e0f54f4bb52407d0e665b",
+     "bytes": 1666163
+    },
+    {
+     "kind": "outfit",
+     "outfit": "school",
+     "blob": "story-art/owner-2027-01/characters/meera/meera_outfit_school.png",
+     "sha256": "83b91eb89b9aec1e03a30853273dc1a4604955a2e881407f0853c32bba966242",
+     "bytes": 1569706
+    },
+    {
+     "kind": "outfit",
+     "outfit": "festive",
+     "blob": "story-art/owner-2027-01/characters/meera/meera_outfit_festive.png",
+     "sha256": "9e4eabaab970a8941030a1679051ccf91a5ccf431d2f707e0cd9f338733f22fa",
+     "bytes": 2025322
+    },
+    {
+     "kind": "outfit",
+     "outfit": "salwar",
+     "blob": "story-art/owner-2027-01/characters/meera/meera_outfit_salwar.png",
+     "sha256": "aa1a0a42f31566f8200fae6e11ba0feb63a425ff804c7040f20ff84ac6977eca",
+     "bytes": 1931442
+    },
+    {
+     "kind": "outfit",
+     "outfit": "night",
+     "blob": "story-art/owner-2027-01/characters/meera/meera_outfit_night.png",
+     "sha256": "8fb45cf5a9c1784aa6fbb73c9d1d43a9205ccf6413c286d88f9d1a824e47560c",
+     "bytes": 1812883
+    }
+   ],
+   "how": "pictures only: the renderer does not draw this character yet",
    "tags": {
     "region": "india",
-    "style": "painted"
-   }
+    "style": "painted",
+    "who": "girl",
+    "age": 9
+   },
+   "role": "main"
+  },
+  {
+   "id": "art_arjun",
+   "title": "Arjun",
+   "source": "owner_chatgpt",
+   "status": "ready",
+   "species": "human",
+   "look": "16-year-old boy, slim and tall, wavy dark-brown hair, faint first moustache, maroon T-shirt, dark-blue jeans, white trainers",
+   "priority": 1,
+   "rig": {
+    "sheet": true,
+    "mouths_A_to_X": true,
+    "poses": true
+   },
+   "outfits": [
+    "everyday",
+    "festive",
+    "night",
+    "school"
+   ],
+   "art": [
+    {
+     "kind": "sheet",
+     "outfit": "everyday",
+     "blob": "story-art/owner-2027-01/characters/arjun/arjun_sheet.png",
+     "sha256": "6702deb46f3b1211e672c4c58b37e028952b4ed119f220165841b3e95dbfdba6",
+     "bytes": 2004888,
+     "note": "5 views and close-ups"
+    },
+    {
+     "kind": "sheet",
+     "outfit": "everyday",
+     "blob": "story-art/owner-2027-01/characters/arjun/arjun_sheet_2.png",
+     "sha256": "71b5efe8962ee9766500815630910b1646bb1af6b6f149d98153a749093a0fd5",
+     "bytes": 2183761,
+     "alt": true,
+     "note": "faint haze in the transparent area"
+    },
+    {
+     "kind": "face",
+     "outfit": null,
+     "blob": "story-art/owner-2027-01/characters/arjun/arjun_face.png",
+     "sha256": "42af220d3101bd5b0fbf71a861f3dc149eac11bf66fa3cf19aded6a3ca353881",
+     "bytes": 1180011,
+     "note": "mouths in A-H, X order without letters, eyes, eyebrows, 8 expressions; no blank head"
+    },
+    {
+     "kind": "expressions",
+     "outfit": null,
+     "blob": "story-art/owner-2027-01/characters/arjun/arjun_expressions.png",
+     "sha256": "3aa0e2ecfac277beb4f57c570b947c225b27a11680fd7d90e925c29370195dc0",
+     "bytes": 1225122,
+     "note": "9 heads, small"
+    },
+    {
+     "kind": "expressions",
+     "outfit": "everyday",
+     "blob": "story-art/owner-2027-01/characters/arjun/arjun_expressions_2.png",
+     "sha256": "ff75ecbf19ec3b865a0ed2cda307808e88886a94ce10b5b3388be17996572d39",
+     "bytes": 1457119,
+     "alt": true,
+     "note": "8 heads with shoulders"
+    },
+    {
+     "kind": "expressions",
+     "outfit": "night",
+     "blob": "story-art/owner-2027-01/characters/arjun/arjun_expressions_3.png",
+     "sha256": "fb930011a901886348ecdf668e792d42c94f3f6ceb285e726036df4d5232a135",
+     "bytes": 2087915,
+     "alt": true,
+     "note": "no moustache and looks younger than the other pictures"
+    },
+    {
+     "kind": "poses",
+     "outfit": "everyday",
+     "blob": "story-art/owner-2027-01/characters/arjun/arjun_poses.png",
+     "sha256": "fa976c40d25dea6c45321ed3015674081e6912de39e381ed403906a09dd383dc",
+     "bytes": 1799162
+    },
+    {
+     "kind": "poses",
+     "outfit": "everyday",
+     "blob": "story-art/owner-2027-01/characters/arjun/arjun_poses_2.png",
+     "sha256": "83c9128fdda28e079985ca18a87c37cb5d1548aac4f90d07761f047abc713617",
+     "bytes": 1524902,
+     "alt": true,
+     "note": "nearly the same as arjun_poses.png"
+    },
+    {
+     "kind": "poses",
+     "outfit": "everyday",
+     "blob": "story-art/owner-2027-01/characters/arjun/arjun_gestures.png",
+     "sha256": "cafb725695c685b5b553b7c25c5f9ca0e2f6e079608d45c4d2cb2b2f567b6c58",
+     "bytes": 1671382,
+     "note": "10 gestures, small"
+    },
+    {
+     "kind": "outfit",
+     "outfit": "everyday",
+     "blob": "story-art/owner-2027-01/characters/arjun/arjun_outfit_everyday.png",
+     "sha256": "02f25e7ade96b9df2839438ad9b38c6d0108d1b026b29693dab3dc9a92ba056d",
+     "bytes": 1625295,
+     "note": "third body is a back view, not a side view"
+    },
+    {
+     "kind": "outfit",
+     "outfit": "everyday",
+     "blob": "story-art/owner-2027-01/characters/arjun/arjun_outfit_everyday_2.png",
+     "sha256": "e46f4d990833932fd290c3ca5adff1ffca948bd78ddf2cddd36598ab237a8c1e",
+     "bytes": 1572031,
+     "alt": true,
+     "note": "bodies without heads, with side view; sleeves stay on the body"
+    },
+    {
+     "kind": "outfit",
+     "outfit": "school",
+     "blob": "story-art/owner-2027-01/characters/arjun/arjun_outfit_school.png",
+     "sha256": "9e88dd235a844a718c97b8ff284887a1018d934c27dc1bf874ab06b84d0bcadd",
+     "bytes": 1690425,
+     "note": "moustache missing in the front view"
+    },
+    {
+     "kind": "outfit",
+     "outfit": "school",
+     "blob": "story-art/owner-2027-01/characters/arjun/arjun_outfit_school_blue.png",
+     "sha256": "50a37df2a3d5f62e3c03b4032afed5158201593c1fbce3a4a9016047b02320ee",
+     "bytes": 1701483,
+     "alt": true,
+     "note": "blue shirt version"
+    },
+    {
+     "kind": "outfit",
+     "outfit": "school",
+     "blob": "story-art/owner-2027-01/characters/arjun/arjun_outfit_school_no_tie.png",
+     "sha256": "e23da60d954b952748ea4edea5060bff32e9a0fe2beae9bb3d8c913421a404e9",
+     "bytes": 1669205,
+     "alt": true,
+     "note": "no tie version"
+    },
+    {
+     "kind": "outfit",
+     "outfit": "festive",
+     "blob": "story-art/owner-2027-01/characters/arjun/arjun_outfit_festive.png",
+     "sha256": "0faffdf18bc3fcf6177c2ea1daad34353d1be50684d5dc6dd006ae6ae22463b2",
+     "bytes": 1997226,
+     "note": "cream kurta, maroon jacket"
+    },
+    {
+     "kind": "outfit",
+     "outfit": "festive",
+     "blob": "story-art/owner-2027-01/characters/arjun/arjun_outfit_festive_2.png",
+     "sha256": "1624f9caa581c90324d66d05d207f165d47fcb523ca270767d60f8d4c25accd8",
+     "bytes": 2040258,
+     "alt": true,
+     "note": "maroon kurta, cream jacket"
+    },
+    {
+     "kind": "outfit",
+     "outfit": "night",
+     "blob": "story-art/owner-2027-01/characters/arjun/arjun_outfit_night.png",
+     "sha256": "9840bad6a2c31a8641d6c3bdecefd12db67ef9c4f4ed56bf7df79e801ecb2ab4",
+     "bytes": 1566099,
+     "note": "grey T-shirt, black track pants"
+    },
+    {
+     "kind": "outfit",
+     "outfit": "night",
+     "blob": "story-art/owner-2027-01/characters/arjun/arjun_outfit_night_2.png",
+     "sha256": "87db87a9dbf0308ec50250ba287b4f59e88c10d4529e13847ccbe803663387f4",
+     "bytes": 1661688,
+     "alt": true,
+     "note": "navy night suit"
+    },
+    {
+     "kind": "outfit",
+     "outfit": "night",
+     "blob": "story-art/owner-2027-01/characters/arjun/arjun_outfit_night_3.png",
+     "sha256": "144a5216b027fcf3acec5874d0bc2596c1724b51c88a49c60d0d610f36cb75e5",
+     "bytes": 1831467,
+     "alt": true,
+     "note": "navy T-shirt, checked pyjama"
+    }
+   ],
+   "how": "pictures only: the renderer does not draw this character yet",
+   "tags": {
+    "region": "india",
+    "style": "painted",
+    "who": "teen boy",
+    "age": 16
+   },
+   "role": "main"
+  },
+  {
+   "id": "art_pooja",
+   "title": "Pooja",
+   "source": "owner_chatgpt",
+   "status": "ready",
+   "species": "human",
+   "look": "25-year-old city woman, long wavy brown hair in a high ponytail with a pink band, small black bindi, gold jhumkas, coral-pink kurti, blue jeans",
+   "priority": 1,
+   "rig": {
+    "sheet": true,
+    "mouths_A_to_X": true,
+    "poses": true
+   },
+   "outfits": [
+    "everyday",
+    "festive",
+    "night",
+    "work"
+   ],
+   "art": [
+    {
+     "kind": "sheet",
+     "outfit": "everyday",
+     "blob": "story-art/owner-2027-01/characters/pooja/pooja_sheet.png",
+     "sha256": "a38cc8bf49018d30eab5124c010c4749bf3d0408c1db48910a46d871b8330ca5",
+     "bytes": 2467356,
+     "note": "5 views; kurti is longer here than in the outfit and poses"
+    },
+    {
+     "kind": "sheet",
+     "outfit": "work",
+     "blob": "story-art/owner-2027-01/characters/pooja/pooja_sheet_work.png",
+     "sha256": "c65f6b9e4fcbc580271911bf8631508c3b914e29602b56f86eb14f9cd785822f",
+     "bytes": 2181133,
+     "note": "maroon shirt, 5 views, fixed arms"
+    },
+    {
+     "kind": "sheet",
+     "outfit": "work",
+     "blob": "story-art/owner-2027-01/characters/pooja/pooja_sheet_work_green.png",
+     "sha256": "c74722032fda4788b82cbd9c33eeb04945e5ea75ed346aaaf93e65ad68e5c798",
+     "bytes": 2253551,
+     "alt": true,
+     "note": "green shirt, 5 views, fixed arms"
+    },
+    {
+     "kind": "face",
+     "outfit": null,
+     "blob": "story-art/owner-2027-01/characters/pooja/pooja_face.png",
+     "sha256": "489fbd67e682476810eebe41ab24a16e2df45e1b6fc680d41ce4df683830c343",
+     "bytes": 1553981,
+     "note": "mouths A-H and X, eyes, eyebrows, blank head"
+    },
+    {
+     "kind": "expressions",
+     "outfit": "work",
+     "blob": "story-art/owner-2027-01/characters/pooja/pooja_expressions.png",
+     "sha256": "48dfe8b1595700d3220dc0df27d342140821b213dd987465196355f4108840ab",
+     "bytes": 2514910
+    },
+    {
+     "kind": "poses",
+     "outfit": "everyday",
+     "blob": "story-art/owner-2027-01/characters/pooja/pooja_poses.png",
+     "sha256": "4380e9419fd5edfe7c8bd3c46915c8c9c97160072289e6b5495258310e0da903",
+     "bytes": 1959816
+    },
+    {
+     "kind": "outfit",
+     "outfit": "everyday",
+     "blob": "story-art/owner-2027-01/characters/pooja/pooja_outfit_everyday.png",
+     "sha256": "94acead81eba0e5af025eb6d3aa98f853ba23f0a79989257946221d5212c1a0a",
+     "bytes": 1436320
+    },
+    {
+     "kind": "outfit",
+     "outfit": "work",
+     "blob": "story-art/owner-2027-01/characters/pooja/pooja_outfit_work.png",
+     "sha256": "97121f92b137d41345f505f3d8285bdec6e2ef8318b4b8da4dbfb8e37a81f5e2",
+     "bytes": 1972174,
+     "note": "cut off above the knees, close shots only"
+    },
+    {
+     "kind": "outfit",
+     "outfit": "work",
+     "blob": "story-art/owner-2027-01/characters/pooja/pooja_outfit_work_polo.png",
+     "sha256": "f6b28934b14ec231ffd6b4be4d1cb969d2fffca80b11546210ac9e71a34df550",
+     "bytes": 1984297,
+     "alt": true,
+     "note": "cut off above the knees, close shots only; sleeves stay on the body"
+    },
+    {
+     "kind": "outfit",
+     "outfit": "festive",
+     "blob": "story-art/owner-2027-01/characters/pooja/pooja_outfit_festive.png",
+     "sha256": "753914eeb9a48aa21822fc0db313a4b528c31223cb8847c31ae17ed738c79a28",
+     "bytes": 1860050,
+     "note": "low-cut blouse, check before children's stories"
+    },
+    {
+     "kind": "outfit",
+     "outfit": "night",
+     "blob": "story-art/owner-2027-01/characters/pooja/pooja_outfit_night.png",
+     "sha256": "d233ce2b29c224af6d55a7cc216154f6ce3183928c6183685767cabc4f682c94",
+     "bytes": 1429737
+    }
+   ],
+   "how": "pictures only: the renderer does not draw this character yet",
+   "tags": {
+    "region": "india",
+    "style": "painted",
+    "who": "woman",
+    "age": 25
+   },
+   "role": "main"
+  },
+  {
+   "id": "art_rohit",
+   "title": "Rohit",
+   "source": "owner_chatgpt",
+   "status": "ready",
+   "species": "human",
+   "look": "26-year-old city man, curly dark hair, short trimmed beard, teal shirt with rolled sleeves, dark trousers, white sneakers",
+   "priority": 1,
+   "rig": {
+    "sheet": true,
+    "mouths_A_to_X": true,
+    "poses": true
+   },
+   "outfits": [
+    "check_shirt",
+    "everyday",
+    "festive",
+    "night",
+    "village",
+    "work"
+   ],
+   "art": [
+    {
+     "kind": "sheet",
+     "outfit": "everyday",
+     "blob": "story-art/owner-2027-01/characters/rohit/rohit_sheet.png",
+     "sha256": "86627472975e7f648d00184813d9668dd106f14332b8ca6c470fbb5e862c9043",
+     "bytes": 1727010,
+     "note": "3 views, A-pose"
+    },
+    {
+     "kind": "sheet",
+     "outfit": "everyday",
+     "blob": "story-art/owner-2027-01/characters/rohit/rohit_sheet_2.png",
+     "sha256": "c64425c10af6b774e4b13a24ab81c7819f9d32d6fcbe8bf84a241034b8d8ba0d",
+     "bytes": 1727882,
+     "alt": true,
+     "note": "3 views and two loose arms"
+    },
+    {
+     "kind": "face",
+     "outfit": null,
+     "blob": "story-art/owner-2027-01/characters/rohit/rohit_face.png",
+     "sha256": "3ee1e30a0435d9fdf60a16cb93eae42cc7f31725808d3f78792fcffb55412f73",
+     "bytes": 1460078,
+     "note": "mouths A-H and X, eyes, eyebrows, blank head"
+    },
+    {
+     "kind": "expressions",
+     "outfit": "everyday",
+     "blob": "story-art/owner-2027-01/characters/rohit/rohit_expressions.png",
+     "sha256": "bd51540c5853e01e2d185e7df302405effb267b00a901a458e043fdcaf33df76",
+     "bytes": 2122835
+    },
+    {
+     "kind": "poses",
+     "outfit": "everyday",
+     "blob": "story-art/owner-2027-01/characters/rohit/rohit_poses.png",
+     "sha256": "6036c86ee63000575cf10ac18544504aa5eca52299d2b3a58dca283fa256dbaf",
+     "bytes": 1955425
+    },
+    {
+     "kind": "poses",
+     "outfit": "everyday",
+     "blob": "story-art/owner-2027-01/characters/rohit/rohit_poses_sitting.png",
+     "sha256": "be4b594885a2f9e11f63c35fb95bb25e4624813464fd0f1150ee60c946417737",
+     "bytes": 1884886,
+     "note": "reading, sitting on a chair, thinking (thinking is cut at the waist)"
+    },
+    {
+     "kind": "outfit",
+     "outfit": "everyday",
+     "blob": "story-art/owner-2027-01/characters/rohit/rohit_outfit_everyday.png",
+     "sha256": "e156fb9bba7bec5a0bf4a4312caf7cb82496c2a372e0dbc77d70b1aa3b302a15",
+     "bytes": 1638691
+    },
+    {
+     "kind": "outfit",
+     "outfit": "everyday",
+     "blob": "story-art/owner-2027-01/characters/rohit/rohit_outfit_everyday_2.png",
+     "sha256": "43120f9d7ba8d985acda0473a2820fe3b2806b4c3b710eba378219352b650e76",
+     "bytes": 1604791,
+     "alt": true,
+     "note": "3/4 view faces left"
+    },
+    {
+     "kind": "outfit",
+     "outfit": "check_shirt",
+     "blob": "story-art/owner-2027-01/characters/rohit/rohit_outfit_check_shirt.png",
+     "sha256": "f58bb41966fd2cfc276ed29c550b4719984a7f689c865a509c9fcbc211b2e32c",
+     "bytes": 2050504,
+     "note": "two straight and two bent arms"
+    },
+    {
+     "kind": "outfit",
+     "outfit": "work+festive+night",
+     "blob": "story-art/owner-2027-01/characters/rohit/rohit_outfits_work_festive_night.png",
+     "sha256": "e027e16b2b6fc10896b4fbffc3bd4d239cf36ed493d4e917b8a34e7a75ab3cb1",
+     "bytes": 1339304,
+     "note": "three outfits in one picture, so each is half size"
+    },
+    {
+     "kind": "sheet",
+     "outfit": "everyday+village+check_shirt",
+     "blob": "story-art/owner-2027-01/characters/rohit/rohit_outfits_front.png",
+     "sha256": "fc18a3eb59d4bdca30376c7ef7c7d2d7a93226b1de5281359f55b3823aed9a4f",
+     "bytes": 2110888,
+     "note": "front views with fixed arms; village kurta-dhoti has no loose arms of its own"
+    },
+    {
+     "kind": "outfit",
+     "outfit": "everyday+village+check_shirt",
+     "blob": "story-art/owner-2027-01/characters/rohit/rohit_bodies_front.png",
+     "sha256": "af882686f2b94370f854a16ad24f686542a69131fc2a1e37e59c1d39ba651cf3",
+     "bytes": 1955831,
+     "note": "front bodies without heads; village kurta-dhoti has no loose arms of its own"
+    }
+   ],
+   "how": "pictures only: the renderer does not draw this character yet",
+   "tags": {
+    "region": "india",
+    "style": "painted",
+    "who": "man",
+    "age": 26
+   },
+   "role": "main"
   },
   {
    "id": "art_maa",
@@ -408,6 +1006,50 @@
     "region": "india",
     "style": "painted"
    }
+  },
+  {
+   "id": "guest_kabir",
+   "title": "Kabir (guest)",
+   "source": "owner_chatgpt",
+   "status": "candidate",
+   "species": "human",
+   "look": "city man about 28, thick wavy black hair, full trimmed beard, maroon or navy shirt with rolled sleeves, beige trousers; drawn in a more realistic style than the other five",
+   "priority": 1,
+   "rig": {
+    "sheet": true,
+    "mouths_A_to_X": false,
+    "poses": true
+   },
+   "outfits": [
+    "maroon_shirt",
+    "navy_shirt"
+   ],
+   "art": [
+    {
+     "kind": "sheet",
+     "outfit": "maroon_shirt",
+     "blob": "story-art/owner-2027-01/guests/kabir/kabir_kit_maroon.png",
+     "sha256": "438f9486fb5f9ea746ca385ea5783baa43cec0acd216c15f38cff9b41ab4e331",
+     "bytes": 2326855,
+     "note": "4 views, shirt and trousers, 8 expressions, mouths without letters (not in A-H order), eyes, eyebrows, 7 blank heads; no loose arms; faint haze in the transparent area"
+    },
+    {
+     "kind": "poses",
+     "outfit": "navy_shirt",
+     "blob": "story-art/owner-2027-01/guests/kabir/kabir_kit_navy.png",
+     "sha256": "db989502da8a1bd7fa55ae86460556ca46a253b5ba87643118eec2d179a260d7",
+     "bytes": 2204108,
+     "note": "7 poses, large bust, 8 expressions, 8 mouths without letters, eyes, eyebrows; no loose arms; faint haze in the transparent area"
+    }
+   ],
+   "how": "pictures only: needs loose arms, lettered mouths and a style decision before it can be animated",
+   "tags": {
+    "region": "india",
+    "style": "semi_realistic",
+    "who": "man",
+    "age": 28
+   },
+   "role": "guest"
   }
  ],
  "backgrounds": [
@@ -873,8 +1515,8 @@
    "source": "owner_chatgpt",
    "status": "candidate",
    "staging": "outdoor",
-   "writer": "mud-walled village houses with tiled roofs, a dusty lane, neem tree, cot outside a house, morning light",
-   "where": "PR #1445 branch + private Blob (story-art candidates)",
+   "writer": "Sunny Indian village lane: big shady tree, haystack, stone well, colourful tiled-roof houses, temple in the distance",
+   "where": "private Blob; waits for the owner to allow an app copy in the public repo",
    "tags": {
     "location": [
      "village",
@@ -885,6 +1527,11 @@
     "region": "india",
     "season": "any",
     "style": "painted"
+   },
+   "original": {
+    "blob": "story-art/owner-2027-01/backgrounds/village_lane_day.png",
+    "sha256": "2a0f7dc10922022a5ecdb551ac7e58e6f64757a579a86f939c12d34ae60c70b0",
+    "bytes": 2222480
    }
   },
   {
@@ -1129,5 +1776,10 @@
   "source": "kenney_bg_redux",
   "dir": "library/kenney_bg_redux",
   "note": "90 CC0 parts (clouds, hills, mountains, trees, houses, castles, fences, sun, moon) for new backgrounds via library/recipes.json"
+ },
+ "art_store": {
+  "container": "retailgrowth-assets",
+  "access": "private",
+  "prefix": "story-art/owner-2027-01/"
  }
 }
