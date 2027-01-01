@@ -26,6 +26,21 @@ Code: `story_library.py` (load, `find(location=..., time=...)`, `validate()`),
 - `candidate`: made (e.g. Raju, village lane and jungle clearing from PR #1445), waiting for the owner's OK.
 - `planned`: still to be made (the rest of the PR #1445 list).
 
+Owner characters (`art_*`) marked `ready` mean: pictures received, sorted and
+stored. **The renderer does not draw them yet**; stories still use the current
+characters until the cutting and outfit-by-scene step is built.
+
+## Owner's cast (2027-01-01)
+
+Raju, Meera, Arjun, Pooja and Rohit (60 pictures, ready, `role: main`) and a
+village lane. Maa is next in the main cast. Kabir (2 kits, candidate: more
+realistic style, no loose arms) is a guest or extra, `role: guest`. Each
+character has an `art` list: `kind` (sheet, face, expressions, poses, outfit),
+`outfit`, `blob`, `sha256`, `alt: true` for a second version, and `note` for
+what to fix or watch. The full-size PNGs are only in the private DEV Blob
+container `retailgrowth-assets`, under `story-art/owner-2027-01/`. This repo is
+public, so do not commit them here without the owner's OK.
+
 ## Tags
 
 Backgrounds: `location` (village, city, jungle, forest, school, home, market,

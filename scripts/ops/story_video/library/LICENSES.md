@@ -18,9 +18,9 @@ Open Peeps (CC0) and Microsoft Fluent Emoji (MIT) sprites live in
 
 ## Owner-made art (source `owner_chatgpt`)
 
-Characters and backgrounds the owner makes in ChatGPT (PR #1445). The owner
-owns these outputs. They stay `candidate` in `catalog.json` until the owner
-approves them; only then are they copied here and marked `ready`.
+Characters and backgrounds the owner makes in ChatGPT (PR #1445, and the 63
+pictures sent on 2027-01-01). The owner owns these outputs. Originals are in
+private Blob; this repo is public, so a copy lands here only with the owner's OK.
 
 ## Adding a pack
 
